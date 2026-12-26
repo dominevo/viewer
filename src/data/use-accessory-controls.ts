@@ -21,6 +21,7 @@
  * kebab-case `features` name the registry keys on.
  */
 import { useCallback, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { type UseQueryResult } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useCapStatus, useCapStatusParsed } from './use-cap-status.js'
@@ -329,6 +330,7 @@ function capUnsupportedError(capKey: string, method: string): NcLocalizedError {
 export function useCapMutator(deviceId: number): CapMutator {
   const { controller } = useConnection()
   const errorText = useNcErrorText('command')
+  const { t } = useTranslation()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const run = useCallback(
@@ -347,7 +349,7 @@ export function useCapMutator(deviceId: number): CapMutator {
       }
       setPending(true)
       try {
-        const refused = refusalOf(await fn({ deviceId, ...args }))
+        const refused = refusalOf(await fn({ deviceId, ...args }), t)
         if (refused !== null) setError(refused)
         return refused === null
       } catch (err: unknown) {
@@ -357,7 +359,7 @@ export function useCapMutator(deviceId: number): CapMutator {
         setPending(false)
       }
     },
-    [controller, deviceId, errorText],
+    [controller, deviceId, errorText, t],
   )
   return { pending, error, run }
 }

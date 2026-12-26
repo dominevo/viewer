@@ -24,6 +24,8 @@ import { useTheme } from '../theme/theme-provider.js'
 import { CONTROL, ICON, RADIUS, SPACING, TABULAR, TYPOGRAPHY } from '../theme/tokens.js'
 import { fitsSegments, isStepped, levelText, stepBy, stepFrom, optionLabel, pickerOptions } from './adjust-model.js'
 import { CommandFailure } from './CommandFailure.js'
+import { SETTING_ID } from './page-compose.js'
+import { statedControl } from './page-parts.js'
 import type { AdjustBlock, AdjustControl, HeroPill, PageLabel } from './page-model.js'
 import type { PageCommands } from './use-page-commands.js'
 
@@ -46,9 +48,6 @@ export interface ControlProps<C> {
   /** The fill and ink of the chosen part. */
   readonly paint: { readonly fill: string; readonly ink: string }
 }
-
-/** The one value of a device that is a setting. */
-const SETTING_ID = 'control.value'
 
 type Kind<K extends HeroControl['kind']> = Extract<HeroControl, { readonly kind: K }>
 
@@ -112,6 +111,11 @@ function AdjustControlView({ control, ...rest }: ControlProps<AdjustControl>): R
   }
 }
 
+/** The decimals the hub states for a setting; every other level has as many as it needs. */
+function precisionOf(control: AdjustControl, commands: PageCommands): number | null {
+  return control.id === SETTING_ID ? (statedControl(commands.shown)?.precision ?? null) : null
+}
+
 function Label({ text, value, busy = false }: { readonly text: string; readonly value?: string; readonly busy?: boolean }): React.JSX.Element {
   const { colors } = useTheme()
   return (
@@ -127,7 +131,7 @@ function Level({ control, locale, commands, disabled, paint }: ControlProps<Kind
   const { i18n } = useTranslation()
   const [preview, setPreview] = useState<number | null>(null)
   const shown = preview ?? control.value
-  const text = levelText(shown, control.unit, i18n.language, control.step)
+  const text = levelText(shown, control.unit, i18n.language, control.step, precisionOf(control, commands))
   const label = heroText(control.label, locale)
   return (
     <>
@@ -204,7 +208,7 @@ function Stepped({ control, locale, commands, disabled }: ControlProps<Kind<'sli
     <StepLine
       id={control.id}
       label={heroText(control.label, locale)}
-      text={levelText(control.value, control.unit, i18n.language, control.step)}
+      text={levelText(control.value, control.unit, i18n.language, control.step, precisionOf(control, commands))}
       down={stepFrom(control, -1)}
       up={stepFrom(control, 1)}
       busy={commands.runningId === control.id}
@@ -225,7 +229,7 @@ function SteppedLevel(props: ControlProps<Kind<'slider'>>): React.JSX.Element {
       <Stepped {...props} control={{ ...control, value: shown }} />
       <Slider
         label={heroText(control.label, locale)}
-        valueText={levelText(shown, control.unit, i18n.language, control.step)}
+        valueText={levelText(shown, control.unit, i18n.language, control.step, precisionOf(control, commands))}
         value={shown}
         min={control.min}
         max={control.max}
@@ -370,6 +374,7 @@ function Typed({ control, locale, commands, disabled }: ControlProps<Kind<'numbe
           value: control.value,
           unit: control.kind === 'number' ? control.unit : '',
           step: control.kind === 'number' ? control.step : null,
+          precision: precisionOf(control, commands),
           call: { cap: control.call.cap, method: control.call.method, valueArg: control.valueArg },
         }}
         caller={caller}

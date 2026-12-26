@@ -5,13 +5,20 @@
 import type { HeroControl, HeroModel, HeroRow, HeroText } from '@dominevo/types'
 
 import { partKind } from './native-page.js'
-import { statedControl, statedLight, statedLock, statedSavedPresets } from './page-parts.js'
+import { statedControl, statedLight, statedLock, statedSavedPresets, type Reading } from './page-parts.js'
+import { DEFAULT_UNITS, type UnitPreference } from '../account/use-unit-preference.js'
 
 /** A word of the app's catalogue. */
 export type Word = (key: string) => string
 
 export const WHITE_ID = 'color.white'
 const LATCH_ID = 'lock.open'
+export const LOCK_ID = 'lock.lock'
+const UNLOCK_ID = 'lock.unlock'
+export const SAVED_PRESET_PREFIX = 'fan-saved.'
+const OSCILLATION_ID = 'fan.oscillating'
+/** The one value of a device that is a setting. */
+export const SETTING_ID = 'control.value'
 
 function lightRows(model: HeroModel, text: (key: string) => HeroText): readonly HeroRow[] {
   const white = statedLight(model)?.white ?? null
@@ -26,45 +33,87 @@ function lightRows(model: HeroModel, text: (key: string) => HeroText): readonly 
   return [...rows, { id: 'color', icon: 'sun', status: null, controls: [control] }]
 }
 
-function lockRows(model: HeroModel): readonly HeroRow[] {
+const actionId = (control: HeroControl): string | null => (control.kind === 'action' ? control.action.id : null)
+
+/** Only a jammed bolt alerts and takes both commands. */
+const isJammed = (model: HeroModel, controls: readonly HeroControl[]): boolean => model.state === 'alert' && [LOCK_ID, UNLOCK_ID].every((id) => controls.some((c) => actionId(c) === id))
+
+/** It is tried again, in those words, before it is opened. */
+function jammed(controls: readonly HeroControl[], retry: HeroText): readonly HeroControl[] {
+  const again = controls.flatMap((c): readonly HeroControl[] => (c.kind === 'action' && c.action.id === LOCK_ID ? [{ ...c, action: { ...c.action, label: retry } }] : []))
+  return [...again, ...controls.filter((c) => actionId(c) !== LOCK_ID)]
+}
+
+function lockRows(model: HeroModel, text: (key: string) => HeroText): readonly HeroRow[] {
   const latch = model.gated.includes('page.lock') ? null : (statedLock(model)?.latch ?? null)
+  const retry = text('v2.devicePage.lock.retry')
+  const lock: HeroControl = { kind: 'action', action: { id: LOCK_ID, label: text('v2.devicePage.lock.lock'), icon: 'lock', call: { cap: 'lock-control', method: 'lock', args: {} }, emphasis: 'primary', confirm: null } }
   return model.rows.map((row) => {
     if (row.id !== 'lock') return row
     // The row has the latch only in some states; the part has it in all it may be used in.
-    const others = row.controls.filter((c) => c.kind !== 'action' || c.action.id !== LATCH_ID)
-    return { ...row, controls: latch === null ? others : [...others, { kind: 'action', action: latch }] }
+    const others = row.controls.filter((c) => actionId(c) !== LATCH_ID)
+    // Unlocked beside an open door: the hub names no command for the bolt, and the page draws the one that waits.
+    const waiting = model.state === 'standby' && !others.some((c) => actionId(c) === LOCK_ID) ? [lock] : []
+    return { ...row, controls: [...waiting, ...(isJammed(model, others) ? jammed(others, retry) : others), ...(latch === null ? [] : [{ kind: 'action' as const, action: latch }])] }
   })
 }
 
-function controlRows(model: HeroModel): readonly HeroRow[] {
-  const unit = statedControl(model)?.unit ?? null
-  if (unit === null) return model.rows
-  return model.rows.map((row) => ({ ...row, controls: row.controls.map((c) => (c.kind === 'slider' || c.kind === 'number' ? { ...c, unit } : c)) }))
+/** Binary fractions make 70.628000000000001 of a conversion. */
+const clean = (value: number): number => Number(value.toFixed(6))
+const shownIn = ({ scale, offset }: Reading, value: number): number => clean(value * scale + offset)
+
+/** The number of a setting as this person reads it; `null` = the device has no such number, or the hub has not said how it reads. */
+export function settingReading(model: HeroModel, units: UnitPreference): Reading | null {
+  const reads = partKind(model) === 'control' ? (statedControl(model)?.reads ?? null) : null
+  if (reads === null) return null
+  const imperial = reads.by === 'temperature' ? units.temperature === 'fahrenheit' : units.system === 'imperial'
+  return imperial ? reads.imperial : reads.metric
+}
+
+/** What the device is sent for a value chosen in the unit it is shown in. */
+export function asReported(reading: Reading | null, id: string, value: string | number): string | number {
+  return reading === null || id !== SETTING_ID || typeof value !== 'number' ? value : clean((value - reading.offset) / reading.scale)
+}
+
+function controlRows(model: HeroModel, reading: Reading | null): readonly HeroRow[] {
+  if (reading === null) return model.rows
+  const shown = (value: number): number => shownIn(reading, value)
+  const read = (c: HeroControl): HeroControl => {
+    if (c.kind !== 'slider' && c.kind !== 'number') return c
+    const common = { value: c.value === null ? null : shown(c.value), unit: reading.unit ?? c.unit }
+    if (c.kind === 'slider') return { ...c, ...common, min: shown(c.min), max: shown(c.max), step: clean(c.step * reading.scale) }
+    return { ...c, ...common, step: c.step === null ? null : clean(c.step * reading.scale) }
+  }
+  return model.rows.map((row) => ({ ...row, controls: row.controls.map(read) }))
 }
 
 function fanRows(model: HeroModel, text: (key: string) => HeroText): readonly HeroRow[] {
   const directions = { forward: text('v2.devicePage.fan.forward'), reverse: text('v2.devicePage.fan.reverse') }
-  const rows = model.rows.map((row) => ({ ...row, controls: row.controls.map((c) => (c.kind === 'picker' && c.id === 'fan.direction' ? { ...c, optionLabels: directions } : c)) }))
+  // A fan with axes has one switch for each of them: the single one would say the same a second time.
+  const byAxis = (model.oscillation ?? []).length > 0
+  const rows = model.rows.map((row) => ({
+    ...row,
+    controls: row.controls
+      .filter((c) => !(byAxis && c.kind === 'toggle' && c.id === OSCILLATION_ID))
+      .map((c) => (c.kind === 'picker' && c.id === 'fan.direction' ? { ...c, optionLabels: directions } : c)),
+  }))
   const saved = model.gated.includes('page.fan') ? [] : (statedSavedPresets(model) ?? [])
   if (saved.length === 0) return rows
-  const controls = saved.map(({ id, name, call }): HeroControl => ({ kind: 'action', action: { id: `fan-saved.${id}`, label: { en: name, it: name }, icon: 'fan', call, emphasis: 'normal', confirm: null } }))
+  const controls = saved.map(({ id, name, call }): HeroControl => ({ kind: 'action', action: { id: `${SAVED_PRESET_PREFIX}${id}`, label: { en: name, it: name }, icon: 'fan', call, emphasis: 'normal', confirm: null } }))
   return [...rows, { id: 'fan', icon: 'fan', status: null, controls }]
 }
 
-export function withPageParts(model: HeroModel, word: Word): HeroModel {
+export function withPageParts(model: HeroModel, word: Word, units: UnitPreference = DEFAULT_UNITS): HeroModel {
   const text = (key: string): HeroText => ({ en: word(key), it: word(key) })
   switch (partKind(model)) {
     case 'light':
       return { ...model, rows: [...lightRows(model, text)] }
     case 'lock':
-      return { ...model, rows: [...lockRows(model)] }
+      return { ...model, rows: [...lockRows(model, text)] }
     case 'control':
-      return { ...model, rows: [...controlRows(model)] }
-    case 'fan': {
-      // The oscillation has its own switch, or one per axis.
-      const other = model.sideTiles.left.filter((tile) => tile.label.en !== 'Oscillation')
-      return { ...model, rows: [...fanRows(model, text)], sideTiles: { ...model.sideTiles, left: other } }
-    }
+      return { ...model, rows: [...controlRows(model, settingReading(model, units))] }
+    case 'fan':
+      return { ...model, rows: [...fanRows(model, text)] }
     default:
       return model
   }

@@ -81,11 +81,10 @@ function TimerButton({ deviceId, online, commands, ownLine }: {
 }): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const { quickRun, left, busy, start, stop, restart } = useTimedRunController(deviceId, online)
+  const { quickRun, left, busy, start, stop, restart } = useTimedRunController(deviceId, online, commands.allow)
   if (quickRun === null) return null
-  const allowed = (label: string, method: string, act: () => Promise<void>): void => {
-    void commands.allow(label, { cap: 'timed-run', method }).then((sure) => (sure ? act() : undefined))
-  }
+  const stopLabel = t('v2.accessories.timedRun.stop')
+  const stopped = (): void => void commands.allow(stopLabel, { cap: 'timed-run', method: 'cancel' }).then((sure) => (sure ? stop() : undefined))
   const runLabel = t('v2.accessories.timedRun.quickRun', { duration: quickRun.duration, unit: t(`v2.accessories.timedRun.unit.${quickRun.unit}`) })
   if (left === null) {
     const button = (
@@ -96,7 +95,7 @@ function TimerButton({ deviceId, online, commands, ownLine }: {
         icon={(ink) => <Timer size={ICON.lg} color={ink} />}
         label={runLabel}
         disabled={busy}
-        onPress={() => allowed(runLabel, 'runFor', start)}
+        onPress={() => void start()}
         testID="device-page-timer"
       />
     )
@@ -107,8 +106,8 @@ function TimerButton({ deviceId, online, commands, ownLine }: {
       <Text style={[styles.left, TABULAR, { color: colors.foreground }]} accessibilityLabel={t('v2.devicePage.timerLeft', { time: formatRemaining(left) })}>
         {formatRemaining(left)}
       </Text>
-      <Button size="xl" kind="neutral" icon={(ink) => <Square size={ICON.lg} color={ink} />} label={t('v2.accessories.timedRun.stop')} grow disabled={busy} onPress={() => allowed(t('v2.accessories.timedRun.stop'), 'cancel', stop)} testID="device-page-timer-stop" />
-      <Button size="xl" kind="neutral" icon={(ink) => <RotateCcw size={ICON.lg} color={ink} />} label={t('v2.accessories.timedRun.restart')} grow disabled={busy} onPress={() => allowed(runLabel, 'runFor', restart)} testID="device-page-timer-restart" />
+      <Button size="xl" kind="neutral" icon={(ink) => <Square size={ICON.lg} color={ink} />} label={stopLabel} grow disabled={busy} onPress={stopped} testID="device-page-timer-stop" />
+      <Button size="xl" kind="neutral" icon={(ink) => <RotateCcw size={ICON.lg} color={ink} />} label={t('v2.accessories.timedRun.restart')} grow disabled={busy} onPress={() => void restart()} testID="device-page-timer-restart" />
     </View>
   )
 }

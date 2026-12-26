@@ -10,11 +10,12 @@ import type { HeroAction, HeroControl, HeroMeasurement, HeroModel, HeroOscillati
 import { isNotReported } from '@dominevo/types/client'
 import { deviceTone, rowLit, type DeviceTone } from '../hero/device-tone.js'
 import { heroText, type HeroLocale } from '../hero/hero-view.js'
+import { levelText, optionLabel, withUnit } from './adjust-model.js'
 import { commandRule } from './command-safety.js'
-import { partKind, ROW_LABEL_KEYS } from './native-page.js'
-import { WHITE_ID } from './page-compose.js'
-import { statedLight, statedLock, statedPowerCycle, statedSince, statedSiren, type Rgb, type SirenAmount } from './page-parts.js'
-import { statedFaults, statedOfflineSince } from './stated-fields.js'
+import { partKind, ROW_LABEL_KEYS, type PartKind } from './native-page.js'
+import { LOCK_ID, SAVED_PRESET_PREFIX, SETTING_ID, WHITE_ID } from './page-compose.js'
+import { statedControl, statedLight, statedLock, statedPowerCycle, statedSince, statedSiren, type Rgb, type SirenAmount } from './page-parts.js'
+import { statedFaults, statedId, statedOfflineSince, statedVolts } from './stated-fields.js'
 
 export type HeroPill = NonNullable<HeroRow['pills']>[number]
 
@@ -110,16 +111,23 @@ const MEASURE_LABEL_KEYS: Readonly<Record<string, string>> = {
   text: 'v2.devicePage.measure.text',
 }
 
-/** The hub's side tiles name these quantities in the same words: one of the two is drawn. */
-const TILE_NAME_OF: Readonly<Record<string, string>> = {
-  temperature: 'Temperature',
-  humidity: 'Humidity',
-  power: 'Power',
-  co2: 'CO₂',
-  voc: 'VOC',
-  pm25: 'PM2.5',
-  pm10: 'PM10',
-  aqi: 'AQI',
+/** The tiles that say what the page of a kind says in its own place: the headline and its age, or a switch. */
+const KIND_SAYS: Readonly<Partial<Record<PartKind, readonly string[]>>> = {
+  lock: ['lock.state', 'since'],
+  fan: ['fan.oscillation'],
+}
+/** The facts of the hub's status line that such a page says in full further down, or beside the headline. */
+const KIND_SAYS_FACTS: Readonly<Partial<Record<PartKind, readonly string[]>>> = {
+  light: ['level', 'reading'],
+  fan: ['speed', 'temperature', 'humidity'],
+  control: ['since'],
+}
+/** A lamp and a fan are on or off by their switch, whatever else they report: a fan that is off still has a speed. */
+const SWITCHED: ReadonlySet<PartKind | null> = new Set<PartKind | null>(['light', 'fan'])
+
+/** `undefined` = the switch does not lead here; `null` = it does, and is not known. */
+function leadingSwitch(model: HeroModel): boolean | null | undefined {
+  return SWITCHED.has(partKind(model)) && model.ownPower !== null && model.state !== 'offline' && model.state !== 'alert' ? model.ownPower.on : undefined
 }
 
 /** Rows that repeat under one kind: each says its own name and value. */
@@ -127,14 +135,11 @@ const NAMED_ROWS: ReadonlySet<string> = new Set(['circuit', 'system-mode', 'heat
 /** The timer has its own button; its row is not drawn a second time. */
 const TIMER_ROW = 'run-for'
 
+/** Not reported: never a zero, never an empty place. */
+const UNKNOWN = '—'
+
 function reported(text: HeroText, locale: HeroLocale): string | null {
   return isNotReported(text) ? null : heroText(text, locale)
-}
-
-/** The number of a reading with its unit; a unit that is a word takes a space, `°` and `%` do not. */
-export function withUnit(value: string, unit: string | null): string {
-  if (unit === null || unit === '') return value
-  return /^[°%]/.test(unit) ? `${value}${unit}` : `${value} ${unit}`
 }
 
 function measured(m: HeroMeasurement, locale: HeroLocale): string | null {
@@ -187,7 +192,8 @@ function headlineMeasurement(model: HeroModel): HeroMeasurement | null {
 
 function sublineOf(model: HeroModel, headline: string, lead: HeroMeasurement | null, locale: HeroLocale): string {
   if (lead !== null) return reported(lead.word, locale) ?? ''
-  const drawnElsewhere = new Set<string>([...(model.badges.some((b) => b.id === 'battery') ? ['battery'] : []), 'link', 'air-quality', ...(model.consumption === null ? [] : ['power', 'energy'])])
+  const kind = partKind(model)
+  const drawnElsewhere = new Set<string>([...((kind === null ? undefined : KIND_SAYS_FACTS[kind]) ?? []), ...(model.badges.some((b) => b.id === 'battery') ? ['battery'] : []), 'link', 'air-quality', ...(model.consumption === null ? [] : ['power', 'energy'])])
   const caption = model.caption === undefined ? [] : [heroText(model.caption, locale)]
   const facts = model.facts.filter((f) => !drawnElsewhere.has(f.id) && !isNotReported(f.text)).map((f) => heroText(f.text, locale))
   return [...new Set([...caption, ...facts])].filter((text) => text !== '' && text !== headline).join(' · ')
@@ -214,17 +220,18 @@ function runProblemOf(model: HeroModel, locale: HeroLocale): string | null {
 }
 
 function valuesOf(model: HeroModel, rows: readonly HeroRow[], lead: HeroMeasurement | null, said: readonly string[], locale: HeroLocale): readonly ValueRow[] {
-  const spent = new Set((model.consumption?.detail ?? []).map((d) => d.label.en))
-  if (model.consumption?.kind === 'power') spent.add('Power')
-  // A control already says its own value.
-  for (const row of rows) for (const c of row.controls) if (c.kind !== 'action') spent.add(c.label.en)
-  const leadName = lead === null ? undefined : TILE_NAME_OF[lead.quantity]
-  const tiles = [...model.sideTiles.left, ...model.sideTiles.right].filter((tile) => !spent.has(tile.label.en) && tile.label.en !== leadName)
-  const named = new Set(tiles.map((tile) => tile.label.en))
-  const measurements = (model.measurements ?? []).filter((m) => {
-    const name = TILE_NAME_OF[m.quantity]
-    return m.quantity !== lead?.quantity && (name === undefined || (!named.has(name) && !spent.has(name)))
-  })
+  const kind = partKind(model)
+  // The names of what is said already: by the headline, the consumption, a control or the kind's own place.
+  const spent: ReadonlySet<string | null> = new Set([
+    ...(lead === null ? [] : [lead.quantity]),
+    ...(model.consumption?.detail ?? []).map(statedId),
+    ...(model.consumption?.kind === 'power' ? ['power'] : []),
+    ...rows.flatMap((row) => row.controls.flatMap((c) => (c.kind === 'action' ? [] : [c.id]))),
+    ...((kind === null ? undefined : KIND_SAYS[kind]) ?? []),
+  ].filter((id) => id !== null))
+  const tiles = [...model.sideTiles.left, ...model.sideTiles.right].filter((tile) => !spent.has(statedId(tile)))
+  const named = new Set(tiles.map(statedId))
+  const measurements = (model.measurements ?? []).filter((m) => !spent.has(m.quantity) && !named.has(m.quantity))
   // A row that only says something (a contact) and that nothing above has said.
   const spoken = model.rows.filter((row) => row.controls.length === 0 && (row.pills ?? []).length === 0 && !NAMED_ROWS.has(row.id) && row.placement !== 'scene' && row.id !== TIMER_ROW && !model.gated.includes(row.id))
   return [
@@ -235,11 +242,16 @@ function valuesOf(model: HeroModel, rows: readonly HeroRow[], lead: HeroMeasurem
       return value === null || said.includes(value) ? [] : [{ key: `row-${i}`, label: rowLabel(row, locale), value, at: null }]
     }),
     ...model.badges.flatMap((badge): readonly ValueRow[] => {
-      if (badge.id === 'battery') return [{ key: 'battery', label: { key: 'v2.devicePage.battery' }, value: badge.value === null ? null : `${badge.value}%`, at: null }]
+      if (badge.id === 'battery') return [{ key: 'battery', label: { key: 'v2.devicePage.battery' }, value: batteryText(badge.value, statedVolts(badge), locale), at: null }]
       if (badge.id === 'network-link') return [{ key: 'link', label: { key: 'v2.devicePage.link' }, value: linkText(badge.value, reported(badge.label, locale)), at: null }]
       return []
     }),
   ]
+}
+
+function batteryText(level: number | null, volts: number | null, locale: HeroLocale): string | null {
+  const parts = [...(level === null ? [] : [`${level}%`]), ...(volts === null ? [] : [withUnit(new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(volts), 'V')])]
+  return parts.length === 0 ? null : parts.join(PART)
 }
 
 function linkText(signal: number | null, label: string | null): string | null {
@@ -249,7 +261,7 @@ function linkText(signal: number | null, label: string | null): string | null {
 
 /** The rows with the controls this person gets on this device. */
 function offeredRows(model: HeroModel): readonly HeroRow[] {
-  const offered = (control: HeroControl): boolean => !('call' in control) || commandRule(model.role, control.call) !== 'never'
+  const offered = (control: HeroControl): boolean => !('call' in control) || commandRule(model, control.call) !== 'never'
   return model.rows.map((row) => ({ ...row, controls: model.gated.includes(row.id) ? [] : row.controls.filter(offered) }))
 }
 
@@ -301,11 +313,12 @@ function axesOf(model: HeroModel): readonly HeroOscillationAxis[] {
 /** What its device cannot take now. Only a power known to be off holds anything. */
 function heldOf(model: HeroModel, adjustments: readonly AdjustBlock[], swatches: number, axes: number): ReadonlySet<string> {
   const kind = partKind(model)
-  if (kind === 'lock') return new Set(statedLock(model)?.doorOpen === true ? ['lock.lock'] : [])
+  if (kind === 'lock') return new Set(statedLock(model)?.doorOpen === true ? [LOCK_ID] : [])
   if (model.ownPower?.on !== false || (kind !== 'light' && kind !== 'fan')) return new Set()
   const drawn = adjustments.flatMap((block) => block.controls.map((c) => c.id))
   if (kind === 'light') return new Set([...drawn.filter((id) => id === WHITE_ID), ...(swatches === 0 ? [] : [SWATCH_ID])])
-  return new Set([...drawn, ...(axes === 0 ? [] : [AXIS_ID])])
+  const saved = model.rows.flatMap((row) => row.controls.flatMap((c) => (c.kind === 'action' && c.action.id.startsWith(SAVED_PRESET_PREFIX) ? [c.action.id] : [])))
+  return new Set([...drawn, ...saved, ...(axes === 0 ? [] : [AXIS_ID])])
 }
 
 /** The linked contact of a lock: whose it is, and whether it is open. */
@@ -314,7 +327,35 @@ function doorValue(model: HeroModel, word: PageWords): readonly ValueRow[] {
   return door === null ? [] : [{ key: 'door', label: { text: door.name }, value: door.open === null ? null : word(door.open ? 'devices.open' : 'devices.closed'), at: null }]
 }
 
+/** An unlocked bolt that may be thrown waits for its door; one that is thrown already waits for nothing. */
+function waitsForDoor(model: HeroModel, rows: readonly HeroRow[]): boolean {
+  const lockable = rows.some((row) => row.controls.some((c) => c.kind === 'action' && c.action.id === LOCK_ID))
+  return partKind(model) === 'lock' && model.state === 'standby' && lockable && statedLock(model)?.doorOpen === true
+}
+
+/** The value of a setting in large words, a dash when it is empty; `null` = this is no setting, or it cannot be reached. */
+function settingText(model: HeroModel, locale: HeroLocale): string | null {
+  if (partKind(model) !== 'control' || model.state === 'offline') return null
+  const control = model.rows.flatMap((row) => row.controls).find((c) => c.kind !== 'action' && c.id === SETTING_ID)
+  switch (control?.kind) {
+    case 'slider':
+    case 'number':
+      return levelText(control.value, control.unit, locale, control.step ?? 1, statedControl(model)?.precision ?? null)
+    case 'picker':
+      return control.current === null || control.current === '' ? UNKNOWN : optionLabel(control, control.current, locale)
+    case 'text':
+      return control.value === null || control.value.trim() === '' ? UNKNOWN : control.value
+    default:
+      return null
+  }
+}
+
 type PageWords = (key: string) => string
+
+function switchText(on: boolean | null | undefined, word: PageWords): string | null {
+  if (on === undefined) return null
+  return on === null ? UNKNOWN : word(on ? 'v2.devicePage.on' : 'v2.devicePage.off')
+}
 const KEYS: PageWords = (key) => key
 
 export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords = KEYS): PageView {
@@ -322,14 +363,15 @@ export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords =
   const lead = headlineMeasurement(model)
   const kind = partKind(model)
   const stated = kind === 'siren' && model.state !== 'offline' ? statedSiren(model) : undefined
-  const headline = stated !== undefined ? heroText(stated.title, locale) : (lead === null ? null : measured(lead, locale)) ?? (lead === null || model.state === 'offline' ? heroText(model.title, locale) : '—')
+  const on = leadingSwitch(model)
+  const headline = stated !== undefined ? heroText(stated.title, locale) : settingText(model, locale) ?? switchText(on, word) ?? (lead === null ? null : measured(lead, locale)) ?? (lead === null || model.state === 'offline' ? heroText(model.title, locale) : '—')
   const subline = sublineOf(model, headline, lead, locale)
   // A siren sounds by its own button, which asks; its switch would not.
   const power = kind === 'siren' ? null : powerOf(model, rows)
   const adjustments = adjustmentsOf(rows, power, locale)
   const swatches = swatchesOf(model)
   const axes = axesOf(model)
-  const lit = rowLit(model.state)
+  const lit = on === undefined ? rowLit(model.state) : on === true
   return {
     headline,
     headlineSince: headlineSinceOf(model, lead),
@@ -349,7 +391,7 @@ export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords =
     })],
     adjustments,
     held: heldOf(model, adjustments, swatches.length, axes.length),
-    note: kind === 'lock' && statedLock(model)?.doorOpen === true && !model.gated.includes('page.lock') ? 'v2.devicePage.lock.closeDoorFirst' : null,
+    note: waitsForDoor(model, rows) ? 'v2.devicePage.lock.closeDoorFirst' : null,
     swatches,
     axes,
     siren: sirenOf(model),

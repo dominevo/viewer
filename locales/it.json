@@ -443,6 +443,7 @@
       "unknown": "Tavolozza illeggibile ({{reason}}). Uso il preset Dominevo."
     },
     "commandError": {
+      "refused": "Il dispositivo non ha eseguito il comando.",
       "notSent": "Non connesso: il comando non è stato inviato.",
       "outcomeUnknown": "Connessione persa: non si sa se il comando è stato eseguito. Controlla prima di riprovare.",
       "notSentShort": "Non inviato",
@@ -1557,7 +1558,7 @@
               "play": "Riproduci",
               "open": "Apri",
               "close": "Chiudi",
-              "lock": "Blocca",
+              "lock": "Chiudi",
               "unlock": "Sblocca",
               "arm": "Inserisci",
               "arm-home": "Inserisci — in casa",
@@ -3032,7 +3033,7 @@
       "off": "Spento",
       "dimUp": "Più luminoso",
       "dimDown": "Meno luminoso",
-      "lock": "Blocca",
+      "lock": "Chiudi",
       "unlock": "Sblocca",
       "open": "Apri",
       "close": "Chiudi",
@@ -6312,9 +6313,14 @@
         "colour": "Colore"
       },
       "lock": {
+        "lock": "Chiudi",
+        "retry": "Riprova",
         "closeDoorFirst": "Prima chiudi la porta"
       },
       "fan": {
+        "speed": "Velocità",
+        "mode": "Modalità",
+        "direction": "Direzione",
         "forward": "Estate",
         "reverse": "Inverno",
         "oscillation": "Oscillazione",

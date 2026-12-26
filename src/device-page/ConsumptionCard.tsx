@@ -4,10 +4,9 @@ import { useTranslation } from 'react-i18next'
 import type { HeroModel } from '@dominevo/types'
 
 import { heroText, type HeroLocale } from '../hero/hero-view.js'
-import { levelText } from './adjust-model.js'
+import { levelText, withUnit } from './adjust-model.js'
 import { sinceText } from './age.js'
 import { PageCard, ValueLine } from './PageCard.js'
-import { withUnit } from './page-model.js'
 
 export function ConsumptionCard({ consumption, locale, now }: {
   readonly consumption: NonNullable<HeroModel['consumption']>

@@ -443,6 +443,7 @@
       "unknown": "Palette unreadable ({{reason}}). Using the Dominevo preset."
     },
     "commandError": {
+      "refused": "The device did not carry out the command.",
       "notSent": "Not connected: the command was not sent.",
       "outcomeUnknown": "Connection lost: it is not known whether the command was carried out. Check before trying again.",
       "notSentShort": "Not sent",
@@ -6312,9 +6313,14 @@
         "colour": "Colour"
       },
       "lock": {
+        "lock": "Lock",
+        "retry": "Retry",
         "closeDoorFirst": "Close the door first"
       },
       "fan": {
+        "speed": "Speed",
+        "mode": "Mode",
+        "direction": "Direction",
         "forward": "Summer",
         "reverse": "Winter",
         "oscillation": "Oscillation",

@@ -60,7 +60,7 @@ describe('rowControls', () => {
 describe('the remote extra', () => {
   it('opens the remote screen', () => {
     mountScreen(
-      React.createElement(HeroRowBody, { deviceId: 4, name: 'TV', online: true, model: { ...base, primary: remote, extras: [] }, onOpen: () => undefined, openLabel: 'Open' }),
+      React.createElement(HeroRowBody, { deviceId: 4, name: 'TV', online: true, device: base, model: { ...base, primary: remote, extras: [] }, onOpen: () => undefined, openLabel: 'Open' }),
       { hub: {} },
     )
     fireEvent.click(screen.getByTestId('hero-row-remote-4'))
@@ -87,6 +87,7 @@ describe('an automation row', () => {
         deviceId: 4,
         name: 'Night light',
         online: true,
+        device: { type: 'automation' },
         model: { ...base, type: 'automation', primary: run, extras: [enabled(true)] },
         onOpen: () => undefined,
         openLabel: 'Open',
@@ -103,7 +104,7 @@ describe('the fallback control', () => {
   const fallback = React.createElement('span', { 'data-testid': 'legacy-control' })
   const mount = (model: HeroRowModel): void => {
     mountScreen(
-      React.createElement(HeroRowBody, { deviceId: 4, name: 'Plug', online: true, model, fallbackControl: fallback, onOpen: () => undefined, openLabel: 'Open' }),
+      React.createElement(HeroRowBody, { deviceId: 4, name: 'Plug', online: true, device: base, model, fallbackControl: fallback, onOpen: () => undefined, openLabel: 'Open' }),
       { hub: {} },
     )
   }
@@ -126,7 +127,7 @@ describe('the fallback control', () => {
 describe('the row opens the device', () => {
   const mount = (onOpen: () => void, model: HeroRowModel, controlKind: AccessoryControlKind = 'none'): void => {
     mountScreen(
-      React.createElement(HeroRowBody, { deviceId: 4, name: 'TV', online: true, model, controlKind, onOpen, openLabel: 'Open TV' }),
+      React.createElement(HeroRowBody, { deviceId: 4, name: 'TV', online: true, device: base, model, controlKind, onOpen, openLabel: 'Open TV' }),
       { hub: {} },
     )
   }

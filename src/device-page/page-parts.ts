@@ -94,8 +94,8 @@ export function statedLight(model: HeroModel): LightPart | undefined {
 }
 
 export interface LockPart {
-  /** The contact linked as this lock's door; `open` is `null` when it has not said. */
-  readonly door: { readonly name: string; readonly open: boolean | null } | null
+  /** The contact linked as this lock's door, when this person may see it; `open` is `null` when it has not said. */
+  readonly door: { readonly deviceId: number | null; readonly name: string; readonly open: boolean | null } | null
   readonly doorOpen: boolean
   readonly latch: HeroAction | null
 }
@@ -109,18 +109,40 @@ export function statedLock(model: HeroModel): LockPart | undefined {
   if (door === null) return { door, doorOpen, latch }
   const name = get(door, 'name')
   const open = get(door, 'open')
-  return typeof name === 'string' && (open === null || typeof open === 'boolean') ? { door: { name, open }, doorOpen, latch } : undefined
+  const deviceId = get(door, 'deviceId')
+  return typeof name === 'string' && (open === null || typeof open === 'boolean') ? { door: { deviceId: isNumber(deviceId) ? deviceId : null, name, open }, doorOpen, latch } : undefined
 }
 
-export interface ControlPart {
+/** How the device's own number is shown: `value * scale + offset`, in `unit`; a step takes the scale alone. */
+export interface Reading {
   readonly unit: string | null
+  readonly scale: number
+  readonly offset: number
+}
+export interface ControlPart {
+  /** One reading per choice of the person; `by` is the choice that decides. `null` = the value is not a number. */
+  readonly reads: { readonly by: 'temperature' | 'system'; readonly metric: Reading; readonly imperial: Reading } | null
+  /** The decimals it is shown with; `null` = as many as it needs. */
+  readonly precision: number | null
+}
+
+const isReading = (value: unknown): value is Reading => {
+  const unit = get(value, 'unit')
+  return (unit === null || typeof unit === 'string') && isNumber(get(value, 'scale')) && get(value, 'scale') !== 0 && isNumber(get(value, 'offset'))
 }
 
 /** `undefined` also for a date or a time: the web card has their editor, this page does not. */
 export function statedControl(model: HeroModel): ControlPart | undefined {
   const part = partOf(model, 'control')
-  const unit = get(part, 'unit')
-  return get(part, 'dateTime') === null && (unit === null || typeof unit === 'string') ? { unit } : undefined
+  const reads = get(part, 'reads')
+  const stated = get(part, 'precision')
+  const precision = isNumber(stated) && stated >= 0 ? Math.min(20, Math.round(stated)) : null
+  if (get(part, 'dateTime') !== null) return undefined
+  if (reads === null) return { reads, precision }
+  const by = get(reads, 'by')
+  const metric = get(reads, 'metric')
+  const imperial = get(reads, 'imperial')
+  return (by === 'temperature' || by === 'system') && isReading(metric) && isReading(imperial) ? { reads: { by, metric, imperial }, precision } : undefined
 }
 
 export interface SavedPreset {

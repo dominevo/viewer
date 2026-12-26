@@ -13,7 +13,7 @@ import { heroText, type HeroLocale } from '../hero/hero-view.js'
 import { Check } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { CONTROL, ICON, SPACING, TABULAR, TYPOGRAPHY } from '../theme/tokens.js'
-import { levelText } from './adjust-model.js'
+import { angleText, levelText } from './adjust-model.js'
 import { ChoiceList, FieldLabel, OnOff, StepLine } from './Adjustments.js'
 import { CommandFailure } from './CommandFailure.js'
 import { ActionButtons } from './PageButtons.js'
@@ -94,7 +94,7 @@ function FanAxis({ axis, locale, commands, offline, held }: BlockProps & { reado
       <StepLine
         id={`${id}.${key}`}
         label={t(ANGLE_KEYS[key])}
-        text={levelText(step.value, ANGLE_UNIT, i18n.language)}
+        text={angleText(step.value, i18n.language)}
         down={step.minus}
         up={step.plus}
         busy={false}

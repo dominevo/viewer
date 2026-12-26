@@ -31,7 +31,7 @@ describe('a plug', () => {
     expect(offered(plugOff)).toEqual([])
     expect(offered(plugGated)).toEqual([])
     expect(pageView(plugGated, 'en')).toMatchObject({ power: null, timer: false })
-    expect(commandRule(null, { cap: 'switch', method: 'powerCycle' })).toBe('ask')
+    expect(commandRule({ type: 'switch', role: null }, { cap: 'switch', method: 'powerCycle' })).toBe('ask')
   })
 
   it('says since when it is on or off, never for a state it does not know', () => {

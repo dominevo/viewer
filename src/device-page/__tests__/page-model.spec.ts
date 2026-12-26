@@ -1,11 +1,12 @@
 /** Every part of the hub's model has one place on the page, and is said once. */
 import { describe, expect, it } from 'vitest'
 import type { HeroModel } from '@dominevo/types'
-import { linkedAction, pageView, withUnit, type PageView } from '../page-model.js'
+import { withUnit } from '../adjust-model.js'
+import { linkedAction, pageView, type PageView } from '../page-model.js'
 import { callWithValue } from '../hero-args.js'
 import { fitsSegments, isStepped, levelText, pickerOptions } from '../adjust-model.js'
 import { ageOf } from '../age.js'
-import { automation, cover, failedAutomation, garage, heater, heatPump, humidifier, sensor, tx, unknownHeater, vacuum, waterHeater } from '../fixtures/device-models.js'
+import { automation, cover, failedAutomation, garage, heater, heatPump, humidifier, sensor, tx, unknownHeater, vacuum, waterHeater, named } from '../fixtures/device-models.js'
 
 const valueNames = (view: PageView): readonly string[] => view.values.map((v) => ('text' in v.label ? v.label.text : v.label.key))
 
@@ -71,7 +72,7 @@ describe('pageView', () => {
   })
 
   it('does not repeat in the values what the consumption already says', () => {
-    const twice: HeroModel = { ...heater, sideTiles: { left: [{ label: tx('Energy'), value: tx('42 kWh') }], right: [{ label: tx('Power'), value: tx('1180 W') }] } }
+    const twice: HeroModel = { ...heater, sideTiles: { left: [named('energy', { label: tx('Energy'), value: tx('42 kWh') })], right: [named('power', { label: tx('Power'), value: tx('1180 W') })] } }
     expect(valueNames(pageView(twice, 'en'))).toEqual([])
   })
 })

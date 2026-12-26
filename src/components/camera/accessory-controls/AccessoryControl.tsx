@@ -67,7 +67,7 @@ export function PrimaryControl({
     case 'brightness':
       return <BrightnessControl {...common} extras={extras} />
     case 'switch':
-      return <SwitchControl {...common} extras={extras} />
+      return <SwitchControl {...common} device={device} extras={extras} />
     case 'button':
       return <ButtonControl {...common} />
     case 'media-player':
@@ -151,11 +151,11 @@ export function AccessoryControl({ device, leading = null }: AccessoryControlWit
     items: (
       <>
         {showLeading ? leading : null}
-        {showTimedRun ? <TimedRunItems deviceId={device.id} online={device.online} /> : null}
+        {showTimedRun ? <TimedRunItems deviceId={device.id} online={device.online} device={device} /> : null}
         {showMotion ? <MotionTriggerToggle deviceId={device.id} online={device.online} iconOnly /> : null}
       </>
     ),
-    after: showTimedRun ? <TimedRunTime deviceId={device.id} online={device.online} /> : null,
+    after: showTimedRun ? <TimedRunTime deviceId={device.id} online={device.online} device={device} /> : null,
   }
   const primary = showPrimary && pick.kind !== 'none'
   if (primary && GROUPING_KINDS.has(pick.kind)) return <PrimaryControl device={device} extras={extras} />

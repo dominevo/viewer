@@ -14,15 +14,15 @@ import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { SAMPLE_MODELS } from './device-models.js'
-import { KIND_SAMPLES } from './kind-models.js'
+import { kindSamples } from './kind-models.js'
 import { seedDevicePage } from './seed-device-page.js'
 
 const noop = (): void => undefined
 
-const SAMPLES: ReadonlyMap<string, HeroModel> = new Map([...Object.entries(SAMPLE_MODELS), ...Object.entries(KIND_SAMPLES)])
+const SAMPLES: ReadonlyMap<string, HeroModel> = new Map([...Object.entries(SAMPLE_MODELS), ...kindSamples()])
 
 export interface DevicePageShotScreenProps {
-  /** A name of `SAMPLE_MODELS` or `KIND_SAMPLES`; any other name draws the page before the hub has answered. */
+  /** A name of `SAMPLE_MODELS` or `KIND_SAMPLE_NAMES`; any other name draws the page before the hub has answered. */
   readonly sample: string
   readonly width: number | null
   readonly admin: boolean

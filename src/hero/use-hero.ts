@@ -17,10 +17,11 @@ import type { HeroAction, HeroCall, HeroModel, HeroRowModel } from '@dominevo/ty
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capQuery } from '../data/cap-query.js'
 import { useCapMutator } from '../data/use-accessory-controls.js'
+import { useSirenQuestion, type NamedDevice } from '../hooks/use-siren-question.js'
 import { log } from '../lib/logger.js'
 import { RECONCILE_MS } from '../data/reconcile.js'
 import { parseHeroModel, parseHeroRowModels } from './hero-parse.js'
-import { capRouterKey } from './hero-view.js'
+import { capRouterKey, heroText, type HeroLocale } from './hero-view.js'
 
 /** The hub accepts at most this many ids per `getRowModels`. */
 export const HERO_ROW_MODELS_MAX = 500
@@ -116,6 +117,7 @@ export interface HeroCaller {
   readonly runValue: (call: { cap: string; method: string; valueArg: string }, value: string | number) => Promise<void>
 }
 
+/** The bare sender: whoever uses it asks what has to be asked itself (the device page). A row takes `useRowHeroCaller`. */
 export function useHeroCaller(deviceId: number): HeroCaller {
   const mutator = useCapMutator(deviceId)
   const queryClient = useQueryClient()
@@ -140,4 +142,14 @@ export function useHeroCaller(deviceId: number): HeroCaller {
     [mutator, reread],
   )
   return { pending: mutator.pending, error: mutator.error, runAction, runCall, refresh: reread, runValue }
+}
+
+/** The sender of a device row: an action that makes a siren sound is asked for first. */
+export function useRowHeroCaller(deviceId: number, device: NamedDevice, locale: HeroLocale): HeroCaller {
+  const caller = useHeroCaller(deviceId)
+  const mayRun = useSirenQuestion(device)
+  const runAction = async (action: HeroAction): Promise<void> => {
+    if (await mayRun(heroText(action.label, locale), action.call)) await caller.runAction(action)
+  }
+  return { ...caller, runAction }
 }

@@ -10,6 +10,7 @@ import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import type { HeroModel } from '@dominevo/types'
 
+import { useUnitPreference } from '../account/use-unit-preference.js'
 import { CatalogIcon } from '../components/CatalogIcon.js'
 import { Row, type RowProps } from '../components/ui/Row.js'
 import { Section } from '../components/ui/Section.js'
@@ -27,8 +28,9 @@ import { Adjustments } from './Adjustments.js'
 import { sinceText, useClock } from './age.js'
 import { ConsumptionCard } from './ConsumptionCard.js'
 import { ColorSwatches, FanAxes, SirenBlock } from './KindBlocks.js'
-import { withPageParts } from './page-compose.js'
+import { settingReading, withPageParts } from './page-compose.js'
 import { DayChartCard } from './history/charts/DayChartCard.js'
+import { partKind } from './native-page.js'
 import { PageArtwork } from './PageArtwork.js'
 import { ActionButtons, PowerButtons } from './PageButtons.js'
 import { PageCard, ValueLine } from './PageCard.js'
@@ -73,8 +75,10 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
   const { colors } = useTheme()
   const locale = heroLocale(i18n.language)
   const now = useClock()
-  const composed = useMemo(() => withPageParts(model, (key) => t(key)), [model, t])
-  const commands = usePageCommands({ model: composed, name: deviceName, active })
+  const units = useUnitPreference(partKind(model) === 'control')
+  const composed = useMemo(() => withPageParts(model, (key) => t(key), units), [model, t, units])
+  const reading = useMemo(() => settingReading(model, units), [model, units])
+  const commands = usePageCommands({ model: composed, name: deviceName, reading, active })
   const canActuate = useCanActuate()
   const mayRemote = useHasFeature('device.remote') && canActuate && model.remote !== null && !model.gated.includes('remote')
   const view = useMemo(() => pageView(commands.shown, locale, (key) => t(key)), [commands.shown, locale, t])

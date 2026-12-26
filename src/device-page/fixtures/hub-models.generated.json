@@ -1,0 +1,9373 @@
+{
+ "now": 1800000000000,
+ "samples": {
+  "meteredPlug": {
+   "deviceId": 9125,
+   "type": "switch",
+   "role": "outlet",
+   "name": "Sample metered plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "power",
+     "icon": "zap",
+     "text": {
+      "en": "413 W",
+      "it": "413 W"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": {
+       "en": "42.18 kWh",
+       "it": "42.18 kWh"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "power",
+      "label": {
+       "en": "Power",
+       "it": "Potenza"
+      },
+      "value": {
+       "en": "413 W",
+       "it": "413 W"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": {
+    "kind": "power",
+    "watts": 412.6,
+    "detail": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": 42.18,
+      "unit": "kWh"
+     },
+     {
+      "id": "voltage",
+      "label": {
+       "en": "Voltage",
+       "it": "Tensione"
+      },
+      "value": 231.4,
+      "unit": "V"
+     },
+     {
+      "id": "current",
+      "label": {
+       "en": "Current",
+       "it": "Corrente"
+      },
+      "value": 1.86,
+      "unit": "A"
+     },
+     {
+      "id": "power-factor",
+      "label": {
+       "en": "Power factor",
+       "it": "Fattore di potenza"
+      },
+      "value": 0.96,
+      "unit": null
+     }
+    ]
+   },
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "power",
+     "reading": {
+      "value": 412.6,
+      "quantity": "power"
+     },
+     "icon": "zap",
+     "value": {
+      "en": "413",
+      "it": "413"
+     },
+     "unit": "W",
+     "band": null,
+     "level": 0.13753333333333334,
+     "word": {
+      "en": "Active",
+      "it": "Attivo"
+     },
+     "tone": "primary",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:power-meter.power"
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": {
+     "id": "switch.power-cycle",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "switch",
+      "method": "powerCycle",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "consumption",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "facts",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
+  "lamp": {
+   "deviceId": 9130,
+   "type": "light",
+   "role": null,
+   "name": "Sample lamp",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "lightbulb",
+    "tone": "warning",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "light",
+    "mode": null,
+    "level": 0.72
+   },
+   "facts": [
+    {
+     "id": "level",
+     "icon": "sun-dim",
+     "text": {
+      "en": "72%",
+      "it": "72%"
+     },
+     "tone": "primary"
+    },
+    {
+     "id": "reading",
+     "icon": "palette",
+     "text": {
+      "en": "RGB 255, 107, 107",
+      "it": "RGB 255, 107, 107"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "brightness.level",
+      "label": {
+       "en": "Brightness",
+       "it": "Luminosità"
+      },
+      "value": {
+       "en": "72%",
+       "it": "72%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "brightness",
+     "placement": "scene",
+     "icon": "sun-dim",
+     "status": {
+      "en": "Brightness 72%",
+      "it": "Luminosità 72%"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "brightness.level",
+       "label": {
+        "en": "Brightness",
+        "it": "Luminosità"
+       },
+       "value": 72,
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "unit": "%",
+       "call": {
+        "cap": "brightness",
+        "method": "setBrightness",
+        "args": {}
+       },
+       "valueArg": "level"
+      }
+     ]
+    },
+    {
+     "id": "color",
+     "icon": "palette",
+     "status": {
+      "en": "RGB 255, 107, 107",
+      "it": "RGB 255, 107, 107"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.warm",
+        "label": {
+         "en": "Warm white",
+         "it": "Bianco caldo"
+        },
+        "icon": "sun",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 370
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.neutral",
+        "label": {
+         "en": "Neutral white",
+         "it": "Bianco neutro"
+        },
+        "icon": "lightbulb",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 250
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.cool",
+        "label": {
+         "en": "Cool white",
+         "it": "Bianco freddo"
+        },
+        "icon": "snowflake",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 154
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "light": {
+     "current": {
+      "r": 255,
+      "g": 107,
+      "b": 107
+     },
+     "colors": [
+      {
+       "rgb": {
+        "r": 255,
+        "g": 179,
+        "b": 92
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 179,
+           "b": 92
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 107,
+        "b": 107
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 107,
+           "b": 107
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 154,
+        "b": 213
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 154,
+           "b": 213
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 178,
+        "g": 141,
+        "b": 255
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 178,
+           "g": 141,
+           "b": 255
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 106,
+        "g": 168,
+        "b": 255
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 106,
+           "g": 168,
+           "b": 255
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 95,
+        "g": 211,
+        "b": 181
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 95,
+           "g": 211,
+           "b": 181
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 166,
+        "g": 227,
+        "b": 107
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 166,
+           "g": 227,
+           "b": 107
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 241,
+        "b": 199
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 241,
+           "b": 199
+          }
+         }
+        }
+       }
+      }
+     ],
+     "white": {
+      "kelvin": null,
+      "min": 2700,
+      "max": 6500,
+      "step": 100,
+      "call": {
+       "cap": "color",
+       "method": "setColor",
+       "args": {
+        "color": {
+         "mode": "mired"
+        }
+       }
+      },
+      "valueArg": "color.colorTemperature"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "state",
+     "cap": "brightness"
+    },
+    {
+     "partId": "facts",
+     "cap": "brightness"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "brightness"
+    },
+    {
+     "partId": "scene",
+     "cap": "brightness"
+    },
+    {
+     "partId": "brightness",
+     "cap": "brightness"
+    },
+    {
+     "partId": "facts",
+     "cap": "color"
+    },
+    {
+     "partId": "color",
+     "cap": "color"
+    }
+   ]
+  },
+  "lampWhite": {
+   "deviceId": 9136,
+   "type": "light",
+   "role": null,
+   "name": "Sample lamp",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "lightbulb",
+    "tone": "warning",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "light",
+    "mode": null,
+    "level": 0.72
+   },
+   "facts": [
+    {
+     "id": "level",
+     "icon": "sun-dim",
+     "text": {
+      "en": "72%",
+      "it": "72%"
+     },
+     "tone": "primary"
+    },
+    {
+     "id": "reading",
+     "icon": "palette",
+     "text": {
+      "en": "2703 K",
+      "it": "2703 K"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "brightness.level",
+      "label": {
+       "en": "Brightness",
+       "it": "Luminosità"
+      },
+      "value": {
+       "en": "72%",
+       "it": "72%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "brightness",
+     "placement": "scene",
+     "icon": "sun-dim",
+     "status": {
+      "en": "Brightness 72%",
+      "it": "Luminosità 72%"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "brightness.level",
+       "label": {
+        "en": "Brightness",
+        "it": "Luminosità"
+       },
+       "value": 72,
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "unit": "%",
+       "call": {
+        "cap": "brightness",
+        "method": "setBrightness",
+        "args": {}
+       },
+       "valueArg": "level"
+      }
+     ]
+    },
+    {
+     "id": "color",
+     "icon": "palette",
+     "status": {
+      "en": "2703 K",
+      "it": "2703 K"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.warm",
+        "label": {
+         "en": "Warm white",
+         "it": "Bianco caldo"
+        },
+        "icon": "sun",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 370
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.neutral",
+        "label": {
+         "en": "Neutral white",
+         "it": "Bianco neutro"
+        },
+        "icon": "lightbulb",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 250
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.cool",
+        "label": {
+         "en": "Cool white",
+         "it": "Bianco freddo"
+        },
+        "icon": "snowflake",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 154
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "light": {
+     "current": {
+      "r": 255,
+      "g": 200,
+      "b": 120
+     },
+     "colors": [
+      {
+       "rgb": {
+        "r": 255,
+        "g": 179,
+        "b": 92
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 179,
+           "b": 92
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 107,
+        "b": 107
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 107,
+           "b": 107
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 154,
+        "b": 213
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 154,
+           "b": 213
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 178,
+        "g": 141,
+        "b": 255
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 178,
+           "g": 141,
+           "b": 255
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 106,
+        "g": 168,
+        "b": 255
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 106,
+           "g": 168,
+           "b": 255
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 95,
+        "g": 211,
+        "b": 181
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 95,
+           "g": 211,
+           "b": 181
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 166,
+        "g": 227,
+        "b": 107
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 166,
+           "g": 227,
+           "b": 107
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 241,
+        "b": 199
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 241,
+           "b": 199
+          }
+         }
+        }
+       }
+      }
+     ],
+     "white": {
+      "kelvin": 2703,
+      "min": 2700,
+      "max": 6500,
+      "step": 100,
+      "call": {
+       "cap": "color",
+       "method": "setColor",
+       "args": {
+        "color": {
+         "mode": "mired"
+        }
+       }
+      },
+      "valueArg": "color.colorTemperature"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "state",
+     "cap": "brightness"
+    },
+    {
+     "partId": "facts",
+     "cap": "brightness"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "brightness"
+    },
+    {
+     "partId": "scene",
+     "cap": "brightness"
+    },
+    {
+     "partId": "brightness",
+     "cap": "brightness"
+    },
+    {
+     "partId": "facts",
+     "cap": "color"
+    },
+    {
+     "partId": "color",
+     "cap": "color"
+    }
+   ]
+  },
+  "lampOff": {
+   "deviceId": 9131,
+   "type": "light",
+   "role": null,
+   "name": "Sample lamp",
+   "state": "off",
+   "stateAssumed": false,
+   "look": {
+    "icon": "lightbulb",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "light",
+    "mode": null,
+    "level": 0.72
+   },
+   "facts": [
+    {
+     "id": "level",
+     "icon": "sun-dim",
+     "text": {
+      "en": "72%",
+      "it": "72%"
+     },
+     "tone": "primary"
+    },
+    {
+     "id": "reading",
+     "icon": "palette",
+     "text": {
+      "en": "RGB 255, 107, 107",
+      "it": "RGB 255, 107, 107"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "brightness.level",
+      "label": {
+       "en": "Brightness",
+       "it": "Luminosità"
+      },
+      "value": {
+       "en": "72%",
+       "it": "72%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Off",
+    "it": "Spento"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": false,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "brightness",
+     "placement": "scene",
+     "icon": "sun-dim",
+     "status": {
+      "en": "Brightness 72%",
+      "it": "Luminosità 72%"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "brightness.level",
+       "label": {
+        "en": "Brightness",
+        "it": "Luminosità"
+       },
+       "value": 72,
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "unit": "%",
+       "call": {
+        "cap": "brightness",
+        "method": "setBrightness",
+        "args": {}
+       },
+       "valueArg": "level",
+       "inactive": true
+      }
+     ]
+    },
+    {
+     "id": "color",
+     "icon": "palette",
+     "status": {
+      "en": "RGB 255, 107, 107",
+      "it": "RGB 255, 107, 107"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.warm",
+        "label": {
+         "en": "Warm white",
+         "it": "Bianco caldo"
+        },
+        "icon": "sun",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 370
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.neutral",
+        "label": {
+         "en": "Neutral white",
+         "it": "Bianco neutro"
+        },
+        "icon": "lightbulb",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 250
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.cool",
+        "label": {
+         "en": "Cool white",
+         "it": "Bianco freddo"
+        },
+        "icon": "snowflake",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 154
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "light": {
+     "current": {
+      "r": 255,
+      "g": 107,
+      "b": 107
+     },
+     "colors": [
+      {
+       "rgb": {
+        "r": 255,
+        "g": 179,
+        "b": 92
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 179,
+           "b": 92
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 107,
+        "b": 107
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 107,
+           "b": 107
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 154,
+        "b": 213
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 154,
+           "b": 213
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 178,
+        "g": 141,
+        "b": 255
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 178,
+           "g": 141,
+           "b": 255
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 106,
+        "g": 168,
+        "b": 255
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 106,
+           "g": 168,
+           "b": 255
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 95,
+        "g": 211,
+        "b": 181
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 95,
+           "g": 211,
+           "b": 181
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 166,
+        "g": 227,
+        "b": 107
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 166,
+           "g": 227,
+           "b": 107
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 241,
+        "b": 199
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 241,
+           "b": 199
+          }
+         }
+        }
+       }
+      }
+     ],
+     "white": {
+      "kelvin": null,
+      "min": 2700,
+      "max": 6500,
+      "step": 100,
+      "call": {
+       "cap": "color",
+       "method": "setColor",
+       "args": {
+        "color": {
+         "mode": "mired"
+        }
+       }
+      },
+      "valueArg": "color.colorTemperature"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "state",
+     "cap": "brightness"
+    },
+    {
+     "partId": "facts",
+     "cap": "brightness"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "brightness"
+    },
+    {
+     "partId": "scene",
+     "cap": "brightness"
+    },
+    {
+     "partId": "brightness",
+     "cap": "brightness"
+    },
+    {
+     "partId": "facts",
+     "cap": "color"
+    },
+    {
+     "partId": "color",
+     "cap": "color"
+    }
+   ]
+  },
+  "lampUnknown": {
+   "deviceId": 9132,
+   "type": "light",
+   "role": null,
+   "name": "Sample lamp",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "lightbulb",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "light",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": null,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "brightness",
+     "placement": "scene",
+     "icon": "sun-dim",
+     "status": null,
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "brightness.level",
+       "label": {
+        "en": "Brightness",
+        "it": "Luminosità"
+       },
+       "value": null,
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "unit": "%",
+       "call": {
+        "cap": "brightness",
+        "method": "setBrightness",
+        "args": {}
+       },
+       "valueArg": "level"
+      }
+     ]
+    },
+    {
+     "id": "color",
+     "icon": "palette",
+     "status": null,
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.warm",
+        "label": {
+         "en": "Warm white",
+         "it": "Bianco caldo"
+        },
+        "icon": "sun",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 370
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.neutral",
+        "label": {
+         "en": "Neutral white",
+         "it": "Bianco neutro"
+        },
+        "icon": "lightbulb",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 250
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.cool",
+        "label": {
+         "en": "Cool white",
+         "it": "Bianco freddo"
+        },
+        "icon": "snowflake",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 154
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "powerCycle": null,
+    "light": {
+     "current": null,
+     "colors": [
+      {
+       "rgb": {
+        "r": 255,
+        "g": 179,
+        "b": 92
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 179,
+           "b": 92
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 107,
+        "b": 107
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 107,
+           "b": 107
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 154,
+        "b": 213
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 154,
+           "b": 213
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 178,
+        "g": 141,
+        "b": 255
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 178,
+           "g": 141,
+           "b": 255
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 106,
+        "g": 168,
+        "b": 255
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 106,
+           "g": 168,
+           "b": 255
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 95,
+        "g": 211,
+        "b": 181
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 95,
+           "g": 211,
+           "b": 181
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 166,
+        "g": 227,
+        "b": 107
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 166,
+           "g": 227,
+           "b": 107
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 241,
+        "b": 199
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 241,
+           "b": 199
+          }
+         }
+        }
+       }
+      }
+     ],
+     "white": {
+      "kelvin": null,
+      "min": 2700,
+      "max": 6500,
+      "step": 100,
+      "call": {
+       "cap": "color",
+       "method": "setColor",
+       "args": {
+        "color": {
+         "mode": "mired"
+        }
+       }
+      },
+      "valueArg": "color.colorTemperature"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "brightness",
+     "cap": "brightness"
+    },
+    {
+     "partId": "color",
+     "cap": "color"
+    }
+   ]
+  },
+  "lampOffline": {
+   "deviceId": 9133,
+   "type": "light",
+   "role": null,
+   "name": "Sample lamp",
+   "state": "offline",
+   "stateAssumed": false,
+   "look": {
+    "icon": "wifi-off",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "light",
+    "mode": null,
+    "level": 0.72
+   },
+   "facts": [
+    {
+     "id": "level",
+     "icon": "sun-dim",
+     "text": {
+      "en": "72%",
+      "it": "72%"
+     },
+     "tone": "primary"
+    },
+    {
+     "id": "reading",
+     "icon": "palette",
+     "text": {
+      "en": "RGB 255, 107, 107",
+      "it": "RGB 255, 107, 107"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "brightness.level",
+      "label": {
+       "en": "Brightness",
+       "it": "Luminosità"
+      },
+      "value": {
+       "en": "72%",
+       "it": "72%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Offline",
+    "it": "Non raggiungibile"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "brightness",
+     "placement": "scene",
+     "icon": "sun-dim",
+     "status": {
+      "en": "Brightness 72%",
+      "it": "Luminosità 72%"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "brightness.level",
+       "label": {
+        "en": "Brightness",
+        "it": "Luminosità"
+       },
+       "value": 72,
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "unit": "%",
+       "call": {
+        "cap": "brightness",
+        "method": "setBrightness",
+        "args": {}
+       },
+       "valueArg": "level"
+      }
+     ]
+    },
+    {
+     "id": "color",
+     "icon": "palette",
+     "status": {
+      "en": "RGB 255, 107, 107",
+      "it": "RGB 255, 107, 107"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.warm",
+        "label": {
+         "en": "Warm white",
+         "it": "Bianco caldo"
+        },
+        "icon": "sun",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 370
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.neutral",
+        "label": {
+         "en": "Neutral white",
+         "it": "Bianco neutro"
+        },
+        "icon": "lightbulb",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 250
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.cool",
+        "label": {
+         "en": "Cool white",
+         "it": "Bianco freddo"
+        },
+        "icon": "snowflake",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 154
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "light": {
+     "current": {
+      "r": 255,
+      "g": 107,
+      "b": 107
+     },
+     "colors": [
+      {
+       "rgb": {
+        "r": 255,
+        "g": 179,
+        "b": 92
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 179,
+           "b": 92
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 107,
+        "b": 107
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 107,
+           "b": 107
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 154,
+        "b": 213
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 154,
+           "b": 213
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 178,
+        "g": 141,
+        "b": 255
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 178,
+           "g": 141,
+           "b": 255
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 106,
+        "g": 168,
+        "b": 255
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 106,
+           "g": 168,
+           "b": 255
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 95,
+        "g": 211,
+        "b": 181
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 95,
+           "g": 211,
+           "b": 181
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 166,
+        "g": 227,
+        "b": 107
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 166,
+           "g": 227,
+           "b": 107
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 241,
+        "b": 199
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 241,
+           "b": 199
+          }
+         }
+        }
+       }
+      }
+     ],
+     "white": {
+      "kelvin": null,
+      "min": 2700,
+      "max": 6500,
+      "step": 100,
+      "call": {
+       "cap": "color",
+       "method": "setColor",
+       "args": {
+        "color": {
+         "mode": "mired"
+        }
+       }
+      },
+      "valueArg": "color.colorTemperature"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "state",
+     "cap": "brightness"
+    },
+    {
+     "partId": "facts",
+     "cap": "brightness"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "brightness"
+    },
+    {
+     "partId": "scene",
+     "cap": "brightness"
+    },
+    {
+     "partId": "brightness",
+     "cap": "brightness"
+    },
+    {
+     "partId": "facts",
+     "cap": "color"
+    },
+    {
+     "partId": "color",
+     "cap": "color"
+    }
+   ]
+  },
+  "lampGated": {
+   "deviceId": 9134,
+   "type": "light",
+   "role": null,
+   "name": "Sample lamp",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "lightbulb",
+    "tone": "warning",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "light",
+    "mode": null,
+    "level": 0.72
+   },
+   "facts": [
+    {
+     "id": "level",
+     "icon": "sun-dim",
+     "text": {
+      "en": "72%",
+      "it": "72%"
+     },
+     "tone": "primary"
+    },
+    {
+     "id": "reading",
+     "icon": "palette",
+     "text": {
+      "en": "RGB 255, 107, 107",
+      "it": "RGB 255, 107, 107"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "brightness.level",
+      "label": {
+       "en": "Brightness",
+       "it": "Luminosità"
+      },
+      "value": {
+       "en": "72%",
+       "it": "72%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "brightness",
+     "placement": "scene",
+     "icon": "sun-dim",
+     "status": {
+      "en": "Brightness 72%",
+      "it": "Luminosità 72%"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "brightness.level",
+       "label": {
+        "en": "Brightness",
+        "it": "Luminosità"
+       },
+       "value": 72,
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "unit": "%",
+       "call": {
+        "cap": "brightness",
+        "method": "setBrightness",
+        "args": {}
+       },
+       "valueArg": "level"
+      }
+     ]
+    },
+    {
+     "id": "color",
+     "icon": "palette",
+     "status": {
+      "en": "RGB 255, 107, 107",
+      "it": "RGB 255, 107, 107"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.warm",
+        "label": {
+         "en": "Warm white",
+         "it": "Bianco caldo"
+        },
+        "icon": "sun",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 370
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.neutral",
+        "label": {
+         "en": "Neutral white",
+         "it": "Bianco neutro"
+        },
+        "icon": "lightbulb",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 250
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "color.cool",
+        "label": {
+         "en": "Cool white",
+         "it": "Bianco freddo"
+        },
+        "icon": "snowflake",
+        "call": {
+         "cap": "color",
+         "method": "setColor",
+         "args": {
+          "color": {
+           "mode": "mired",
+           "colorTemperature": 154
+          }
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "light": {
+     "current": {
+      "r": 255,
+      "g": 107,
+      "b": 107
+     },
+     "colors": [
+      {
+       "rgb": {
+        "r": 255,
+        "g": 179,
+        "b": 92
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 179,
+           "b": 92
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 107,
+        "b": 107
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 107,
+           "b": 107
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 154,
+        "b": 213
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 154,
+           "b": 213
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 178,
+        "g": 141,
+        "b": 255
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 178,
+           "g": 141,
+           "b": 255
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 106,
+        "g": 168,
+        "b": 255
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 106,
+           "g": 168,
+           "b": 255
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 95,
+        "g": 211,
+        "b": 181
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 95,
+           "g": 211,
+           "b": 181
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 166,
+        "g": 227,
+        "b": 107
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 166,
+           "g": 227,
+           "b": 107
+          }
+         }
+        }
+       }
+      },
+      {
+       "rgb": {
+        "r": 255,
+        "g": 241,
+        "b": 199
+       },
+       "call": {
+        "cap": "color",
+        "method": "setColor",
+        "args": {
+         "color": {
+          "mode": "rgb",
+          "rgb": {
+           "r": 255,
+           "g": 241,
+           "b": 199
+          }
+         }
+        }
+       }
+      }
+     ],
+     "white": {
+      "kelvin": null,
+      "min": 2700,
+      "max": 6500,
+      "step": 100,
+      "call": {
+       "cap": "color",
+       "method": "setColor",
+       "args": {
+        "color": {
+         "mode": "mired"
+        }
+       }
+      },
+      "valueArg": "color.colorTemperature"
+     }
+    }
+   },
+   "gated": [
+    "page.light",
+    "own-power",
+    "timed-run",
+    "brightness",
+    "color",
+    "run-for"
+   ],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "state",
+     "cap": "brightness"
+    },
+    {
+     "partId": "facts",
+     "cap": "brightness"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "brightness"
+    },
+    {
+     "partId": "scene",
+     "cap": "brightness"
+    },
+    {
+     "partId": "brightness",
+     "cap": "brightness"
+    },
+    {
+     "partId": "facts",
+     "cap": "color"
+    },
+    {
+     "partId": "color",
+     "cap": "color"
+    }
+   ]
+  },
+  "lock": {
+   "deviceId": 9140,
+   "type": "lock",
+   "role": null,
+   "name": "Sample lock",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "lock",
+    "state": "locked"
+   },
+   "look": {
+    "icon": "lock",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "lock",
+    "mode": "closed",
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "lock.state",
+      "label": {
+       "en": "Door",
+       "it": "Porta"
+      },
+      "value": {
+       "en": "Locked",
+       "it": "Chiusa"
+      }
+     },
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Locked",
+    "it": "Chiusa"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 64,
+     "label": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "volts": 5.62
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "Access",
+    "it": "Accessi"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "lock",
+     "placement": "scene",
+     "icon": "lock",
+     "status": {
+      "en": "Locked · 40 min ago",
+      "it": "Chiusa · 40 min fa"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.unlock",
+        "label": {
+         "en": "Unlock",
+         "it": "Apri"
+        },
+        "icon": "lock-open",
+        "call": {
+         "cap": "lock-control",
+         "method": "unlock",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": "unlock"
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.open",
+        "label": {
+         "en": "Open latch",
+         "it": "Apri il chiavistello"
+        },
+        "icon": "door-open",
+        "call": {
+         "cap": "lock-control",
+         "method": "open",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "unlock"
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "lock": {
+     "door": {
+      "deviceId": 9149,
+      "name": "Sample contact",
+      "open": false
+     },
+     "doorOpen": false,
+     "latch": {
+      "id": "lock.open",
+      "label": {
+       "en": "Open latch",
+       "it": "Apri il chiavistello"
+      },
+      "icon": "door-open",
+      "call": {
+       "cap": "lock-control",
+       "method": "open",
+       "args": {}
+      },
+      "emphasis": "normal",
+      "confirm": "press"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "state",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "lock",
+     "cap": "lock-control"
+    }
+   ]
+  },
+  "lockedOpenDoor": {
+   "deviceId": 9146,
+   "type": "lock",
+   "role": null,
+   "name": "Sample lock",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "lock",
+    "state": "locked"
+   },
+   "look": {
+    "icon": "lock",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "lock",
+    "mode": "closed",
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "lock.state",
+      "label": {
+       "en": "Door",
+       "it": "Porta"
+      },
+      "value": {
+       "en": "Locked",
+       "it": "Chiusa"
+      }
+     },
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Locked",
+    "it": "Chiusa"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 64,
+     "label": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "volts": 5.62
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "Access",
+    "it": "Accessi"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "lock",
+     "placement": "scene",
+     "icon": "lock",
+     "status": {
+      "en": "Locked · 40 min ago",
+      "it": "Chiusa · 40 min fa"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.unlock",
+        "label": {
+         "en": "Unlock",
+         "it": "Apri"
+        },
+        "icon": "lock-open",
+        "call": {
+         "cap": "lock-control",
+         "method": "unlock",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": "unlock"
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.open",
+        "label": {
+         "en": "Open latch",
+         "it": "Apri il chiavistello"
+        },
+        "icon": "door-open",
+        "call": {
+         "cap": "lock-control",
+         "method": "open",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "unlock"
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "lock": {
+     "door": {
+      "deviceId": 9149,
+      "name": "Sample contact",
+      "open": true
+     },
+     "doorOpen": true,
+     "latch": {
+      "id": "lock.open",
+      "label": {
+       "en": "Open latch",
+       "it": "Apri il chiavistello"
+      },
+      "icon": "door-open",
+      "call": {
+       "cap": "lock-control",
+       "method": "open",
+       "args": {}
+      },
+      "emphasis": "normal",
+      "confirm": "press"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "state",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "lock",
+     "cap": "lock-control"
+    }
+   ]
+  },
+  "lockOpenDoor": {
+   "deviceId": 9141,
+   "type": "lock",
+   "role": null,
+   "name": "Sample lock",
+   "state": "standby",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "lock",
+    "state": "unlocked"
+   },
+   "look": {
+    "icon": "lock-open",
+    "tone": "warning",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "lock",
+    "mode": "open",
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "lock.state",
+      "label": {
+       "en": "Door",
+       "it": "Porta"
+      },
+      "value": {
+       "en": "Unlocked",
+       "it": "Aperta"
+      }
+     },
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Unlocked",
+    "it": "Aperta"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 64,
+     "label": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "volts": 5.62
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "Access",
+    "it": "Accessi"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "lock",
+     "placement": "scene",
+     "icon": "lock-open",
+     "status": {
+      "en": "Unlocked · 40 min ago",
+      "it": "Aperta · 40 min fa"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.lock",
+        "label": {
+         "en": "Lock",
+         "it": "Chiudi"
+        },
+        "icon": "lock",
+        "call": {
+         "cap": "lock-control",
+         "method": "lock",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.open",
+        "label": {
+         "en": "Open latch",
+         "it": "Apri il chiavistello"
+        },
+        "icon": "door-open",
+        "call": {
+         "cap": "lock-control",
+         "method": "open",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "unlock"
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "lock": {
+     "door": {
+      "deviceId": 9149,
+      "name": "Sample contact",
+      "open": true
+     },
+     "doorOpen": true,
+     "latch": {
+      "id": "lock.open",
+      "label": {
+       "en": "Open latch",
+       "it": "Apri il chiavistello"
+      },
+      "icon": "door-open",
+      "call": {
+       "cap": "lock-control",
+       "method": "open",
+       "args": {}
+      },
+      "emphasis": "normal",
+      "confirm": "press"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "state",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "lock",
+     "cap": "lock-control"
+    }
+   ]
+  },
+  "lockSaysOpen": {
+   "deviceId": 9147,
+   "type": "lock",
+   "role": null,
+   "name": "Sample lock",
+   "state": "standby",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "lock",
+    "state": "unlocked"
+   },
+   "look": {
+    "icon": "lock-open",
+    "tone": "warning",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "lock",
+    "mode": "open",
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "lock.state",
+      "label": {
+       "en": "Door",
+       "it": "Porta"
+      },
+      "value": {
+       "en": "Door open",
+       "it": "Porta aperta"
+      }
+     },
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Door open",
+    "it": "Porta aperta"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 64,
+     "label": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "volts": 5.62
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "Access",
+    "it": "Accessi"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "lock",
+     "placement": "scene",
+     "icon": "lock-open",
+     "status": {
+      "en": "Door open · 40 min ago",
+      "it": "Porta aperta · 40 min fa"
+     },
+     "controls": []
+    }
+   ],
+   "page": {
+    "lock": {
+     "door": null,
+     "doorOpen": true,
+     "latch": {
+      "id": "lock.open",
+      "label": {
+       "en": "Open latch",
+       "it": "Apri il chiavistello"
+      },
+      "icon": "door-open",
+      "call": {
+       "cap": "lock-control",
+       "method": "open",
+       "args": {}
+      },
+      "emphasis": "normal",
+      "confirm": "press"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "state",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "lock",
+     "cap": "lock-control"
+    }
+   ]
+  },
+  "lockJammed": {
+   "deviceId": 9142,
+   "type": "lock",
+   "role": null,
+   "name": "Sample lock",
+   "state": "alert",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "lock",
+    "state": "jammed"
+   },
+   "look": {
+    "icon": "triangle-alert",
+    "tone": "danger",
+    "background": "alert-wash",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "alert-wash",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "lock",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "lock.state",
+      "label": {
+       "en": "Door",
+       "it": "Porta"
+      },
+      "value": {
+       "en": "Jammed",
+       "it": "Inceppata"
+      }
+     },
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Jammed",
+    "it": "Inceppata"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 64,
+     "label": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "volts": 5.62
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "Access",
+    "it": "Accessi"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "lock",
+     "placement": "scene",
+     "icon": "lock-open",
+     "status": {
+      "en": "Jammed · 40 min ago",
+      "it": "Inceppata · 40 min fa"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.unlock",
+        "label": {
+         "en": "Unlock",
+         "it": "Apri"
+        },
+        "icon": "lock-open",
+        "call": {
+         "cap": "lock-control",
+         "method": "unlock",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "unlock"
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.lock",
+        "label": {
+         "en": "Lock",
+         "it": "Chiudi"
+        },
+        "icon": "lock",
+        "call": {
+         "cap": "lock-control",
+         "method": "lock",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "lock": {
+     "door": null,
+     "doorOpen": false,
+     "latch": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "state",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "lock",
+     "cap": "lock-control"
+    }
+   ]
+  },
+  "lockMoving": {
+   "deviceId": 9143,
+   "type": "lock",
+   "role": null,
+   "name": "Sample lock",
+   "state": "running",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "lock",
+    "state": "moving"
+   },
+   "look": {
+    "icon": "lock",
+    "tone": "primary",
+    "background": "plain",
+    "animation": "pulse"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "pulse"
+   },
+   "scene": {
+    "id": "lock",
+    "mode": "open",
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "lock.state",
+      "label": {
+       "en": "Door",
+       "it": "Porta"
+      },
+      "value": {
+       "en": "Unlocking",
+       "it": "In apertura"
+      }
+     },
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Unlocking",
+    "it": "In apertura"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 64,
+     "label": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "volts": 5.62
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "Access",
+    "it": "Accessi"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "lock",
+     "placement": "scene",
+     "icon": "lock-open",
+     "status": {
+      "en": "Unlocking · 40 min ago",
+      "it": "In apertura · 40 min fa"
+     },
+     "controls": []
+    }
+   ],
+   "page": {
+    "lock": {
+     "door": null,
+     "doorOpen": false,
+     "latch": {
+      "id": "lock.open",
+      "label": {
+       "en": "Open latch",
+       "it": "Apri il chiavistello"
+      },
+      "icon": "door-open",
+      "call": {
+       "cap": "lock-control",
+       "method": "open",
+       "args": {}
+      },
+      "emphasis": "normal",
+      "confirm": "press"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "state",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "lock",
+     "cap": "lock-control"
+    }
+   ]
+  },
+  "lockUnknown": {
+   "deviceId": 9144,
+   "type": "lock",
+   "role": null,
+   "name": "Sample lock",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "lock",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "lock",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "tone": "success"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "battery",
+      "label": {
+       "en": "Battery",
+       "it": "Batteria"
+      },
+      "value": {
+       "en": "64%",
+       "it": "64%"
+      },
+      "tone": "success"
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 64,
+     "label": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "volts": 5.62
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "Access",
+    "it": "Accessi"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "lock",
+     "placement": "scene",
+     "icon": "lock-open",
+     "status": {
+      "en": "—",
+      "it": "—"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.lock",
+        "label": {
+         "en": "Lock",
+         "it": "Chiudi"
+        },
+        "icon": "lock",
+        "call": {
+         "cap": "lock-control",
+         "method": "lock",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.unlock",
+        "label": {
+         "en": "Unlock",
+         "it": "Apri"
+        },
+        "icon": "lock-open",
+        "call": {
+         "cap": "lock-control",
+         "method": "unlock",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "unlock"
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "lock": {
+     "door": {
+      "deviceId": 9149,
+      "name": "Sample contact",
+      "open": null
+     },
+     "doorOpen": false,
+     "latch": {
+      "id": "lock.open",
+      "label": {
+       "en": "Open latch",
+       "it": "Apri il chiavistello"
+      },
+      "icon": "door-open",
+      "call": {
+       "cap": "lock-control",
+       "method": "open",
+       "args": {}
+      },
+      "emphasis": "normal",
+      "confirm": "press"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "state",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "lock",
+     "cap": "lock-control"
+    }
+   ]
+  },
+  "lockGated": {
+   "deviceId": 9145,
+   "type": "lock",
+   "role": null,
+   "name": "Sample lock",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "lock",
+    "state": "locked"
+   },
+   "look": {
+    "icon": "lock",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "lock",
+    "mode": "closed",
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "lock.state",
+      "label": {
+       "en": "Door",
+       "it": "Porta"
+      },
+      "value": {
+       "en": "Locked",
+       "it": "Chiusa"
+      }
+     },
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Locked",
+    "it": "Chiusa"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 64,
+     "label": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "volts": 5.62
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "Access",
+    "it": "Accessi"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "lock",
+     "placement": "scene",
+     "icon": "lock",
+     "status": {
+      "en": "Locked · 40 min ago",
+      "it": "Chiusa · 40 min fa"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.unlock",
+        "label": {
+         "en": "Unlock",
+         "it": "Apri"
+        },
+        "icon": "lock-open",
+        "call": {
+         "cap": "lock-control",
+         "method": "unlock",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": "unlock"
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.open",
+        "label": {
+         "en": "Open latch",
+         "it": "Apri il chiavistello"
+        },
+        "icon": "door-open",
+        "call": {
+         "cap": "lock-control",
+         "method": "open",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "unlock"
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "lock": {
+     "door": {
+      "deviceId": 9149,
+      "name": "Sample contact",
+      "open": false
+     },
+     "doorOpen": false,
+     "latch": {
+      "id": "lock.open",
+      "label": {
+       "en": "Open latch",
+       "it": "Apri il chiavistello"
+      },
+      "icon": "door-open",
+      "call": {
+       "cap": "lock-control",
+       "method": "open",
+       "args": {}
+      },
+      "emphasis": "normal",
+      "confirm": "press"
+     }
+    }
+   },
+   "gated": [
+    "page.lock",
+    "lock"
+   ],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "state",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "lock",
+     "cap": "lock-control"
+    }
+   ]
+  },
+  "number": {
+   "deviceId": 9150,
+   "type": "control",
+   "role": null,
+   "name": "Sample setting",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "sliders-horizontal",
+    "tone": "primary",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "control-dial",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "45",
+    "it": "45"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "control",
+     "icon": "sliders-horizontal",
+     "status": null,
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "control.value",
+       "label": {
+        "en": "Value",
+        "it": "Valore"
+       },
+       "value": 45,
+       "min": 30,
+       "max": 80,
+       "step": 5,
+       "unit": "",
+       "call": {
+        "cap": "control",
+        "method": "setValue",
+        "args": {
+         "control": {
+          "kind": "numeric"
+         }
+        }
+       },
+       "valueArg": "control.value"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "control": {
+     "reads": {
+      "by": "system",
+      "metric": {
+       "unit": "%",
+       "scale": 1,
+       "offset": 0
+      },
+      "imperial": {
+       "unit": "%",
+       "scale": 1,
+       "offset": 0
+      }
+     },
+     "precision": null,
+     "dateTime": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "control"
+    },
+    {
+     "partId": "facts",
+     "cap": "control"
+    },
+    {
+     "partId": "control",
+     "cap": "control"
+    }
+   ]
+  },
+  "temperature": {
+   "deviceId": 9155,
+   "type": "control",
+   "role": null,
+   "name": "Sample setting",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "sliders-horizontal",
+    "tone": "primary",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "control-dial",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "21.46",
+    "it": "21.46"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "control",
+     "icon": "sliders-horizontal",
+     "status": null,
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "control.value",
+       "label": {
+        "en": "Value",
+        "it": "Valore"
+       },
+       "value": 21.46,
+       "min": 5,
+       "max": 30,
+       "step": 0.5,
+       "unit": "",
+       "call": {
+        "cap": "control",
+        "method": "setValue",
+        "args": {
+         "control": {
+          "kind": "numeric"
+         }
+        }
+       },
+       "valueArg": "control.value"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "control": {
+     "reads": {
+      "by": "temperature",
+      "metric": {
+       "unit": "°C",
+       "scale": 1,
+       "offset": 0
+      },
+      "imperial": {
+       "unit": "°F",
+       "scale": 1.7999999999999972,
+       "offset": 32
+      }
+     },
+     "precision": 0,
+     "dateTime": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "control"
+    },
+    {
+     "partId": "facts",
+     "cap": "control"
+    },
+    {
+     "partId": "control",
+     "cap": "control"
+    }
+   ]
+  },
+  "freeNumber": {
+   "deviceId": 9151,
+   "type": "control",
+   "role": null,
+   "name": "Sample setting",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "sliders-horizontal",
+    "tone": "primary",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "control-dial",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "120",
+    "it": "120"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "control",
+     "icon": "sliders-horizontal",
+     "status": null,
+     "controls": [
+      {
+       "kind": "number",
+       "id": "control.value",
+       "label": {
+        "en": "Value",
+        "it": "Valore"
+       },
+       "value": 120,
+       "step": 10,
+       "unit": "",
+       "call": {
+        "cap": "control",
+        "method": "setValue",
+        "args": {
+         "control": {
+          "kind": "numeric"
+         }
+        }
+       },
+       "valueArg": "control.value"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "control": {
+     "reads": {
+      "by": "system",
+      "metric": {
+       "unit": "s",
+       "scale": 1,
+       "offset": 0
+      },
+      "imperial": {
+       "unit": "s",
+       "scale": 1,
+       "offset": 0
+      }
+     },
+     "precision": null,
+     "dateTime": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "control"
+    },
+    {
+     "partId": "facts",
+     "cap": "control"
+    },
+    {
+     "partId": "control",
+     "cap": "control"
+    }
+   ]
+  },
+  "select": {
+   "deviceId": 9152,
+   "type": "control",
+   "role": null,
+   "name": "Sample setting",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "sliders-horizontal",
+    "tone": "primary",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "control-dial",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Eco",
+    "it": "Eco"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "control",
+     "icon": "sliders-horizontal",
+     "status": null,
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "control.value",
+       "label": {
+        "en": "Value",
+        "it": "Valore"
+       },
+       "current": "Eco",
+       "options": [
+        "Eco",
+        "Comfort",
+        "Away",
+        "Boost",
+        "Night"
+       ],
+       "call": {
+        "cap": "control",
+        "method": "setValue",
+        "args": {
+         "control": {
+          "kind": "select"
+         }
+        }
+       },
+       "valueArg": "control.value"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "control": {
+     "reads": null,
+     "precision": null,
+     "dateTime": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "control"
+    },
+    {
+     "partId": "facts",
+     "cap": "control"
+    },
+    {
+     "partId": "control",
+     "cap": "control"
+    }
+   ]
+  },
+  "selectEmpty": {
+   "deviceId": 9156,
+   "type": "control",
+   "role": null,
+   "name": "Sample setting",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "sliders-horizontal",
+    "tone": "primary",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "control-dial",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "",
+    "it": ""
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "control",
+     "icon": "sliders-horizontal",
+     "status": null,
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "control.value",
+       "label": {
+        "en": "Value",
+        "it": "Valore"
+       },
+       "current": "",
+       "options": [
+        "Eco",
+        "Comfort"
+       ],
+       "call": {
+        "cap": "control",
+        "method": "setValue",
+        "args": {
+         "control": {
+          "kind": "select"
+         }
+        }
+       },
+       "valueArg": "control.value"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "control": {
+     "reads": null,
+     "precision": null,
+     "dateTime": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "control"
+    },
+    {
+     "partId": "facts",
+     "cap": "control"
+    },
+    {
+     "partId": "control",
+     "cap": "control"
+    }
+   ]
+  },
+  "text": {
+   "deviceId": 9153,
+   "type": "control",
+   "role": null,
+   "name": "Sample setting",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "sliders-horizontal",
+    "tone": "primary",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "control-dial",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Welcome home",
+    "it": "Welcome home"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "control",
+     "icon": "sliders-horizontal",
+     "status": null,
+     "controls": [
+      {
+       "kind": "text",
+       "id": "control.value",
+       "label": {
+        "en": "Value",
+        "it": "Valore"
+       },
+       "value": "Welcome home",
+       "call": {
+        "cap": "control",
+        "method": "setValue",
+        "args": {
+         "control": {
+          "kind": "text"
+         }
+        }
+       },
+       "valueArg": "control.value"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "control": {
+     "reads": null,
+     "precision": null,
+     "dateTime": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "control"
+    },
+    {
+     "partId": "facts",
+     "cap": "control"
+    },
+    {
+     "partId": "control",
+     "cap": "control"
+    }
+   ]
+  },
+  "textEmpty": {
+   "deviceId": 9157,
+   "type": "control",
+   "role": null,
+   "name": "Sample setting",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "sliders-horizontal",
+    "tone": "primary",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "control-dial",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "",
+    "it": ""
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "control",
+     "icon": "sliders-horizontal",
+     "status": null,
+     "controls": [
+      {
+       "kind": "text",
+       "id": "control.value",
+       "label": {
+        "en": "Value",
+        "it": "Valore"
+       },
+       "value": "",
+       "call": {
+        "cap": "control",
+        "method": "setValue",
+        "args": {
+         "control": {
+          "kind": "text"
+         }
+        }
+       },
+       "valueArg": "control.value"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "control": {
+     "reads": null,
+     "precision": null,
+     "dateTime": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "control"
+    },
+    {
+     "partId": "facts",
+     "cap": "control"
+    },
+    {
+     "partId": "control",
+     "cap": "control"
+    }
+   ]
+  },
+  "numberGated": {
+   "deviceId": 9154,
+   "type": "control",
+   "role": null,
+   "name": "Sample setting",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "sliders-horizontal",
+    "tone": "primary",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "control-dial",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "45",
+    "it": "45"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "control",
+     "icon": "sliders-horizontal",
+     "status": null,
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "control.value",
+       "label": {
+        "en": "Value",
+        "it": "Valore"
+       },
+       "value": 45,
+       "min": 30,
+       "max": 80,
+       "step": 5,
+       "unit": "",
+       "call": {
+        "cap": "control",
+        "method": "setValue",
+        "args": {
+         "control": {
+          "kind": "numeric"
+         }
+        }
+       },
+       "valueArg": "control.value"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "control": {
+     "reads": {
+      "by": "system",
+      "metric": {
+       "unit": "%",
+       "scale": 1,
+       "offset": 0
+      },
+      "imperial": {
+       "unit": "%",
+       "scale": 1,
+       "offset": 0
+      }
+     },
+     "precision": null,
+     "dateTime": null
+    }
+   },
+   "gated": [
+    "page.control",
+    "control"
+   ],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "control"
+    },
+    {
+     "partId": "facts",
+     "cap": "control"
+    },
+    {
+     "partId": "control",
+     "cap": "control"
+    }
+   ]
+  },
+  "fan": {
+   "deviceId": 9160,
+   "type": "fan",
+   "role": null,
+   "name": "Sample fan",
+   "state": "running",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "sensor-measurement",
+    "state": "normal"
+   },
+   "look": {
+    "icon": "fan",
+    "tone": "primary",
+    "background": "mist",
+    "animation": "spin"
+   },
+   "background": {
+    "kind": "state",
+    "token": "mist",
+    "animation": "spin"
+   },
+   "scene": {
+    "id": "fan",
+    "mode": null,
+    "level": 0.4
+   },
+   "facts": [
+    {
+     "id": "speed",
+     "icon": "fan",
+     "text": {
+      "en": "40%",
+      "it": "40%"
+     },
+     "tone": "primary"
+    },
+    {
+     "id": "temperature",
+     "icon": "thermometer",
+     "text": {
+      "en": "23.4°",
+      "it": "23.4°"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "fan.oscillation",
+      "label": {
+       "en": "Oscillation",
+       "it": "Oscilla"
+      },
+      "value": {
+       "en": "Yes",
+       "it": "Sì"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "fan.preset",
+      "label": {
+       "en": "Mode",
+       "it": "Modalità"
+      },
+      "value": {
+       "en": "natural",
+       "it": "natural"
+      }
+     },
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Temperature",
+       "it": "Temperatura"
+      },
+      "value": {
+       "en": "23.4°",
+       "it": "23.4°"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "23.4°",
+    "it": "23.4°"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "fan",
+     "icon": "fan",
+     "status": {
+      "en": "Speed 40% · natural",
+      "it": "Velocità 40% · natural"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "fan.speed",
+       "label": {
+        "en": "Speed",
+        "it": "Velocità"
+       },
+       "value": 40,
+       "min": 0,
+       "max": 100,
+       "step": 5,
+       "unit": "%",
+       "call": {
+        "cap": "fan-control",
+        "method": "setPercentage",
+        "args": {}
+       },
+       "valueArg": "speed"
+      },
+      {
+       "kind": "picker",
+       "id": "fan.preset",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "natural",
+       "options": [
+        "natural",
+        "sleep",
+        "auto"
+       ],
+       "call": {
+        "cap": "fan-control",
+        "method": "setPreset",
+        "args": {}
+       },
+       "valueArg": "preset"
+      },
+      {
+       "kind": "toggle",
+       "id": "fan.oscillating",
+       "label": {
+        "en": "Oscillate",
+        "it": "Oscilla"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "fan.oscillate.on",
+        "label": {
+         "en": "Oscillate",
+         "it": "Oscilla"
+        },
+        "icon": "refresh-cw",
+        "call": {
+         "cap": "fan-control",
+         "method": "setOscillating",
+         "args": {
+          "oscillating": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "fan.oscillate.off",
+        "label": {
+         "en": "Hold still",
+         "it": "Fermo"
+        },
+        "icon": "square",
+        "call": {
+         "cap": "fan-control",
+         "method": "setOscillating",
+         "args": {
+          "oscillating": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "picker",
+       "id": "fan.direction",
+       "label": {
+        "en": "Direction",
+        "it": "Direzione"
+       },
+       "current": "forward",
+       "options": [
+        "forward",
+        "reverse"
+       ],
+       "call": {
+        "cap": "fan-control",
+        "method": "setDirection",
+        "args": {}
+       },
+       "valueArg": "direction"
+      }
+     ]
+    },
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "temperature",
+     "reading": {
+      "value": 23.4,
+      "quantity": "temperature"
+     },
+     "icon": "thermometer",
+     "value": {
+      "en": "23.4",
+      "it": "23.4"
+     },
+     "unit": "°C",
+     "band": "mild",
+     "level": null,
+     "word": {
+      "en": "Normal",
+      "it": "Normale"
+     },
+     "tone": "muted",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:temperature-sensor.temperature"
+    },
+    {
+     "quantity": "humidity",
+     "reading": {
+      "value": 48,
+      "quantity": "humidity"
+     },
+     "icon": "droplets",
+     "value": {
+      "en": "48",
+      "it": "48"
+     },
+     "unit": "%",
+     "band": null,
+     "level": 0.48,
+     "word": {
+      "en": "Normal",
+      "it": "Normale"
+     },
+     "tone": "info",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:humidity-sensor.humidity"
+    }
+   ],
+   "oscillation": [
+    {
+     "axis": "horizontal",
+     "label": {
+      "en": "Horizontal",
+      "it": "Orizzontale"
+     },
+     "icon": "move-horizontal",
+     "oscillating": true,
+     "sweepFrom": -45,
+     "sweepTo": 45,
+     "angle": null,
+     "min": -75,
+     "max": 75,
+     "step": 5,
+     "minSpan": 30,
+     "spanOptions": [
+      60,
+      90,
+      120
+     ],
+     "spans": [
+      {
+       "span": 60,
+       "sweepFrom": -30,
+       "sweepTo": 30,
+       "selected": false
+      },
+      {
+       "span": 90,
+       "sweepFrom": -45,
+       "sweepTo": 45,
+       "selected": true
+      },
+      {
+       "span": 120,
+       "sweepFrom": -60,
+       "sweepTo": 60,
+       "selected": false
+      }
+     ],
+     "from": {
+      "value": -45,
+      "minus": -50,
+      "plus": -40
+     },
+     "to": {
+      "value": 45,
+      "minus": 40,
+      "plus": 50
+     },
+     "fixed": null
+    },
+    {
+     "axis": "vertical",
+     "label": {
+      "en": "Vertical",
+      "it": "Verticale"
+     },
+     "icon": "move-vertical",
+     "oscillating": false,
+     "sweepFrom": null,
+     "sweepTo": null,
+     "angle": 15,
+     "min": -30,
+     "max": 90,
+     "step": 5,
+     "minSpan": 30,
+     "spanOptions": [
+      60,
+      90,
+      120
+     ],
+     "spans": [],
+     "from": null,
+     "to": null,
+     "fixed": {
+      "value": 15,
+      "minus": 10,
+      "plus": 20
+     }
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "fan": {
+     "saved": [
+      {
+       "id": "night",
+       "name": "Quiet night",
+       "call": {
+        "cap": "fan-presets",
+        "method": "applyPreset",
+        "args": {
+         "presetId": "night"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "state",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "fan",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "state",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "facts",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "state",
+     "cap": "humidity-sensor"
+    },
+    {
+     "partId": "facts",
+     "cap": "humidity-sensor"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "humidity-sensor"
+    }
+   ]
+  },
+  "fanOneSwitch": {
+   "deviceId": 9164,
+   "type": "fan",
+   "role": null,
+   "name": "Sample fan",
+   "state": "running",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "sensor-measurement",
+    "state": "normal"
+   },
+   "look": {
+    "icon": "fan",
+    "tone": "primary",
+    "background": "mist",
+    "animation": "spin"
+   },
+   "background": {
+    "kind": "state",
+    "token": "mist",
+    "animation": "spin"
+   },
+   "scene": {
+    "id": "fan",
+    "mode": null,
+    "level": 0.4
+   },
+   "facts": [
+    {
+     "id": "speed",
+     "icon": "fan",
+     "text": {
+      "en": "40%",
+      "it": "40%"
+     },
+     "tone": "primary"
+    },
+    {
+     "id": "temperature",
+     "icon": "thermometer",
+     "text": {
+      "en": "23.4°",
+      "it": "23.4°"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "fan.oscillation",
+      "label": {
+       "en": "Oscillation",
+       "it": "Oscilla"
+      },
+      "value": {
+       "en": "Yes",
+       "it": "Sì"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "fan.preset",
+      "label": {
+       "en": "Mode",
+       "it": "Modalità"
+      },
+      "value": {
+       "en": "natural",
+       "it": "natural"
+      }
+     },
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Temperature",
+       "it": "Temperatura"
+      },
+      "value": {
+       "en": "23.4°",
+       "it": "23.4°"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "23.4°",
+    "it": "23.4°"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "fan",
+     "icon": "fan",
+     "status": {
+      "en": "Speed 40% · natural",
+      "it": "Velocità 40% · natural"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "fan.speed",
+       "label": {
+        "en": "Speed",
+        "it": "Velocità"
+       },
+       "value": 40,
+       "min": 0,
+       "max": 100,
+       "step": 5,
+       "unit": "%",
+       "call": {
+        "cap": "fan-control",
+        "method": "setPercentage",
+        "args": {}
+       },
+       "valueArg": "speed"
+      },
+      {
+       "kind": "picker",
+       "id": "fan.preset",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "natural",
+       "options": [
+        "natural",
+        "sleep",
+        "auto"
+       ],
+       "call": {
+        "cap": "fan-control",
+        "method": "setPreset",
+        "args": {}
+       },
+       "valueArg": "preset"
+      },
+      {
+       "kind": "toggle",
+       "id": "fan.oscillating",
+       "label": {
+        "en": "Oscillate",
+        "it": "Oscilla"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "fan.oscillate.on",
+        "label": {
+         "en": "Oscillate",
+         "it": "Oscilla"
+        },
+        "icon": "refresh-cw",
+        "call": {
+         "cap": "fan-control",
+         "method": "setOscillating",
+         "args": {
+          "oscillating": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "fan.oscillate.off",
+        "label": {
+         "en": "Hold still",
+         "it": "Fermo"
+        },
+        "icon": "square",
+        "call": {
+         "cap": "fan-control",
+         "method": "setOscillating",
+         "args": {
+          "oscillating": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "picker",
+       "id": "fan.direction",
+       "label": {
+        "en": "Direction",
+        "it": "Direzione"
+       },
+       "current": "forward",
+       "options": [
+        "forward",
+        "reverse"
+       ],
+       "call": {
+        "cap": "fan-control",
+        "method": "setDirection",
+        "args": {}
+       },
+       "valueArg": "direction"
+      }
+     ]
+    },
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "temperature",
+     "reading": {
+      "value": 23.4,
+      "quantity": "temperature"
+     },
+     "icon": "thermometer",
+     "value": {
+      "en": "23.4",
+      "it": "23.4"
+     },
+     "unit": "°C",
+     "band": "mild",
+     "level": null,
+     "word": {
+      "en": "Normal",
+      "it": "Normale"
+     },
+     "tone": "muted",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:temperature-sensor.temperature"
+    },
+    {
+     "quantity": "humidity",
+     "reading": {
+      "value": 48,
+      "quantity": "humidity"
+     },
+     "icon": "droplets",
+     "value": {
+      "en": "48",
+      "it": "48"
+     },
+     "unit": "%",
+     "band": null,
+     "level": 0.48,
+     "word": {
+      "en": "Normal",
+      "it": "Normale"
+     },
+     "tone": "info",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:humidity-sensor.humidity"
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "fan": {
+     "saved": [
+      {
+       "id": "night",
+       "name": "Quiet night",
+       "call": {
+        "cap": "fan-presets",
+        "method": "applyPreset",
+        "args": {
+         "presetId": "night"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "state",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "fan",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "state",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "facts",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "state",
+     "cap": "humidity-sensor"
+    },
+    {
+     "partId": "facts",
+     "cap": "humidity-sensor"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "humidity-sensor"
+    }
+   ]
+  },
+  "fanOff": {
+   "deviceId": 9161,
+   "type": "fan",
+   "role": null,
+   "name": "Sample fan",
+   "state": "running",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "sensor-measurement",
+    "state": "normal"
+   },
+   "look": {
+    "icon": "fan",
+    "tone": "primary",
+    "background": "mist",
+    "animation": "spin"
+   },
+   "background": {
+    "kind": "state",
+    "token": "mist",
+    "animation": "spin"
+   },
+   "scene": {
+    "id": "fan",
+    "mode": null,
+    "level": 0.4
+   },
+   "facts": [
+    {
+     "id": "speed",
+     "icon": "fan",
+     "text": {
+      "en": "40%",
+      "it": "40%"
+     },
+     "tone": "primary"
+    },
+    {
+     "id": "temperature",
+     "icon": "thermometer",
+     "text": {
+      "en": "23.4°",
+      "it": "23.4°"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "fan.oscillation",
+      "label": {
+       "en": "Oscillation",
+       "it": "Oscilla"
+      },
+      "value": {
+       "en": "Yes",
+       "it": "Sì"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "fan.preset",
+      "label": {
+       "en": "Mode",
+       "it": "Modalità"
+      },
+      "value": {
+       "en": "natural",
+       "it": "natural"
+      }
+     },
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Temperature",
+       "it": "Temperatura"
+      },
+      "value": {
+       "en": "23.4°",
+       "it": "23.4°"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "23.4°",
+    "it": "23.4°"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": false,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "fan",
+     "icon": "fan",
+     "status": {
+      "en": "Speed 40% · natural",
+      "it": "Velocità 40% · natural"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "fan.speed",
+       "label": {
+        "en": "Speed",
+        "it": "Velocità"
+       },
+       "value": 40,
+       "min": 0,
+       "max": 100,
+       "step": 5,
+       "unit": "%",
+       "call": {
+        "cap": "fan-control",
+        "method": "setPercentage",
+        "args": {}
+       },
+       "valueArg": "speed"
+      },
+      {
+       "kind": "picker",
+       "id": "fan.preset",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "natural",
+       "options": [
+        "natural",
+        "sleep",
+        "auto"
+       ],
+       "call": {
+        "cap": "fan-control",
+        "method": "setPreset",
+        "args": {}
+       },
+       "valueArg": "preset"
+      },
+      {
+       "kind": "toggle",
+       "id": "fan.oscillating",
+       "label": {
+        "en": "Oscillate",
+        "it": "Oscilla"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "fan.oscillate.on",
+        "label": {
+         "en": "Oscillate",
+         "it": "Oscilla"
+        },
+        "icon": "refresh-cw",
+        "call": {
+         "cap": "fan-control",
+         "method": "setOscillating",
+         "args": {
+          "oscillating": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "fan.oscillate.off",
+        "label": {
+         "en": "Hold still",
+         "it": "Fermo"
+        },
+        "icon": "square",
+        "call": {
+         "cap": "fan-control",
+         "method": "setOscillating",
+         "args": {
+          "oscillating": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "picker",
+       "id": "fan.direction",
+       "label": {
+        "en": "Direction",
+        "it": "Direzione"
+       },
+       "current": "forward",
+       "options": [
+        "forward",
+        "reverse"
+       ],
+       "call": {
+        "cap": "fan-control",
+        "method": "setDirection",
+        "args": {}
+       },
+       "valueArg": "direction"
+      }
+     ]
+    },
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "temperature",
+     "reading": {
+      "value": 23.4,
+      "quantity": "temperature"
+     },
+     "icon": "thermometer",
+     "value": {
+      "en": "23.4",
+      "it": "23.4"
+     },
+     "unit": "°C",
+     "band": "mild",
+     "level": null,
+     "word": {
+      "en": "Normal",
+      "it": "Normale"
+     },
+     "tone": "muted",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:temperature-sensor.temperature"
+    },
+    {
+     "quantity": "humidity",
+     "reading": {
+      "value": 48,
+      "quantity": "humidity"
+     },
+     "icon": "droplets",
+     "value": {
+      "en": "48",
+      "it": "48"
+     },
+     "unit": "%",
+     "band": null,
+     "level": 0.48,
+     "word": {
+      "en": "Normal",
+      "it": "Normale"
+     },
+     "tone": "info",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:humidity-sensor.humidity"
+    }
+   ],
+   "oscillation": [
+    {
+     "axis": "horizontal",
+     "label": {
+      "en": "Horizontal",
+      "it": "Orizzontale"
+     },
+     "icon": "move-horizontal",
+     "oscillating": true,
+     "sweepFrom": -45,
+     "sweepTo": 45,
+     "angle": null,
+     "min": -75,
+     "max": 75,
+     "step": 5,
+     "minSpan": 30,
+     "spanOptions": [
+      60,
+      90,
+      120
+     ],
+     "spans": [
+      {
+       "span": 60,
+       "sweepFrom": -30,
+       "sweepTo": 30,
+       "selected": false
+      },
+      {
+       "span": 90,
+       "sweepFrom": -45,
+       "sweepTo": 45,
+       "selected": true
+      },
+      {
+       "span": 120,
+       "sweepFrom": -60,
+       "sweepTo": 60,
+       "selected": false
+      }
+     ],
+     "from": {
+      "value": -45,
+      "minus": -50,
+      "plus": -40
+     },
+     "to": {
+      "value": 45,
+      "minus": 40,
+      "plus": 50
+     },
+     "fixed": null
+    },
+    {
+     "axis": "vertical",
+     "label": {
+      "en": "Vertical",
+      "it": "Verticale"
+     },
+     "icon": "move-vertical",
+     "oscillating": false,
+     "sweepFrom": null,
+     "sweepTo": null,
+     "angle": 15,
+     "min": -30,
+     "max": 90,
+     "step": 5,
+     "minSpan": 30,
+     "spanOptions": [
+      60,
+      90,
+      120
+     ],
+     "spans": [],
+     "from": null,
+     "to": null,
+     "fixed": {
+      "value": 15,
+      "minus": 10,
+      "plus": 20
+     }
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "fan": {
+     "saved": [
+      {
+       "id": "night",
+       "name": "Quiet night",
+       "call": {
+        "cap": "fan-presets",
+        "method": "applyPreset",
+        "args": {
+         "presetId": "night"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "state",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "fan",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "state",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "facts",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "state",
+     "cap": "humidity-sensor"
+    },
+    {
+     "partId": "facts",
+     "cap": "humidity-sensor"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "humidity-sensor"
+    }
+   ]
+  },
+  "fanUnknown": {
+   "deviceId": 9162,
+   "type": "fan",
+   "role": null,
+   "name": "Sample fan",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "sensor-measurement",
+    "state": "normal"
+   },
+   "look": {
+    "icon": "fan",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "fan",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "temperature",
+     "icon": "thermometer",
+     "text": {
+      "en": "23.4°",
+      "it": "23.4°"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": [
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Temperature",
+       "it": "Temperatura"
+      },
+      "value": {
+       "en": "23.4°",
+       "it": "23.4°"
+      }
+     },
+     {
+      "id": "humidity",
+      "label": {
+       "en": "Humidity",
+       "it": "Umidità"
+      },
+      "value": {
+       "en": "48%",
+       "it": "48%"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "23.4°",
+    "it": "23.4°"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": null,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "fan",
+     "icon": "fan",
+     "status": {
+      "en": "—",
+      "it": "—"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "fan.speed",
+       "label": {
+        "en": "Speed",
+        "it": "Velocità"
+       },
+       "value": null,
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "unit": "%",
+       "call": {
+        "cap": "fan-control",
+        "method": "setPercentage",
+        "args": {}
+       },
+       "valueArg": "speed"
+      },
+      {
+       "kind": "toggle",
+       "id": "fan.oscillating",
+       "label": {
+        "en": "Oscillate",
+        "it": "Oscilla"
+       },
+       "on": null,
+       "turnOn": {
+        "id": "fan.oscillate.on",
+        "label": {
+         "en": "Oscillate",
+         "it": "Oscilla"
+        },
+        "icon": "refresh-cw",
+        "call": {
+         "cap": "fan-control",
+         "method": "setOscillating",
+         "args": {
+          "oscillating": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "fan.oscillate.off",
+        "label": {
+         "en": "Hold still",
+         "it": "Fermo"
+        },
+        "icon": "square",
+        "call": {
+         "cap": "fan-control",
+         "method": "setOscillating",
+         "args": {
+          "oscillating": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "picker",
+       "id": "fan.direction",
+       "label": {
+        "en": "Direction",
+        "it": "Direzione"
+       },
+       "current": null,
+       "options": [
+        "forward",
+        "reverse"
+       ],
+       "call": {
+        "cap": "fan-control",
+        "method": "setDirection",
+        "args": {}
+       },
+       "valueArg": "direction"
+      }
+     ]
+    },
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "temperature",
+     "reading": {
+      "value": 23.4,
+      "quantity": "temperature"
+     },
+     "icon": "thermometer",
+     "value": {
+      "en": "23.4",
+      "it": "23.4"
+     },
+     "unit": "°C",
+     "band": "mild",
+     "level": null,
+     "word": {
+      "en": "Normal",
+      "it": "Normale"
+     },
+     "tone": "muted",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:temperature-sensor.temperature"
+    },
+    {
+     "quantity": "humidity",
+     "reading": {
+      "value": 48,
+      "quantity": "humidity"
+     },
+     "icon": "droplets",
+     "value": {
+      "en": "48",
+      "it": "48"
+     },
+     "unit": "%",
+     "band": null,
+     "level": 0.48,
+     "word": {
+      "en": "Normal",
+      "it": "Normale"
+     },
+     "tone": "info",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:humidity-sensor.humidity"
+    }
+   ],
+   "page": {
+    "powerCycle": null,
+    "fan": {
+     "saved": [
+      {
+       "id": "night",
+       "name": "Quiet night",
+       "call": {
+        "cap": "fan-presets",
+        "method": "applyPreset",
+        "args": {
+         "presetId": "night"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "state",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "fan",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "state",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "facts",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "state",
+     "cap": "humidity-sensor"
+    },
+    {
+     "partId": "facts",
+     "cap": "humidity-sensor"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "humidity-sensor"
+    }
+   ]
+  },
+  "fanGated": {
+   "deviceId": 9163,
+   "type": "fan",
+   "role": null,
+   "name": "Sample fan",
+   "state": "running",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "sensor-measurement",
+    "state": "normal"
+   },
+   "look": {
+    "icon": "fan",
+    "tone": "primary",
+    "background": "mist",
+    "animation": "spin"
+   },
+   "background": {
+    "kind": "state",
+    "token": "mist",
+    "animation": "spin"
+   },
+   "scene": {
+    "id": "fan",
+    "mode": null,
+    "level": 0.4
+   },
+   "facts": [
+    {
+     "id": "speed",
+     "icon": "fan",
+     "text": {
+      "en": "40%",
+      "it": "40%"
+     },
+     "tone": "primary"
+    },
+    {
+     "id": "temperature",
+     "icon": "thermometer",
+     "text": {
+      "en": "23.4°",
+      "it": "23.4°"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "fan.oscillation",
+      "label": {
+       "en": "Oscillation",
+       "it": "Oscilla"
+      },
+      "value": {
+       "en": "Yes",
+       "it": "Sì"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "fan.preset",
+      "label": {
+       "en": "Mode",
+       "it": "Modalità"
+      },
+      "value": {
+       "en": "natural",
+       "it": "natural"
+      }
+     },
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Temperature",
+       "it": "Temperatura"
+      },
+      "value": {
+       "en": "23.4°",
+       "it": "23.4°"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "23.4°",
+    "it": "23.4°"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "fan",
+     "icon": "fan",
+     "status": {
+      "en": "Speed 40% · natural",
+      "it": "Velocità 40% · natural"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "fan.speed",
+       "label": {
+        "en": "Speed",
+        "it": "Velocità"
+       },
+       "value": 40,
+       "min": 0,
+       "max": 100,
+       "step": 5,
+       "unit": "%",
+       "call": {
+        "cap": "fan-control",
+        "method": "setPercentage",
+        "args": {}
+       },
+       "valueArg": "speed"
+      },
+      {
+       "kind": "picker",
+       "id": "fan.preset",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "natural",
+       "options": [
+        "natural",
+        "sleep",
+        "auto"
+       ],
+       "call": {
+        "cap": "fan-control",
+        "method": "setPreset",
+        "args": {}
+       },
+       "valueArg": "preset"
+      },
+      {
+       "kind": "toggle",
+       "id": "fan.oscillating",
+       "label": {
+        "en": "Oscillate",
+        "it": "Oscilla"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "fan.oscillate.on",
+        "label": {
+         "en": "Oscillate",
+         "it": "Oscilla"
+        },
+        "icon": "refresh-cw",
+        "call": {
+         "cap": "fan-control",
+         "method": "setOscillating",
+         "args": {
+          "oscillating": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "fan.oscillate.off",
+        "label": {
+         "en": "Hold still",
+         "it": "Fermo"
+        },
+        "icon": "square",
+        "call": {
+         "cap": "fan-control",
+         "method": "setOscillating",
+         "args": {
+          "oscillating": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "picker",
+       "id": "fan.direction",
+       "label": {
+        "en": "Direction",
+        "it": "Direzione"
+       },
+       "current": "forward",
+       "options": [
+        "forward",
+        "reverse"
+       ],
+       "call": {
+        "cap": "fan-control",
+        "method": "setDirection",
+        "args": {}
+       },
+       "valueArg": "direction"
+      }
+     ]
+    },
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "temperature",
+     "reading": {
+      "value": 23.4,
+      "quantity": "temperature"
+     },
+     "icon": "thermometer",
+     "value": {
+      "en": "23.4",
+      "it": "23.4"
+     },
+     "unit": "°C",
+     "band": "mild",
+     "level": null,
+     "word": {
+      "en": "Normal",
+      "it": "Normale"
+     },
+     "tone": "muted",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:temperature-sensor.temperature"
+    },
+    {
+     "quantity": "humidity",
+     "reading": {
+      "value": 48,
+      "quantity": "humidity"
+     },
+     "icon": "droplets",
+     "value": {
+      "en": "48",
+      "it": "48"
+     },
+     "unit": "%",
+     "band": null,
+     "level": 0.48,
+     "word": {
+      "en": "Normal",
+      "it": "Normale"
+     },
+     "tone": "info",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:humidity-sensor.humidity"
+    }
+   ],
+   "oscillation": [
+    {
+     "axis": "horizontal",
+     "label": {
+      "en": "Horizontal",
+      "it": "Orizzontale"
+     },
+     "icon": "move-horizontal",
+     "oscillating": true,
+     "sweepFrom": -45,
+     "sweepTo": 45,
+     "angle": null,
+     "min": -75,
+     "max": 75,
+     "step": 5,
+     "minSpan": 30,
+     "spanOptions": [
+      60,
+      90,
+      120
+     ],
+     "spans": [
+      {
+       "span": 60,
+       "sweepFrom": -30,
+       "sweepTo": 30,
+       "selected": false
+      },
+      {
+       "span": 90,
+       "sweepFrom": -45,
+       "sweepTo": 45,
+       "selected": true
+      },
+      {
+       "span": 120,
+       "sweepFrom": -60,
+       "sweepTo": 60,
+       "selected": false
+      }
+     ],
+     "from": {
+      "value": -45,
+      "minus": -50,
+      "plus": -40
+     },
+     "to": {
+      "value": 45,
+      "minus": 40,
+      "plus": 50
+     },
+     "fixed": null
+    },
+    {
+     "axis": "vertical",
+     "label": {
+      "en": "Vertical",
+      "it": "Verticale"
+     },
+     "icon": "move-vertical",
+     "oscillating": false,
+     "sweepFrom": null,
+     "sweepTo": null,
+     "angle": 15,
+     "min": -30,
+     "max": 90,
+     "step": 5,
+     "minSpan": 30,
+     "spanOptions": [
+      60,
+      90,
+      120
+     ],
+     "spans": [],
+     "from": null,
+     "to": null,
+     "fixed": {
+      "value": 15,
+      "minus": 10,
+      "plus": 20
+     }
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "fan": {
+     "saved": [
+      {
+       "id": "night",
+       "name": "Quiet night",
+       "call": {
+        "cap": "fan-presets",
+        "method": "applyPreset",
+        "args": {
+         "presetId": "night"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "gated": [
+    "page.fan",
+    "own-power",
+    "timed-run",
+    "fan",
+    "run-for"
+   ],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "state",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "fan",
+     "cap": "fan-control"
+    },
+    {
+     "partId": "state",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "facts",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "state",
+     "cap": "humidity-sensor"
+    },
+    {
+     "partId": "facts",
+     "cap": "humidity-sensor"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "humidity-sensor"
+    }
+   ]
+  },
+  "siren": {
+   "deviceId": 9170,
+   "type": "siren",
+   "role": null,
+   "name": "Sample siren",
+   "state": "off",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "siren",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Off",
+    "it": "Spento"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": false,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "siren": {
+     "sounding": false,
+     "title": {
+      "en": "Silent",
+      "it": "Silent"
+     },
+     "endsAt": null,
+     "estimated": false,
+     "sound": {
+      "id": "siren.sound",
+      "label": {
+       "en": "Sound",
+       "it": "Sound"
+      },
+      "icon": "siren",
+      "call": {
+       "cap": "siren",
+       "method": "trigger",
+       "args": {}
+      },
+      "emphasis": "primary",
+      "confirm": "press"
+     },
+     "stop": {
+      "id": "siren.stop",
+      "label": {
+       "en": "Stop",
+       "it": "Stop"
+      },
+      "icon": "square",
+      "call": {
+       "cap": "siren",
+       "method": "stop",
+       "args": {}
+      },
+      "emphasis": "normal",
+      "confirm": null
+     },
+     "amounts": [
+      {
+       "arg": "durationSeconds",
+       "values": [
+        5,
+        10,
+        30,
+        60
+       ]
+      },
+      {
+       "arg": "plays",
+       "values": [
+        1,
+        2,
+        3
+       ]
+      }
+     ]
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "sirenSounding": {
+   "deviceId": 9171,
+   "type": "siren",
+   "role": null,
+   "name": "Sample siren",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "siren",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799999920000,
+    "powerCycle": null,
+    "siren": {
+     "sounding": true,
+     "title": {
+      "en": "Sounding",
+      "it": "Sounding"
+     },
+     "endsAt": 1800000100000,
+     "estimated": true,
+     "sound": {
+      "id": "siren.sound",
+      "label": {
+       "en": "Sound",
+       "it": "Sound"
+      },
+      "icon": "siren",
+      "call": {
+       "cap": "siren",
+       "method": "trigger",
+       "args": {}
+      },
+      "emphasis": "primary",
+      "confirm": "press"
+     },
+     "stop": {
+      "id": "siren.stop",
+      "label": {
+       "en": "Stop",
+       "it": "Stop"
+      },
+      "icon": "square",
+      "call": {
+       "cap": "siren",
+       "method": "stop",
+       "args": {}
+      },
+      "emphasis": "normal",
+      "confirm": null
+     },
+     "amounts": [
+      {
+       "arg": "durationSeconds",
+       "values": [
+        5,
+        10,
+        30,
+        60
+       ]
+      },
+      {
+       "arg": "plays",
+       "values": [
+        1,
+        2,
+        3
+       ]
+      }
+     ]
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "sirenUnknown": {
+   "deviceId": 9172,
+   "type": "siren",
+   "role": null,
+   "name": "Sample siren",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "siren",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": null,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "powerCycle": null,
+    "siren": {
+     "sounding": null,
+     "title": {
+      "en": "—",
+      "it": "—"
+     },
+     "endsAt": null,
+     "estimated": false,
+     "sound": {
+      "id": "siren.sound",
+      "label": {
+       "en": "Sound",
+       "it": "Sound"
+      },
+      "icon": "siren",
+      "call": {
+       "cap": "siren",
+       "method": "trigger",
+       "args": {}
+      },
+      "emphasis": "primary",
+      "confirm": "press"
+     },
+     "stop": {
+      "id": "siren.stop",
+      "label": {
+       "en": "Stop",
+       "it": "Stop"
+      },
+      "icon": "square",
+      "call": {
+       "cap": "siren",
+       "method": "stop",
+       "args": {}
+      },
+      "emphasis": "normal",
+      "confirm": null
+     },
+     "amounts": [
+      {
+       "arg": "durationSeconds",
+       "values": [
+        5,
+        10,
+        30,
+        60
+       ]
+      },
+      {
+       "arg": "plays",
+       "values": [
+        1,
+        2,
+        3
+       ]
+      }
+     ]
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "sirenGated": {
+   "deviceId": 9173,
+   "type": "siren",
+   "role": null,
+   "name": "Sample siren",
+   "state": "off",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "siren",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Off",
+    "it": "Spento"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": false,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "siren": {
+     "sounding": false,
+     "title": {
+      "en": "Silent",
+      "it": "Silent"
+     },
+     "endsAt": null,
+     "estimated": false,
+     "sound": {
+      "id": "siren.sound",
+      "label": {
+       "en": "Sound",
+       "it": "Sound"
+      },
+      "icon": "siren",
+      "call": {
+       "cap": "siren",
+       "method": "trigger",
+       "args": {}
+      },
+      "emphasis": "primary",
+      "confirm": "press"
+     },
+     "stop": {
+      "id": "siren.stop",
+      "label": {
+       "en": "Stop",
+       "it": "Stop"
+      },
+      "icon": "square",
+      "call": {
+       "cap": "siren",
+       "method": "stop",
+       "args": {}
+      },
+      "emphasis": "normal",
+      "confirm": null
+     },
+     "amounts": [
+      {
+       "arg": "durationSeconds",
+       "values": [
+        5,
+        10,
+        30,
+        60
+       ]
+      },
+      {
+       "arg": "plays",
+       "values": [
+        1,
+        2,
+        3
+       ]
+      }
+     ]
+    }
+   },
+   "gated": [
+    "page.siren",
+    "own-power"
+   ],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "sirenSwitch": {
+   "deviceId": 9174,
+   "type": "siren",
+   "role": null,
+   "name": "Sample siren on a switch",
+   "state": "off",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "siren",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Off",
+    "it": "Spento"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": false,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": "press"
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": "press"
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "siren": {
+     "sounding": false,
+     "title": {
+      "en": "Silent",
+      "it": "Silent"
+     },
+     "endsAt": null,
+     "estimated": false,
+     "sound": {
+      "id": "siren.sound",
+      "label": {
+       "en": "Sound",
+       "it": "Sound"
+      },
+      "icon": "siren",
+      "call": {
+       "cap": "switch",
+       "method": "setState",
+       "args": {
+        "on": true
+       }
+      },
+      "emphasis": "primary",
+      "confirm": "press"
+     },
+     "stop": {
+      "id": "siren.stop",
+      "label": {
+       "en": "Stop",
+       "it": "Stop"
+      },
+      "icon": "square",
+      "call": {
+       "cap": "switch",
+       "method": "setState",
+       "args": {
+        "on": false
+       }
+      },
+      "emphasis": "normal",
+      "confirm": null
+     },
+     "amounts": []
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  }
+ }
+}
