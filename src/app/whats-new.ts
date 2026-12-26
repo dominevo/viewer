@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.231',
+    date: '2026-12-26',
+    notes: {
+      en: [
+        'Menus: on a phone every menu opens as a sheet; on a wide window as a card.',
+        'Library: filters and tools have the same height and look.',
+      ],
+      it: [
+        'Menu: su telefono ogni menu si apre come foglio; su schermo largo come scheda.',
+        'Libreria: filtri e strumenti hanno la stessa altezza e lo stesso aspetto.',
+      ],
+    },
+  },
+  {
     version: '0.1.230',
     date: '2026-12-26',
     notes: {
