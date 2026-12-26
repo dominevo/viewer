@@ -36,10 +36,11 @@ export function isInIframe(): boolean {
  *  hub-side client-log ingest can lift it into `tags.deviceId` — log lines
  *  then resolve at CAMERA level in winston/the admin logs query, not just at
  *  "some viewer session" level. Single-device pages (player / recording) set
- *  it once at mount; the grid page leaves it unset (multi-device). */
+ *  it once at mount, and the player page clears it when the camera is given
+ *  back; the grid page leaves it unset (multi-device). */
 let logDeviceId: number | null = null
 
-export function setLogDeviceTag(deviceId: number): void {
+export function setLogDeviceTag(deviceId: number | null): void {
   logDeviceId = deviceId
 }
 
@@ -146,6 +147,22 @@ export function onHostCommand(handler: (command: Record<string, unknown>) => voi
     if (obj.type !== 'embed-command' || typeof obj.command !== 'object' || obj.command === null)
       return
     handler(obj.command as Record<string, unknown>)
+  }
+  window.addEventListener('message', listener)
+  return () => window.removeEventListener('message', listener)
+}
+
+/** Like {@link onHostCommand}, for commands that hand the page a hub and a token: only the frame that embeds this page is
+ *  heard, not any window that holds a reference to it. */
+export function onEmbeddingHostCommand(
+  handler: (command: Record<string, unknown>) => void,
+): () => void {
+  const listener = (e: MessageEvent): void => {
+    if (!isInIframe() || e.source !== window.parent) return
+    const data: unknown = e.data
+    if (typeof data !== 'object' || data === null || Reflect.get(data, 'type') !== 'embed-command') return
+    const command: unknown = Reflect.get(data, 'command')
+    if (typeof command === 'object' && command !== null) handler({ ...command })
   }
   window.addEventListener('message', listener)
   return () => window.removeEventListener('message', listener)

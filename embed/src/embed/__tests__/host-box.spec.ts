@@ -84,7 +84,7 @@ describe('every player page sizes itself through useHostBox', () => {
     const { readFileSync } = await import('node:fs')
     const { join } = await import('node:path')
     const src = readFileSync(join(__dirname, '..', '..', 'pages', page), 'utf8')
-    expect(src).toContain('useHostBox()')
+    expect(src).toMatch(/= useHostBox\((attachment\.box)?\)/)
     expect(src).not.toMatch(/useState\(\{\s*w: window\.innerWidth/)
   })
 })

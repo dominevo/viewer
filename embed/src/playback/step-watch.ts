@@ -200,6 +200,12 @@ export class StepWatch {
     this.say(step, 'after-step', { what, ...data })
   }
 
+  /** The camera is gone: forget the press without a summary, and its timer. */
+  dispose(): void {
+    if (this.active !== null) this.deps.clearTimer(this.active.timer)
+    this.active = null
+  }
+
   private live(): ActiveStep | null {
     const step = this.active
     if (step === null) return null

@@ -73,6 +73,16 @@ describe('StepWatch', () => {
     expect(h.lines.find((l) => l.msg === 'step:settled')?.data.wrongWay).toBe(true)
   })
 
+  it('disposed inside the window, it forgets the press and never summarises it', () => {
+    const h = harness()
+    h.watch.begin('s8', 1)
+    const before = h.lines.length
+    h.watch.dispose()
+    expect(h.watch.activeId()).toBeNull()
+    h.fire()
+    expect(h.lines).toHaveLength(before)
+  })
+
   it('reports a press nobody answered as silent', () => {
     const h = harness()
     h.watch.begin('s2', -1)
