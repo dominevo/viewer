@@ -115,7 +115,7 @@ public struct AlarmButtons: Equatable {
     }
   }
 
-  private var records: [ButtonRecord]
+  public private(set) var records: [ButtonRecord]
   public private(set) var current: Current?
   /// The hub accepted a change, or answered that the alarm is elsewhere now: `current` keeps its place but is not called
   /// current any more.

@@ -29,7 +29,7 @@ final class NotificationActionsModel: ObservableObject {
   /// `drawn`: the alarm's own buttons, which the page draws elsewhere.
   func load(userInfo: [AnyHashable: Any], missed: Bool, drawn: Set<String>) {
     let split = WatchNotificationOpen.split(
-      ButtonRecord.decode(userInfo: userInfo).filter { !drawn.contains($0.identifier) }, missed: missed, hasAccess: PushActionAccess(userInfo: userInfo) != nil)
+      ButtonRecord.decode(userInfo: userInfo), missed: missed, hasAccess: PushActionAccess(userInfo: userInfo) != nil, drawn: drawn)
     load(split.run, userInfo: userInfo)
     leftToPhone = split.leftToPhone
     if split.leftToPhone > 0 { log.notice("notification actions left to the phone: \(split.leftToPhone, privacy: .public)") }

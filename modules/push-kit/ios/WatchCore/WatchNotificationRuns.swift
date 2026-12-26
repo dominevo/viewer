@@ -76,28 +76,43 @@ public struct WatchLongLookButtons: Equatable {
   public let alarm: AlarmButtons?
   /// The delivery they belong to: the same request can come back with another one.
   let delivery: String?
+  /// The notification's own buttons, codes included: with others the body draws again.
+  let records: [ButtonRecord]
   /// This notification as it is on screen.
   public var key: String { "\(request) \(delivery ?? "")" }
 
   /// `given` is the list as the controller finds it: on a second delivery of the same notification that can be the list it set
   /// itself, and then the first one is kept, or the buttons removed from it would be lost. `alarm` is asked once per
-  /// delivery: what the body drew the first time it keeps, so a button is always in one place and only there.
+  /// delivery: what the body drew the first time it keeps, so a button is always in one place and only there. The same
+  /// delivery with other buttons or codes is drawn anew: the old codes are not this notification's.
   public static func plan(
     given: [String], previous: WatchLongLookButtons?, request: String, userInfo: [AnyHashable: Any], missed: Bool,
     alarm: () -> AlarmButtons? = { nil }
   ) -> WatchLongLookButtons {
-    let all = previous.flatMap { $0.request == request && $0.shown == given ? $0.all : nil } ?? given
+    let records = ButtonRecord.decode(userInfo: userInfo)
+    let ids = Set(records.map(\.identifier))
+    let all = previous.flatMap { previous -> [String]? in
+      guard previous.request == request, previous.shown == given else { return nil }
+      // A button the notification no longer has does not come back.
+      let gone = Set(previous.records.map(\.identifier)).subtracting(ids)
+      return previous.all.filter { !gone.contains($0) }
+    } ?? given
     let durations = bodyDurations(userInfo: userInfo)
     let delivery = ActionExecutor.notificationId(userInfo)
-    let kept = previous.flatMap { $0.request == request && $0.delivery == delivery ? $0.alarm : nil }
+    let kept = previous.flatMap { $0.request == request && $0.delivery == delivery && $0.records == records ? $0.alarm : nil }
     let alarm = kept ?? alarm()
     var removed = WatchLongLook.droppedActionIdentifiers(userInfo: userInfo, missed: missed).union(durations.map(\.identifier))
       .union(alarm?.inside ?? [])
     // The system's one "Mute" stays only for durations that are nowhere else: its tap opens the page, which has them.
-    let own = ButtonRecord.decode(userInfo: userInfo).filter { MuteGroup.isDuration($0.action) }.map(\.identifier)
+    let own = records.filter { MuteGroup.isDuration($0.action) }.map(\.identifier)
     if !durations.isEmpty || own.allSatisfy(all.contains) { removed.insert(MuteGroup.openId) }
     return WatchLongLookButtons(request: request, all: all, shown: all.filter { !removed.contains($0) }, durations: durations, alarm: alarm,
-      delivery: delivery)
+      delivery: delivery, records: records)
+  }
+
+  /// Whether the controller, used again, now shows another notification: its text, media and buttons all start over together.
+  public func replaces(_ previous: WatchLongLookButtons?) -> Bool {
+    previous.map { $0.key != key || $0.records != records } ?? false
   }
 
   /// Only what the watch can send itself: the push must carry the hub's address, its capability and the delivery. A missed one

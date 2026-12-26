@@ -32,6 +32,9 @@ public enum PushKitUserInfo {
   public static let openIcon = "pushKitOpenIcon"
   /// The key slot that opened the push: its endpoint and token serve the buttons.
   public static let slot = "pushKitSlot"
+  /// The address the slot's registration holds, on an alarm notification (`NotificationHub`). Apart from `hub`, which comes with
+  /// the capability of the typed actions.
+  public static let slotHub = "pushKitSlotHub"
   /// The hub's https base a typed action is sent to (`PushPayload.hub`).
   public static let hub = "pushKitHub"
   /// The notification's capability a typed action presents (`PushPayload.capability`); a credential.

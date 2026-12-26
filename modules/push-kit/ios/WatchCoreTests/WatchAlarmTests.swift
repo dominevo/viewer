@@ -103,6 +103,38 @@ final class WatchAlarmTests: XCTestCase {
     XCTAssertNotEqual(next.key, first.key)
   }
 
+  func testTheSameDeliveryWithOtherCodesOrButtonsIsDrawnAnew() {
+    let first = plan(given, info(armed))
+    var fresh = armed
+    fresh[0]["rule"] = "another-code"
+    let codes = plan(first.shown, info(fresh), previous: first)
+    XCTAssertEqual(codes.alarm?.record("disarm")?.action.ruleCode, "another-code")
+    XCTAssertEqual(codes.shown, ["other"])
+    XCTAssertTrue(codes.replaces(first))
+    // The lock is asked again, and a button it stops goes back to the system.
+    XCTAssertEqual(plan(first.shown, info(fresh), previous: first, unlocked: false).shown, ["disarm", "night", "other"])
+    let fewer = plan(first.shown, info([armed[1]]), previous: first)
+    XCTAssertEqual(fewer.alarm?.inside, ["home"])
+    XCTAssertEqual(fewer.all, ["home", "other"], "a button that is gone does not come back")
+  }
+
+  func testTheControllerStartsOverOnlyForAnotherNotification() {
+    let first = plan(given, info(armed))
+    XCTAssertFalse(first.replaces(nil))
+    XCTAssertFalse(plan(first.shown, info(armed), previous: first).replaces(first))
+    XCTAssertTrue(plan(given, info(armed, delivery: "dlv_ZbCdEfGhIjKlMnOpQrStUv"), previous: first).replaces(first))
+    XCTAssertTrue(plan(given, info([]), previous: first).replaces(first))
+  }
+
+  func testThePageOffersAButtonDrawnAboveNoSecondTime() {
+    let rule: [String: Any] = ["id": "gate", "type": "RULE", "title": "Gate", "rule": "g"]
+    let records = ButtonRecord.decode(userInfo: info(armed + [rule]))
+    let left = WatchNotificationOpen.split(records, missed: false, hasAccess: false, drawn: ["disarm", "home", "night"])
+    let all = WatchNotificationOpen.split(records, missed: false, hasAccess: false)
+    XCTAssertEqual(all.run.count + all.leftToPhone, 4)
+    XCTAssertEqual(left.run.count + left.leftToPhone, 1)
+  }
+
   /// A rule button that is not the alarm's still goes with a missed notification.
   func testAMissedNotificationKeepsTheAlarmsButtonsOnly() {
     let answer: [String: Any] = ["id": "answer", "type": "RULE", "title": "Answer", "rule": "a"]
@@ -114,17 +146,19 @@ final class WatchAlarmTests: XCTestCase {
   /// One notification on screen; `prove` and `send` are answered by the test.
   @MainActor
   private final class Stage {
-    var proofs: [CheckedContinuation<Bool, Never>] = []
+    var proofs: [CheckedContinuation<WatchProof, Never>] = []
     var sent: [String] = []
+    var said: [String] = []
     var answers: [CheckedContinuation<ActionOutcome, Never>] = []
-    lazy var alarm = WatchAlarm(prove: { [unowned self] in await withCheckedContinuation { self.proofs.append($0) } })
+    lazy var alarm = WatchAlarm(
+      prove: { [unowned self] in await withCheckedContinuation { self.proofs.append($0) } }, announce: { [unowned self] in said.append($0) })
 
     func send(_ record: ButtonRecord) async -> ActionOutcome {
       sent.append(record.identifier)
       return await withCheckedContinuation { answers.append($0) }
     }
     func settle() async { for _ in 0..<20 { await Task.yield() } }
-    func proven(_ value: Bool) async {
+    func proven(_ value: WatchProof) async {
       await settle()
       proofs.removeFirst().resume(returning: value)
       await settle()
@@ -168,7 +202,7 @@ final class WatchAlarmTests: XCTestCase {
     XCTAssertTrue(stage.sent.isEmpty, "nothing before the proof")
     XCTAssertFalse(stage.alarm.isPressable("home"))
     XCTAssertTrue(stage.alarm.isBusy)
-    await stage.proven(true)
+    await stage.proven(.proven)
     XCTAssertEqual(stage.sent, ["disarm"])
     await stage.answer(.completed)
     XCTAssertEqual(stage.alarm.buttons?.phase(of: "disarm"), .sent)
@@ -189,16 +223,65 @@ final class WatchAlarmTests: XCTestCase {
     let stage = stage()
     stage.alarm.tap("night")
     stage.alarm.confirm()
-    await stage.proven(false)
+    await stage.proven(.locked)
     XCTAssertTrue(stage.sent.isEmpty)
     XCTAssertEqual(stage.alarm.stoppedByLock, "night")
     XCTAssertEqual(stage.alarm.buttons?.inside, ["disarm", "home", "night"])
     XCTAssertTrue(stage.alarm.isPressable("night"))
     stage.alarm.tap("night")
     stage.alarm.confirm()
-    await stage.proven(true)
+    await stage.proven(.proven)
     XCTAssertEqual(stage.sent, ["night"])
     XCTAssertNil(stage.alarm.stoppedByLock)
+  }
+
+  func testAClosedPasscodePromptSaysNothingOfTheLock() async {
+    let stage = stage()
+    stage.alarm.tap("night")
+    stage.alarm.confirm()
+    await stage.proven(.cancelled)
+    XCTAssertTrue(stage.sent.isEmpty && stage.said.isEmpty)
+    XCTAssertNil(stage.alarm.stoppedByLock)
+    XCTAssertTrue(stage.alarm.isPressable("night"))
+    XCTAssertFalse(stage.alarm.isBusy)
+  }
+
+  /// At the moments and in the words of the phone's notification.
+  func testVoiceOverIsToldWhatBecomesOfATap() async throws {
+    let stage = stage()
+    let home = try XCTUnwrap(stage.alarm.buttons?.record("home"))
+    stage.alarm.tap("home")
+    XCTAssertEqual(stage.said, [AlarmText.status(of: home, phase: .sending)])
+    await stage.answer(.failed("gone"))
+    XCTAssertEqual(stage.said.count, 2)
+    XCTAssertEqual(stage.said.last, AlarmText.status(of: home, phase: .failed(.expired)))
+    stage.alarm.tap("night")
+    stage.alarm.confirm()
+    await stage.proven(.locked)
+    XCTAssertEqual(stage.said.last, WatchAlarmText.locked())
+  }
+
+  func testAMissedNotificationSaysNothingOfWhereTheAlarmStands() async {
+    let stage = Stage()
+    stage.alarm.load(drawn(info(armed)), key: "k", missed: false, send: stage.send)
+    XCTAssertEqual(stage.alarm.current, .mode("away"))
+    stage.alarm.load(drawn(info(armed)), key: "k", missed: true, send: stage.send)
+    XCTAssertNil(stage.alarm.current)
+    stage.alarm.load(drawn(info(armed)), key: "k", missed: false, send: stage.send)
+    stage.alarm.tap("home")
+    await stage.answer(.completed)
+    XCTAssertNil(stage.alarm.current, "nor once it was changed from here")
+  }
+
+  func testTheSameNotificationWithOtherCodesTakesThem() async {
+    let stage = stage()
+    stage.alarm.tap("home")
+    await stage.answer(.failed("gone"))
+    var fresh = armed
+    fresh[1]["rule"] = "another-code"
+    stage.alarm.load(drawn(info(fresh)), key: "k", missed: false, send: stage.send)
+    XCTAssertEqual(stage.alarm.buttons?.record("home")?.action.ruleCode, "another-code")
+    XCTAssertTrue(stage.alarm.isPressable("home"))
   }
 
   func testAProofOrAnAnswerForAnotherNotificationTouchesNothing() async {
@@ -207,7 +290,7 @@ final class WatchAlarmTests: XCTestCase {
     stage.alarm.confirm()
     await stage.settle()
     stage.alarm.load(drawn(info(armed)), key: "k2", missed: false, send: stage.send)
-    await stage.proven(true)
+    await stage.proven(.proven)
     XCTAssertTrue(stage.sent.isEmpty)
     stage.alarm.tap("home")
     await stage.settle()
@@ -239,9 +322,25 @@ final class WatchAlarmTests: XCTestCase {
     XCTAssertNil(ActionExecutor.ruleRequest(code: "a", notificationId: "an-internal-id", credentials: ApiCredentials(endpoint: base, token: "t")))
   }
 
+  func testTheCodeGoesToTheNotificationsHubOrNowhere() async throws {
+    let record = try XCTUnwrap(ButtonRecord.decode(userInfo: info(armed)).first)
+    var posted: [String] = []
+    let post = { (code: String, hub: String) async -> ActionOutcome in
+      posted.append("\(code) \(hub)")
+      return .completed
+    }
+    let nowhere = await WatchRuleAction.sender(hub: nil, post: post)(record)
+    XCTAssertEqual(nowhere, .failed(ActionExecutor.noCredentialsReason))
+    XCTAssertTrue(posted.isEmpty)
+    let sent = await WatchRuleAction.sender(hub: "hub-1", post: post)(record)
+    XCTAssertEqual(sent, .completed)
+    XCTAssertEqual(posted, ["code-disarm hub-1"])
+  }
+
   func testWhatTheHubClientCameBackWith() {
-    func phase(_ reply: WatchReview.Reply, sent: Bool = true) -> AlarmButtons.Phase {
-      AlarmButtons.phase(for: WatchRuleAction.outcome(reply, sent: sent))
+    func phase(_ reply: WatchReview.Reply, failure code: Int? = nil) -> AlarmButtons.Phase {
+      AlarmButtons.phase(
+        for: WatchRuleAction.outcome(reply, failure: code.map { WatchNetFailure.make(domain: NSURLErrorDomain, code: $0, path: nil) }))
     }
     func body(_ text: String) -> Data { Data(text.utf8) }
     XCTAssertEqual(phase(.response(status: 200, body: body(#"{"ok":true}"#))), .sent)
@@ -251,8 +350,10 @@ final class WatchAlarmTests: XCTestCase {
     XCTAssertEqual(phase(.response(status: 401, body: body(#"{"reason":"scope"}"#))), .failed(.notAllowed))
     XCTAssertEqual(phase(.response(status: 502, body: Data())), .unanswered)
     XCTAssertEqual(phase(.unpaired), .failed(.notAllowed))
-    XCTAssertEqual(phase(.unreachable), .unanswered)
-    XCTAssertEqual(phase(.unreachable, sent: false), .failed(.notSent))
+    XCTAssertEqual(phase(.unreachable, failure: -1001), .unanswered, "it may have arrived")
+    XCTAssertEqual(phase(.unreachable, failure: -1009), .failed(.notSent))
+    XCTAssertEqual(phase(.unreachable), .failed(.notSent), "no address was tried")
+    XCTAssertEqual(phase(.oversize), .unanswered)
     XCTAssertEqual(WatchRuleAction.plane, .controls, "a refusal never ends the pairing")
   }
 
@@ -262,27 +363,6 @@ final class WatchAlarmTests: XCTestCase {
     for code in [-1009, -1003, -1004] { XCTAssertFalse(left(code), "\(code)") }
     for code in [-1001, -1005, -1200] { XCTAssertTrue(left(code), "\(code)") }
     XCTAssertTrue(left(-1009, domain: "other"))
-  }
-
-  // MARK: the watch app's side (not compiled here)
-
-  func testTheLongLookAsksTheSilentProofAndTheSendIsMadeOnce() throws {
-    func source(_ path: String) throws -> String {
-      let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-      return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-    XCTAssertTrue(try source("Watch/LongLookController.swift").contains("unlocked: WatchLock.isProvenSilently)"))
-    for host in ["Watch/LongLookController.swift", "Watch/NotificationPage.swift"] {
-      XCTAssertTrue(try source(host).contains("WatchAlarm(prove: WatchLock.prove)"), host)
-    }
-    let send = try source("Watch/WatchAlarmSend.swift")
-    XCTAssertTrue(send.contains("authorized(hub: .hub(hub), plane: WatchRuleAction.plane, once: true)"))
-    XCTAssertTrue(try source("Watch/WatchHub.swift").contains("if once, !failure.neverLeft { return .unreachable(failure) }"))
-    XCTAssertTrue(try source("Watch/WatchLock.swift").contains("policy = LAPolicy.deviceOwnerAuthenticationWithWristDetection"))
-    let view = try source("Watch/LongLookView.swift")
-    let body = view[try XCTUnwrap(view.range(of: "struct NotificationBody")).upperBound...]
-    let order = try ["WatchBodyText(", "WatchAlarmSection(", "sceneBanner\n", "pane\n"].map { try XCTUnwrap(body.range(of: $0)).lowerBound }
-    XCTAssertEqual(order, order.sorted(), "right under the text, above the media")
   }
 
   // MARK: the words

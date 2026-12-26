@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import LocalAuthentication
 
 #if canImport(PushKitCore)
   import PushKitCore
@@ -28,11 +29,28 @@ extension AlarmButtons {
   }
 }
 
+/// What the system answered when it was asked whether the wearer is authenticated.
+public enum WatchProof: Equatable {
+  case proven
+  /// The wearer, or the system for them, closed the passcode prompt: that says nothing about the lock.
+  case cancelled
+  /// Taken off, locked, without a passcode, or the passcode was wrong.
+  case locked
+
+  public init(success: Bool, error: Error?) {
+    guard !success else { self = .proven; return }
+    switch (error as? LAError)?.code {
+    case .userCancel, .systemCancel, .appCancel: self = .cancelled
+    default: self = .locked
+    }
+  }
+}
+
 /// The alarm buttons of one notification on screen: the confirmation, the proof of the unlock and the send.
 @MainActor
 public final class WatchAlarm: ObservableObject {
   /// Asks the system whether the wearer is authenticated now; it may ask for the passcode.
-  public typealias Prove = () async -> Bool
+  public typealias Prove = () async -> WatchProof
   public typealias Send = (ButtonRecord) async -> ActionOutcome
 
   @Published public private(set) var buttons: AlarmButtons?
@@ -42,15 +60,24 @@ public final class WatchAlarm: ObservableObject {
   @Published public private(set) var stoppedByLock: String?
   @Published private var proving = false
   /// The notification is past its lifetime: where the alarm stood then is not where it stands now.
-  public private(set) var missed = false
+  @Published public private(set) var missed = false
 
   private let prove: Prove
+  /// Says a text to VoiceOver, as the phone's notification does at the same moments.
+  private let announce: (String) -> Void
   private var send: Send?
   private var shown: String?
   /// Changes with the notification: an answer for the one before touches nothing.
   private var turn = 0
 
-  public init(prove: @escaping Prove) { self.prove = prove }
+  public init(prove: @escaping Prove, announce: @escaping (String) -> Void) {
+    self.prove = prove
+    self.announce = announce
+  }
+
+  /// Where the alarm stands, as far as the notification can still say it: nil once it was changed from here or elsewhere, and
+  /// on a missed notification.
+  public var current: AlarmButtons.Current? { missed || buttons?.isCurrentOutdated == true ? nil : buttons?.current }
 
   /// A confirmation, a proof or a command is under way: the notification does not close by itself.
   public var isBusy: Bool {
@@ -59,10 +86,11 @@ public final class WatchAlarm: ObservableObject {
 
   public func isPressable(_ id: String) -> Bool { !proving && buttons?.isPressable(id) == true }
 
-  /// `key` names the notification as it is on screen: the same one delivered again keeps what became of a tap.
+  /// `key` names the notification as it is on screen: the same one delivered again, with the same buttons and codes, keeps what
+  /// became of a tap.
   public func load(_ buttons: AlarmButtons?, key: String, missed: Bool, send: @escaping Send) {
     self.missed = missed
-    guard key != shown || self.buttons?.inside != buttons?.inside else { return }
+    guard key != shown || self.buttons?.records != buttons?.records else { return }
     turn += 1
     (shown, self.send, self.buttons) = (key, send, buttons)
     (confirming, stoppedByLock, proving) = (nil, nil, false)
@@ -82,10 +110,16 @@ public final class WatchAlarm: ObservableObject {
     (confirming, proving) = (nil, true)
     let turn = turn
     Task { [weak self, prove] in
-      let unlocked = await prove()
+      let proof = await prove()
       guard let self, turn == self.turn else { return }
       self.proving = false
-      if unlocked { self.run(record, unlocked: true) } else { self.stoppedByLock = record.identifier }
+      switch proof {
+      case .proven: self.run(record, unlocked: true)
+      case .cancelled: break
+      case .locked:
+        self.stoppedByLock = record.identifier
+        self.announce(WatchAlarmText.locked())
+      }
     }
   }
 
@@ -94,12 +128,19 @@ public final class WatchAlarm: ObservableObject {
     guard unlocked || !record.action.authenticationRequired, let send, var next = buttons else { return }
     guard next.begin(record.identifier, unlocked: { unlocked }) == .send else { return }
     (stoppedByLock, buttons) = (nil, next)
+    announceStatus(of: record)
     let turn = turn
     Task { [weak self] in
       let outcome = await send(record)
       guard let self, turn == self.turn else { return }
       self.buttons?.finish(record.identifier, outcome: outcome)
+      self.announceStatus(of: record)
     }
+  }
+
+  private func announceStatus(of record: ButtonRecord) {
+    guard let phase = buttons?.phase(of: record.identifier), let text = AlarmText.status(of: record, phase: phase) else { return }
+    announce(text)
   }
 }
 
@@ -108,12 +149,23 @@ public enum WatchRuleAction {
   /// Its 401 speaks of this call alone, so it never ends the pairing.
   public static let plane = WatchBearerPlane.controls
 
-  /// What the hub client came back with, in the words of the phone's executor. `sent`: the request may have reached the hub.
-  public static func outcome(_ reply: WatchReview.Reply, sent: Bool) -> ActionOutcome {
+  /// Sends a button's code to `hub`, the one its notification came from; with none it sends nothing.
+  public static func sender(hub: String?, post: @escaping (_ code: String, _ hub: String) async -> ActionOutcome) -> WatchAlarm.Send {
+    { record in
+      guard let hub, let code = record.action.ruleCode else { return .failed(ActionExecutor.noCredentialsReason) }
+      return await post(code, hub)
+    }
+  }
+
+  /// What the hub client came back with, in the words of the phone's executor. `failure` belongs to `.unreachable`: none means
+  /// that nothing was sent, and one that is not `neverLeft` that the request may have reached the hub.
+  public static func outcome(_ reply: WatchReview.Reply, failure: WatchNetFailure? = nil) -> ActionOutcome {
     switch reply {
     case .response(let status, let body): return ActionExecutor.ruleOutcome(status: status, body: body)
     case .unpaired: return .failed(ActionExecutor.noCredentialsReason)
-    case .unreachable, .oversize: return .failed(sent ? "network" : ActionExecutor.notSentReason)
+    case .unreachable: return .failed(failure.map { !$0.neverLeft } ?? false ? "network" : ActionExecutor.notSentReason)
+    // An answer came, too long to read.
+    case .oversize: return .failed("network")
     }
   }
 }

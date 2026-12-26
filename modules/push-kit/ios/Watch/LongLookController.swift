@@ -4,16 +4,14 @@ import WatchKit
 
 /// The custom notification scene of the product categories (the phone's dynamic and media categories). The probe
 /// category keeps its own controller, `ProbeNotificationController`.
-final class LongLookController: WKUserNotificationHostingController<LongLookView> {
-  private let model = LongLookModel()
-  private let actions = NotificationActionsModel()
-  private let alarm = WatchAlarm(prove: WatchLock.prove)
+final class LongLookController: WKUserNotificationHostingController<LongLookHost> {
+  private let stage = LongLookStage()
   /// The system's buttons as they came with the notification, and what was made of them.
   private var given: [UNNotificationAction] = []
   private var buttons: WatchLongLookButtons?
 
-  override var body: LongLookView {
-    LongLookView(model: model, actions: actions, alarm: alarm) { [weak self] in self?.performDismissAction() }
+  override var body: LongLookHost {
+    LongLookHost(stage: stage) { [weak self] in self?.performDismissAction() }
   }
 
   /// Without this the system forwards every tap in the long look to the app (it opens), and the strip, retry, rows
@@ -25,9 +23,12 @@ final class LongLookController: WKUserNotificationHostingController<LongLookView
     // The service extension copied the hub's send time and lifetime into `userInfo`; a hub that sends neither leaves
     // the notification "not missed".
     let (delivery, missed) = LongLookModel.facts(of: snapshot)
+    let previous = buttons
     let buttons = setButtons(snapshot, missed: missed)
+    if buttons.replaces(previous) { stage.startOver() }
     let send = WatchAlarmSend.sender(userInfo: snapshot.userInfo)
-    Task { @MainActor [model, actions, alarm] in
+    let (model, actions, alarm) = (stage.shown.model, stage.shown.actions, stage.shown.alarm)
+    Task { @MainActor in
       alarm.load(buttons.alarm, key: buttons.key, missed: missed, send: send)
       actions.load(buttons.durations, userInfo: snapshot.userInfo, delivered: snapshot.requestId)
       // The long look is interactive, so a tap never opens the app by itself: the choice is recorded against this
@@ -60,12 +61,12 @@ final class LongLookController: WKUserNotificationHostingController<LongLookView
 
   override func willActivate() {
     super.willActivate()
-    Task { @MainActor [model] in model.sceneActive() }
+    Task { @MainActor [stage] in stage.shown.model.sceneActive() }
   }
 
   override func didDeactivate() {
     super.didDeactivate()
-    Task { @MainActor [model] in model.sceneEnded() }
+    Task { @MainActor [stage] in stage.shown.model.sceneEnded() }
   }
 }
 

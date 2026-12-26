@@ -2,6 +2,37 @@ import SwiftUI
 import WatchKit
 import os
 
+/// What one notification has on screen: its text and media, the mute durations and the alarm's buttons, never of two.
+@MainActor
+struct LongLookSet {
+  let model = LongLookModel()
+  let actions = NotificationActionsModel()
+  let alarm = WatchAlarm(prove: WatchLock.prove, announce: WatchAlarmSend.announce)
+}
+
+@MainActor
+final class LongLookStage: ObservableObject {
+  @Published private(set) var shown = LongLookSet()
+
+  /// The system gave the same controller another notification. An alarm button already sent for the one before still arrives.
+  func startOver() {
+    shown.model.sceneEnded()
+    shown.actions.sceneEnded()
+    shown = LongLookSet()
+  }
+}
+
+struct LongLookHost: View {
+  @ObservedObject var stage: LongLookStage
+  let onDone: () -> Void
+
+  var body: some View {
+    LongLookView(model: stage.shown.model, actions: stage.shown.actions, alarm: stage.shown.alarm, onDone: onDone)
+      // Nothing opened for one notification stays open for the next.
+      .id(ObjectIdentifier(stage.shown.model))
+  }
+}
+
 /// The long look: the notification's body, the two open buttons, then the linked-device rows.
 struct LongLookView: View {
   @ObservedObject var model: LongLookModel

@@ -12,7 +12,7 @@ import Testing
 
 private let widths: [CGFloat] = [168, 197]
 private let languages = ["it", "en"]
-private let longName = "Telecamera del vialetto d'ingresso accanto al garage"
+private let longName = "Camera over the front porch, right beside the double garage door"
 
 private func button(
   _ id: String, _ title: String, _ role: AlarmMark.Role, mode: String? = nil, device: String? = nil, camera: Bool = false,
@@ -27,8 +27,8 @@ private func button(
 
 private func words(_ language: String) -> (disarm: String, anyway: String, armed: String, away: String, refused: String, open: String, off: String) {
   language == "it"
-    ? ("Disarma", "Arma comunque", "Allarme inserito", "Fuori, adesso", "Allarme non inserito", "Un ingresso è aperto", "Allarme disinserito")
-    : ("Disarm", "Arm anyway", "Alarm armed", "Away, now", "Alarm not armed", "An entrance is open", "Alarm disarmed")
+    ? ("Disarma", "Arma comunque", "Allarme inserito", "Fuori, adesso", "Allarme non inserito", "Una porta è aperta", "Allarme disinserito")
+    : ("Disarm", "Arm anyway", "Alarm armed", "Away, now", "Alarm not armed", "A door is open", "Alarm disarmed")
 }
 
 private func modes(_ names: [String], current: String? = nil) -> [ButtonRecord] {
@@ -37,7 +37,7 @@ private func modes(_ names: [String], current: String? = nil) -> [ButtonRecord] 
 private func armed(_ language: String) -> [ButtonRecord] {
   [button("disarm", words(language).disarm, .disarm, current: "away", destructive: true)] + modes(["home", "night", "vacation"])
 }
-private func refused(_ language: String, device: String = "Ingresso", camera: Bool = false) -> [ButtonRecord] {
+private func refused(_ language: String, device: String = "Front door", camera: Bool = false) -> [ButtonRecord] {
   [
     button("exclude", "Exclude", .bypassInput, device: device, camera: camera, current: "disarmed"),
     button("anyway", words(language).anyway, .armAnyway, mode: "away"),
@@ -53,8 +53,8 @@ private func buttons(_ records: [ButtonRecord], tapped: String? = nil, outcome: 
   return buttons
 }
 
-private func view(_ buttons: AlarmButtons, language: String, lock: String? = nil) -> WatchAlarmView {
-  WatchAlarmView(buttons: buttons, stoppedByLock: lock, isPressable: buttons.isPressable, languages: [language])
+private func view(_ buttons: AlarmButtons, language: String, missed: Bool = false, lock: String? = nil) -> WatchAlarmView {
+  WatchAlarmView(buttons: buttons, missed: missed, stoppedByLock: lock, isPressable: buttons.isPressable, languages: [language])
 }
 
 /// The title and the text stand in for the notification's own.
@@ -99,6 +99,15 @@ struct WidgetRenderWatchAlarmTests {
     }
   }
 
+  @Test("a missed notification does not say that the alarm is disarmed, nor which mode it is in", arguments: widths)
+  func missed(width: CGFloat) throws {
+    let off = try buttons(modes(["home", "away", "night"], current: "disarmed"))
+    #expect(height(view(off, language: "it", missed: true), width: width) < height(view(off, language: "it"), width: width) - 40)
+    // Two modes to press and the current one: without it one row of tiles is enough.
+    let on = try buttons([button("disarm", "Disarma", .disarm, current: "away")] + modes(["home", "night"]))
+    #expect(height(view(on, language: "it", missed: true), width: width) < height(view(on, language: "it"), width: width) - 40)
+  }
+
   @Test("a long device name is whole", arguments: widths)
   func longDevice(width: CGFloat) throws {
     func tall(_ device: String) throws -> CGFloat { height(view(try buttons(refused("it", device: device)), language: "it"), width: width) }
@@ -123,7 +132,7 @@ struct WidgetRenderWatchAlarmTests {
         let record = try #require(records.first { $0.identifier == id })
         return AnyView(WatchAlarmConfirmView(record: record, current: current, languages: [language]))
       }
-      let incident = armed(language) + [button("exclude", "Exclude", .bypassInput, device: "Ingresso", camera: true)]
+      let incident = armed(language) + [button("exclude", "Exclude", .bypassInput, device: "Front door", camera: true)]
       let sheets: [(String, [AnyView])] = [
         ("1-ask", [
           try live(), try open(refused(language)), try ask("disarm", armed(language), .mode("away")), try ask("exclude", refused(language), .disarmed),
@@ -143,7 +152,15 @@ struct WidgetRenderWatchAlarmTests {
           try live("disarm", .failed("http-409-refused")),
         ]),
       ]
-      for (name, scenes) in sheets {
+      let missed: [AnyView] = [
+        AnyView(Look(title: word.armed, line: word.away) { view(try! buttons(armed(language)), language: language, missed: true) }),
+        AnyView(
+          Look(title: word.off, line: "") {
+            view(try! buttons(modes(["home", "away", "night"], current: "disarmed")), language: language, missed: true)
+          }),
+        try ask("disarm", armed(language), nil),
+      ]
+      for (name, scenes) in sheets + [("5-missed", missed)] {
         for width in widths {
           let sheet = HStack(alignment: .top, spacing: 14) {
             ForEach(scenes.indices, id: \.self) { scenes[$0].frame(width: width).padding(8).background(Color.black, in: RoundedRectangle(cornerRadius: 22)) }

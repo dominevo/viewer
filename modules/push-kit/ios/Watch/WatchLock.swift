@@ -27,10 +27,12 @@ enum WatchLock {
   }
 
   /// A proof made for one tap: silent on an unlocked wrist, else the system asks for the passcode.
-  static func prove() async -> Bool {
+  static func prove() async -> WatchProof {
     let context = LAContext()
     return await withCheckedContinuation { continuation in
-      context.evaluatePolicy(policy, localizedReason: reason) { success, _ in continuation.resume(returning: success) }
+      context.evaluatePolicy(policy, localizedReason: reason) { success, error in
+        continuation.resume(returning: WatchProof(success: success, error: error))
+      }
     }
   }
 

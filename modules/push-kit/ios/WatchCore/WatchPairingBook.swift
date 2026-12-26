@@ -36,10 +36,11 @@ public struct WatchPairingBook: Codable, Equatable {
   /// hub's own id.
   public func record(hubKey: String) -> WatchPairingRecord? { records.first { $0.phoneKey == hubKey } }
 
-  /// The record whose addresses include `base`'s origin.
+  /// The one record whose addresses include `base`'s origin. Nil when several do: the address does not say which hub is meant.
   public func record(matchingBase base: String) -> WatchPairingRecord? {
     guard let origin = Self.origin(base) else { return nil }
-    return records.first { record in record.liveBases.contains { Self.origin($0) == origin } }
+    let matches = records.filter { record in record.liveBases.contains { Self.origin($0) == origin } }
+    return matches.count == 1 ? matches.first : nil
   }
 
   /// Who a call from a notification goes to. A notification that names no hub follows the active one. One that names a

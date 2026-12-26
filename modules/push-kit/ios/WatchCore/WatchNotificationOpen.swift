@@ -112,10 +112,11 @@ public enum WatchNotificationOpen {
   /// What the page offers and how many buttons stay on the phone. A delivery past its lifetime is missed: it
   /// offers the mute durations alone, and nothing is said about the phone. Their capability outlives the delivery (the hub
   /// takes it for an hour at least); one refused later shows as failed. A typed action with no capability or hub address in the payload cannot be accepted.
-  public static func split(_ buttons: [ButtonRecord], missed: Bool, hasAccess: Bool) -> (run: [ButtonRecord], leftToPhone: Int) {
+  /// `drawn`: the alarm's own buttons, which the page draws elsewhere: neither offered again here nor "on the phone".
+  public static func split(_ buttons: [ButtonRecord], missed: Bool, hasAccess: Bool, drawn: Set<String> = []) -> (run: [ButtonRecord], leftToPhone: Int) {
     var run: [ButtonRecord] = []
     var left = 0
-    for button in buttons {
+    for button in buttons where !drawn.contains(button.identifier) {
       guard runsOnWatch(button.action, missed: false) else {
         left += 1
         continue

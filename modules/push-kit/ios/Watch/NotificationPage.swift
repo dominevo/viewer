@@ -9,7 +9,7 @@ struct NotificationPage: View {
   @Binding var path: [WatchRoute]
   @StateObject private var model = LongLookModel()
   @StateObject private var actions = NotificationActionsModel()
-  @StateObject private var alarm = WatchAlarm(prove: WatchLock.prove)
+  @StateObject private var alarm = WatchAlarm(prove: WatchLock.prove, announce: WatchAlarmSend.announce)
   @State private var started = false
 
   var body: some View {

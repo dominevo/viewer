@@ -16,14 +16,13 @@ struct WatchAlarmSection: View {
 
   var body: some View {
     if let buttons = alarm.buttons {
-      WatchAlarmView(buttons: buttons, stoppedByLock: alarm.stoppedByLock, isPressable: alarm.isPressable, onTap: alarm.tap)
+      WatchAlarmView(
+        buttons: buttons, missed: alarm.missed, stoppedByLock: alarm.stoppedByLock, isPressable: alarm.isPressable, onTap: alarm.tap)
         .padding(.top, 4)
         .sheet(isPresented: Binding(get: { alarm.confirming != nil }, set: { if !$0 { alarm.cancel() } })) {
           if let record = alarm.confirming {
             ScrollView {
-              WatchAlarmConfirmView(
-                record: record, current: alarm.missed || buttons.isCurrentOutdated ? nil : buttons.current, onConfirm: alarm.confirm,
-                onCancel: alarm.cancel)
+              WatchAlarmConfirmView(record: record, current: alarm.current, onConfirm: alarm.confirm, onCancel: alarm.cancel)
             }
           }
         }
@@ -40,22 +39,32 @@ private enum AlarmInk {
 
 struct WatchAlarmView: View {
   let buttons: AlarmButtons
+  /// Where the alarm stood then is not said of a missed notification: neither the mode it was in nor that it was disarmed.
+  var missed = false
   var stoppedByLock: String?
   let isPressable: (String) -> Bool
   var languages: [String] = Locale.preferredLanguages
   var onTap: (String) -> Void = { _ in }
 
+  @Environment(\.dynamicTypeSize) private var textSize
+
   private static let gap: CGFloat = 6
+  /// From here on half the width is too little for the name of a mode, and the modes stand one under the other.
+  private static let oneColumnFrom = DynamicTypeSize.xxLarge
   private let corner = RoundedRectangle(cornerRadius: 14, style: .continuous)
 
   var body: some View {
     let order = buttons.watchOrder
+    let tiles = buttons.tiles.filter { tile in
+      if case .current = tile { return !missed }
+      return true
+    }
     VStack(alignment: .leading, spacing: Self.gap) {
       ForEach(order.first, id: \.identifier) { row($0) }
-      if !buttons.tiles.isEmpty { modes(under: order.first.isEmpty ? nil : WatchAlarmText.otherModes(preferredLanguages: languages)) }
+      if !tiles.isEmpty { modes(tiles, under: order.first.isEmpty ? nil : WatchAlarmText.otherModes(preferredLanguages: languages)) }
       ForEach(order.last, id: \.identifier) { row($0) }
       // A notification that already says why the alarm did not arm need not say that it is disarmed.
-      if order.first.isEmpty, buttons.current == .disarmed, !buttons.isCurrentOutdated {
+      if order.first.isEmpty, buttons.current == .disarmed, !buttons.isCurrentOutdated, !missed {
         standing(.disarmed) { rowFace($0, title: $1.detail ?? $1.title) }
       }
     }
@@ -64,21 +73,24 @@ struct WatchAlarmView: View {
 
   // MARK: the modes
 
-  @ViewBuilder private func modes(under heading: String?) -> some View {
+  @ViewBuilder private func modes(_ tiles: [AlarmButtons.Tile], under heading: String?) -> some View {
     if let heading {
       Text(heading).font(.caption2).foregroundStyle(WatchPalette.muted).padding(.top, 2).accessibilityAddTraits(.isHeader)
     }
-    let tiles = buttons.tiles
-    Grid(horizontalSpacing: Self.gap, verticalSpacing: Self.gap) {
-      ForEach(Array(stride(from: 0, to: tiles.count, by: 2)), id: \.self) { start in
-        GridRow {
-          tile(tiles[start])
-          if start + 1 < tiles.count { tile(tiles[start + 1]) } else { Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
+    if textSize >= Self.oneColumnFrom {
+      VStack(spacing: Self.gap) { ForEach(tiles) { tile($0) } }.fixedSize(horizontal: false, vertical: true)
+    } else {
+      Grid(horizontalSpacing: Self.gap, verticalSpacing: Self.gap) {
+        ForEach(Array(stride(from: 0, to: tiles.count, by: 2)), id: \.self) { start in
+          GridRow {
+            tile(tiles[start])
+            if start + 1 < tiles.count { tile(tiles[start + 1]) } else { Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
+          }
         }
       }
+      // The tiles of a row are as tall as the tallest, and no taller.
+      .fixedSize(horizontal: false, vertical: true)
     }
-    // The tiles of a row are as tall as the tallest, and no taller.
-    .fixedSize(horizontal: false, vertical: true)
     if let told = buttons.arms.first(where: { $0.identifier == stoppedByLock }) ?? buttons.tappedArm { notice(of: told) }
   }
 
@@ -101,7 +113,7 @@ struct WatchAlarmView: View {
   private func tileFace(_ look: Look, title: String, detail: String? = nil) -> some View {
     VStack(spacing: 2) {
       CatalogGlyph(key: look.glyph, side: 18).foregroundStyle(look.glyphInk)
-      Text(title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.45)
+      Text(title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
       if let detail { Text(detail).font(.caption2).lineLimit(1).minimumScaleFactor(0.7) }
     }
     .foregroundStyle(look.ink)
@@ -160,7 +172,7 @@ struct WatchAlarmView: View {
     }
   }
 
-  /// Why nothing is certain, under the button. Sending and sent are said on the button.
+  /// Why nothing is certain, under the button and read there. Sending and sent are said on the button.
   private func reason(of record: ButtonRecord) -> String? {
     if stoppedByLock == record.identifier { return WatchAlarmText.locked(preferredLanguages: languages) }
     let phase = buttons.phase(of: record.identifier)
@@ -173,8 +185,6 @@ struct WatchAlarmView: View {
       let warns = stoppedByLock == record.identifier || buttons.phase(of: record.identifier) == .unanswered
       Text(reason).font(.caption2).foregroundStyle(warns ? WatchPalette.warning : WatchPalette.danger)
         .fixedSize(horizontal: false, vertical: true)
-        // Said as the button's own value.
-        .accessibilityHidden(true)
     }
   }
 
@@ -192,7 +202,8 @@ struct WatchAlarmView: View {
   /// The one way an alarm button is pressed.
   private func pressable(_ record: ButtonRecord, look: Look, @ViewBuilder label: () -> some View) -> some View {
     let words = AlarmText.label(of: record, preferredLanguages: languages)
-    let status = reason(of: record) ?? AlarmText.status(of: record, phase: buttons.phase(of: record.identifier), preferredLanguages: languages)
+    let status = reason(of: record) == nil
+      ? AlarmText.status(of: record, phase: buttons.phase(of: record.identifier), preferredLanguages: languages) : nil
     return Button {
       onTap(record.identifier)
     } label: {
