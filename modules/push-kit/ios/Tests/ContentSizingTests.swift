@@ -9,6 +9,15 @@ final class ContentSizingTests: XCTestCase {
     XCTAssertEqual(ContentSizing.mediaHeight(kind: .gif, width: 400, imageSize: (100, 1000)), 360)
   }
 
+  func testFourColumnsBecomeTwoOnlyWhereTheyAreTooNarrow() {
+    XCTAssertEqual(DrawBox.evenColumns(4, width: 168, spacing: 8), 2, "the smallest watch")
+    XCTAssertEqual(DrawBox.evenColumns(4, width: 197, spacing: 8), 2, "the largest watch")
+    XCTAssertEqual(DrawBox.evenColumns(4, width: 294, spacing: 8), 4, "the narrowest phone")
+    XCTAssertEqual(DrawBox.evenColumns(3, width: 168, spacing: 8), 3)
+    XCTAssertEqual(DrawBox.evenColumns(5, width: 168, spacing: 8), 3)
+    XCTAssertEqual(DrawBox.evenColumns(4, width: 0, spacing: 8), 4, "a width not measured yet")
+  }
+
   func testNoPictureYetStillGetsRoom() {
     XCTAssertEqual(ContentSizing.mediaHeight(kind: .image, width: 400, imageSize: nil), 200)
     XCTAssertEqual(ContentSizing.mediaHeight(kind: .image, width: 400, imageSize: (0, 0)), 200)

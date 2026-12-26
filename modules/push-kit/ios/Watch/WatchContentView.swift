@@ -50,7 +50,7 @@ struct WatchContentView: View {
     ScaledBlock(scale: scale) {
       WidgetDrawView(
         draw: WatchContent.edgeToEdge(draw), pageBook: pages.book, turnPage: { pages.turn($0, by: $1) },
-        leastLines: WatchContent.textLines(repeats: repeats)
+        leastLines: WatchContent.textLines(repeats: repeats), keepsWords: true
       )
       .fixedSize(horizontal: false, vertical: true)
       .scaleEffect(scale, anchor: .topLeading)

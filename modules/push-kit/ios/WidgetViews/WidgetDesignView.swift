@@ -166,9 +166,16 @@ enum WidgetScale {
 struct EvenRows: Layout {
   let cols: Int
   let spacing: CGFloat
+  /// Four columns or more become half as many where they would be too narrow (`DrawBox.evenColumns`).
+  var yields = false
+
+  private func columns(_ width: CGFloat) -> Int {
+    yields ? DrawBox.evenColumns(cols, width: Double(width), spacing: Double(spacing)) : cols
+  }
 
   private func heights(_ subviews: Subviews, width: CGFloat, available: CGFloat?) -> [CGFloat] {
-    let cell = cellWidth(width)
+    let cols = columns(width)
+    let cell = cellWidth(width, cols)
     let natural = stride(from: 0, to: subviews.count, by: cols).map { first -> Double in
       subviews[first..<min(first + cols, subviews.count)]
         .map { Double($0.sizeThatFits(ProposedViewSize(width: cell, height: nil)).height) }.max() ?? 0
@@ -177,7 +184,7 @@ struct EvenRows: Layout {
     return DrawBox.rowHeights(natural: natural, available: Double(available), spacing: Double(spacing)).map { CGFloat($0) }
   }
 
-  private func cellWidth(_ width: CGFloat) -> CGFloat { max(0, (width - spacing * CGFloat(cols - 1)) / CGFloat(cols)) }
+  private func cellWidth(_ width: CGFloat, _ cols: Int) -> CGFloat { max(0, (width - spacing * CGFloat(cols - 1)) / CGFloat(cols)) }
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let width = proposal.width ?? 0
@@ -187,7 +194,8 @@ struct EvenRows: Layout {
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     let rows = heights(subviews, width: bounds.width, available: bounds.height)
-    let cell = cellWidth(bounds.width)
+    let cols = columns(bounds.width)
+    let cell = cellWidth(bounds.width, cols)
     var y = bounds.minY
     for (row, height) in rows.enumerated() {
       for column in 0..<cols where row * cols + column < subviews.count {
@@ -197,6 +205,23 @@ struct EvenRows: Layout {
       }
       y += height + spacing
     }
+  }
+}
+
+/// A text and, beside it unseen, the parts of it that may not be broken: its ideal width is the widest part's, so
+/// `ViewThatFits` takes the first size at which none of them breaks.
+@available(iOS 16.0, *)
+struct UnbrokenText: Layout {
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let text = subviews.first else { return .zero }
+    if let width = proposal.width { return text.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)) }
+    let widest = subviews.dropFirst().map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+    return CGSize(width: widest, height: text.sizeThatFits(ProposedViewSize(width: widest, height: proposal.height)).height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    for part in subviews.dropFirst() { part.place(at: bounds.origin, proposal: .unspecified) }
   }
 }
 
@@ -236,6 +261,14 @@ struct WidgetDrawView: View {
   /// The fewest lines a text may take before it is cut, whatever its node says: a narrow host raises it (the watch). Nil cuts
   /// no text, whatever its node says.
   var leastLines: Int? = 1
+  /// A word is never broken in the middle, in the cells of an even list and in a row whose texts wrap: the text shrinks first.
+  /// In a cell a figure stays on its line too, and four columns become two where they are too narrow. Only the
+  /// notification's area asks for it.
+  var keepsWords = false
+  /// This view draws the inside of such a cell.
+  var inCell = false
+  /// This view draws the inside of a row whose texts wrap.
+  var inWrappedRow = false
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.displayScale) private var displayScale
   @Environment(\.widgetRenderingMode) private var renderingMode
@@ -303,12 +336,23 @@ struct WidgetDrawView: View {
     case .grid(let cols, let space, let box, let children):
       let spacing = WidgetScale.space(space)
       let inner = children.map(node)
+      if box.even, keepsWords {
+        var cells = self
+        cells.inCell = true
+        return boxed(
+          AnyView(EvenRows(cols: max(cols, 1), spacing: spacing, yields: true) { ForEach(children.indices, id: \.self) { cells.node(children[$0]) } }),
+          box)
+      }
       if box.even { return boxed(AnyView(EvenRows(cols: max(cols, 1), spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }), box) }
       let columns = Array(repeating: GridItem(.flexible(), spacing: spacing), count: max(cols, 1))
       return boxed(
         AnyView(LazyVGrid(columns: columns, spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }), box)
     case .spacer: return AnyView(Spacer(minLength: 0))
     case .slot(let slot, let child): return placed(node(child), in: slot)
+    case .text(let value, let size, let weight, let ink, let lines, true) where inCell:
+      return AnyView(unbroken(value, points: WidgetScale.text(size), weight: weight, ink: ink, lines: lines, whole: lines == 1))
+    case .text(let value, let size, let weight, let ink, let lines, _) where inWrappedRow:
+      return AnyView(unbroken(value, points: WidgetScale.text(size), weight: weight, ink: ink, lines: lines, whole: false))
     case .text(let value, let size, let weight, let ink, let lines, let shrink):
       return AnyView(
         Text(value).font(.system(size: WidgetScale.text(size), weight: WidgetScale.weight(weight)))
@@ -353,6 +397,25 @@ struct WidgetDrawView: View {
     }
   }
 
+  /// The sizes such a text is tried at, the last one whatever its width.
+  private static let wordScales: [CGFloat] = [1, 0.9, 0.8, 0.7, 0.6, 0.5]
+
+  /// The text at the largest size at which it fits without breaking: the text itself when it is
+  /// `whole`, else each of its words.
+  private func unbroken(_ value: String, points: CGFloat, weight: WidgetWeight, ink: DrawInk, lines: Int, whole: Bool) -> some View {
+    let parts = whole ? [value] : value.split(whereSeparator: \.isWhitespace).map(String.init)
+    return ViewThatFits(in: .horizontal) {
+      ForEach(Self.wordScales, id: \.self) { scale in
+        let font = Font.system(size: points * scale, weight: WidgetScale.weight(weight))
+        UnbrokenText {
+          Text(value).font(font).foregroundStyle(color(ink)).lineLimit(leastLines.map { max(lines, $0) }).minimumScaleFactor(inCell ? 0.5 / scale : 1)
+            .widgetAccentable(ink.isAccent(weight: weight))
+          ForEach(parts.indices, id: \.self) { Text(parts[$0]).font(font).lineLimit(1).fixedSize().hidden() }
+        }
+      }
+    }
+  }
+
   /// A row of a narrow host, where texts wrap: a stack offers its children equal shares, so a word beside a short name would
   /// wrap with room to spare. When everything fits on one line the texts beside the growing one keep their own width; when it
   /// does not, the shares decide and a wrapped word stays against its edge.
@@ -362,13 +425,16 @@ struct WidgetDrawView: View {
       return false
     }
     guard grows.contains(true) else { return AnyView(line) }
+    var words = self
+    words.inWrappedRow = keepsWords
+    let wrapped = keepsWords ? children.map { words.node($0) } : inner
     return AnyView(
       ViewThatFits(in: .horizontal) {
         HStack(alignment: vertical(align), spacing: spacing) {
           ForEach(inner.indices, id: \.self) { inner[$0].layoutPriority(grows[$0] ? 0 : 1) }
         }
         HStack(alignment: vertical(align), spacing: spacing) {
-          ForEach(inner.indices, id: \.self) { inner[$0].multilineTextAlignment(grows[$0] ? .leading : .trailing) }
+          ForEach(wrapped.indices, id: \.self) { wrapped[$0].multilineTextAlignment(grows[$0] ? .leading : .trailing) }
         }
       })
   }
@@ -460,6 +526,8 @@ struct WidgetDrawView: View {
     case .center: alignment = .center
     case .end: alignment = .trailing
     }
+    // The lines of a text of a tile are centred on each other too.
+    let view = inCell && slot.align == .center ? AnyView(view.multilineTextAlignment(.center)) : view
     if slot.grow { return AnyView(view.frame(maxWidth: .infinity, alignment: alignment)) }
     let points = DrawSlot.reservedPoints(characters: slot.width, textPoints: Double(WidgetScale.text(slot.size)))
     return AnyView(view.frame(width: CGFloat(points), alignment: alignment))

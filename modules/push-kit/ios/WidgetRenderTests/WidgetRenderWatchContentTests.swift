@@ -111,6 +111,56 @@ struct WidgetRenderWatchContentTests {
       to: URL(fileURLWithPath: path).appendingPathComponent("watch-rows.png"))
   }
 
+  /// The figures of a notification (planning#1627): four of them, each a value, a label and a second line.
+  private func figures(_ labels: [String]) -> WidgetDraw {
+    func text(_ value: String, _ size: WidgetSize, _ ink: DrawInk, _ lines: Int) -> WidgetDraw {
+      .slot(
+        DrawSlot(width: 0, grow: true, align: .center, size: size),
+        .text(value, size: size, weight: .regular, ink: ink, lines: lines, shrink: true))
+    }
+    var even = DrawBox()
+    even.even = true
+    let cells = labels.map { label in
+      WidgetDraw.stack(
+        axis: .column, space: .xs, align: .center, box: DrawBox(),
+        children: [text("24", .xl, .foreground, 1), text(label, .s, .muted, 2)])
+    }
+    return .grid(cols: labels.count, space: .m, box: even, children: cells)
+  }
+
+  @Test("four figures are two by two on the watch, three stay on one row", arguments: widths)
+  func figureRows(width: CGFloat) {
+    func high(_ count: Int) -> CGFloat { height(figures(Array(repeating: "cars", count: count)), pages: NotificationPages(), width: width) }
+    #expect(high(4) > 1.8 * high(3))
+    #expect(high(3) == high(1), "one row")
+  }
+
+  @Test("a word of a figure shrinks instead of breaking in the middle", arguments: widths, [false, true])
+  func wholeWords(width: CGFloat, repeats: Bool) {
+    func high(_ label: String) -> CGFloat {
+      height(figures([label, label, label]), pages: NotificationPages(), width: width, repeats: repeats)
+    }
+    #expect(high("photographed") <= high("cars"), "one word is one line")
+    #expect(high("cars parked here now") > high("cars"), "words still wrap between them")
+  }
+
+  @Test("a word of a row that wraps shrinks instead of breaking in the middle", arguments: [false, true])
+  func wholeRowWords(repeats: Bool) {
+    func high(_ state: String) -> CGFloat {
+      let time = DrawSlot(width: 11, grow: false, align: .start, size: .s)
+      let name = DrawSlot(width: 0, grow: true, align: .start, size: .m)
+      func text(_ value: String, _ size: WidgetSize) -> WidgetDraw {
+        .text(value, size: size, weight: .regular, ink: .foreground, lines: 1, shrink: false)
+      }
+      let row = WidgetDraw.stack(
+        axis: .row, space: .m, align: .center, box: DrawBox(),
+        children: [.slot(time, text("17:55", .s)), .slot(name, text(state, .m)), text("2 cars", .s)])
+      return height(row, pages: NotificationPages(), width: 168, repeats: repeats)
+    }
+    #expect(high("Occupied") <= high("Free now"), "two words take two lines, one word takes one")
+    #expect(high("Occupied") < high("Free of cars"))
+  }
+
   @Test("a row whose name and word fit on one line stays on one line")
   func wholeRow() {
     let one = height(row("Sensore", "aperta"), pages: NotificationPages(), width: 168)

@@ -54,7 +54,7 @@ enum NotificationContentFitter {
 
   /// The tree's own height when laid out `width` wide.
   private static func naturalHeight(of draw: WidgetDraw, width: Double) -> Double {
-    let probe = WidgetDrawView(draw: draw).fixedSize(horizontal: false, vertical: true).frame(width: CGFloat(width))
+    let probe = WidgetDrawView(draw: draw, keepsWords: true).fixedSize(horizontal: false, vertical: true).frame(width: CGFloat(width))
     let room = CGSize(width: CGFloat(width), height: .greatestFiniteMagnitude)
     #if canImport(UIKit)
       return Double(UIHostingController(rootView: probe).sizeThatFits(in: room).height)
@@ -80,7 +80,7 @@ struct NotificationContentView: View {
 
   var body: some View {
     ScaledBlock(scale: CGFloat(area.fit.scale)) {
-      WidgetDrawView(draw: area.draw, pageBook: pages.book, turnPage: { pages.turn($0, by: $1) })
+      WidgetDrawView(draw: area.draw, pageBook: pages.book, turnPage: { pages.turn($0, by: $1) }, keepsWords: true)
         .fixedSize(horizontal: false, vertical: true)
         .scaleEffect(CGFloat(area.fit.scale), anchor: .topLeading)
     }
