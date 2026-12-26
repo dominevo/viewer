@@ -93,6 +93,8 @@ final class NotificationService: UNNotificationServiceExtension {
     let hubCredentials = ApiCredentials.stored(config: config, slot: slot)
     // Every hub 401 acts on this slot the same way: the one handler for the push, the media and the bucket image.
     let onCredentialRefused = RegistrationStore(config: config, slot: slot).credentialRefused()
+    // Read before any call below: a refused credential takes the address with it.
+    let registeredAddress = registeredAddress(config: config, slot: slot)
     if payload.more != nil {
       // The full payload is sealed for the same key: only the slot that opened the trimmed one may open it.
       let sameSlot = candidates.filter { $0.slot == slot }
@@ -114,6 +116,9 @@ final class NotificationService: UNNotificationServiceExtension {
     apply(payload, to: content)
     let token = ApiCredentials.storedForApiActions(config: config, slot: slot)?.token
     await registerButtons(payload, config: config, token: token, content: content)
+    if let hub = NotificationHub.userInfoValue(for: payload, openedBy: openedBy, endpoint: { $0 == slot ? registeredAddress : nil }) {
+      content.userInfo[PushKitUserInfo.slotHub] = hub
+    }
     handOverLive(payload, to: content)
     handOverMedia(payload, to: content)
     if let delivery = DeliveryHandOver.userInfoValue(for: payload) { content.userInfo[PushKitUserInfo.delivery] = delivery }
@@ -144,6 +149,13 @@ final class NotificationService: UNNotificationServiceExtension {
     }
     let avatar = sender.bucket.flatMap { BucketAvatar.pngData(for: $0, store: imageStore) }
     return await CommunicationNotification.apply(to: content, sender: sender, avatar: avatar, log: log)
+  }
+
+  private func registeredAddress(config: PushKitConfig, slot: PushSlot) -> String? {
+    do { return try RegistrationStore(config: config, slot: slot).apiEndpoint() } catch {
+      log.error("the hub address could not be read; the watch leaves the alarm buttons to the system", ["error": "\(error)"])
+      return nil
+    }
   }
 
   private static func hasSealedPart(_ userInfo: [AnyHashable: Any]) -> Bool {

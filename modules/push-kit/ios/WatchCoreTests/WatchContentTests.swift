@@ -180,7 +180,7 @@ final class WatchContentTests: XCTestCase {
     for path in ["Watch/LongLookView.swift", "Watch/NotificationPage.swift"] {
       let host = try source(path)
       let drawn = try XCTUnwrap(host.range(of: "NotificationBody(model: model"))
-      let buttons = try XCTUnwrap(host.range(of: "NotificationOpenButtons(model: model"))
+      let buttons = try XCTUnwrap(host.range(of: "WatchActionsSection(actions: actions"))
       XCTAssertLessThan(drawn.lowerBound, buttons.lowerBound, path)
     }
   }
@@ -190,7 +190,7 @@ final class WatchContentTests: XCTestCase {
     let view = try source("Watch/LongLookView.swift")
     XCTAssertTrue(view.contains("offersRest: showsFullText, opened: textOpened"))
     XCTAssertTrue(view.contains("WatchBodyText(text: text, muted: WatchPalette.muted) { textOpened = true }"))
-    XCTAssertTrue(try source("Watch/NotificationPage.swift").contains("NotificationBody(model: model, showsFullText: true)"))
+    XCTAssertTrue(try source("Watch/NotificationPage.swift").contains("NotificationBody(model: model, alarm: alarm, showsFullText: true)"))
     XCTAssertEqual(WatchText.text(.showFullText, preferredLanguages: ["it"]), "Mostra tutto il testo")
   }
 

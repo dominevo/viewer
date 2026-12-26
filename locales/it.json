@@ -6562,6 +6562,14 @@
         "sameMode": "L'allarme è già in questa modalità. Non è cambiato nulla.",
         "notDisarmed": "L'allarme non è più disinserito. Non è cambiato nulla: usa la sua ultima notifica o l'app.",
         "outsideSchedule": "Non è stato inserito nulla: questa modalità è fuori dal suo orario."
+      },
+      "otherModes": "Altre modalità",
+      "armedNow": "Ora è inserito: {{mode}}",
+      "sentShort": "Inviato",
+      "watchLocked": "Non inviato: l'orologio è bloccato. Sbloccalo e premi di nuovo.",
+      "confirm": {
+        "disarm": "Disinserire l'allarme?",
+        "arm": "Inserire {{mode}}?"
       }
     },
     "ask": {
@@ -6662,8 +6670,10 @@
         "openDevice": "Apri dispositivo",
         "openNotification": "Apri notifica",
         "otherActionsOnPhone": "Le altre azioni sono sul telefono",
+        "device": "Dispositivo",
+        "notification": "Notifica",
+        "actionUsed": "Questo pulsante è già stato usato. Controlla nell'app.",
         "showFullText": "Mostra tutto il testo",
-        "actions": "Azioni",
         "loading": "Carico",
         "connecting": "Connessione",
         "missed": "Persa: {{event}}"
@@ -6695,6 +6705,7 @@
         "cameraGone": "Questa telecamera non esiste più",
         "cameraDisabled": "Questa telecamera è spenta",
         "noPicture": "Immagine non disponibile",
+        "pictureFirst": "Puoi rispondere quando arriva l'immagine",
         "notLoaded": "La revisione non si è caricata",
         "nothing": "Niente da rivedere"
       },

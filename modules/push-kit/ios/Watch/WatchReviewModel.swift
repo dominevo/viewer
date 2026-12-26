@@ -8,7 +8,6 @@ import os
 final class WatchReviewModel: ObservableObject {
   /// The watch often goes through the phone or a radio that is just waking up: longer than the phone's own wait.
   private nonisolated static let timeout: TimeInterval = 20
-  private nonisolated static let maxDrawnSide = 1280
 
   private let log = Logger(subsystem: "watch", category: "review")
   @Published private(set) var review = WatchReview()
@@ -19,7 +18,7 @@ final class WatchReviewModel: ObservableObject {
 
   /// Called every time the page appears: a load cut by the page going away starts again, anything else stays.
   func appear(userInfo: [AnyHashable: Any]?) {
-    guard review.screen == .loading, loading == nil else { return }
+    guard review.missing != nil, loading == nil else { return }
     guard let userInfo, let path = ReviewHandOver.path(fromUserInfo: userInfo) else {
       review = review.failed(.expired)
       return
@@ -36,7 +35,7 @@ final class WatchReviewModel: ObservableObject {
   }
 
   func reload() {
-    guard let next = review.reloading() else { return }
+    guard let next = review.reloading() ?? review.reloadingPicture() else { return }
     review = next
     load()
   }
@@ -49,42 +48,53 @@ final class WatchReviewModel: ObservableObject {
 
   // MARK: effects
 
+  /// Whatever is missing: the set and then its picture, or the picture alone.
   private func load() {
     guard let path else { return }
     loading = Task { [weak self] in
       guard let self else { return }
-      let loaded = await self.read(path: path)
-      guard !Task.isCancelled else { return }
-      self.loading = nil
-      switch loaded {
-      case .failure(let problem):
-        self.review = self.review.failed(problem)
-        self.log.notice("review not shown: \(String(describing: problem), privacy: .public)")
-      case .success(let (set, image)):
-        self.picture = image
-        self.review = self.review.ready(set)
-        self.log.notice("review ready boxes=\(set.boxes.count, privacy: .public) zones=\(set.zones.count, privacy: .public)")
-      }
+      if self.review.missing == .set { await self.loadSet(path: path) }
+      if !Task.isCancelled, self.review.missing == .picture { await self.loadPicture() }
+      if !Task.isCancelled { self.loading = nil }
     }
   }
 
-  private func read(path: String) async -> Swift.Result<(ReviewSet, CGImage), WatchReview.Problem> {
-    let setReply = await call(maxBody: ReviewSetDecoder.maxBodyBytes) { ReviewClient.setRequest(path: path, credentials: $0) }
-    switch WatchReview.readSet(setReply, reference: path) {
-    case .failure(let problem): return .failure(problem)
+  private func loadSet(path: String) async {
+    let reply = await call(maxBody: ReviewSetDecoder.maxBodyBytes) { ReviewClient.setRequest(path: path, credentials: $0) }
+    guard !Task.isCancelled else { return }
+    switch WatchReview.readSet(reply, reference: path) {
+    case .failure(let problem):
+      review = review.failed(problem)
+      log.notice("review not shown: \(String(describing: problem), privacy: .public)")
     case .success(let set):
-      guard !set.boxes.isEmpty else { return .failure(.nothing) }
-      let framePath = set.frame.path
-      let frameReply = await call(maxBody: ReviewClient.maxFrameBytes) {
-        ReviewClient.frameRequest(path: framePath, credentials: $0)
-      }
-      switch WatchReview.readFrame(frameReply) {
-      case .failure(let problem): return .failure(problem)
-      case .success(let data):
-        guard case .success(let image) = await Self.decode(data) else { return .failure(.noPicture) }
-        return .success((set, image))
+      review = review.ready(set)
+      log.notice("review ready boxes=\(set.boxes.count, privacy: .public) zones=\(set.zones.count, privacy: .public)")
+    }
+  }
+
+  private func loadPicture() async {
+    guard let framePath = review.state?.review.frame.path else { return }
+    let started = Date()
+    let reply = await call(maxBody: ReviewClient.maxFrameBytes) {
+      ReviewClient.frameRequest(path: framePath, width: WatchReview.pictureSide, credentials: $0)
+    }
+    guard !Task.isCancelled else { return }
+    var problem = WatchReview.Problem.noPicture
+    switch WatchReview.readFrame(reply) {
+    case .failure(let found): problem = found
+    case .success(let data):
+      let decoded = await Self.decode(data)
+      guard !Task.isCancelled else { return }
+      if case .success(let image) = decoded {
+        picture = image
+        review = review.pictureShown()
+        log.notice("review picture bytes=\(data.count, privacy: .public) ms=\(Int(Date().timeIntervalSince(started) * 1000), privacy: .public)")
+        return
       }
     }
+    review = review.pictureFailed(problem)
+    log.notice(
+      "review picture not shown: \(String(describing: problem), privacy: .public) ms=\(Int(Date().timeIntervalSince(started) * 1000), privacy: .public)")
   }
 
   /// The value hands out a send at most once per tap, so a double tap has nothing to send.
@@ -114,6 +124,6 @@ final class WatchReviewModel: ObservableObject {
   }
 
   nonisolated private static func decode(_ data: Data) async -> Swift.Result<CGImage, ReviewClient.LoadFailure> {
-    ReviewPicture.decode(data, maxSide: maxDrawnSide)
+    ReviewPicture.decode(data, maxSide: WatchReview.pictureSide)
   }
 }

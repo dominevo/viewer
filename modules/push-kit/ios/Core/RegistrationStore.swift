@@ -111,9 +111,11 @@ public struct RegistrationStore {
   }
 
   /// Sign-out of the whole device: every slot, the legacy one included.
-  public static func clearAll(config: PushKitConfig, store: SecretStore) throws {
+  public static func clearAll(config: PushKitConfig, store: SecretStore, cacheDirectory: URL? = nil) throws {
     let index = PushKeyIndex(config: config, store: store)
-    for slot in index.slots() { try RegistrationStore(config: config, store: store, slot: slot).clear() }
+    for slot in index.slots() {
+      try RegistrationStore(config: config, store: store, slot: slot, cacheDirectory: cacheDirectory).clear()
+    }
   }
 
   private func string(_ service: String) throws -> String? {

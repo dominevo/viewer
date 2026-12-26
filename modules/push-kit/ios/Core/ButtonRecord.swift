@@ -21,7 +21,7 @@ public struct ButtonRecord: Equatable {
     self.init(
       identifier: identifier,
       action: ActionModel(
-        type: type, value: raw["value"] as? String, title: raw["title"] as? String,
+        type: type, value: raw["value"] as? String, title: raw["title"] as? String, icon: raw["icon"] as? String,
         destructive: (raw["destructive"] as? Bool) ?? false,
         authenticationRequired: (raw["authenticationRequired"] as? Bool) ?? false,
         typed: (raw["typed"] as? Bool) ?? false, minutes: (raw["minutes"] as? NSNumber)?.intValue,

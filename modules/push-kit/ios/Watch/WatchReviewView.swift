@@ -1,5 +1,12 @@
 import SwiftUI
 
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+#if canImport(WatchCore)
+  import WatchCore
+#endif
+
 /// What the review's screens ask for. The value decides whether anything happens (a tap while a send runs does not).
 struct WatchReviewActions {
   var answer: (String) -> Void = { _ in }
@@ -35,7 +42,7 @@ struct WatchReviewView: View {
   @ViewBuilder private var question: some View {
     if let box = review.box, let state = review.state {
       VStack(alignment: .leading, spacing: 6) {
-        if let picture { ReviewCropView(picture: picture, review: state.review, box: box) }
+        if let picture { ReviewCropView(picture: picture, review: state.review, box: box) } else { ReviewPicturePlace(state: review.picture, reload: actions.reload) }
         ReviewObjectName(box: box).padding(.horizontal, 4)
         if let trouble = review.trouble { troubleView(trouble) }
         ForEach(review.options, id: \.self) { option in
@@ -47,7 +54,8 @@ struct WatchReviewView: View {
             case .other: actions.other()
             }
           }
-          .disabled(review.isSending)
+          .disabled(!review.canAnswer)
+          .opacity(review.picture == .shown ? 1 : 0.45)
         }
       }
     }
@@ -170,6 +178,42 @@ private struct ReviewProblemView: View {
   }
 }
 
+/// Where the picture goes, as large as it will be, while it is on its way or after it failed: the answers under it do not move when it comes.
+private struct ReviewPicturePlace: View {
+  let state: WatchReview.Picture
+  let reload: () -> Void
+
+  var body: some View {
+    ZStack {
+      WatchPalette.surface
+      if case .failed(let problem) = state {
+        Button(action: reload) {
+          VStack(spacing: 3) {
+            CatalogGlyph(key: problem == .unreachable ? "wifi-off" : "image-off", side: 18).foregroundStyle(WatchPalette.warning)
+            Text(WatchReviewText.problem(problem == .failed ? .noPicture : problem)).font(.footnote).foregroundStyle(WatchPalette.foreground)
+            Text(WatchReviewText.text(.retry)).font(.footnote.weight(.semibold)).foregroundStyle(WatchPalette.primary)
+          }
+          .lineLimit(1).minimumScaleFactor(0.7)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+      } else {
+        VStack(spacing: 4) {
+          ProgressView().accessibilityLabel(WatchReviewText.text(.loading))
+          Text(WatchReviewText.text(.pictureFirst)).font(.footnote).foregroundStyle(WatchPalette.muted)
+            .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
+        }
+        .padding(4)
+      }
+    }
+    .aspectRatio(ReviewCropView.aspect, contentMode: .fit)
+    .frame(maxWidth: .infinity)
+    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+  }
+}
+
 /// The part of the frame around one object: its box in the accent, the others white, the zones dashed, and the path of the
 /// notified object in its own box's colour.
 private struct ReviewCropView: View {
@@ -177,7 +221,7 @@ private struct ReviewCropView: View {
   let review: ReviewSet
   let box: ReviewBox
 
-  private static let aspect: CGFloat = 2
+  static let aspect: CGFloat = 2
 
   var body: some View {
     Canvas { context, size in

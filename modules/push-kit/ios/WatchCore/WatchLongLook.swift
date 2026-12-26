@@ -231,9 +231,10 @@ public enum WatchLongLook {
     !(missed && type == .rule)
   }
 
-  /// The identifiers of the buttons a missed notification drops.
+  /// The identifiers of the buttons a missed notification drops. The alarm's own stay: the hub decides whether a code still
+  /// counts, and an expired one is said (planning#1550).
   public static func droppedActionIdentifiers(userInfo: [AnyHashable: Any], missed: Bool) -> Set<String> {
-    Set(ButtonRecord.decode(userInfo: userInfo).filter { !keepsAction($0.action.type, missed: missed) }.map(\.identifier))
+    Set(ButtonRecord.decode(userInfo: userInfo).filter { !$0.isAlarm && !keepsAction($0.action.type, missed: missed) }.map(\.identifier))
   }
 
   /// Seconds since the notification, as the short "camera · age" suffix.
@@ -252,7 +253,8 @@ public enum WatchLongLook {
 /// The watch's own short texts; the badges and the failure words come from `MediaText`.
 public enum WatchText {
   public enum Label: Equatable {
-    case pairWatch, homeUnreachable, tapToRetry, playsOnPhone, loading, openDevice, openNotification, actions, otherActionsOnPhone, showFullText
+    case pairWatch, homeUnreachable, tapToRetry, playsOnPhone, loading, openDevice, openNotification, device, notification
+    case otherActionsOnPhone, actionUsed, showFullText
     case missed(event: String)
   }
 
@@ -268,7 +270,9 @@ public enum WatchText {
     case .loading: return t("watch.common.loading")
     case .openDevice: return t("watch.common.openDevice")
     case .openNotification: return t("watch.common.openNotification")
-    case .actions: return t("watch.common.actions")
+    case .device: return t("watch.common.device")
+    case .notification: return t("watch.common.notification")
+    case .actionUsed: return t("watch.common.actionUsed")
     case .otherActionsOnPhone: return t("watch.common.otherActionsOnPhone")
     case .showFullText: return t("watch.common.showFullText")
     case .missed(let event): return t("watch.common.missed", ["event": event])

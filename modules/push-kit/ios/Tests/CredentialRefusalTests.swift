@@ -31,7 +31,7 @@ final class CredentialRefusalTests: XCTestCase {
       appGroup: "group.test", keychainGroup: "test.pushkit", servicePrefix: "pk-test", databasePath: "x/y.db",
       darwinNotificationName: "test.saved", categoryId: "DYNAMIC", teamId: "TEAM123456")
     let store = InMemorySecretStore()
-    let registration = RegistrationStore(config: config, store: store, slot: .hub(key: "a"))
+    let registration = RegistrationStore(config: config, store: store, slot: .hub(key: "a"), cacheDirectory: TestCaches.directory)
     try registration.write(Registration(apiEndpoint: "https://hub.example", accessToken: "tok", expiresAt: 1_900_000_000_000))
     let handler = registration.credentialRefused()
     handler(.rotated, "tok")

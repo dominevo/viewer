@@ -6562,6 +6562,14 @@
         "sameMode": "The alarm is already in this mode. Nothing changed.",
         "notDisarmed": "The alarm is no longer disarmed. Nothing changed: use its latest notification or the app.",
         "outsideSchedule": "Nothing was armed: this mode is outside its schedule."
+      },
+      "otherModes": "Other modes",
+      "armedNow": "Now armed: {{mode}}",
+      "sentShort": "Sent",
+      "watchLocked": "Not sent: the watch is locked. Unlock it and press again.",
+      "confirm": {
+        "disarm": "Disarm the alarm?",
+        "arm": "Arm {{mode}}?"
       }
     },
     "ask": {
@@ -6662,8 +6670,10 @@
         "openDevice": "Open device",
         "openNotification": "Open notification",
         "otherActionsOnPhone": "Other actions are on the phone",
+        "device": "Device",
+        "notification": "Notification",
+        "actionUsed": "This button was already used. Check in the app.",
         "showFullText": "Shows the full text",
-        "actions": "Actions",
         "loading": "Loading",
         "connecting": "Connecting",
         "missed": "Missed: {{event}}"
@@ -6695,6 +6705,7 @@
         "cameraGone": "This camera no longer exists",
         "cameraDisabled": "This camera is turned off",
         "noPicture": "Picture not available",
+        "pictureFirst": "You can answer once the picture is here",
         "notLoaded": "The review did not load",
         "nothing": "Nothing to review"
       },

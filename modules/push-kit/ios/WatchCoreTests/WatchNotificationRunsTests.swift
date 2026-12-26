@@ -49,7 +49,7 @@ final class WatchNotificationRunsTests: XCTestCase {
       XCTAssertTrue(runs.begin(other.identifier))
       XCTAssertTrue(runs.begin("pk.1"))
       runs.finish(mute("pk.1", 30), outcome: .completed)
-      XCTAssertFalse(runs.closes(liveUp: false, confirming: false), "closing would cancel the other one")
+      XCTAssertFalse(runs.closes(liveUp: false, confirming: false), "what becomes of the other one is still to be seen")
       runs.finish(other, outcome: .completed)
       XCTAssertTrue(runs.closes(liveUp: false, confirming: false))
     }
@@ -61,7 +61,7 @@ final class WatchNotificationRunsTests: XCTestCase {
     runs.finish(mute("pk.1", 30), outcome: .completed)
     runs.finish(postpone, outcome: .failed("network"))
     XCTAssertFalse(runs.closes(liveUp: false, confirming: false))
-    XCTAssertEqual(runs.phase(of: "pk.9"), .failed)
+    XCTAssertEqual(runs.phase(of: "pk.9"), .unanswered)
   }
 
   func testOnlyAnAcceptedMuteCloses() {
@@ -69,7 +69,7 @@ final class WatchNotificationRunsTests: XCTestCase {
       var runs = WatchNotificationRuns()
       runs.finish(mute("pk.1", 30), outcome: outcome)
       XCTAssertFalse(runs.closes(liveUp: false, confirming: false))
-      XCTAssertEqual(runs.phase(of: "pk.1"), .failed)
+      XCTAssertNotEqual(runs.phase(of: "pk.1"), .sent)
       XCTAssertTrue(runs.begin("pk.1"), "tappable again")
       XCTAssertFalse(runs.begin("pk.1"), "one request at a time")
       runs.finish(mute("pk.1", 30), outcome: .completed)
@@ -88,12 +88,13 @@ final class WatchNotificationRunsTests: XCTestCase {
     XCTAssertTrue(runs.closes(liveUp: false, confirming: false))
   }
 
-  func testLeavingLeavesNoButtonRunning() {
+  /// As in the system's list, where every tap closes the long look: there is nothing left to show.
+  func testAnAcceptedDeleteOfTheHubClosesToo() {
+    let delete = ButtonRecord(identifier: "pk.5", action: ActionModel(type: .delete, value: nil, title: "Delete", typed: true))
     var runs = WatchNotificationRuns()
-    _ = runs.begin("pk.9")
-    runs.cancelRunning()
-    XCTAssertEqual(runs.phase(of: "pk.9"), .idle)
-    runs.finish(mute("pk.1", 30), outcome: .completed)
+    runs.finish(delete, outcome: .failed("network"))
+    XCTAssertFalse(runs.closes(liveUp: false, confirming: false))
+    runs.finish(delete, outcome: .completed)
     XCTAssertTrue(runs.closes(liveUp: false, confirming: false))
   }
 
@@ -104,9 +105,9 @@ final class WatchNotificationRunsTests: XCTestCase {
     runs.finish(postpone, outcome: .failed("network"))
     XCTAssertEqual(runs.mutePhase(of: buttons), .idle, "another button's failure is not the mute's")
     runs.finish(buttons[0], outcome: .failed("network"))
-    XCTAssertEqual(runs.mutePhase(of: buttons), .failed)
+    XCTAssertEqual(runs.mutePhase(of: buttons), .unanswered)
     _ = runs.begin("pk.2")
-    XCTAssertEqual(runs.mutePhase(of: buttons), .running)
+    XCTAssertEqual(runs.mutePhase(of: buttons), .sending)
   }
 
   // MARK: the long look's buttons
@@ -115,36 +116,37 @@ final class WatchNotificationRunsTests: XCTestCase {
 
   func testTheDurationsMoveToTheBodyOnlyWhenTheWatchCanSendThem() {
     let grouped = plan(system, info())
-    XCTAssertEqual(grouped.shown, ["pk.0", "pk.8"])
+    XCTAssertEqual(grouped.shown, ["pk.0"], "the signed call needs nothing but its address")
+    XCTAssertEqual(grouped.actions.map(\.identifier), ["pk.8"])
     XCTAssertEqual(grouped.durations.map(\.identifier), ["pk.1", "pk.2"])
     for plain in [plan(system, info(access: false)), plan(system, info(delivery: "not-a-delivery"))] {
-      XCTAssertEqual(plain.shown, system)
+      XCTAssertEqual(plain.shown, ["pk.0", "pk.1", "pk.2"])
       XCTAssertTrue(plain.durations.isEmpty)
     }
     let missed = plan(system, info(), missed: true)
     XCTAssertEqual(missed.shown, ["pk.8"], "a missed one drops the answer only")
     XCTAssertEqual(missed.durations, grouped.durations)
+    XCTAssertTrue(missed.actions.isEmpty)
   }
 
   /// The category holds one "Mute" (`MuteGroup.groupsCategory`): the durations come from the notification itself.
   func testTheOneMuteOfTheSystemLeavesItsListAndTheDurationsAreInTheBody() {
     let list = ["pk.0", MuteGroup.openId, "pk.8"]
     let grouped = plan(list, info())
-    XCTAssertEqual(grouped.shown, ["pk.0", "pk.8"])
+    XCTAssertEqual(grouped.shown, ["pk.0"])
     XCTAssertEqual(grouped.durations.map(\.identifier), ["pk.1", "pk.2"])
     XCTAssertEqual(plan(grouped.shown, info(), previous: grouped), grouped, "a second delivery")
   }
 
   func testMuteStaysToOpenThePageOnlyWhenTheBodyCannotDrawTheDurations() {
     let list = ["pk.0", MuteGroup.openId, "pk.8"]
-    for plan in [plan(list, info(access: false)), plan(list, info(1))] {
-      XCTAssertEqual(plan.shown, list)
-      XCTAssertTrue(plan.durations.isEmpty)
-    }
+    let plain = plan(list, info(access: false))
+    XCTAssertEqual(plain.shown, ["pk.0", MuteGroup.openId])
+    XCTAssertTrue(plain.durations.isEmpty)
     // The category of another notification: this one has nothing to mute.
     XCTAssertEqual(plan(list, ["n": "dlv_AbCdEfGhIjKlMnOpQrStUv"]).shown, ["pk.0", "pk.8"])
-    // Its one duration is there as a button.
-    XCTAssertEqual(plan(["pk.1", MuteGroup.openId], info(1)).shown, ["pk.1"])
+    // Its one duration is in the body, under its own name.
+    XCTAssertEqual(plan(["pk.1", MuteGroup.openId], info(1)).shown, [])
   }
 
   /// The hub takes a mute for an hour at least, a delivery is missed after minutes.
@@ -157,10 +159,11 @@ final class WatchNotificationRunsTests: XCTestCase {
     XCTAssertEqual(MuteGroup.entries(for: page, choosing: false), [.open])
   }
 
-  func testASingleDurationStaysASystemButton() {
+  func testASingleDurationIsInTheBodyUnderItsOwnName() {
     let one = plan(["pk.0", "pk.1", "pk.8"], info(1))
-    XCTAssertEqual(one.shown, ["pk.0", "pk.1", "pk.8"])
-    XCTAssertTrue(one.durations.isEmpty)
+    XCTAssertEqual(one.shown, ["pk.0"])
+    XCTAssertEqual(one.durations.map(\.identifier), ["pk.1"])
+    XCTAssertEqual(WatchActionGrid.second(one.body, choosing: false, review: false), [.button(one.durations[0])])
   }
 
   /// Only the system can ask for the unlock, so the body never offers such a duration.
@@ -175,13 +178,14 @@ final class WatchNotificationRunsTests: XCTestCase {
     }
     let given = ["pk.0", "pk.1", "pk.2", "pk.3", "pk.8"]
     let one = plan(given, try locked(["pk.2"]))
-    XCTAssertEqual(one.shown, ["pk.0", "pk.2", "pk.8"])
+    XCTAssertEqual(one.shown, ["pk.0", "pk.2"])
     XCTAssertEqual(one.durations.map(\.identifier), ["pk.1", "pk.3"])
-    for ids: Set<String> in [["pk.1", "pk.2"], ["pk.1", "pk.2", "pk.3"]] {
-      let rest = plan(given, try locked(ids))
-      XCTAssertEqual(rest.shown, given)
-      XCTAssertTrue(rest.durations.isEmpty)
-    }
+    let all = plan(given, try locked(["pk.1", "pk.2", "pk.3"]))
+    XCTAssertEqual(all.shown, ["pk.0", "pk.1", "pk.2", "pk.3"])
+    XCTAssertTrue(all.durations.isEmpty)
+    let call = plan(given, try locked(["pk.8"]))
+    XCTAssertEqual(call.shown, ["pk.0", "pk.8"], "nor any other button that is no rule's")
+    XCTAssertTrue(call.actions.isEmpty)
   }
 
   /// Every duration is a system button or in the body, whatever happens between two deliveries.
@@ -194,7 +198,7 @@ final class WatchNotificationRunsTests: XCTestCase {
     XCTAssertEqual(missed.shown, ["pk.8"])
     XCTAssertEqual(missed.durations, first.durations)
     XCTAssertEqual(plan(missed.shown, info(), previous: missed), first)
-    XCTAssertEqual(plan(first.shown, info(access: false), previous: first).shown, system)
+    XCTAssertEqual(plan(first.shown, info(access: false), previous: first).shown, ["pk.0", "pk.1", "pk.2"])
     // Another notification never inherits this one's list; its durations are its own.
     let other = plan(first.shown, info(), previous: first, request: "r2")
     XCTAssertEqual(other.all, first.shown)

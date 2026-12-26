@@ -18,7 +18,7 @@ final class PushKitExtensionSupportTests: XCTestCase {
   // MARK: registration
 
   func testRegistrationWriteReadAndClear() throws {
-    let store = RegistrationStore(config: config, store: InMemorySecretStore())
+    let store = RegistrationStore(config: config, store: InMemorySecretStore(), cacheDirectory: TestCaches.directory)
     try store.write(Registration(apiEndpoint: "https://api.example.test", accessToken: "tok"))
     XCTAssertEqual(try store.apiEndpoint(), "https://api.example.test")
     XCTAssertEqual(try store.accessToken(), "tok")
@@ -28,7 +28,7 @@ final class PushKitExtensionSupportTests: XCTestCase {
   }
 
   func testRewriteWithoutTokenRemovesTheOldToken() throws {
-    let store = RegistrationStore(config: config, store: InMemorySecretStore())
+    let store = RegistrationStore(config: config, store: InMemorySecretStore(), cacheDirectory: TestCaches.directory)
     try store.write(Registration(apiEndpoint: "https://a.example.test", accessToken: "old"))
     try store.write(Registration())
     XCTAssertNil(try store.accessToken())
@@ -39,7 +39,7 @@ final class PushKitExtensionSupportTests: XCTestCase {
   func testWriteNeverTouchesTheKeyItems() throws {
     let backing = InMemorySecretStore()
     try backing.write(Data("PEM".utf8), service: config.privateKeyService)
-    let store = RegistrationStore(config: config, store: backing)
+    let store = RegistrationStore(config: config, store: backing, cacheDirectory: TestCaches.directory)
     try store.write(Registration(apiEndpoint: "https://a.example.test"))
     XCTAssertEqual(try store.privateKeyPem(), "PEM")
     try store.write(Registration())
