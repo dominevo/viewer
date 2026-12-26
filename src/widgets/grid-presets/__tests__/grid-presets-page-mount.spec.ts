@@ -183,6 +183,27 @@ describe('Devices grid editor', () => {
     })
   })
 
+  it('saves a title, and says so when the server did not keep it', async () => {
+    let kept: string | undefined
+    serve({ saveGridPreset: () => ({ status: 'ok', preset: { ...PRESET, version: 4, ...(kept === undefined ? {} : { title: kept }) } }) })
+    dialogs.prompt.mockResolvedValue('Ground floor')
+    mount()
+    await openPreset()
+    fireEvent.click(screen.getByTestId('grid-editor-title'))
+    await waitFor(() => expect(screen.getByTestId('grid-editor-title').textContent).toContain('Ground floor'))
+    fireEvent.click(screen.getByTestId('grid-editor-save'))
+    expect((await screen.findByTestId('grid-problem')).textContent).toContain('without its title')
+    expect(callsOf('saveGridPreset')[0]?.input).toMatchObject({ preset: { title: 'Ground floor', version: 3 } })
+    // What the server kept is what the editor now holds: nothing left to save, and the next save starts from it.
+    expect(screen.getByTestId('grid-editor-title').textContent).toContain('None')
+    kept = 'Ground floor'
+    fireEvent.click(screen.getByTestId('grid-editor-title'))
+    await waitFor(() => expect(screen.getByTestId('grid-editor-title').textContent).toContain('Ground floor'))
+    fireEvent.click(screen.getByTestId('grid-editor-save'))
+    await waitFor(() => expect(screen.queryByTestId('grid-editor-title')).toBeNull())
+    expect(callsOf('saveGridPreset')[1]?.input).toMatchObject({ preset: { version: 4 } })
+  })
+
   it('shows a refusal as its own message and a thrown failure as an error', async () => {
     let answer: unknown = { status: 'refused', reason: 'device-not-visible', slot: 0 }
     serve({

@@ -33,10 +33,10 @@ export function slotCount(family: GridPresetFamily, density: GridPresetDensity):
   return cols * rows
 }
 
-export const NEW_DRAFT: GridPresetDraft = { name: '', family: 'large', density: 'extended', cells: [] }
+export const NEW_DRAFT: GridPresetDraft = { name: '', title: '', family: 'large', density: 'extended', cells: [] }
 
 export function draftOf(preset: GridPreset): GridPresetDraft {
-  return { name: preset.name, family: preset.family, density: preset.density, cells: preset.cells }
+  return { name: preset.name, title: preset.title ?? '', family: preset.family, density: preset.density, cells: preset.cells }
 }
 
 /** The cell that starts at `slot`, if any. */
@@ -139,6 +139,15 @@ export function setName(draft: GridPresetDraft, name: string): GridPresetDraft {
   return { ...draft, name: name.slice(0, GRID_PRESET_NAME_MAX) }
 }
 
+export function setTitle(draft: GridPresetDraft, title: string): GridPresetDraft {
+  return { ...draft, title: title.slice(0, GRID_PRESET_NAME_MAX) }
+}
+
+/** The title is drawn over a Large grid only: a Medium one needs all of its height for the devices. */
+export function drawsTitle(draft: Pick<GridPresetDraft, 'family'>): boolean {
+  return draft.family === 'large'
+}
+
 export interface LayoutChange {
   readonly family: GridPresetFamily
   readonly density: GridPresetDensity
@@ -219,6 +228,7 @@ function sameCells(a: readonly GridCell[], b: readonly GridCell[]): boolean {
 export function isDirty(draft: GridPresetDraft, saved: GridPresetDraft): boolean {
   return (
     draft.name.trim() !== saved.name.trim() ||
+    draft.title.trim() !== saved.title.trim() ||
     draft.family !== saved.family ||
     draft.density !== saved.density ||
     !sameCells(draft.cells, saved.cells)
@@ -226,9 +236,12 @@ export function isDirty(draft: GridPresetDraft, saved: GridPresetDraft): boolean
 }
 
 /** The body of a save: a create has no id; a replace carries the id and the version it was read at. */
-export function toInput(draft: GridPresetDraft, stored: Pick<GridPreset, 'id' | 'version'> | null): GridPresetInput {
-  const body = { name: draft.name.trim(), family: draft.family, density: draft.density, cells: sortedCells(draft.cells) }
-  return stored === null ? body : { ...body, id: stored.id, version: stored.version }
+export function toInput(draft: GridPresetDraft, stored: Pick<GridPreset, 'id' | 'version' | 'title'> | null): GridPresetInput {
+  const title = draft.title.trim()
+  const body = { name: draft.name.trim(), family: draft.family, density: draft.density, cells: sortedCells(draft.cells), ...(title === '' ? {} : { title }) }
+  // A replace that says nothing about the title keeps the stored one: an empty one takes it away.
+  const cleared = title === '' && stored?.title !== undefined ? { title: '' } : {}
+  return stored === null ? body : { ...body, ...cleared, id: stored.id, version: stored.version }
 }
 
 /** The device ids a draft shows, for the tile read. */

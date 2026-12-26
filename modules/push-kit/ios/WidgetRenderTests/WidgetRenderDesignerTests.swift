@@ -35,7 +35,10 @@ private struct Station: WidgetValueSource {
       case "dewPoint": number = low + (high - low) / 4
       default: number = temperature
       }
-      return WidgetValue(value: .number(number), quantity: quantity, display: WidgetValueDisplay(unit: unit, precision: unit == "hPa" ? 0 : 1))
+      let asksToday = source.readItem["today"] as? Bool == true
+      return WidgetValue(
+        value: .number(number), quantity: quantity, display: WidgetValueDisplay(unit: unit, precision: unit == "hPa" ? 0 : 1),
+        today: asksToday && high.isFinite ? WidgetValueToday(min: low, max: high) : nil)
     }
   }
 }
@@ -124,7 +127,7 @@ struct WidgetRenderDesignerTests {
     ]
     for look in Look.allCases {
       var round: [(String, [AnyView])] = []
-      for name in ["watch-ring", "watch-full", "watch-stack", "watch-value", "watch-value-no-unit"] {
+      for name in ["watch-ring", "watch-ring-today", "watch-full", "watch-stack", "watch-stack-today", "watch-value", "watch-value-no-unit"] {
         for (label, station) in readings {
           var cells: [AnyView] = []
           for side in [42.0, 50.0, 76.0] {
@@ -136,7 +139,7 @@ struct WidgetRenderDesignerTests {
       }
       try writePNG(Board(rows: round), to: output.appendingPathComponent("watch-round-\(look.rawValue).png"))
       var wide: [(String, [AnyView])] = []
-      for name in ["watch-ring", "watch-ring-range-unit", "watch-full", "watch-bar", "watch-zones", "watch-stack", "watch-value", "watch-value-no-unit"] {
+      for name in ["watch-ring", "watch-ring-range-unit", "watch-full", "watch-bar", "watch-zones", "watch-stack", "watch-stack-today", "watch-value", "watch-value-no-unit", "watch-list", "watch-list-grid"] {
         var cells: [AnyView] = []
         for points in [CGSize(width: 150, height: 47), CGSize(width: 178, height: 56)] {
           let drawn = try await draw(name, .accessoryRectangular)
@@ -155,7 +158,7 @@ struct WidgetRenderDesignerTests {
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     for (label, look, scheme) in [("dark", Look.colour, ColorScheme.dark), ("light", .colour, .light), ("tinted", .night, .dark)] {
       var rows: [(String, [AnyView])] = []
-      for name in ["home-ring", "home-bar", "home-zones", "home-stack", "home-stack-range-unit", "home-stack-icon", "home-value", "home-value-icon"] {
+      for name in ["home-ring", "home-ring-today", "home-list", "home-list-two", "home-list-grid", "home-bar", "home-zones", "home-stack", "home-stack-range-unit", "home-stack-icon", "home-value", "home-value-icon"] {
         var cells: [AnyView] = []
         for (size, width) in [(WidgetSizeClass.small, 155.0), (.medium, 329.0)] {
           let drawn = try await draw(name, size)

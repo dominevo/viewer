@@ -1,0 +1,123 @@
+{
+  "version": 2,
+  "id": "w1",
+  "name": "Garden",
+  "place": "home",
+  "families": [
+    "small",
+    "medium"
+  ],
+  "sources": [
+    {
+      "key": "a",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "temperature",
+      "label": "Garden"
+    },
+    {
+      "key": "b",
+      "kind": "device",
+      "deviceId": 9,
+      "cap": "numeric-sensor",
+      "path": "value",
+      "label": "Balcony"
+    }
+  ],
+  "sizes": {
+    "small": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "text",
+          "text": "Garden and balcony",
+          "size": "s",
+          "weight": "semibold"
+        },
+        {
+          "kind": "text",
+          "bind": "a.label",
+          "size": "s",
+          "ink": "muted"
+        },
+        {
+          "kind": "value",
+          "bind": "a",
+          "size": "m",
+          "weight": "semibold"
+        },
+        {
+          "kind": "text",
+          "bind": "b.label",
+          "size": "s",
+          "ink": "muted"
+        },
+        {
+          "kind": "value",
+          "bind": "b",
+          "size": "m",
+          "weight": "semibold"
+        }
+      ],
+      "space": "xs",
+      "grow": true
+    },
+    "medium": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "text",
+          "text": "Garden and balcony",
+          "size": "s",
+          "weight": "semibold"
+        },
+        {
+          "kind": "row",
+          "children": [
+            {
+              "kind": "text",
+              "bind": "a.label",
+              "size": "m",
+              "ink": "muted"
+            },
+            {
+              "kind": "spacer"
+            },
+            {
+              "kind": "value",
+              "bind": "a",
+              "size": "m",
+              "weight": "semibold"
+            }
+          ],
+          "space": "s"
+        },
+        {
+          "kind": "row",
+          "children": [
+            {
+              "kind": "text",
+              "bind": "b.label",
+              "size": "m",
+              "ink": "muted"
+            },
+            {
+              "kind": "spacer"
+            },
+            {
+              "kind": "value",
+              "bind": "b",
+              "size": "m",
+              "weight": "semibold"
+            }
+          ],
+          "space": "s"
+        }
+      ],
+      "space": "s",
+      "grow": true
+    }
+  },
+  "tap": "open-device"
+}

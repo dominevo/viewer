@@ -20,7 +20,8 @@ import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { variantsFor, type WidgetVariant } from '../create-flow.js'
 import { DEFAULT_ICON_KEY, type PreviewContent } from '../preview-content.js'
 import { MAX_DECIMALS, WIDGET_COLOR_CHOICES, tapsFor, typeHasLook } from '../widget-design-rules.js'
-import type { DraftBinding, DraftErrors, WidgetDraft } from '../widget-draft.js'
+import type { TodayEnds } from '../today-ends.js'
+import { TITLE_MAX, type DraftBinding, type DraftErrors, type WidgetDraft } from '../widget-draft.js'
 import { GaugeValueRow, ScaleSection, TrendWindowRow } from './GaugeSections.js'
 import { PreviewStage } from './PreviewStage.js'
 
@@ -31,6 +32,8 @@ export interface FinalStepProps {
   readonly content: PreviewContent
   /** What the hub answered about a device end. */
   readonly describe: (binding: DraftBinding) => PickedDescription
+  /** Today's minimum and maximum of a gauge's own value. */
+  readonly today: TodayEnds
   /** The units the values can be shown in; empty when there is no choice. */
   readonly units: readonly string[]
   /** The unit the widget shows. */
@@ -60,6 +63,7 @@ export function FinalStep({
   errors,
   content,
   describe,
+  today,
   units,
   shownUnit,
   hasUnit,
@@ -101,7 +105,7 @@ export function FinalStep({
                 testID="widget-name"
               />
             </View>
-            {draft.type === 'gauge' ? <GaugeValueRow draft={draft} errors={errors} shownUnit={shownUnit} describe={describe} onPress={onEditValue} /> : null}
+            {draft.type === 'gauge' ? <GaugeValueRow draft={draft} errors={errors} shownUnit={shownUnit} describe={describe} today={today} onPress={onEditValue} /> : null}
             {variants.length > 1 ? (
               <SelectRow<WidgetVariant>
                 label={t('v2.widgets.create.style.label')}
@@ -113,6 +117,20 @@ export function FinalStep({
               />
             ) : null}
           </Section>
+          {draft.type !== 'list' ? null : (
+            <Section title={t('v2.widgets.field.title')} testID="widget-section-title">
+              <View style={styles.fields}>
+                <TextField
+                  label={t('v2.widgets.field.title')}
+                  placeholder={t('v2.widgets.field.titlePlaceholder')}
+                  value={draft.title}
+                  maxLength={TITLE_MAX}
+                  onChangeText={(title) => update({ title })}
+                  testID="widget-title"
+                />
+              </View>
+            </Section>
+          )}
           <ScaleSection draft={draft} update={update} />
           {hasWindow ? (
             <Section title={t('v2.widgets.create.window.title')} testID="widget-section-window">

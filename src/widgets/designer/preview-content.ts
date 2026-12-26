@@ -12,7 +12,7 @@ import type { PaletteRoleId } from '../../theme/palette-roles.js'
 import type { WidgetType } from './create-flow.js'
 import type { GaugeScale } from './gauge-scale.js'
 import { colorChoiceOf, WIDGET_COLOR_CHOICES } from './widget-design-rules.js'
-import { designFromDraft, parseFixed, type DraftBinding, type DraftRangeEnd, type WidgetDraft } from './widget-draft.js'
+import { designFromDraft, parseFixed, type DayExtreme, type DraftBinding, type DraftRangeEnd, type WidgetDraft } from './widget-draft.js'
 import type { Trees } from './widget-variant-trees.js'
 
 /** Shown where there is no reading. */
@@ -31,7 +31,10 @@ export function designIconKey(icon: IconKey | null | undefined, firstDeviceType:
   return icon ?? defaultIconKeyFor(firstDeviceType)
 }
 
-/** The hub's display string of one value, keyed by `valueKey`; `null` when it is unknown. */
+/** The key a day's extreme of the gauge's own value is read under, beside the picked values. */
+export const TODAY_KEY: Readonly<Record<DayExtreme, string>> = { min: 'today:min', max: 'today:max' }
+
+/** The hub's display string of one value, keyed by `valueKey` (or `TODAY_KEY`); `null` when it is unknown. */
 export type PreviewReadings = ReadonlyMap<string, string | null>
 
 /** One value as the trees bind it. */
@@ -97,9 +100,10 @@ function fractionOf(value: number | null, min: number | null, max: number | null
   return Math.min(1, Math.max(0, (value - min) / (max - min)))
 }
 
-/** The ends of a gauge: a fixed end is a number, a device end is that device's reading. */
+/** The ends of a gauge: a fixed end is a number, a device end is that device's reading, today's end the day's extreme. */
 function endOf(end: DraftRangeEnd, readings: PreviewReadings, key: KeyOf): number | null {
   if (end.kind === 'fixed') return parseFixed(end.text)
+  if (end.kind === 'today') return splitReading(readings.get(TODAY_KEY[end.of]) ?? null, null).value
   return splitReading(readingOf(end.binding ?? undefined, readings, key), null).value
 }
 

@@ -125,6 +125,57 @@ final class WidgetGaugeEndsTests: XCTestCase {
     XCTAssertGreaterThanOrEqual(GaugeFace.ringLabelPoints("-20", "40", side: 42) ?? 0, 6)
   }
 
+  // MARK: today's minimum and maximum
+
+  private func todayDesign(zone: String = "") throws -> WidgetDesign {
+    let json = """
+      {"version":2,"place":"watch","id":"g","name":"Garden","families":["accessoryCircular"],"tap":"open-app","sources":[
+        {"key":"main","kind":"device","deviceId":7,"cap":"weather-station","path":"temperature","format":{"unit":"°F"},
+         "range":{"min":{"kind":"today","of":"min"},"max":{"kind":"today","of":"max"}\(zone)}},
+        {"key":"other","kind":"device","deviceId":9,"cap":"numeric-sensor","path":"value"}],
+       "sizes":{"accessoryCircular":\(ring)}}
+      """
+    return try JSONDecoder.widget().decode(WidgetDesign.self, from: Data(json.utf8))
+  }
+
+  private func today(_ json: String) throws -> WidgetValue {
+    try JSONDecoder().decode(
+      WidgetValue.self, from: Data(#"{"value":12.5,"quantity":"temperature","display":{"unit":"°C","precision":1}\#(json)}"#.utf8))
+  }
+
+  /// The day's lowest and highest, answered in the base unit, are the ends and their labels in the unit of the value.
+  func testTodaysMinimumAndMaximumAreTheEnds() throws {
+    let value = try today(#","today":{"min":5,"max":20,"date":"2026-12-26","timeZone":"Europe/Rome"}"#)
+    let (fraction, look) = try XCTUnwrap(gauge(todayDesign(), ["main": value]))
+    XCTAssertEqual(fraction ?? -1, 0.5, accuracy: 0.0001)
+    XCTAssertEqual([look.low, look.high], ["41", "68"])
+    XCTAssertEqual(value.stamped(slot: "s").today, value.today)
+    XCTAssertEqual(value.choosing(1).today, value.today)
+    XCTAssertEqual(try JSONDecoder().decode(WidgetValue.self, from: JSONEncoder().encode(value)).today, value.today)
+  }
+
+  /// No history, a hub that does not know the field, or an answer this build cannot read: no ends, and the reading stays.
+  func testADayWithNoAnswerLeavesTheEndsOut() throws {
+    for json in ["", #","today":null"#, #","today":{"min":5}"#, #","today":"soon""#] {
+      let value = try today(json)
+      XCTAssertEqual(value.number, 12.5, json)
+      let (fraction, look) = try XCTUnwrap(gauge(todayDesign(), ["main": value]))
+      XCTAssertNil(fraction, json)
+      XCTAssertNil(look.low, json)
+      XCTAssertNil(look.high, json)
+    }
+  }
+
+  /// Only the source whose ends are today's asks for them; the design keeps them through a save.
+  func testOnlyTheSourceWithTodaysEndsAsksForThem() throws {
+    let design = try todayDesign()
+    XCTAssertEqual(design.sources.map { $0.readItem["today"] as? Bool }, [true, nil])
+    let again = try JSONDecoder.widget().decode(WidgetDesign.self, from: JSONEncoder().encode(design))
+    XCTAssertEqual(again.sources[0].range, WidgetRange(min: .today(.min), max: .today(.max)))
+    XCTAssertEqual(WidgetSource(deviceId: 7, range: WidgetRange(zones: [.today(.max)])).readItem["today"] as? Bool, true)
+    XCTAssertNil(WidgetSource(deviceId: 7, range: WidgetRange(min: .fixed(0), max: .source("x"))).readItem["today"])
+  }
+
   func testAnEndWithNoAnswerIsAnEmptyLabelAndNoFill() throws {
     let values = ["main": station, "min": celsius(5), "max": WidgetValue.missing()]
     let (fraction, look) = try XCTUnwrap(gauge(design(tree: ring), values))

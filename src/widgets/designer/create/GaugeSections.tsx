@@ -27,7 +27,8 @@ import {
   type TrendWindow,
   type WidgetDraft,
 } from '../widget-draft.js'
-import { NO_READING } from '../preview-content.js'
+import { NO_READING, TODAY_KEY } from '../preview-content.js'
+import { usesToday, withToday, type RangeEnds, type TodayEnds } from '../today-ends.js'
 import { RangeEndSheet } from './RangeEndSheet.js'
 
 interface SectionProps {
@@ -39,6 +40,8 @@ interface SectionProps {
   readonly shownUnit: string | null
   /** What the hub answered about a device end, so its row names the device and its value. */
   readonly describe: (binding: DraftBinding) => PickedDescription
+  /** Today's minimum and maximum of the gauge's own value, when the hub can tell them. */
+  readonly today: TodayEnds
 }
 
 type OpenEnd = 'min' | 'max' | 0 | 1 | null
@@ -50,7 +53,8 @@ interface EndSummary {
   readonly description?: string
 }
 
-function summaryOf(end: DraftRangeEnd, suffix: string | undefined, describe: SectionProps['describe'], t: PickedLabelT): EndSummary {
+function summaryOf(end: DraftRangeEnd, suffix: string | undefined, describe: SectionProps['describe'], today: TodayEnds, t: PickedLabelT): EndSummary {
+  if (end.kind === 'today') return { value: today.readings.get(TODAY_KEY[end.of]) ?? NO_READING }
   if (end.kind === 'device') {
     if (end.binding === null) return { value: t('v2.widgets.create.end.unset') }
     const picked = describe(end.binding)
@@ -62,11 +66,11 @@ function summaryOf(end: DraftRangeEnd, suffix: string | undefined, describe: Sec
 }
 
 /** What the gauge measures and between which ends, in one row of the last page: it opens the Value page. */
-export function GaugeValueRow({ draft, errors, shownUnit, describe, onPress }: Pick<SectionProps, 'draft' | 'errors' | 'shownUnit' | 'describe'> & { readonly onPress: () => void }): React.JSX.Element {
+export function GaugeValueRow({ draft, errors, shownUnit, describe, today, onPress }: Pick<SectionProps, 'draft' | 'errors' | 'shownUnit' | 'describe' | 'today'> & { readonly onPress: () => void }): React.JSX.Element {
   const { t } = useTranslation()
   const suffix = shownUnit ?? undefined
   const first = draft.bindings[0]
-  const range = [draft.rangeMin, draft.rangeMax].map((end) => summaryOf(end, suffix, describe, t).value ?? NO_READING).join(' – ')
+  const range = [draft.rangeMin, draft.rangeMax].map((end) => summaryOf(end, suffix, describe, today, t).value ?? NO_READING).join(' – ')
   const problem = Object.keys(valuePageErrors(errors)).length > 0
   return (
     <Row
@@ -81,12 +85,23 @@ export function GaugeValueRow({ draft, errors, shownUnit, describe, onPress }: P
 }
 
 /** The ends of a gauge and, for the zones variant, its thresholds: each a fixed number or a device value. */
-export function RangeSections({ draft, update, errors, mainOption, shownUnit, describe }: SectionProps): React.JSX.Element | null {
+export function RangeSections({ draft, update, errors, mainOption, shownUnit, describe, today }: SectionProps): React.JSX.Element | null {
   const { t } = useTranslation()
   const [open, setOpen] = useState<OpenEnd>(null)
+  // The ends there were before today's replaced them, so switching back loses nothing.
+  const [before, setBefore] = useState<RangeEnds | null>(null)
   if (draft.type !== 'gauge') return null
   const suffix = shownUnit ?? undefined
   const zones = draft.variant === 'zones'
+  const onToday = usesToday(draft)
+  const offersToday = draft.bindings.length > 0 && (today.answer.kind === 'known' || onToday)
+  const nothingToday = today.answer.kind === 'known' && today.answer.extremes === null
+  const setToday = (on: boolean): void => {
+    setBefore(on ? { rangeMin: draft.rangeMin, rangeMax: draft.rangeMax } : null)
+    update(withToday(draft, on, before, mainOption))
+  }
+  /** Today's end is the hub's to tell: its row shows it and opens nothing. */
+  const opens = (end: DraftRangeEnd, which: OpenEnd): { readonly onPress?: () => void } => (end.kind === 'today' ? {} : { onPress: () => setOpen(which) })
   const setZone = (index: number, end: DraftRangeEnd): void => update({ zones: draft.zones.map((z, i) => (i === index ? end : z)) })
   const error = (key: 'rangeMin' | 'rangeMax' | 'zone0' | 'zone1'): string | undefined => (errors[key] === undefined ? undefined : t(`v2.widgets.errors.${errors[key]}`))
   const errorOf = (key: Parameters<typeof error>[0]): { readonly error?: string } => {
@@ -97,6 +112,7 @@ export function RangeSections({ draft, update, errors, mainOption, shownUnit, de
     if (open === null) return null
     const isZone = typeof open === 'number'
     const end = open === 'min' ? draft.rangeMin : open === 'max' ? draft.rangeMax : (draft.zones[open] ?? draft.rangeMin)
+    if (end.kind === 'today') return null
     const title = open === 'min' ? t('v2.widgets.field.rangeMin') : open === 'max' ? t('v2.widgets.field.rangeMax') : t('v2.widgets.create.zone.threshold', { count: open + 1 })
     const sheetError = error(open === 'min' ? 'rangeMin' : open === 'max' ? 'rangeMax' : open === 0 ? 'zone0' : 'zone1')
     return (
@@ -119,8 +135,17 @@ export function RangeSections({ draft, update, errors, mainOption, shownUnit, de
   return (
     <>
       <Section title={t('v2.widgets.section.range')} testID="widget-section-range">
-        <Row label={t('v2.widgets.field.rangeMin')} {...summaryOf(draft.rangeMin, suffix, describe, t)} {...errorOf('rangeMin')} onPress={() => setOpen('min')} testID="widget-range-min" />
-        <Row label={t('v2.widgets.field.rangeMax')} {...summaryOf(draft.rangeMax, suffix, describe, t)} {...errorOf('rangeMax')} onPress={() => setOpen('max')} last testID="widget-range-max" />
+        {offersToday ? (
+          <ToggleRow
+            label={t('v2.widgets.create.today.label')}
+            description={t(nothingToday ? 'v2.widgets.create.today.nothing' : 'v2.widgets.create.today.hint')}
+            value={onToday}
+            onValueChange={setToday}
+            switchTestID="widget-today-ends"
+          />
+        ) : null}
+        <Row label={t('v2.widgets.field.rangeMin')} {...summaryOf(draft.rangeMin, suffix, describe, today, t)} {...errorOf('rangeMin')} {...opens(draft.rangeMin, 'min')} testID="widget-range-min" />
+        <Row label={t('v2.widgets.field.rangeMax')} {...summaryOf(draft.rangeMax, suffix, describe, today, t)} {...errorOf('rangeMax')} {...opens(draft.rangeMax, 'max')} last testID="widget-range-max" />
       </Section>
       {zones ? (
         <Section title={t('v2.widgets.create.zone.title')} testID="widget-section-zones">
@@ -128,7 +153,7 @@ export function RangeSections({ draft, update, errors, mainOption, shownUnit, de
             <Row
               key={index}
               label={t('v2.widgets.create.zone.threshold', { count: index + 1 })}
-              {...summaryOf(end, suffix, describe, t)}
+              {...summaryOf(end, suffix, describe, today, t)}
               {...errorOf(index === 0 ? 'zone0' : 'zone1')}
               onPress={() => setOpen(index === 0 ? 0 : 1)}
               last={index === draft.zones.length - 1 && draft.zones.length >= MAX_ZONE_THRESHOLDS}

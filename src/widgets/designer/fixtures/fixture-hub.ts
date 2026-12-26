@@ -27,9 +27,17 @@ export function answerSearch(input: DeviceSearchInput): DeviceSearchResult {
   }
 }
 
+/** Today's extremes of the station's temperature, in its base unit; nothing recorded for any other value. */
+function answerValues(input: { readonly items: readonly { readonly path?: string; readonly today?: boolean }[] }): unknown {
+  return { items: input.items.map((item) => ({ value: 12.5, ...(item.today === true ? { today: item.path === 'temperature' ? { min: 8.2, max: 16.4 } : null } : {}) })) }
+}
+
 export function fixtureConnection(): ConnectionContextValue {
   const system = {
-    trpcClient: { deviceManager: { search: { query: (input: DeviceSearchInput) => Promise.resolve(answerSearch(input)) } } },
+    trpcClient: {
+      deviceManager: { search: { query: (input: DeviceSearchInput) => Promise.resolve(answerSearch(input)) } },
+      deviceTiles: { readValues: { query: (input: Parameters<typeof answerValues>[0]) => Promise.resolve(answerValues(input)) } },
+    },
   }
   const controller = { getSystem: () => system }
   // Documented boundary: a dev-only stand-in for the live controller, holding just what the picker's reads walk.

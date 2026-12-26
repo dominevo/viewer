@@ -30,6 +30,8 @@ import {
 } from '../widget-draft.js'
 import { bindingKey, optionOfPick, readBindingsOf, readingsOf, tapOpensDevice } from '../widget-readings.js'
 import type { SaveResult } from '../widget-save.js'
+import { todayReadings } from '../today-ends.js'
+import { useTodayExtremes } from '../use-today-extremes.js'
 import { resolveRequiresFor } from '../value-fit.js'
 import { hubUnitOf, unitChoices, withFittingUnit, withUnit, type PickedOptions } from '../value-units.js'
 import { FinalStep } from './FinalStep.js'
@@ -88,7 +90,9 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
   const mainOption = options[0]
   const shownUnit = draft.unit ?? hubUnitOf(mainOption)
   const defaultIconKey = defaultIconKeyFor(firstDevice?.type)
-  const content = buildPreviewContent(draft, readingsOf(draft, byId), bindingKey, defaultIconKey)
+  const answer = useTodayExtremes(draft.type === 'gauge' ? draft.bindings[0] : undefined)
+  const today = { answer, readings: todayReadings(answer, mainOption, draft.unit) }
+  const content = buildPreviewContent(draft, new Map([...readingsOf(draft, byId), ...today.readings]), bindingKey, defaultIconKey)
 
   // What follows from a new value waits for the hub to say what it is: whether the unit fits, the usual ends, the name.
   const [pickPending, setPickPending] = useState(false)
@@ -181,6 +185,7 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
           errors={errors}
           content={content}
           describe={describe}
+          today={today}
           units={unitChoices(options)}
           shownUnit={shownUnit}
           hasUnit={options.some((option) => hubUnitOf(option) !== null)}
@@ -231,6 +236,7 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
             mainOption={mainOption}
             shownUnit={shownUnit}
             describe={describe}
+            today={today}
             onPicked={() => setStep(nextStep('value'))}
             onContinue={leaveValue}
           />

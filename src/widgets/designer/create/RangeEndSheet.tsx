@@ -15,16 +15,19 @@ import { RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { RANGE_END_REQUIRES, fittingEnds } from '../value-fit.js'
 import { bindingOf, pickedOf, type DraftRangeEnd } from '../widget-draft.js'
 
+export type EditableEnd = Exclude<DraftRangeEnd, { readonly kind: 'today' }>
+
 export interface RangeEndSheetProps {
   readonly visible: boolean
   readonly title: string
-  readonly end: DraftRangeEnd
+  /** Never today's: that end is not edited here (`RangeSections`). */
+  readonly end: EditableEnd
   /** The gauge's own value: a device end must measure the same quantity. */
   readonly main: DeviceValueOption | undefined
   /** The unit the fixed number is typed in. */
   readonly suffix?: string
   readonly error?: string
-  readonly onChange: (end: DraftRangeEnd) => void
+  readonly onChange: (end: EditableEnd) => void
   readonly onClose: () => void
 }
 

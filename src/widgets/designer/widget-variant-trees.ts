@@ -31,6 +31,8 @@ export interface TreeOptions {
   readonly units: TreeUnits
   /** The person picked an icon. Without one the native side has only its neutral circle, so a value draws none. */
   readonly icon: boolean
+  /** The title of a grid or a list; empty for none. */
+  readonly title: string
 }
 
 export interface TreeUnits {
@@ -47,6 +49,8 @@ const icon = (size: Size, extra: Props = {}): TreeNode => ({ kind: 'icon', bind:
 const value = (key: string, size: Size, units: TreeUnits): TreeNode =>
   units.value ? { kind: 'value', bind: key, size, weight: 'semibold' } : text(`${key}.number`, size, { weight: 'semibold', shrink: true })
 const name = (size: Size = 's'): TreeNode => text('design.name', size, { ink: 'muted' })
+/** The title of a grid or a list. It is the only text a designer tree writes out first in its column (`titleOfTrees`). */
+const heading = (title: string): TreeNode => ({ kind: 'text', text: title, size: 's', weight: 'semibold' })
 const column = (children: readonly TreeNode[], extra: Props = {}): TreeNode => ({ kind: 'column', children, ...extra })
 const row = (children: readonly TreeNode[], extra: Props = {}): TreeNode => ({ kind: 'row', children, ...extra })
 const SPACER: TreeNode = { kind: 'spacer' }
@@ -202,25 +206,38 @@ function cameraPicture(): Trees {
 
 // ---------------------------------------------------------------- list
 
-function listRows({ keys, units }: TreeOptions): Trees {
+/** More rows than this leave no room for a title on the small format. */
+const SMALL_TITLED_ROWS = 2
+
+/** A Home Screen list under its title starts at the widget's own inset, so the title has the whole width. */
+const titledCard: Props = { space: 'xs', grow: true }
+
+function listRows({ keys, units, title }: TreeOptions): Trees {
   const first = (count: number): readonly string[] => keys.slice(0, count)
   const labelled = (key: string, size: Size): TreeNode => row([text(`${key}.label`, size, { ink: 'muted' }), SPACER, value(key, size, units)], { space: 's' })
+  const stacked = first(3).flatMap((key) => [text(`${key}.label`, 's', { ink: 'muted' }), value(key, 'm', units)])
+  const lines = first(4).map((key) => labelled(key, 'm'))
   return {
-    small: column(first(3).flatMap((key) => [text(`${key}.label`, 's', { ink: 'muted' }), value(key, 'm', units)]), card),
-    medium: column([name(), ...first(4).map((key) => labelled(key, 'm'))], { pad: 'm', space: 's' }),
-    accessoryRectangular: column(first(2).map((key) => labelled(key, 's'))),
+    small: title === '' || keys.length > SMALL_TITLED_ROWS ? column(stacked, card) : column([heading(title), ...stacked], titledCard),
+    medium: title === '' ? column([name(), ...lines], { pad: 'm', space: 's' }) : column([heading(title), ...lines], { ...titledCard, space: 's' }),
+    accessoryRectangular: column([...(title === '' ? [] : [heading(title)]), ...first(2).map((key) => labelled(key, 's'))]),
     accessoryInline: row(first(2).flatMap((key, index) => (index === 0 ? [value(key, 's', units)] : [{ kind: 'text', text: '·', size: 's' }, value(key, 's', units)])), { space: 'xs' }),
   }
 }
 
 function listGrid(options: TreeOptions): Trees {
-  const { keys, units } = options
-  const cell = (key: string, size: Size): TreeNode => column([text(`${key}.label`, 'xs', { ink: 'muted' }), value(key, size, units)])
-  const grid = (size: Size, extra: Props): TreeNode => ({ kind: 'grid', cols: 2, space: 's', children: keys.slice(0, 4).map((key) => cell(key, size)), ...extra })
+  const { keys, units, title } = options
+  const titled = title !== ''
+  // Under a title every cell starts at the left of its column, like the title itself.
+  const cell = (key: string, size: Size): TreeNode => column([text(`${key}.label`, 'xs', { ink: 'muted' }), value(key, size, units)], titled ? { grow: true } : {})
+  const bare = (key: string): TreeNode => (titled ? column([value(key, 's', units)], { grow: true }) : value(key, 's', units))
+  const grid = (space: 'xs' | 's', of: (key: string) => TreeNode, extra: Props = {}): TreeNode => ({ kind: 'grid', cols: 2, space, children: keys.slice(0, 4).map(of), ...extra })
+  const home = (size: Size): TreeNode =>
+    titled ? column([heading(title), grid('s', (key) => cell(key, size))], { ...titledCard, space: 's' }) : grid('s', (key) => cell(key, size), { pad: 'm' })
   return {
-    small: grid('m', { pad: 'm' }),
-    medium: grid('l', { pad: 'm' }),
-    accessoryRectangular: { kind: 'grid', cols: 2, space: 'xs', children: keys.slice(0, 4).map((key) => value(key, 's', units)) },
+    small: home('m'),
+    medium: home('l'),
+    accessoryRectangular: titled ? column([heading(title), grid('xs', bare)]) : grid('xs', bare),
     accessoryInline: orSpacer(listRows(options).accessoryInline),
   }
 }
@@ -303,6 +320,21 @@ export function firstOfKind(node: unknown, kind: string): Readonly<Record<string
 export function unitsOfTrees(trees: unknown): TreeUnits {
   const value = kindsOf(trees).has('value') || ['.text', '.unit'].some((bind) => hasBindEnding(trees, bind))
   return { value: value || !hasBindEnding(trees, '.number'), range: hasBindEnding(trees, '.minText') || hasBindEnding(trees, '.rangeText') }
+}
+
+/** The title a stored grid or list was written with: the written-out text that opens the column of any of its formats. */
+export function titleOfTrees(trees: unknown): string {
+  if (typeof trees !== 'object' || trees === null) return ''
+  for (const tree of Object.values(trees)) {
+    if (!isTree(tree) || tree.kind !== 'column' || !Array.isArray(tree.children)) continue
+    const first: unknown = tree.children[0]
+    if (isTree(first) && first.kind === 'text' && typeof first.text === 'string') return first.text
+  }
+  return ''
+}
+
+function isTree(node: unknown): node is TreeNode {
+  return typeof node === 'object' && node !== null && 'kind' in node && typeof node.kind === 'string'
 }
 
 /** Whether a bind anywhere in a tree ends with `suffix` (a list row's `.label`, a value's `.trend`). */

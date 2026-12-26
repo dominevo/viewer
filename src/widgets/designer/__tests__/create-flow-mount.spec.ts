@@ -12,10 +12,11 @@ import type { DeviceSearchItem, DeviceSearchRequires } from '@dominevo/types'
 
 import { ThemeProvider } from '../../../theme/theme-provider.js'
 import '../../../app/i18n.js'
-import { newDraft, type WidgetDraft } from '../widget-draft.js'
+import { newDraft, type DraftBinding, type WidgetDraft } from '../widget-draft.js'
+import type { TodayAnswer } from '../today-ends.js'
 import type { PreviewContent } from '../preview-content.js'
 import type { SaveResult } from '../widget-save.js'
-import { EMPTY_SEARCH, OUTDOOR, STATION, STATION_ID, OUTDOOR_ID, deviceEnd, stationGauge } from '../fixtures/designer-fixtures.js'
+import { EMPTY_SEARCH, OUTDOOR, STATION, STATION_ID, OUTDOOR_ID, deviceEnd, stationGauge, titledList, todayGauge } from '../fixtures/designer-fixtures.js'
 import { CreateFlow } from '../create/CreateFlow.js'
 import type { PickedValue } from '../../../components/device-value-picker/device-value-picker-model.js'
 import { useUnsavedChangesGuard } from '../../../hooks/unsaved-changes-guard.js'
@@ -42,6 +43,13 @@ vi.mock('../../../components/device-value-picker/use-device-search.js', () => ({
     return { result: hub.answered ? { ...EMPTY_SEARCH, items, missingIds: hub.missingIds.filter((id) => ids.includes(id)) } : undefined, isError: false }
   },
 }))
+const today = vi.hoisted((): { answer: TodayAnswer; asked: (DraftBinding | undefined)[] } => ({ answer: { kind: 'unknown' }, asked: [] }))
+vi.mock('../use-today-extremes.js', () => ({
+  useTodayExtremes: (binding: DraftBinding | undefined): TodayAnswer => {
+    today.asked.push(binding)
+    return today.answer
+  },
+}))
 const preview = vi.hoisted((): { last: PreviewContent | null } => ({ last: null }))
 vi.mock('../create/PreviewStage.js', () => ({
   PreviewStage: ({ content }: { readonly content: PreviewContent }) => {
@@ -56,6 +64,8 @@ afterEach(() => {
   hub.items = []
   hub.missingIds = []
   hub.answered = true
+  today.answer = { kind: 'unknown' }
+  today.asked = []
   preview.last = null
   useUnsavedChangesGuard.setState({ dirtyCount: 0 })
 })
@@ -360,5 +370,65 @@ describe('CreateFlow fills in what nobody typed', () => {
     mount({ ...stationGauge(), type: 'value', variant: 'number' }, true)
     expect(screen.getByTestId('widget-show-unit')).toBeTruthy()
     expect(screen.queryByTestId('widget-show-range-unit')).toBeNull()
+  })
+})
+
+describe("today's minimum and maximum as the ends", () => {
+  const known = { kind: 'known', extremes: { min: 8, max: 16 } } as const
+  const toggleToday = (): void => {
+    const host = screen.getByTestId('widget-today-ends')
+    fireEvent.click(host.getAttribute('role') === 'switch' ? host : within(host).getByRole('switch'))
+  }
+
+  it('are offered only by a hub that answers them', () => {
+    hub.items = [STATION]
+    mount(stationGauge(), true)
+    openRange()
+    expect(today.asked[0]).toMatchObject({ deviceId: STATION_ID, path: 'temperature' })
+    expect(screen.queryByTestId('widget-today-ends')).toBeNull()
+    cleanup()
+    today.answer = known
+    mount(stationGauge(), true)
+    openRange()
+    expect(screen.getByTestId('widget-today-ends')).toBeTruthy()
+  })
+
+  it('take the place of both ends, are drawn, and give the ends back', () => {
+    hub.items = [STATION]
+    today.answer = known
+    mount(stationGauge(), true)
+    openRange()
+    toggleToday()
+    expect(within(screen.getByTestId('widget-range-min')).getByText('8.0 °C')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('widget-range-min'))
+    expect(screen.queryByTestId('range-end-sheet')).toBeNull()
+    toggleToday()
+    expect(within(screen.getByTestId('widget-range-min')).getByText('5 °C')).toBeTruthy()
+  })
+
+  it('stay on a stored design whose hub does not answer, and say when nothing is recorded', () => {
+    hub.items = [STATION]
+    mount(todayGauge(), true)
+    openRange()
+    expect(screen.getByTestId('widget-today-ends')).toBeTruthy()
+    expect(within(screen.getByTestId('widget-range-min')).getByText('—')).toBeTruthy()
+    cleanup()
+    today.answer = { kind: 'known', extremes: null }
+    mount(todayGauge(), true)
+    openRange()
+    expect(screen.getByText('Nothing recorded today for this value yet.')).toBeTruthy()
+  })
+})
+
+describe('the title', () => {
+  it('is a field of a list only, and is saved', () => {
+    const onSave = vi.fn((_draft: WidgetDraft): SaveResult => 'saved')
+    mount(stationGauge(), true)
+    expect(screen.queryByTestId('widget-title')).toBeNull()
+    cleanup()
+    mount(titledList(), true, onSave)
+    fireEvent.change(screen.getByTestId('widget-title'), { target: { value: 'Outside' } })
+    fireEvent.click(within(screen.getByTestId('widget-save-bar')).getByText('Save'))
+    expect(onSave.mock.calls[0]?.[0].title).toBe('Outside')
   })
 })

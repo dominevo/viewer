@@ -12,18 +12,22 @@ import { WATCH_DESIGNS_STATUSES } from '../../../watch-probe/watch-designs-state
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING } from '../../../theme/tokens.js'
 import { CreateFlow } from '../create/CreateFlow.js'
-import { RangeEndSheet } from '../create/RangeEndSheet.js'
+import { ValueStep } from '../create/ValueStep.js'
+import { RangeEndSheet, type EditableEnd } from '../create/RangeEndSheet.js'
 import { RANGE_END_REQUIRES } from '../value-fit.js'
 import { WatchDesignsRowView } from '../WatchDesignsRow.js'
-import { newDraft, type DraftRangeEnd, type WidgetDraft } from '../widget-draft.js'
-import { STATION, deviceEnd, stationGauge } from './designer-fixtures.js'
+import { newDraft, type WidgetDraft } from '../widget-draft.js'
+import { todayReadings } from '../today-ends.js'
+import { useTodayExtremes } from '../use-today-extremes.js'
+import { describePicked, type PickedDescription } from '../../../components/device-value-picker/device-value-picker-model.js'
+import { STATION, STATION_ID, deviceEnd, stationGauge, titledList, todayGauge } from './designer-fixtures.js'
 import { fixtureConnection } from './fixture-hub.js'
 
-export const DESIGNER_SHOT_VIEWS = ['new', 'devices', 'fixed', 'errors', 'zones', 'stack', 'home', 'home-stack', 'lock', 'end-fixed', 'end-device', 'picker', 'watch-sync'] as const
+export const DESIGNER_SHOT_VIEWS = ['new', 'devices', 'fixed', 'errors', 'zones', 'stack', 'home', 'home-stack', 'lock', 'end-fixed', 'end-device', 'picker', 'watch-sync', 'today', 'today-ends', 'title', 'title-grid', 'title-home'] as const
 export type DesignerShotView = (typeof DESIGNER_SHOT_VIEWS)[number]
 
 const noop = (): void => undefined
-const fixed = (text: string): DraftRangeEnd => ({ kind: 'fixed', text })
+const fixed = (text: string): EditableEnd => ({ kind: 'fixed', text })
 
 function draftFor(view: DesignerShotView): WidgetDraft {
   const station = stationGauge()
@@ -42,14 +46,35 @@ function draftFor(view: DesignerShotView): WidgetDraft {
       return { ...station, place: 'home', variant: 'stack' }
     case 'lock':
       return { ...station, place: 'lock' }
+    case 'today':
+      return todayGauge()
+    case 'title':
+      return titledList()
+    case 'title-grid':
+      return { ...titledList(), variant: 'grid' }
+    case 'title-home':
+      return { ...titledList(), place: 'home' }
     default:
       return station
   }
 }
 
-function EndSheet({ initial }: { readonly initial: DraftRangeEnd }): React.JSX.Element {
+function EndSheet({ initial }: { readonly initial: EditableEnd }): React.JSX.Element {
   const [end, setEnd] = useState(initial)
   return <RangeEndSheet visible title="Minimum" end={end} main={STATION.values[0]} suffix="°C" onChange={setEnd} onClose={noop} />
+}
+
+/** The Value page of a gauge whose ends are today's. */
+function TodayEndsPage(): React.JSX.Element {
+  const [draft, setDraft] = useState(todayGauge)
+  const answer = useTodayExtremes(draft.bindings[0])
+  const today = { answer, readings: todayReadings(answer, STATION.values[0], null) }
+  const describe = (): PickedDescription => describePicked({ deviceId: STATION_ID, cap: 'weather-station', path: 'temperature' }, STATION, new Set())
+  return (
+    <KitScreenScroll contentContainerStyle={styles.states}>
+      <ValueStep draft={draft} update={(patch) => setDraft((d) => ({ ...d, ...patch }))} errors={{}} mainOption={STATION.values[0]} shownUnit="°C" describe={describe} today={today} onPicked={noop} onContinue={noop} />
+    </KitScreenScroll>
+  )
 }
 
 /** The "Sync with Apple Watch" row of the widgets page, in every state it can tell. */
@@ -66,8 +91,9 @@ function WatchSyncStates(): React.JSX.Element {
 
 function Content({ view }: { readonly view: DesignerShotView }): React.JSX.Element {
   if (view === 'end-fixed') return <EndSheet initial={fixed('5')} />
-  if (view === 'end-device') return <EndSheet initial={stationGauge().rangeMin} />
+  if (view === 'end-device') return <EndSheet initial={deviceEnd(STATION_ID, 'weather-station', 'temperatureMin')} />
   if (view === 'picker') return <DeviceValueSheet kind="value" multiple={false} requires={RANGE_END_REQUIRES} title="Minimum" value={[]} onChange={noop} onClose={noop} />
+  if (view === 'today-ends') return <TodayEndsPage />
   if (view === 'watch-sync') return <WatchSyncStates />
   const existing = view !== 'new'
   return <CreateFlow initial={existing ? draftFor(view) : newDraft('w1')} existing={existing} onSave={() => 'saved'} onDelete={noop} onClose={noop} />

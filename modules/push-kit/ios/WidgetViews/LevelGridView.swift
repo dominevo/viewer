@@ -14,6 +14,8 @@ struct LevelGridView: View {
   /// How many picked devices have no place: said as "+N" in the strip under the rows (planning#1572), never over a cell. No
   /// default: a view that is not told must not compile.
   let hidden: Int
+  /// The title of a saved grid, in the grid's `header` room; nil for none.
+  var title: String?
   /// What a `button` node does, as `WidgetDrawView` asks it.
   var action: (WidgetAction, WidgetCommand?, AnyView) -> AnyView = { _, _, child in child }
 
@@ -36,13 +38,21 @@ struct LevelGridView: View {
   private var placed: Bool { !cells.isEmpty && cells.allSatisfy { $0.origin != nil } }
 
   var body: some View {
-    Group {
+    VStack(alignment: .leading, spacing: 0) {
+      if let title { heading(title) }
       if placed { placedRows } else { flowRows }
     }
     .padding(.top, LevelGrid.marginTop)
     .padding(.horizontal, LevelGrid.marginSide)
     .frame(width: grid.width, height: grid.height, alignment: .topLeading)
     .overlay(alignment: .bottom) { if hidden > 0 { count } }
+  }
+
+  private func heading(_ title: String) -> some View {
+    WidgetDrawView(draw: .text(title, size: .s, weight: .semibold, ink: .foreground, lines: 1, shrink: false))
+      .frame(height: grid.header, alignment: .top)
+      .padding(.horizontal, 2)
+      .accessibilityAddTraits(.isHeader)
   }
 
   private var count: some View {

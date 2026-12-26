@@ -6,7 +6,8 @@
 import { DeviceType } from '@dominevo/types/client'
 import type { DeviceSearchItem, DeviceSearchResult } from '@dominevo/types'
 
-import { newDraft, type DraftRangeEnd, type WidgetDraft } from '../widget-draft.js'
+import type { EditableEnd } from '../create/RangeEndSheet.js'
+import { newDraft, type WidgetDraft } from '../widget-draft.js'
 
 export const STATION_ID = 7
 export const OUTDOOR_ID = 9
@@ -49,8 +50,29 @@ export const OUTDOOR: DeviceSearchItem = {
   values: [{ cap: 'numeric-sensor', path: 'value', label: 'Value', reading: '20 °C', unit: null, quantity: 'temperature' }],
 }
 
-export function deviceEnd(deviceId: number, cap: string, path: string): DraftRangeEnd {
+export function deviceEnd(deviceId: number, cap: string, path: string): EditableEnd {
   return { kind: 'device', binding: { key: 'main', deviceId, cap, path } }
+}
+
+/** The station's temperature with today's minimum and maximum as its ends. */
+export function todayGauge(): WidgetDraft {
+  return { ...stationGauge(), rangeMin: { kind: 'today', of: 'min' }, rangeMax: { kind: 'today', of: 'max' } }
+}
+
+/** Four values as a list, or as a grid, with a title. */
+export function titledList(count = 4): WidgetDraft {
+  const value = (deviceId: number, cap: string, path: string, label: string): WidgetDraft['bindings'][number] => ({ key: 'main', deviceId, cap, path, label })
+  return {
+    ...newDraft('w1', 'watch', 'list'),
+    name: 'Garden',
+    title: 'Garden and balcony',
+    bindings: [
+      value(STATION_ID, 'weather-station', 'temperature', 'Garden'),
+      value(OUTDOOR_ID, 'numeric-sensor', 'value', 'Balcony'),
+      value(STATION_ID, 'weather-station', 'humidity', 'Humidity'),
+      value(STATION_ID, 'weather-station', 'pressure', 'Pressure'),
+    ].slice(0, count),
+  }
 }
 
 /** A gauge over the station's temperature whose ends are the station's own minimum and maximum. */

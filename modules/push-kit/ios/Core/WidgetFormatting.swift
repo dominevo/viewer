@@ -220,7 +220,7 @@ public enum WidgetGauge {
   }
 
   /// An end in the BASE unit. A fixed end is typed in the display unit (the one the format names, else the hub's), so it
-  /// is converted back to base; a source-bound end is the number read, already base. A fixed end with no known unit
+  /// is converted back to base; a source-bound end is the number read and today's end the day's extreme, both already base. A fixed end with no known unit
   /// conversion is taken as it is.
   public static func bound(_ end: WidgetRangeEnd?, read: WidgetValue?, primary: WidgetValue, format: WidgetFormat) -> Double? {
     switch end {
@@ -229,6 +229,7 @@ public enum WidgetGauge {
       let unit = WidgetFormatter.unit(primary, format: format)
       return unit.flatMap { WidgetUnits.toBase(value, quantity: primary.quantity, from: $0) } ?? value
     case .source: return read?.number
+    case .today(let extreme): return primary.today?.of(extreme)
     case nil: return nil
     }
   }

@@ -12,6 +12,7 @@ import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { MULTI_MAX_ROWS } from '../widget-design-rules.js'
 import { LABEL_MAX, bindingOf, pickedOf, type DraftBinding, type DraftErrors, type WidgetDraft } from '../widget-draft.js'
+import type { TodayEnds } from '../today-ends.js'
 import { fittingItems, searchRequiresFor } from '../value-fit.js'
 import { RangeSections } from './GaugeSections.js'
 
@@ -25,6 +26,8 @@ export interface ValueStepProps {
   readonly shownUnit: string | null
   /** What the hub answered about a device end. */
   readonly describe: (binding: DraftBinding) => PickedDescription
+  /** Today's minimum and maximum of a gauge's own value. */
+  readonly today: TodayEnds
   /** A page with one value alone: it is picked, go on. */
   readonly onPicked: () => void
   /** Continue was pressed. */
@@ -88,7 +91,7 @@ function ValueRow({ draft, binding, index, caption, onChange, onCaption, onRemov
  * Step 3: the value (or the camera, or up to four rows). Picking the single value goes straight on; a list takes its
  * rows and a Continue, a gauge its ends and zones and a Continue. The picker lists only what the type can draw, so a gauge never offers a text value.
  */
-export function ValueStep({ draft, update, errors, mainOption, shownUnit, describe, onPicked, onContinue }: ValueStepProps): React.JSX.Element {
+export function ValueStep({ draft, update, errors, mainOption, shownUnit, describe, today, onPicked, onContinue }: ValueStepProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const [pending, setPending] = useState(false)
@@ -176,7 +179,7 @@ export function ValueStep({ draft, update, errors, mainOption, shownUnit, descri
         onRemove={null}
       />
       {problem}
-      {gauge ? <RangeSections draft={draft} update={update} errors={errors} mainOption={mainOption} shownUnit={shownUnit} describe={describe} /> : null}
+      {gauge ? <RangeSections draft={draft} update={update} errors={errors} mainOption={mainOption} shownUnit={shownUnit} describe={describe} today={today} /> : null}
       {first === undefined ? null : next}
     </View>
   )

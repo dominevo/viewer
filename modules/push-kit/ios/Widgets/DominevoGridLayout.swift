@@ -131,7 +131,7 @@ extension DevicesTimeline {
       if drawn.dropped > 0 { DesignHub.log.warning("devices widget layout cells empty", ["empty": drawn.dropped, "cells": plan.placements.count]) }
       DesignHub.log.flush()
       let hint = drawn.cells.isEmpty ? WidgetText.devicesUnavailable() : nil
-      let entry = LevelEntry(date: now, grid: plan.grid, cells: drawn.cells, hidden: 0, hint: hint, background: background)
+      let entry = LevelEntry(date: now, grid: plan.grid, cells: drawn.cells, hidden: 0, hint: hint, title: plan.title, background: background)
       return Timeline(entries: [entry], policy: policy)
     }
   }

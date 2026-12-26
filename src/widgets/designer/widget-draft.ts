@@ -30,10 +30,13 @@ import {
   typeHasLook,
   type WidgetColorChoice,
 } from './widget-design-rules.js'
-import { firstOfKind, hasBindEnding, kindsOf, unitsOfTrees, variantTrees, type TreeNode, type Trees } from './widget-variant-trees.js'
+import { firstOfKind, hasBindEnding, kindsOf, titleOfTrees, unitsOfTrees, variantTrees, type TreeNode, type Trees } from './widget-variant-trees.js'
 
 /** The caption's length, so a row never wraps a widget. */
 export const LABEL_MAX = 24
+
+/** The title of a grid or a list, as long as its name may be. */
+export const TITLE_MAX = 64
 
 /** The windows a trend or a chart looks back over. */
 export const TREND_WINDOWS = ['15m', '1h', '3h', '24h'] as const
@@ -58,6 +61,10 @@ export interface DraftBinding {
 export type DraftRangeEnd =
   | { readonly kind: 'fixed'; readonly text: string }
   | { readonly kind: 'device'; readonly binding: DraftBinding | null }
+  /** The lowest or highest the gauge's own value had today, by the hub's day. */
+  | { readonly kind: 'today'; readonly of: DayExtreme }
+
+export type DayExtreme = 'min' | 'max'
 
 /** The colour of a gauge: the single look colour (today), or a scale between palette roles. */
 export type DraftScale =
@@ -72,6 +79,8 @@ export const DEFAULT_SCALE_ROLES = { from: 'success', to: 'danger' } as const sa
 export interface WidgetDraft {
   readonly id: string
   readonly name: string
+  /** Written over a grid or a list, where there is room; empty for none. No other type has one. */
+  readonly title: string
   readonly place: WidgetPlace
   readonly type: WidgetType
   readonly variant: WidgetVariant
@@ -125,6 +134,7 @@ export function newDraft(id: string, place: WidgetPlace = 'home', type: WidgetTy
   return {
     id,
     name: '',
+    title: '',
     place,
     type,
     variant: defaultVariant(type),
@@ -222,6 +232,7 @@ function bindingOfSource(source: Readonly<Record<string, unknown>>, key: string)
 function endOfRaw(end: unknown, sources: readonly Readonly<Record<string, unknown>>[]): DraftRangeEnd {
   if (!isRecord(end)) return EMPTY_FIXED
   if (end.kind === 'fixed' && typeof end.value === 'number') return { kind: 'fixed', text: String(end.value) }
+  if (end.kind === 'today' && (end.of === 'min' || end.of === 'max')) return { kind: 'today', of: end.of }
   if (end.kind !== 'source') return EMPTY_FIXED
   const source = sources.find((s) => s.key === end.key)
   return source === undefined || typeof end.key !== 'string' ? EMPTY_FIXED : { kind: 'device', binding: bindingOfSource(source, end.key) }
@@ -300,6 +311,7 @@ export function draftFromRaw(raw: unknown): WidgetDraft | null {
   return {
     id: raw.id,
     name: raw.name,
+    title: shape.type === 'list' ? titleOfTrees(sizes) : '',
     place,
     type: shape.type,
     variant: shape.variant,
@@ -343,6 +355,7 @@ export function parseFixed(text: string): number | null {
 }
 
 function endError(end: DraftRangeEnd, required: boolean): string | null {
+  if (end.kind === 'today') return null
   if (end.kind === 'device') return end.binding === null ? 'deviceRequired' : null
   if (end.text.trim() === '') return required ? 'numberRequired' : null
   return parseFixed(end.text) === null ? 'numberInvalid' : null
@@ -411,6 +424,7 @@ function rangePlan(draft: WidgetDraft): EndPlan {
       extra.push(deviceSource(end.binding, key))
       return { kind: 'source', key }
     }
+    if (end.kind === 'today') return { kind: 'today', of: end.of }
     const value = parseFixed(end.text)
     return value === null ? undefined : { kind: 'fixed', value }
   }
@@ -467,7 +481,7 @@ export function designFromDraft(draft: WidgetDraft): WidgetDesignRecord {
     : undefined
   const sources = sourcesOf(draft)
   const keys = sources.map((s) => s.key)
-  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], scale: treeScale(draft), units: { value: draft.showUnit, range: draft.showRangeUnit }, icon: draft.icon !== null })
+  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], scale: treeScale(draft), units: { value: draft.showUnit, range: draft.showRangeUnit }, icon: draft.icon !== null, title: draft.type === 'list' ? draft.title.trim() : '' })
   const families = formatsOf(draft.place).filter((family) => trees[family] !== undefined)
   return {
     version: 2,

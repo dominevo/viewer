@@ -12,7 +12,7 @@ host and the dashboard's React interpreter read the same document.
   notice design that keeps its id; the rest of the list is unaffected.
 - The preset trees are the files in `modules/push-kit/ios/Tests/Fixtures/presets/` (`<presetId>.json`); the hub copies
   them verbatim. A native spec decodes and interprets every file, so a tree that stops drawing fails the suite.
-- Per-source `range` ends are `{kind:'fixed', value}` or `{kind:'source', key}` (the key of another source of the design);
+- Per-source `range` ends are `{kind:'fixed', value}`, `{kind:'source', key}` (the key of another source of the design) or `{kind:'today', of:'min'|'max'}` (the day's extreme of the value itself: the item is then asked with `today: true`, and an answer without `today` leaves the end out);
   `format` (`{unit, precision}`) belongs to the SOURCE, so every node bound to it draws the same number.
 
 Preset trees per preset id (size classes `small`, `medium`, `accessoryCircular`, `accessoryRectangular`, `accessoryInline`):

@@ -4984,7 +4984,12 @@
           "title": "Needs re-creating",
           "note": "Made before widgets had a place. Delete it and create it again."
         },
-        "valueAndRange": "Value and range"
+        "valueAndRange": "Value and range",
+        "today": {
+          "label": "Today's minimum and maximum",
+          "hint": "The lowest and highest since midnight, on the server's clock.",
+          "nothing": "Nothing recorded today for this value yet."
+        }
       },
       "example": {
         "name": "Example: {{name}}"
@@ -5061,7 +5066,9 @@
         "tap": "When tapped",
         "showUnit": "Show the unit",
         "showRangeUnit": "Show the unit on the range",
-        "showRangeUnitHint": "Round faces have no room for it."
+        "showRangeUnitHint": "Round faces have no room for it.",
+        "title": "Title (optional)",
+        "titlePlaceholder": "Shown where the size has room for it"
       },
       "family": {
         "small": "Small",
@@ -5905,7 +5912,11 @@
         "labelPrompt": "Shown on the cell instead of \"{{name}}\". Leave empty to show the device name.",
         "unavailableDevice": "No longer available",
         "tilesError": "Could not load the devices of this grid.",
-        "tilesRetry": "Try again"
+        "tilesRetry": "Try again",
+        "gridTitle": "Title (optional)",
+        "gridTitleNone": "None",
+        "gridTitlePrompt": "Written over the grid. Leave it empty for no title.",
+        "gridTitleLargeOnly": "Shown on a Large grid only."
       },
       "refusal": {
         "stale": "This grid was changed somewhere else since you opened it. Reload it to continue.",
@@ -5921,7 +5932,8 @@
       "error": {
         "save": "The hub could not save this grid. Nothing was changed. Try again.",
         "delete": "The hub could not delete this grid. Nothing was changed. Try again.",
-        "tilesNotReady": "Wait for the devices to load before changing the size or density."
+        "tilesNotReady": "Wait for the devices to load before changing the size or density.",
+        "titleNotKept": "The grid is saved without its title: this server does not keep one yet. Update the server to use titles."
       },
       "delete": {
         "title": "Delete \"{{name}}\"?",

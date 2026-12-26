@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { WidgetDesignSchema } from '@dominevo/types/client'
 
-import { OUTDOOR_ID, STATION_ID, deviceEnd, stationGauge } from '../fixtures/designer-fixtures.js'
+import { OUTDOOR_ID, STATION_ID, deviceEnd, stationGauge, titledList, todayGauge } from '../fixtures/designer-fixtures.js'
+import { usesToday } from '../today-ends.js'
 import type { WidgetPlace } from '../create-flow.js'
 import { designFromDraft, newDraft, withPlace, withVariant, type DraftRangeEnd, type WidgetDraft } from '../widget-draft.js'
 
@@ -36,14 +37,25 @@ const DESIGNS: Readonly<Record<string, WidgetDraft>> = {
   'home-zones': at('home', zoned),
   'home-stack': at('home', withVariant(station, 'stack')),
   'home-stack-icon': at('home', { ...withVariant(station, 'stack'), icon: 'thermometer' }),
+  'watch-ring-today': todayGauge(),
+  'watch-stack-today': withVariant(todayGauge(), 'stack'),
+  'watch-list': titledList(),
+  'watch-list-grid': withVariant(titledList(), 'grid'),
+  'home-ring-today': at('home', todayGauge()),
+  'home-list': at('home', titledList()),
+  'home-list-two': at('home', titledList(2)),
+  'home-list-grid': at('home', withVariant(titledList(), 'grid')),
   'home-stack-range-unit': at('home', { ...withVariant(station, 'stack'), showRangeUnit: true }),
 }
+
+/** Whether the installed `@dominevo/types` has the day's extremes as a range end: from its first release that does, these run too. */
+const KNOWS_TODAY = WidgetDesignSchema.safeParse(designFromDraft(todayGauge())).success
 
 describe('the designs Swift draws', () => {
   it.each(Object.entries(DESIGNS))('%s is what the designer writes, and the hub keeps all of it', async (name, draft) => {
     const design = designFromDraft(draft)
     // The hub's schema drops what it does not know: every source, end and node must come back as written.
-    expect(WidgetDesignSchema.parse(design)).toEqual(design)
+    if (KNOWS_TODAY || !usesToday(draft)) expect(WidgetDesignSchema.parse(design)).toEqual(design)
     await expect(`${JSON.stringify(design, null, 2)}\n`).toMatchFileSnapshot(join(DIR, `${name}.json`))
   })
 

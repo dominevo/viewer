@@ -15,7 +15,7 @@ import { useTheme } from '../../theme/theme-provider.js'
 import { tileTone } from '../../hero/device-tone.js'
 import { toneColor } from '../../hero/hero-view.js'
 import { ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
-import { gridShapeOf, rowsOf, shownName, type GridItem } from './grid-preset-model.js'
+import { drawsTitle, gridShapeOf, rowsOf, shownName, type GridItem } from './grid-preset-model.js'
 import { previewControls, stateLine, type PreviewControl } from './grid-preview-model.js'
 import type { GridPresetDraft } from './grid-preset-types.js'
 import type { GridTiles } from './use-grid-presets.js'
@@ -50,6 +50,11 @@ export function GridPreview({ draft, tiles, tilesState, selected, onSelect, onAd
     column === null ? { flex: span, minWidth: 0 } : { width: column * span + GAP * (span - 1), flexGrow: 0, flexShrink: 0 }
   return (
     <View style={[styles.frame, { backgroundColor: colors.background, borderColor: colors.border }]} testID="grid-preview">
+      {draft.title.trim() !== '' && drawsTitle(draft) ? (
+        <Text numberOfLines={1} style={[styles.title, { color: colors.foreground }]} testID="grid-preview-title">
+          {draft.title.trim()}
+        </Text>
+      ) : null}
       <View style={styles.rows} onLayout={(e: LayoutChangeEvent) => setInner(e.nativeEvent.layout.width)}>
       {rowsOf(draft).map((items, row) => (
         <View key={row} style={styles.row}>
@@ -178,6 +183,7 @@ function ControlButton({ control }: { readonly control: PreviewControl }): React
 
 const styles = StyleSheet.create({
   frame: { borderWidth: BORDER, borderRadius: RADIUS.xl, padding: GAP },
+  title: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.bold, paddingHorizontal: SPACING.xs, paddingBottom: SPACING.md },
   rows: { gap: GAP },
   row: { flexDirection: 'row', gap: GAP },
   cell: { minHeight: CELL_HEIGHT, borderRadius: RADIUS.lg, padding: SPACING.lg, justifyContent: 'center' },
