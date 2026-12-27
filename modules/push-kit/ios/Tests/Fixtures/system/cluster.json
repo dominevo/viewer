@@ -1,0 +1,45 @@
+{
+ "status": "ok",
+ "checkedAt": 1766869200000,
+ "freshUntil": 1766870100000,
+ "nodes": {
+  "state": "read",
+  "total": 2,
+  "online": 1,
+  "complete": true,
+  "rows": [
+   {
+    "nodeId": "node-b",
+    "name": "Garage node",
+    "isHub": false,
+    "online": false,
+    "downSince": 1766866800000,
+    "cpuPercent": null,
+    "cpuState": "unknown",
+    "memoryPercent": null,
+    "memoryState": "unknown"
+   },
+   {
+    "nodeId": "hub",
+    "name": "Hub",
+    "isHub": true,
+    "online": true,
+    "downSince": null,
+    "cpuPercent": 34,
+    "cpuState": "fine",
+    "memoryPercent": 88,
+    "memoryState": "attention"
+   }
+  ]
+ },
+ "analysis": {
+  "framesPerSecond": 14,
+  "camerasAnalysed": 9,
+  "camerasTotal": 10,
+  "unread": 0
+ },
+ "hottest": {
+  "celsius": 61,
+  "nodeName": "Hub"
+ }
+}

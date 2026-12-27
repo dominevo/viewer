@@ -452,7 +452,7 @@ function widgetLocalizedStrings(catalogs) {
 }
 
 /** The literals the design widget (iOS) spells at build time, by their `native.widget.intent.*` key. */
-// The last three are the calendar arrows' intent, which the design widget hosts (a calendar is a design: planning#1399).
+// Then the calendar arrows' intent and the system widgets' page arrow, which the design widget hosts (a calendar is a design: planning#1399).
 const DESIGN_WIDGET_KEYS = [
   "designName",
   "parameterDesign",
@@ -463,6 +463,8 @@ const DESIGN_WIDGET_KEYS = [
   "calendarIntentName",
   "calendarMove",
   "calendarToday",
+  "systemPage",
+  "systemPageKey",
 ];
 
 /**

@@ -207,6 +207,7 @@ actor WatchHub {
     log.notice("unpaired device \(gone.deviceId, privacy: .public)")
     next.remove(hubId: id)
     commit(next)
+    SystemCache.appGroup()?.forgetAll(slot: gone.systemSlot)
     await MainActor.run { WatchFavouritesModel.shared.forget(hubId: id, phoneKey: gone.phoneKey) }
     preferredBase[id] = nil
     await WatchPairingStatus.shared.load()

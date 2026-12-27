@@ -15,7 +15,8 @@ public enum WatchDesignList {
   /// a round face can show (`roundLegible`).
   public static func fits(_ design: WidgetDesign, family: WidgetSizeClass) -> Bool {
     guard design.place == .watch, design.families.contains(family) else { return false }
-    guard centred(family) else { return true }
+    // A system widget has no tree: it has a face for every family (`SystemFaces`).
+    guard centred(family), !design.isSystem else { return true }
     return design.tree(for: family).map(roundLegible) ?? false
   }
 

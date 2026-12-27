@@ -40,6 +40,14 @@ public enum WidgetDeepLink {
 
   public static func url(forDevice id: Int, scheme: String) -> URL? { url(host: "device", id: id, scheme: scheme) }
 
+  /// The page a row of a system widget opens: the device's, or the camera's live view.
+  public static func url(for link: SystemLink, scheme: String) -> URL? {
+    switch link {
+    case .device(let id): return url(host: "device", id: id, scheme: scheme)
+    case .camera(let id): return url(host: "camera", id: id, scheme: scheme)
+    }
+  }
+
   private static func url(host: String, id: Int, scheme: String) -> URL? {
     guard id > 0 else { return nil }
     var components = URLComponents()

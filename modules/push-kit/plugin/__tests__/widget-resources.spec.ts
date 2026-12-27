@@ -54,7 +54,9 @@ describe('the watch widget resources', () => {
 
   it('translates every literal of the design widget, keyed by its English text', () => {
     const strings = designWidgetLocalizedStrings(catalogs)
-    const source = fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets/DominevoDesignWidget.swift'), 'utf8')
+    const source = ['DominevoDesignWidget.swift', 'DesignSystemWidget.swift']
+      .map((file) => fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets', file), 'utf8'))
+      .join('\n')
     const literalSite =
       /(?:title: |TypeDisplayRepresentation = |LocalizedStringResource = |IntentDescription\(|configurationDisplayName\(|\.description\()"([^"\\]+)"/g
     const literals = new Set([...source.matchAll(literalSite)].map((m) => m[1]))

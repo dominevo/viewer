@@ -1,0 +1,109 @@
+{
+ "status": "ok",
+ "checkedAt": 1766869200000,
+ "freshUntil": 1766870100000,
+ "batteries": {
+  "state": "attention",
+  "count": 7,
+  "unread": 1,
+  "worst": [
+   {
+    "name": "Cellar door",
+    "item": null,
+    "version": null,
+    "level": {
+     "value": 4,
+     "unit": "%"
+    },
+    "word": "low",
+    "since": null
+   }
+  ]
+ },
+ "consumables": {
+  "state": "attention",
+  "count": 1,
+  "unread": 0,
+  "worst": [
+   {
+    "name": "Air purifier",
+    "item": {
+     "key": "filter",
+     "name": "Air filter"
+    },
+    "version": null,
+    "level": {
+     "value": 3,
+     "unit": "%"
+    },
+    "word": "low",
+    "since": null
+   }
+  ]
+ },
+ "offline": {
+  "state": "attention",
+  "count": 1,
+  "unread": 0,
+  "worst": [
+   {
+    "name": "Garden plug",
+    "item": null,
+    "version": null,
+    "level": null,
+    "word": "offline",
+    "since": 1766610000000
+   }
+  ]
+ },
+ "nodesDown": {
+  "state": "unknown",
+  "count": null,
+  "unread": null,
+  "worst": []
+ },
+ "updates": {
+  "state": "attention",
+  "count": 2,
+  "unread": 0,
+  "worst": [
+   {
+    "name": "Server",
+    "item": null,
+    "version": "0.1.230",
+    "level": null,
+    "word": "waiting",
+    "since": null
+   },
+   {
+    "name": "Cameras",
+    "item": null,
+    "version": "0.4.12",
+    "level": null,
+    "word": "failed",
+    "since": null
+   }
+  ]
+ },
+ "storage": {
+  "state": "attention",
+  "count": 1,
+  "unread": 0,
+  "worst": [
+   {
+    "name": "Recordings",
+    "item": null,
+    "version": null,
+    "level": {
+     "value": 90,
+     "unit": "%"
+    },
+    "word": "low",
+    "since": null
+   }
+  ],
+  "class": "recordings",
+  "usedPercent": 90,
+  "freeBytes": 193273528320
+ }
+}

@@ -126,6 +126,8 @@ struct DesignComplicationEntry: TimelineEntry {
   let sizeClass: WidgetSizeClass
   /// With no design: the phone has none to send (the empty state says to create one), not "pick one".
   let asksToCreate: Bool
+  /// What a system widget draws from; nil for every other design.
+  var system: SystemReading?
 }
 
 enum DesignComplicationSize {
@@ -157,11 +159,30 @@ struct DesignComplicationProvider: AppIntentTimelineProvider {
     let sizeClass = DesignComplicationSize.sizeClass(context.family)
     let pick = WatchDesignList.resolve(read: WatchDesigns.read(), picks: configuration.picks, family: sizeClass)
     var entry = DesignComplicationEntry(date: now, design: nil, data: WidgetData(), sizeClass: sizeClass, asksToCreate: pick.asksToCreate)
+    if case .picked(let design) = pick, design.isSystem {
+      return await systemTimeline(design, sizeClass: sizeClass, now: now)
+    }
     if case .picked(let design) = pick {
       entry = DesignComplicationEntry(
         date: now, design: design, data: await read(design, sizeClass: sizeClass, now: now), sizeClass: sizeClass, asksToCreate: false)
     }
     return Timeline(entries: [entry], policy: .after(now.addingTimeInterval(Self.refreshInterval)))
+  }
+
+  /// A summary of the hub (planning#1667), read with the watch's own credential. The second entry is the same answer once it is
+  /// no longer current: the face then says when it was checked, whether or not the watch reached the hub meanwhile.
+  private func systemTimeline(_ design: WidgetDesign, sizeClass: WidgetSizeClass, now: Date) async -> Timeline<DesignComplicationEntry> {
+    var reading = SystemReading.problem(.oldApp)
+    if let view = design.systemView {
+      let reader = SystemReader(credentials: WatchWidgetHub.credentials(), slot: WatchWidgetHub.record()?.systemSlot, cache: SystemCache.appGroup())
+      reading = await reader.read(view, everyRow: false, locale: SystemQuery.locale(), now: now)
+    }
+    var dates = [now]
+    if case .answer(let answer) = reading, answer.freshUntil > now { dates.append(answer.freshUntil) }
+    let entries = dates.map {
+      DesignComplicationEntry(date: $0, design: design, data: WidgetData(), sizeClass: sizeClass, asksToCreate: false, system: reading)
+    }
+    return Timeline(entries: entries, policy: .after(now.addingTimeInterval(Self.refreshInterval)))
   }
 
   /// The gallery asks without naming a family. From watchOS 26 an empty answer lets the person pick in the face's editor, whose
@@ -204,7 +225,9 @@ struct DesignComplicationView: View {
 
   var body: some View {
     Group {
-      if let design = entry.design, entry.sizeClass == .accessoryCorner,
+      if let design = entry.design, let system = entry.system {
+        systemFace(design, system).widgetURL(WatchDeepLink.url(for: WatchDesignList.tapTarget(design)))
+      } else if let design = entry.design, entry.sizeClass == .accessoryCorner,
         let corner = WidgetInterpreter(design: design, data: entry.data).corner()
       {
         WidgetCornerView(corner: corner, name: design.name).widgetURL(WatchDeepLink.url(for: WatchDesignList.tapTarget(design)))
@@ -221,6 +244,15 @@ struct DesignComplicationView: View {
       }
     }
     .containerBackground(.fill.tertiary, for: .widget)
+  }
+
+  @ViewBuilder private func systemFace(_ design: WidgetDesign, _ reading: SystemReading) -> some View {
+    let faces = SystemFaces(now: entry.date)
+    if entry.sizeClass == .accessoryCorner {
+      WidgetCornerView(corner: faces.corner(reading, view: design.systemView), name: design.name)
+    } else {
+      SystemWidgetView(face: faces.face(reading, view: design.systemView, size: entry.sizeClass), size: entry.sizeClass)
+    }
   }
 }
 

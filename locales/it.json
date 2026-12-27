@@ -5010,7 +5010,8 @@
           "accessoryCircular": "Un piccolo cerchio: un numero o un quadrante",
           "accessoryRectangular": "Un riquadro largo con spazio per tre righe",
           "accessoryInline": "Una sola riga di testo",
-          "accessoryCorner": "Un numero in un angolo del quadrante, con un indicatore curvo"
+          "accessoryCorner": "Un numero in un angolo del quadrante, con un indicatore curvo",
+          "large": "Un quadrato grande, per batterie, dispositivi e sistema"
         }
       },
       "example": {
@@ -5100,7 +5101,8 @@
         "accessoryCircular": "Tondo",
         "accessoryRectangular": "Rettangolo",
         "accessoryInline": "Riga",
-        "accessoryCorner": "Angolo"
+        "accessoryCorner": "Angolo",
+        "large": "Grande"
       },
       "color": {
         "accent": "Accento",
@@ -5149,7 +5151,59 @@
       "duplicate": "Duplica per un altro posto o forma",
       "duplicateUnsaved": "Salva o annulla prima le modifiche, poi potrai duplicarlo.",
       "duplicateNote": "Crea una copia e chiede dove metterla. Questo widget resta com'è.",
-      "duplicateNoteSeveral": "Questo widget è usato nelle forme mostrate sopra e una modifica vale per tutte. Per farne uno di una sola forma, duplicalo."
+      "duplicateNoteSeveral": "Questo widget è usato nelle forme mostrate sopra e una modifica vale per tutte. Per farne uno di una sola forma, duplicalo.",
+      "system": {
+        "section": "Sistema",
+        "example": "Numeri di esempio. Il widget mostra quelli veri.",
+        "adminOnly": "Il riepilogo del sistema, il cluster e le registrazioni sono solo per gli amministratori.",
+        "adminUnknown": "Non si sa ancora se sei un amministratore, quindi i widget riservati agli amministratori non sono in elenco.",
+        "shows": "Mostra",
+        "slot": "Dove",
+        "sample": {
+          "frontDoor": "Porta",
+          "garden": "Giardino",
+          "garage": "Garage",
+          "kitchen": "Cucina",
+          "bedroom": "Camera",
+          "gate": "Cancello",
+          "hallway": "Corridoio",
+          "node": "Nodo {{index}}"
+        },
+        "view": {
+          "attention": {
+            "title": "Tutto da sistemare",
+            "detail": "Batterie scariche, consumabili e dispositivi scollegati insieme"
+          },
+          "batteries": {
+            "title": "Batterie",
+            "detail": "Tutti i dispositivi con la batteria scarica"
+          },
+          "consumables": {
+            "title": "Consumabili",
+            "detail": "Filtri, spazzole e ricariche da cambiare"
+          },
+          "offline": {
+            "title": "Dispositivi scollegati",
+            "detail": "Chi non risponde, e da quanto"
+          },
+          "summary": {
+            "title": "Riepilogo del sistema",
+            "detail": "Sei numeri che dicono come sta il sistema"
+          },
+          "cluster": {
+            "title": "Cluster",
+            "detail": "I nodi accesi, con CPU e RAM"
+          },
+          "recordings": {
+            "title": "Registrazioni",
+            "detail": "Le telecamere che registrano e lo spazio rimasto"
+          },
+          "storage": {
+            "title": "Spazio delle registrazioni",
+            "detail": "Quanto è pieno lo spazio più pieno"
+          }
+        }
+      }
     },
     "appRules": {
       "ownDevices": "Solo i miei telefoni e tablet",
@@ -7000,7 +7054,9 @@
         "devicesParamServerDescription": "Il server da cui legge il widget. Non impostato: quello usato dall'app.",
         "devicesParamLayout": "Layout",
         "devicesParamLayoutDescription": "Automatico mantiene i dispositivi e la densità impostati qui. Un layout salvato porta con sé dispositivi, posizioni ed etichette.",
-        "devicesLayoutAutomatic": "Automatico"
+        "devicesLayoutAutomatic": "Automatico",
+        "systemPage": "Pagina successiva",
+        "systemPageKey": "Widget"
       },
       "devices": {
         "pick": "Scegli i dispositivi nelle impostazioni del widget",
@@ -7041,6 +7097,99 @@
         "disarmed": "Disinserito",
         "active": "Attivo",
         "idle": "Inattivo"
+      },
+      "system": {
+        "attention": "Da sistemare",
+        "batteries": "Batterie",
+        "consumables": "Consumabili",
+        "offline": "Scollegati",
+        "nodesDown": "Nodi spenti",
+        "updates": "Aggiornamenti",
+        "storage": "Spazio",
+        "summary": "Sistema",
+        "cluster": "Cluster",
+        "recordings": "Registrazioni",
+        "word": {
+          "low": "basso",
+          "critical": "critico",
+          "empty": "vuoto",
+          "full": "pieno",
+          "replace": "da cambiare",
+          "offline": "scollegato",
+          "waiting": "in attesa",
+          "failed": "non riuscito"
+        },
+        "minutes": "{{count}} min",
+        "hours": "{{count}} h",
+        "days": "{{count}} g",
+        "daysLong": "{{count}} giorni",
+        "dayLong": "1 giorno",
+        "for": "da {{time}}",
+        "threshold": "Soglia {{value}}%",
+        "checked": "controllato alle {{time}}",
+        "checkedOn": "controllato il {{time}}",
+        "checkedLine": "Controllato alle {{time}}",
+        "old": "dati delle {{time}}",
+        "oldOn": "dati del {{time}}",
+        "unreadOne": "1 non letto",
+        "unreadMany": "{{count}} non letti",
+        "camerasUnreadOne": "1 non letta",
+        "camerasUnreadMany": "{{count}} non lette",
+        "unknownOne": "1 voce non si sa",
+        "unknownMany": "{{count}} voci non si sanno",
+        "first": "prime {{shown}} di {{total}}",
+        "allWell": "Tutto a posto",
+        "noneOfRead": "Nessuno tra quelli letti",
+        "notRead": "Non è stato possibile leggerli",
+        "notReadShort": "non letti",
+        "page": "{{page}} di {{count}}",
+        "nextPage": "Pagina successiva",
+        "ofTotal": "{{count}} su {{total}}",
+        "nodesOn": "nodi accesi",
+        "nodesOnOf": "{{count}} su {{total}} accesi",
+        "nodesIncomplete": "di alcuni nodi non si sa",
+        "offFor": "spento da {{time}}",
+        "off": "spento",
+        "offMany": "spenti",
+        "camerasRecord": "telecamere registrano",
+        "camerasRecordOf": "{{count}} su {{total}} registrano",
+        "stopped": "ferma",
+        "stoppedTime": "ferma {{time}}",
+        "stoppedFor": "ferma da {{time}}",
+        "cameraWaiting": "in attesa",
+        "camerasWaiting": "{{count}} in attesa",
+        "cameraUnread": "non letta",
+        "left": "restano {{size}}",
+        "leftLine": "Restano {{size}}",
+        "leftIn": "{{name}}: ne restano {{size}}",
+        "usedOf": "{{used}} di {{total}}",
+        "pace": "Al ritmo di oggi si tengono circa {{count}} giorni",
+        "analysis": "Analisi video",
+        "framesPerSecond": "{{count}} immagini/s",
+        "analysed": "Telecamere analizzate",
+        "hottest": "Temperatura più alta",
+        "cpu": "CPU",
+        "memory": "RAM",
+        "line": {
+          "nodesDownOne": "1 nodo spento",
+          "nodesDownMany": "{{count}} nodi spenti",
+          "offlineOne": "1 scollegato",
+          "offlineMany": "{{count}} scollegati",
+          "batteriesOne": "1 batteria",
+          "batteriesMany": "{{count}} batterie",
+          "consumablesOne": "1 consumabile",
+          "consumablesMany": "{{count}} consumabili",
+          "updatesOne": "1 aggiornamento",
+          "updatesMany": "{{count}} aggiornamenti",
+          "storage": "spazio {{value}}%"
+        },
+        "problem": {
+          "notAdmin": "Solo gli amministratori possono vederlo.",
+          "signedOut": "Apri l'app per ricollegarti.",
+          "oldHub": "L'hub va aggiornato per mostrarlo.",
+          "noAnswer": "L'hub non risponde.",
+          "oldApp": "Aggiorna l'app per mostrarlo."
+        }
       }
     },
     "calendar": {
