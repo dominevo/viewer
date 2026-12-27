@@ -4,7 +4,8 @@
  * One round goes through the listed apps ONE AT A TIME: a build the phone does not hold is downloaded, compiled
  * without running it, confirmed with the hub, and stored beside the copy that runs. Nothing here opens, reloads or
  * replaces an app. A failure is reported and leaves the round going; a later round tries again once `download-backoff.ts`
- * lets it. Compiling and hashing hold the JS thread, so no app is started while the person watches, talks or transfers.
+ * lets it. Only the compile holds the JS thread, so it is left out while the person watches, talks or transfers. The
+ * rest goes on: a person who always has a live picture on screen gets the newer build too.
  */
 import type { AppInfo, RnPluginEntry } from '../apps/app-catalog.js'
 import { log } from '../lib/logger.js'
@@ -27,7 +28,7 @@ export interface AppBuildUpdaterDeps {
   readonly confirm: (info: PluginAppInfo, ref: PluginRef, source: string) => Promise<BuildVerdict>
   /** What failed before in this run. */
   readonly backoff: DownloadBackoff
-  /** The person watches, talks or transfers: nothing is started now. */
+  /** The person watches, talks or transfers: the compile is left out. */
   readonly busy: () => boolean
   readonly digest: (source: string) => Promise<string>
   /** The hub has another build than its list said: read the list again. */
@@ -39,20 +40,13 @@ export interface AppBuildUpdaterDeps {
   readonly hostApi: number
 }
 
-/** How often a download already here asks whether the person is still busy. */
-export const BUSY_POLL_MS = 5_000
-
 const failureOf = (e: unknown): Failure => (e instanceof BuildMovedError ? 'moved' : e instanceof InvalidChecksumError ? 'final' : 'failed')
 
 /** Downloads and stores one build. Throws with the reason when it cannot. */
 async function fetchBuild(info: PluginAppInfo, ref: PluginRef, deps: AppBuildUpdaterDeps): Promise<void> {
   const source = await deps.download(ref)
-  // Something may have started while it arrived: what follows holds the JS thread, so it waits with the bytes in hand.
-  while (deps.busy()) {
-    if (!deps.alive()) throw new Error('the round ended while the person was busy') // i18n-ok: logged diagnostic, never drawn
-    await new Promise((resolve) => setTimeout(resolve, BUSY_POLL_MS))
-  }
-  const problem = sourceProblem(source)
+  // A copy stored without this check that does not evaluate is dropped when it is opened, for the proven one (`loadPlugin`).
+  const problem = deps.busy() ? null : sourceProblem(source)
   if (problem !== null) throw new Error(problem)
   const verdict = await deps.confirm(info, ref, source)
   if (verdict === 'changed') throw new BuildMovedError('the download is another build than the one listed') // i18n-ok: logged diagnostic, never drawn
@@ -85,10 +79,6 @@ async function checkOne(info: PluginAppInfo, deps: AppBuildUpdaterDeps): Promise
   }
   if (deps.backoff.waits(ref.cacheKey)) {
     await tell('failed')
-    return false
-  }
-  if (deps.busy()) {
-    await tell('idle')
     return false
   }
   await tell('downloading')

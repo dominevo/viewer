@@ -155,7 +155,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     recovering.current = false
     loadedRef.current = identity
     const deps: PluginLoaderDeps = {
-      fetchText: (uri, headers, signal) => fetchPluginText(uri, target, headers, fetch, signal),
+      fetchText: (uri, headers, signal, watch) => fetchPluginText(uri, target, headers, fetch, signal, watch),
       again,
       cache: pluginCache(),
       require: hostRequire(),
@@ -291,6 +291,8 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     const states = AppState.addEventListener('change', (next) => {
       if (next === 'background') close()
     })
+    // The app may have left while the copy was evaluated, before anything listened.
+    if (AppState.currentState === 'background') close()
     return () => {
       clearTimeout(timer)
       states.remove()

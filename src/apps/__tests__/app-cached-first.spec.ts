@@ -318,6 +318,27 @@ describe('an app that takes the whole process with it at start', () => {
     setTestAppState('active')
     expect(shown(await start())).toBe('2')
   })
+
+  it('nor one who leaves while the copy is still being evaluated, before anything of it is on screen', async () => {
+    let evaluated = 0
+    vi.stubGlobal('duringEvaluation', () => {
+      evaluated += 1
+      emitAppState('background')
+    })
+    await start()
+    await pass(APP_HEALTHY_AFTER_MS + 100)
+    hub.version = '2'
+    hub.serve = (v) => `duringEvaluation();${bundle(v)}`
+    await hubListsAgain()
+    await pass(APP_BUILDS_CHECK_DELAY_MS + 1_000)
+    expect(evaluated).toBe(0)
+    await start()
+    expect(evaluated).toBe(1)
+    killed()
+    setTestAppState('active')
+    vi.stubGlobal('duringEvaluation', () => undefined)
+    expect(shown(await start())).toBe('2')
+  })
 })
 
 describe('a hub that gives checksums', () => {

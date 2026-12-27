@@ -1,7 +1,7 @@
 /** The copies of an app on the phone, and which one opens (planning#909). One `createHeldBuilds` is one run of the app. */
 import { describe, expect, it } from 'vitest'
 
-import { createHeldBuilds, type HeldBuilds, type IndexStorage } from '../held-builds.js'
+import { createHeldBuilds, STRUCK_FOR_MS, type HeldBuilds, type IndexStorage } from '../held-builds.js'
 import { createMemoryPluginCache } from '../plugin-cache.js'
 
 const F = 'hub1|media|native.js'
@@ -9,11 +9,13 @@ const F = 'hub1|media|native.js'
 function phone() {
   const cache = createMemoryPluginCache()
   let text: string | null = null
+  let clock = 1_000_000
   const storage: IndexStorage = { read: async () => text, write: async (next) => { text = next } }
   return {
     cache,
     /** A start of the app: the copies stay, what was open does not. */
-    start: (): HeldBuilds => createHeldBuilds({ cache, storage }),
+    start: (): HeldBuilds => createHeldBuilds({ cache, storage, now: () => clock }),
+    wait: (ms: number) => { clock += ms },
     files: async () => [...(await cache.keys())].sort().map((k) => k.slice(F.length + 1)),
     breakIndex: () => { text = '{not json' },
   }
@@ -177,6 +179,41 @@ describe('an opening that never finished (the process ended)', () => {
 
     expect(await p.start().candidates(F)).toEqual(['1'])
     expect(await p.start().mayOpenByItself(F, '2')).toBe(true)
+  })
+  it('two in a row are held against a copy for a day; then it gets one try, and one more unfinished opening is enough', async () => {
+    const p = phone()
+    const first = p.start()
+    await first.store(F, '1', 'one')
+    await first.proved(F, '1')
+    await first.store(F, '2', 'two')
+    await dies(p.start(), '2')
+    await dies(p.start(), '2')
+    // The day counts from the start that finds the second one.
+    expect(await p.start().want(F, '2')).toBe('failed')
+    p.wait(STRUCK_FOR_MS - 1)
+    expect(await p.start().want(F, '2')).toBe('failed')
+    p.wait(1)
+    const later = p.start()
+    // The other copy worked, so this one was removed: it is downloaded again.
+    await later.candidates(F)
+    expect(await later.want(F, '2')).not.toBe('failed')
+    await later.store(F, '2', 'two')
+    const again = p.start()
+    expect(await again.candidates(F)).toEqual(['2', '1'])
+    expect(await again.mayOpenByItself(F, '2')).toBe(false)
+    await dies(again, '2')
+    expect(await p.start().want(F, '2')).toBe('failed')
+  })
+  it('a copy that crashed while it drew stays marked, however long ago, also when it was marked by its openings before', async () => {
+    for (const openings of [0, 2]) {
+      const p = phone()
+      const first = p.start()
+      await first.store(F, '1', 'one')
+      for (let i = 0; i < openings; i += 1) await dies(p.start(), '1')
+      await p.start().crashed(F, '1')
+      p.wait(STRUCK_FOR_MS * 2)
+      expect(await p.start().candidates(F)).toEqual([])
+    }
   })
   it('that was only a quit is forgotten once the copy stays up', async () => {
     const p = phone()

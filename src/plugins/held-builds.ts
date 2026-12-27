@@ -11,7 +11,8 @@
  *  - it takes the whole process with it, or hangs: nothing of ours runs then, so an `opening` marker is written BEFORE
  *    the copy is evaluated and removed once it stayed up or was left in an orderly way. A marker found at a start is a
  *    strike. The person may have quit while the app was opening, so one strike only steps aside for another copy during
- *    that run; the second marks the copy `failed`. No app with a strike opens by itself.
+ *    that run; the second marks the copy `failed`, for {@link STRUCK_FOR_MS} only: two quits in a row look the same.
+ *    After it the copy has one more try, with one strike left. No app with a strike opens by itself.
  *
  * A `failed` copy is never picked, wanted or announced. It is deleted once another is held, and is opened again only
  * when the phone has nothing else and a person asks ({@link HeldBuilds.lastResort}). Staying up clears its marks.
@@ -42,6 +43,8 @@ interface IndexEntry {
   readonly failed: readonly string[]
   /** Openings of a build that a start found unfinished. */
   readonly strikes: Readonly<Record<string, number>>
+  /** Those of `failed` that only their strikes marked, and when. */
+  readonly struck: Readonly<Record<string, number>>
   /** The build being opened right now, or when the process ended. */
   readonly opening: string | null
 }
@@ -93,12 +96,14 @@ export interface HeldBuilds {
   refused(family: string, build: string): boolean
 }
 
-const EMPTY: IndexEntry = { proven: null, next: null, versions: {}, failed: [], strikes: {}, opening: null }
+const EMPTY: IndexEntry = { proven: null, next: null, versions: {}, failed: [], strikes: {}, struck: {}, opening: null }
 
 /** Marks kept per app: enough for the builds a hub can go back to, without growing for ever. */
 const MAX_MARKS = 10
 /** Unfinished openings that mark a build failed. */
 export const STRIKES_TO_FAIL = 2
+/** How long a mark made by strikes holds. */
+export const STRUCK_FOR_MS = 24 * 60 * 60_000
 
 const CHECKSUM = /^[0-9a-f]{64}$/
 
@@ -114,7 +119,7 @@ function parseIndex(text: string | null): BuildIndex {
     return Object.fromEntries(
       Object.entries(raw).flatMap(([family, entry]) =>
         isRecord(entry)
-          ? [[family, { proven: id(entry.proven), next: id(entry.next), versions: names(entry.versions), failed: ids(entry.failed), strikes: counts(entry.strikes), opening: id(entry.opening) }]]
+          ? [[family, { proven: id(entry.proven), next: id(entry.next), versions: names(entry.versions), failed: ids(entry.failed), strikes: counts(entry.strikes), struck: counts(entry.struck), opening: id(entry.opening) }]]
           : [],
       ),
     )
@@ -131,21 +136,33 @@ const markFailed = (entry: IndexEntry, build: string): IndexEntry => ({
   next: entry.next === build ? null : entry.next,
   failed: [...entry.failed.filter((id) => id !== build), build].slice(-MAX_MARKS),
   strikes: without(entry.strikes, build),
+  struck: without(entry.struck, build),
 })
 
+/** The marks made by strikes that are over: each build gets one more try. A clock set back by a day or more ends them too. */
+function forgiven(entry: IndexEntry, now: number): IndexEntry {
+  const over = Object.keys(entry.struck).filter((id) => Math.abs(now - (entry.struck[id] ?? 0)) >= STRUCK_FOR_MS)
+  return over.reduce<IndexEntry>((e, id) => ({ ...e, failed: e.failed.filter((f) => f !== id), strikes: { ...e.strikes, [id]: STRIKES_TO_FAIL - 1 }, struck: without(e.struck, id) }), entry)
+}
+
 /** What a start finds: an opening the previous runtime never finished is a strike against that build. */
-function afterStart(entry: IndexEntry): IndexEntry {
+function afterStart(entry: IndexEntry, now: number): IndexEntry {
   const { opening } = entry
   if (opening === null) return entry
   const strikes = (entry.strikes[opening] ?? 0) + 1
   const closed = { ...entry, opening: null }
-  if (strikes >= STRIKES_TO_FAIL) return markFailed(closed, opening)
+  if (strikes >= STRIKES_TO_FAIL) {
+    // A build that crashed for sure stays marked for good.
+    const forGood = entry.failed.includes(opening) && entry.struck[opening] === undefined
+    const marked = markFailed(closed, opening)
+    return forGood ? marked : { ...marked, struck: { ...marked.struck, [opening]: now } }
+  }
   return { ...closed, strikes: Object.fromEntries(Object.entries({ ...without(entry.strikes, opening), [opening]: strikes }).slice(-MAX_MARKS)) }
 }
 
 export const buildKey = (family: string, build: string): string => `${family}@${build}`
 
-export function createHeldBuilds({ cache, storage }: { readonly cache: PluginCache; readonly storage: IndexStorage }): HeldBuilds {
+export function createHeldBuilds({ cache, storage, now = Date.now }: { readonly cache: PluginCache; readonly storage: IndexStorage; readonly now?: () => number }): HeldBuilds {
   let index: BuildIndex | null = null
   const running = new Map<string, string>()
   const dropped = new Set<string>()
@@ -181,7 +198,7 @@ export function createHeldBuilds({ cache, storage }: { readonly cache: PluginCac
     }
     const stored = parseIndex(text)
     const open = Object.entries(stored).filter(([, { opening }]) => opening !== null)
-    index = Object.fromEntries(Object.entries(stored).map(([family, entry]) => [family, afterStart(entry)]))
+    index = Object.fromEntries(Object.entries(stored).map(([family, entry]) => [family, forgiven(afterStart(entry, now()), now())]))
     for (const [family, { opening }] of open) {
       if (opening === null) continue
       unfinished.set(family, opening)
@@ -319,6 +336,7 @@ export function createHeldBuilds({ cache, storage }: { readonly cache: PluginCac
           await cache.set(buildKey(family, build), source)
           const entry = await entryOf(family)
           const strikes = entry.strikes[old]
+          const struck = entry.struck[old]
           await save(family, {
             proven: renamed(entry.proven),
             next: renamed(entry.next),
@@ -326,6 +344,7 @@ export function createHeldBuilds({ cache, storage }: { readonly cache: PluginCac
             versions: { ...entry.versions, [build]: versionOf(family, old) ?? old },
             failed: entry.failed.map((id) => (id === old ? build : id)),
             strikes: strikes === undefined ? entry.strikes : { ...without(entry.strikes, old), [build]: strikes },
+            struck: struck === undefined ? entry.struck : { ...without(entry.struck, old), [build]: struck },
           })
           if (unfinished.get(family) === old) unfinished.set(family, build)
           if (crashedNow.has(buildKey(family, old))) crashedNow.add(buildKey(family, build))
@@ -362,7 +381,7 @@ export function createHeldBuilds({ cache, storage }: { readonly cache: PluginCac
         tickets.delete(family)
         crashedNow.delete(buildKey(family, build))
         if (unfinished.get(family) === build) unfinished.delete(family)
-        const entry = { ...before, opening: null, failed: before.failed.filter((id) => id !== build), strikes: without(before.strikes, build) }
+        const entry = { ...before, opening: null, failed: before.failed.filter((id) => id !== build), strikes: without(before.strikes, build), struck: without(before.struck, build) }
         const known = before.proven === build && before.failed.length === entry.failed.length && before.strikes[build] === undefined
         if (known || !(await heldOf(family)).includes(build)) {
           if (before.opening !== null || !known) await save(family, entry)

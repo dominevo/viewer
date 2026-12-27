@@ -31,7 +31,7 @@ export async function whileWorking<T>(kind: RunningWorkKind, work: () => Promise
   }
 }
 
-/** The mounted component is that work. */
-export function useRunningWork(kind: RunningWorkKind): void {
-  useEffect(() => beginWork(kind), [kind])
+/** The mounted component is that work, for as long as `on`. */
+export function useRunningWork(kind: RunningWorkKind, on = true): void {
+  useEffect(() => (on ? beginWork(kind) : undefined), [kind, on])
 }

@@ -15,6 +15,7 @@ import type { ComponentType } from 'react'
 import { isRecord } from '../data/cap-query.js'
 import type { AppInfo } from '../apps/app-catalog.js'
 import { addonAssetRequest } from '../apps/app-icons.js'
+import { foregroundTimeout } from '../lib/foreground-timeout.js'
 import { log } from '../lib/logger.js'
 import { HOST_API, type HostRequire } from './host-registry.js'
 import { buildKey, type HeldBuilds } from './held-builds.js'
@@ -35,6 +36,8 @@ export interface PluginRef {
   readonly version: string
   /** The checksum of its bytes, from a hub that gives one. */
   readonly sha256: string | null
+  /** The size of the file, from a hub that gives one. */
+  readonly bytes: number | null
   /** `false`: the hub could not read the file, so nothing says which build it is. Never an update. */
   readonly identified: boolean
   /** `<family>@<build>` — a new build is a new key. */
@@ -59,8 +62,16 @@ export type PluginLoad =
   | { readonly status: 'eval-error'; readonly message: string }
   | { readonly status: 'host-mismatch'; readonly required: number; readonly host: number }
 
+/** What a request says while it runs, so that a slow one is told apart from one that stalls. */
+export interface DownloadWatch {
+  /** Something arrived. */
+  readonly heard: () => void
+  /** The rest arrives in one piece: nothing will be heard until its end. */
+  readonly blind: () => void
+}
+
 /** `signal` ends the request when it is given up. */
-export type FetchText = (uri: string, headers: Record<string, string> | undefined, signal: AbortSignal) => Promise<string>
+export type FetchText = (uri: string, headers: Record<string, string> | undefined, signal: AbortSignal, watch: DownloadWatch) => Promise<string>
 
 export interface PluginLoaderDeps {
   readonly fetchText: FetchText
@@ -198,18 +209,34 @@ async function openHeld(ref: PluginRef, deps: PluginLoaderDeps, held: HeldBuilds
   return null
 }
 
-/** A download not finished by now is given up, so one that stalls holds neither an app nor the background check. */
-export const APP_DOWNLOAD_TIMEOUT_MS = 120_000
+/** A download that brings nothing for this long is given up. One that is only slow goes on: a new one starts from zero. */
+export const APP_DOWNLOAD_SILENCE_MS = 30_000
+/** The same, when a failed copy on the phone can be opened instead of waiting. */
+export const HELD_PATIENCE_MS = 8_000
+
+const BLIND_FLOOR_MS = 120_000
+/** 16 KB a second: slower than any connection an app is usable on. */
+const BLIND_BYTES_PER_MS = 16
+
+/**
+ * How long a download may take that cannot say its progress. `fetch` hands over the body piece by piece on every
+ * platform this app ships on; this is for an engine that has no stream or cannot decode one.
+ */
+export function downloadLimitMs(bytes: number | null): number {
+  return Math.max(BLIND_FLOOR_MS, (bytes ?? 0) / BLIND_BYTES_PER_MS)
+}
 
 interface Download {
   /** The request that took its place, for who already waited. */
   replacedBy: Download | null
   readonly text: Promise<string>
   readonly abort: (reason: Error) => void
+  /** Calls `onSilent` once nothing arrived for `ms`, from now on. The answer ends the watch. */
+  readonly watch: (ms: number, onSilent: () => void) => () => void
 }
 const downloads = new Map<string, Download>()
 
-function startDownload({ request }: PluginRef, fetchText: FetchText): Download {
+function startDownload(key: string, { request, bytes }: PluginRef, fetchText: FetchText): Download {
   const controller = new AbortController()
   let abort: (reason: Error) => void = () => undefined
   // Raced, not only aborted: a request that ignores its signal must still end here.
@@ -219,36 +246,69 @@ function startDownload({ request }: PluginRef, fetchText: FetchText): Download {
       controller.abort()
     }
   })
-  const timer = setTimeout(() => abort(new Error('the download timed out')), APP_DOWNLOAD_TIMEOUT_MS) // i18n-ok: logged diagnostic, never drawn
-  const text = Promise.race([fetchText(request.uri, request.headers, controller.signal), given]).finally(() => clearTimeout(timer))
-  return { replacedBy: null, text, abort }
+  let blind = false
+  const rearms = new Set<() => void>()
+  const heard = (): void => rearms.forEach((rearm) => rearm())
+  const watch: Download['watch'] = (ms, onSilent) => {
+    let stop = (): void => undefined
+    const arm = (): void => {
+      stop()
+      stop = foregroundTimeout(onSilent, blind ? downloadLimitMs(bytes) : ms)
+    }
+    rearms.add(arm)
+    arm()
+    return () => {
+      rearms.delete(arm)
+      stop()
+    }
+  }
+  const unwatch = watch(APP_DOWNLOAD_SILENCE_MS, () => abort(new Error('the download stalled'))) // i18n-ok: logged diagnostic, never drawn
+  const says: DownloadWatch = {
+    heard,
+    blind: () => {
+      blind = true
+      heard()
+    },
+  }
+  const text = Promise.race([fetchText(request.uri, request.headers, controller.signal, says), given]).finally(() => {
+    unwatch()
+    if (downloads.get(key) === download) downloads.delete(key)
+  })
+  const download: Download = { replacedBy: null, text, abort, watch }
+  return download
 }
 
 /**
  * Downloads a build once, however many ask for it at the same time (the frame and the background check), per address:
  * the hub by another route is another request. `again` replaces the one under way, and who waited for it gets the new one.
+ * With `patienceMs` the caller stops waiting after that much silence, and the download goes on for the others.
  */
-export function downloadOnce(ref: PluginRef, fetchText: FetchText, again = false): Promise<string> {
+export function downloadOnce(ref: PluginRef, fetchText: FetchText, again = false, patienceMs: number | null = null): Promise<string> {
   const key = `${ref.cacheKey} ${ref.request.uri}`
   const current = downloads.get(key)
-  if (current !== undefined && !again) return follow(key, current)
-  const next = startDownload(ref, fetchText)
+  if (current !== undefined && !again) return follow(current, patienceMs)
+  const next = startDownload(key, ref, fetchText)
   downloads.set(key, next)
   if (current !== undefined) {
     current.replacedBy = next
     current.abort(new Error('replaced by a new request')) // i18n-ok: logged diagnostic, never drawn
   }
-  return follow(key, next)
+  return follow(next, patienceMs)
 }
 
-async function follow(key: string, download: Download): Promise<string> {
+async function follow(download: Download, patienceMs: number | null): Promise<string> {
+  let unwatch = (): void => undefined
   try {
-    return await download.text
+    if (patienceMs === null) return await download.text
+    const silent = new Promise<never>((_resolve, reject) => {
+      unwatch = download.watch(patienceMs, () => reject(new Error('the hub is silent'))) // i18n-ok: logged diagnostic, never drawn
+    })
+    return await Promise.race([download.text, silent])
   } catch (e) {
-    if (download.replacedBy !== null) return follow(key, download.replacedBy)
+    if (download.replacedBy !== null) return follow(download.replacedBy, patienceMs)
     throw e
   } finally {
-    if (downloads.get(key) === download) downloads.delete(key)
+    unwatch()
   }
 }
 
@@ -276,12 +336,16 @@ export async function loadPlugin(ref: PluginRef, deps: PluginLoaderDeps): Promis
   // The listed build is the one that failed here, or the hub cannot say which it lists: downloading it changes nothing
   // that is known, unless nothing is held at all.
   if (!ref.identified || (await held.bad(ref.family, ref.build))) return (await last()) ?? loadListed(ref, deps)
-  const listed = await loadListed(ref, deps)
-  return listed.status === 'network' ? ((await last()) ?? listed) : listed
+  const listed = await loadListed(ref, deps, (await held.lastResort(ref.family)).length > 0 ? HELD_PATIENCE_MS : null)
+  if (listed.status === 'ok') return listed
+  // Whatever kept the listed build from opening, a copy that failed before may still open now.
+  const old = await last()
+  if (old !== null) log.warn('plugin', 'the listed build did not open; a copy that failed before was tried', { key: ref.cacheKey, listed: listed.status, opened: old.status })
+  return old ?? listed
 }
 
 /** The build the hub lists: from a browser's cache, else downloaded. */
-async function loadListed(ref: PluginRef, deps: PluginLoaderDeps): Promise<PluginLoad> {
+async function loadListed(ref: PluginRef, deps: PluginLoaderDeps, patienceMs: number | null = null): Promise<PluginLoad> {
   if (ref.hostApi > HOST_API) return { status: 'host-mismatch', required: ref.hostApi, host: HOST_API }
 
   if (deps.held === undefined) {
@@ -296,7 +360,7 @@ async function loadListed(ref: PluginRef, deps: PluginLoaderDeps): Promise<Plugi
   const from = clock()
   let source: string
   try {
-    source = await downloadOnce(ref, deps.fetchText, deps.again)
+    source = await downloadOnce(ref, deps.fetchText, deps.again, patienceMs)
   } catch (e) {
     return { status: 'network', message: messageOf(e), ...(e instanceof BuildMovedError ? { moved: true } : {}) }
   }
@@ -328,7 +392,13 @@ async function evictOlder(deps: PluginLoaderDeps, ref: PluginRef): Promise<void>
   }
 }
 
-type FetchLike = (uri: string, init?: { readonly headers?: Record<string, string>; readonly cache?: 'no-store'; readonly signal?: AbortSignal }) => Promise<{ readonly ok: boolean; readonly status: number; text(): Promise<string> }>
+interface PluginResponse {
+  readonly ok: boolean
+  readonly status: number
+  readonly body?: ReadableStream<Uint8Array> | null
+  text(): Promise<string>
+}
+type FetchLike = (uri: string, init?: { readonly headers?: Record<string, string>; readonly cache?: 'no-store'; readonly signal?: AbortSignal }) => Promise<PluginResponse>
 
 /** The hub's file is not the build that was asked (HTTP 409): its list has to be read again. */
 export class BuildMovedError extends Error {}
@@ -336,19 +406,47 @@ export class BuildMovedError extends Error {}
 /** The hub refused the checksum itself (HTTP 400): a fault of this app, which asking again does not mend. */
 export class InvalidChecksumError extends Error {}
 
+function joinBytes(pieces: readonly Uint8Array[]): Uint8Array {
+  const all = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.byteLength, 0))
+  let at = 0
+  for (const piece of pieces) {
+    all.set(piece, at)
+    at += piece.byteLength
+  }
+  return all
+}
+
+/** The body as text, saying each piece as it arrives. */
+async function readText(response: PluginResponse, watch: DownloadWatch | undefined): Promise<string> {
+  const { body } = response
+  if (watch === undefined || body === undefined || body === null || typeof TextDecoder === 'undefined') {
+    watch?.blind()
+    return response.text()
+  }
+  watch.heard()
+  const reader = body.getReader()
+  const pieces: Uint8Array[] = []
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return new TextDecoder().decode(joinBytes(pieces))
+    watch.heard()
+    pieces.push(value)
+  }
+}
+
 /**
  * Downloads a bundle. The hub serves it at one URL per build with a day of HTTP caching, so a rebuild
  * could come back as the OLD source and be stored under the NEW version: the URL carries the version
  * and the request bypasses the HTTP cache. The version cache is ours. With a checksum the URL asks for
  * those very bytes, and the hub refuses when its file is another one.
  */
-export async function fetchPluginText(uri: string, { version, sha256 }: Pick<PluginRef, 'version' | 'sha256'>, headers: Record<string, string> | undefined, doFetch: FetchLike, signal?: AbortSignal): Promise<string> {
+export async function fetchPluginText(uri: string, { version, sha256 }: Pick<PluginRef, 'version' | 'sha256'>, headers: Record<string, string> | undefined, doFetch: FetchLike, signal?: AbortSignal, watch?: DownloadWatch): Promise<string> {
   const url = `${uri}${uri.includes('?') ? '&' : '?'}${sha256 === null ? `v=${encodeURIComponent(version)}` : `sha256=${sha256}`}`
   const response = await doFetch(url, { cache: 'no-store', ...(headers !== undefined ? { headers } : {}), ...(signal !== undefined ? { signal } : {}) })
   if (sha256 !== null && response.status === 409) throw new BuildMovedError('the hub has another build now') // i18n-ok: logged diagnostic, never drawn
   if (sha256 !== null && response.status === 400) throw new InvalidChecksumError('the hub refused the checksum') // i18n-ok: logged diagnostic, never drawn
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
-  return response.text()
+  return readText(response, watch)
 }
 
 type EntryFiles = { readonly native: string; readonly web: string; readonly version: string }
@@ -359,9 +457,10 @@ const assetOf = (entry: EntryFiles, platform: string): string => (platform === '
  * What identifies the build the hub lists for a platform: the only place that decides it. The checksum of its bytes
  * where the hub gives checksums (equal bytes are then one copy, whatever the version says), the version where it gives none.
  */
-export function listedBuildOf(entry: EntryFiles, assets: AppInfo['assets'], platform: string): Pick<PluginRef, 'build' | 'version' | 'sha256' | 'identified'> {
-  const sha256 = assets?.[assetOf(entry, platform)]?.sha256 ?? null
-  return { build: sha256 ?? entry.version, version: entry.version, sha256, identified: assets === undefined || sha256 !== null }
+export function listedBuildOf(entry: EntryFiles, assets: AppInfo['assets'], platform: string): Pick<PluginRef, 'build' | 'version' | 'sha256' | 'bytes' | 'identified'> {
+  const asset = assets?.[assetOf(entry, platform)]
+  const sha256 = asset?.sha256 ?? null
+  return { build: sha256 ?? entry.version, version: entry.version, sha256, bytes: asset?.bytes ?? null, identified: assets === undefined || sha256 !== null }
 }
 
 /** What to download for this platform, and under which cache key (per hub, per addon, per asset, per version). */

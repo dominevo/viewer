@@ -4,13 +4,13 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 
 import { parseAppInfos, type AppInfo } from '../../apps/app-catalog.js'
-import { BUSY_POLL_MS, updateAppBuilds, type AppBuildUpdaterDeps } from '../app-build-updater.js'
+import { pluginApps, updateAppBuilds, type AppBuildUpdaterDeps } from '../app-build-updater.js'
 import { useAppBuildsStore, type AppBuildStatus } from '../app-builds-store.js'
 import { confirmBuild } from '../confirm-build.js'
 import { BACKOFF_FIRST_MS, createDownloadBackoff } from '../download-backoff.js'
 import { createHeldBuilds, type HeldBuilds } from '../held-builds.js'
 import { createMemoryPluginCache, type PluginCache } from '../plugin-cache.js'
-import { fetchPluginText, pluginRefOf } from '../plugin-loader.js'
+import { fetchPluginText, loadPlugin, pluginRefOf } from '../plugin-loader.js'
 import { verifyBuild } from '../verify-build.js'
 
 const sha = (source: string): string => createHash('sha256').update(source).digest('hex')
@@ -156,27 +156,38 @@ describe('a build that cannot be fetched', () => {
 })
 
 describe('while the person watches, talks or transfers', () => {
-  it('nothing is downloaded, and what arrived meanwhile waits before it is compiled', async () => {
-    vi.useFakeTimers()
-    try {
-      let busy = true
-      const download = vi.fn(async () => { busy = true; return GOOD })
-      const confirm = vi.fn(async () => 'same' as const)
-      const { deps, cache } = rig({ download, confirm, busy: () => busy })
-      expect(await updateAppBuilds([app('a', '1')], deps)).toBe(false)
-      expect(download).not.toHaveBeenCalled()
-      busy = false
-      const round = updateAppBuilds([app('a', '1')], deps)
-      await vi.advanceTimersByTimeAsync(BUSY_POLL_MS * 3)
-      expect(download).toHaveBeenCalledTimes(1)
-      expect(confirm).not.toHaveBeenCalled()
-      busy = false
-      await vi.advanceTimersByTimeAsync(BUSY_POLL_MS)
-      expect(await round).toBe(true)
-      expect(await cache.keys()).toHaveLength(1)
-    } finally {
-      vi.useRealTimers()
-    }
+  it('a build is downloaded, confirmed and stored all the same: only the compile is left out', async () => {
+    const confirm = vi.fn(async () => 'same' as const)
+    const { deps, cache } = rig({ confirm, busy: () => true })
+    expect(await updateAppBuilds([app('a', '1')], deps)).toBe(true)
+    expect(deps.download).toHaveBeenCalledTimes(1)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(await cache.keys()).toEqual([`${family('a')}@1`])
+  })
+  it('bytes nobody confirms are not stored', async () => {
+    const { deps, cache } = rig({ confirm: async () => 'unknown', busy: () => true })
+    expect(await updateAppBuilds([app('a', '1')], deps)).toBe(false)
+    expect(await cache.keys()).toEqual([])
+  })
+  it('a copy stored without the compile check that is no bundle gives way to the proven one at the next start', async () => {
+    const RUNS = 'module.exports.default = function Root() { return null }; module.exports.hostApi = 1'
+    const cache = createMemoryPluginCache()
+    let index: string | null = null
+    const start = (): HeldBuilds => createHeldBuilds({ cache, storage: { read: async () => index, write: async (text) => { index = text } } })
+    const first = start()
+    await first.store(family('a'), '1', RUNS)
+    await first.proved(family('a'), '1')
+    const { deps } = rig({ busy: () => true, download: async () => '<!DOCTYPE html><html></html>' }, first)
+    expect(await updateAppBuilds([app('a', '2')], deps)).toBe(true)
+
+    const second = start()
+    expect(await second.inspect(family('a'))).toMatchObject({ running: '2' })
+    const [listed] = pluginApps([app('a', '2')])
+    if (listed === undefined) throw new Error('expected an app')
+    const fetchText = vi.fn(async () => RUNS)
+    expect(await loadPlugin(deps.refOf(listed), { fetchText, cache, require: () => null, confirm: async () => 'same', held: second })).toMatchObject({ status: 'ok', from: 'cache', build: '1' })
+    expect(fetchText).not.toHaveBeenCalled()
+    expect(await cache.keys()).toEqual([`${family('a')}@1`])
   })
 })
 
