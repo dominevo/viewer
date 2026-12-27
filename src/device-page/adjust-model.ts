@@ -1,7 +1,13 @@
 /** How an adjustment is drawn, decided from its control alone. */
 import type { HeroControl } from '@dominevo/types'
+import { snapValue } from '../components/ui/slider-model.js'
 import { heroText, type HeroLocale } from '../hero/hero-view.js'
-import { withUnit } from './page-model.js'
+
+/** The number of a reading with its unit; a unit that is a word takes a space, `°` and `%` do not. */
+export function withUnit(value: string, unit: string | null): string {
+  if (unit === null || unit === '') return value
+  return /^[°%]/.test(unit) ? `${value}${unit}` : `${value} ${unit}`
+}
 
 type Slider = Extract<HeroControl, { kind: 'slider' }>
 type Picker = Extract<HeroControl, { kind: 'picker' }>
@@ -11,9 +17,32 @@ export function isStepped(control: Pick<Slider, 'unit'>): boolean {
   return control.unit.startsWith('°')
 }
 
-/** `null` = the device has not reported a level: a dash, never the minimum. */
-export function levelText(value: number | null, unit: string, language: string): string {
-  return value === null ? '—' : withUnit(new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(value), unit)
+function decimalsOf(step: number): number {
+  return Math.min(6, String(step).split('.')[1]?.length ?? 0)
+}
+
+/** One step up or down, without the noise of a binary fraction. */
+export function stepBy(value: number, step: number, direction: -1 | 1): number {
+  return Number((value + direction * step).toFixed(Math.max(decimalsOf(step), decimalsOf(value))))
+}
+
+/** Where a press of a stepper goes; `null` = the value is not known, or there is no further that way. */
+export function stepFrom(control: Pick<Slider, 'value' | 'min' | 'max' | 'step'>, direction: -1 | 1): number | null {
+  if (control.value === null) return null
+  const next = snapValue(control.value + direction * control.step, control)
+  return next === control.value ? null : next
+}
+
+/** `null` = the device has not reported a level: a dash, never the minimum. `precision` = the decimals chosen for the device. */
+export function levelText(value: number | null, unit: string, language: string, step = 1, precision: number | null = null): string {
+  if (value === null) return '—'
+  const digits = precision === null ? { maximumFractionDigits: Math.max(2, decimalsOf(step)) } : { minimumFractionDigits: precision, maximumFractionDigits: precision }
+  return withUnit(new Intl.NumberFormat(language, digits).format(value), unit)
+}
+
+/** An angle off the middle, with its side said both ways. */
+export function angleText(value: number | null, language: string): string {
+  return value !== null && value > 0 ? `+${levelText(value, '°', language)}` : levelText(value, '°', language)
 }
 
 export interface PickerOption {

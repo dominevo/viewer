@@ -27,6 +27,15 @@ export function sampleSeries(now: number): readonly Raw[] {
   ]
 }
 
+/** The middle of a line and how far it goes, for the readings that are not a room's temperature. */
+const LINES: Readonly<Record<string, readonly [number, number]>> = {
+  'cap:power-meter.power': [410, 60],
+  'cap:brightness.level': [64, 20],
+  'cap:cover.position': [55, 30],
+  'cap:water-heater.currentTemp': [50, 4],
+  'cap:humidifier.currentHumidity': [48, 4],
+}
+
 const wave = (t: number, hours: number): number => Math.sin((t / (hours * HOUR)) * 2 * Math.PI)
 
 /** Two warm stretches a day, the same at every width. */
@@ -43,7 +52,10 @@ export function sampleHistory(key: string, from: number, to: number): Raw {
       return rawAnswer('1h', times.map((t) => rawPoint(t, { delta: on(t) ? 0.9 + 0.2 * wave(t, 5) : 0.05 })))
     case 'cap:humidity-sensor.humidity':
       return rawAnswer('raw', times.map((t) => rawPoint(t, { last: 48 + 4 * wave(t, 30) })), { t: from - 1, value: 48, state: null })
-    default:
+    default: {
+      const line = LINES[key]
+      if (line !== undefined) return rawAnswer('raw', times.map((t) => rawPoint(t, { last: Math.round(line[0] + line[1] * wave(t, 12)) })), { t: from - 1, value: line[0], state: null })
       return rawAnswer('raw', times.map((t) => rawPoint(t, { last: 19.5 + 1.5 * wave(t, 12) + wave(t, 40) })), { t: from - 1, value: 19, state: null })
+    }
   }
 }

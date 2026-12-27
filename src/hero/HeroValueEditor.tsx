@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { IconButton, fireControlHaptic } from '../components/camera/accessory-controls/control-atoms.js'
 import { Check, X } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
+import { controlHitSlop, RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import type { HeroCaller } from './use-hero.js'
 
 /** The base unit ↔ display unit pair of a number. */
@@ -36,14 +36,17 @@ export interface ValueEditorSpec {
   readonly value: number | string | null
   readonly unit: string
   readonly step: number | null
+  /** The decimals the value is shown with; absent = as it is. The field opens on the whole number. */
+  readonly precision?: number | null
   readonly display?: ValueDisplay
   readonly call: { readonly cap: string; readonly method: string; readonly valueArg: string }
 }
 
 /** The row's own text for a value: a number with its unit, a text as is, nothing reported as a dash. */
-export function valueText(spec: Pick<ValueEditorSpec, 'value' | 'unit'>): string {
+export function valueText(spec: Pick<ValueEditorSpec, 'value' | 'unit' | 'precision'>): string {
   if (spec.value === null || spec.value === '') return '—'
-  return typeof spec.value === 'number' ? `${spec.value}${spec.unit === '' ? '' : ` ${spec.unit}`}` : spec.value
+  const { precision = null } = spec
+  return typeof spec.value === 'number' ? `${precision === null ? spec.value : spec.value.toFixed(precision)}${spec.unit === '' ? '' : ` ${spec.unit}`}` : spec.value
 }
 
 /** What a typed number is: a finite number, else null (nothing to send). */
@@ -90,13 +93,14 @@ export function HeroValueEditor({
         testID={`hero-value-${spec.id}`}
         disabled={disabled}
         onPress={begin}
+        hitSlop={controlHitSlop(CHIP)}
         style={[
           styles.pill,
           { backgroundColor: colors.backgroundElevated, borderColor: colors.border, opacity: disabled ? 0.45 : 1 },
         ]}
       >
         <Text style={[styles.pillLabel, { color: colors.foreground }]} numberOfLines={1}>
-          {valueText({ value: shown, unit })}
+          {valueText({ value: shown, unit, precision: spec.precision })}
         </Text>
       </Pressable>
     )
@@ -129,9 +133,12 @@ export function HeroValueEditor({
   )
 }
 
+/** The chip is lower than a finger: the target reaches past it. */
+const CHIP = 32
+
 const styles = StyleSheet.create({
   pill: {
-    height: 32,
+    height: CHIP,
     justifyContent: 'center',
     paddingHorizontal: SPACING.md,
     borderRadius: RADIUS.pill,

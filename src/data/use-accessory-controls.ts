@@ -21,6 +21,7 @@
  * kebab-case `features` name the registry keys on.
  */
 import { useCallback, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { type UseQueryResult } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useCapStatus, useCapStatusParsed } from './use-cap-status.js'
@@ -37,6 +38,7 @@ import {
   TEMPERATURE,
 } from './quantity-fields.js'
 import { NcLocalizedError, ncNotConnectedError } from './nc-errors.js'
+import { refusalOf } from './command-refusal.js'
 import { useNcErrorText } from '../components/notifications/use-nc-error-text.js'
 
 // ── status shapes (UI subset of the server *StatusSchema) ────────────────────
@@ -328,6 +330,7 @@ function capUnsupportedError(capKey: string, method: string): NcLocalizedError {
 export function useCapMutator(deviceId: number): CapMutator {
   const { controller } = useConnection()
   const errorText = useNcErrorText('command')
+  const { t } = useTranslation()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const run = useCallback(
@@ -346,8 +349,9 @@ export function useCapMutator(deviceId: number): CapMutator {
       }
       setPending(true)
       try {
-        await fn({ deviceId, ...args })
-        return true
+        const refused = refusalOf(await fn({ deviceId, ...args }), t)
+        if (refused !== null) setError(refused)
+        return refused === null
       } catch (err: unknown) {
         setError(errorText(err instanceof Error ? err : new Error(String(err))))
         return false
@@ -355,7 +359,7 @@ export function useCapMutator(deviceId: number): CapMutator {
         setPending(false)
       }
     },
-    [controller, deviceId, errorText],
+    [controller, deviceId, errorText, t],
   )
   return { pending, error, run }
 }

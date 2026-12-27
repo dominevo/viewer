@@ -85,7 +85,7 @@ describe('power tile', () => {
       statusLine: [], primary: toggle(null), trailing: null,
     } as unknown as HeroRowModel
     mountScreen(React.createElement(QuickActionTile, {
-      deviceId: 9, name: 'Kitchen', online: true, controlKind: 'media-player', model, icon: 'power', tone: 'muted',
+      deviceId: 9, name: 'Kitchen', online: true, controlKind: 'media-player', device: { type: 'media-player' }, model, icon: 'power', tone: 'muted',
       onOpen, openLabel: 'Open Kitchen',
     }), {})
     fireEvent.click(await screen.findByRole('button', { name: 'Open Kitchen' }))
@@ -98,7 +98,7 @@ describe('switch tile', () => {
   it('unknown: the tap opens the device and sends no setState', async () => {
     const onOpen = vi.fn()
     mountScreen(React.createElement(QuickActionTile, {
-      deviceId: 9, name: 'Kitchen', online: true, controlKind: 'switch', icon: 'power', tone: 'muted',
+      deviceId: 9, name: 'Kitchen', online: true, controlKind: 'switch', device: { type: 'switch' }, icon: 'power', tone: 'muted',
       onOpen, openLabel: 'Open Kitchen',
     }), { hub: { 'switch.getStatus': null, 'switch.setState': null } })
     fireEvent.click(await screen.findByRole('button', { name: 'Open Kitchen' }))

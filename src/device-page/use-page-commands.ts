@@ -17,8 +17,10 @@ import { useConfirm, type ConfirmOptions } from '../components/ui/confirm.js'
 import { heroLocale, heroText } from '../hero/hero-view.js'
 import { useHeroCaller } from '../hero/use-hero.js'
 import { log } from '../lib/logger.js'
-import { commandRule } from './command-safety.js'
+import { commandRule, type CommandedCall } from './command-safety.js'
 import { callWithValue, type ValueControl } from './hero-args.js'
+import { asReported } from './page-compose.js'
+import type { Reading } from './page-parts.js'
 import { statedToAsk } from './stated-fields.js'
 import { isAwaited, reportedValue, switchedBy, withSentValues, type SentValue } from './sent-value.js'
 
@@ -35,7 +37,7 @@ export interface PageCommands {
   readonly run: (id: string, action: HeroAction, linked?: boolean) => Promise<void>
   readonly set: (control: ValueControl, value: string | number) => Promise<void>
   /** Whether a command this sender does not send itself (the timer's) may go: asks where it has to. */
-  readonly allow: (label: string, call: Pick<HeroCall, 'cap' | 'method'>) => Promise<boolean>
+  readonly allow: (label: string, call: CommandedCall) => Promise<boolean>
 }
 
 interface ConfirmKeys {
@@ -54,13 +56,15 @@ const CONFIRM_KEYS = {
 export interface PageCommandsInput {
   readonly model: HeroModel
   readonly name: string
+  /** How the number of a setting is shown; it is sent as the device reports it. `null` = as it is. */
+  readonly reading?: Reading | null
   /** On screen: a question is asked only then. */
   readonly active: boolean
 }
 
 interface Request {
   readonly label: string
-  readonly call: Pick<HeroCall, 'cap' | 'method'>
+  readonly call: CommandedCall
   readonly confirm: HeroAction['confirm']
   /** The hub says this control asks, though the page has no rule for it. */
   readonly asks?: boolean
@@ -69,11 +73,11 @@ interface Request {
   readonly yes: string
 }
 
-export function usePageCommands({ model, name, active }: PageCommandsInput): PageCommands {
+export function usePageCommands({ model, name, reading = null, active }: PageCommandsInput): PageCommands {
   const { t, i18n } = useTranslation()
   const locale = heroLocale(i18n.language)
   const confirm = useConfirm()
-  const { deviceId, role } = model
+  const { deviceId, type, role } = model
   const { runCall, refresh, error } = useHeroCaller(deviceId)
   const [runningId, setRunningId] = useState<string | null>(null)
   const [lastId, setLastId] = useState<string | null>(null)
@@ -120,7 +124,7 @@ export function usePageCommands({ model, name, active }: PageCommandsInput): Pag
   /** `null` = nothing to ask. */
   const questionOf = useCallback(
     ({ label, call, confirm: own, asks = false, linked, yes }: Request): ConfirmOptions | 'never' | null => {
-      const rule = commandRule(role, call)
+      const rule = commandRule({ type, role }, call)
       if (rule === 'never') {
         log.warn('device-page', 'command refused: this device takes no position', { tags: { deviceId }, call: `${call.cap}.${call.method}` })
         return 'never'
@@ -133,7 +137,7 @@ export function usePageCommands({ model, name, active }: PageCommandsInput): Pag
       }
       return rule === 'run' && !linked && !asks ? null : { title: `${label}: ${name}`, message: t(CONFIRM_KEYS.press.message), confirmLabel: yes }
     },
-    [deviceId, name, role, t],
+    [deviceId, name, role, t, type],
   )
   const ask = useCallback(
     async (question: ConfirmOptions | 'never'): Promise<boolean> => {
@@ -186,13 +190,13 @@ export function usePageCommands({ model, name, active }: PageCommandsInput): Pag
       const question = questionOf({ label: heroText(control.label, locale), call: control.call, confirm: null, asks: statedToAsk(control), linked: false, yes: t(CONFIRM_KEYS.press.action) })
       if (question !== null && !(await ask(question))) return
       fireControlHaptic('tap')
-      await send(control.id, callWithValue(control, value), { id: control.id, value, at: 'once' })
+      await send(control.id, callWithValue(control, asReported(reading, control.id, value)), { id: control.id, value, at: 'once' })
     },
-    [ask, locale, questionOf, send, t],
+    [ask, locale, questionOf, reading, send, t],
   )
 
   const allow = useCallback(
-    async (label: string, call: Pick<HeroCall, 'cap' | 'method'>): Promise<boolean> => {
+    async (label: string, call: CommandedCall): Promise<boolean> => {
       const question = questionOf({ label, call, confirm: null, linked: false, yes: t(CONFIRM_KEYS.press.action) })
       return question === null || ask(question)
     },

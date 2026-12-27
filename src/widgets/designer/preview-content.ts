@@ -13,6 +13,7 @@ import type { WidgetType } from './create-flow.js'
 import type { GaugeScale } from './gauge-scale.js'
 import { colorChoiceOf, WIDGET_COLOR_CHOICES } from './widget-design-rules.js'
 import { coloursWholeRing, designFromDraft, parseFixed, writesToday, type DayExtreme, type DraftBinding, type DraftRangeEnd, type WidgetDraft } from './widget-draft.js'
+import { WHOLE_SHIFT } from './preview-metrics.js'
 import type { Trees } from './widget-variant-trees.js'
 
 /** Shown where there is no reading. */
@@ -57,6 +58,8 @@ export interface PreviewContent {
   readonly high: string | null
   /** The ends without their decimals, for a face too small for them; `null` when that says nothing new or writes one number twice. */
   readonly whole: WholeEnds | null
+  /** Whether those may take the place of exact ends that can be read. */
+  readonly isWholeClose: boolean
   /** 0...1, or `null` when the gauge cannot be computed (no range, no reading). */
   readonly fraction: number | null
   /** The zones variant's thresholds as 0...1 positions on the range, in order; empty for any other variant. */
@@ -124,9 +127,12 @@ function endText(end: number | null, digits: number): string | null {
   return end === null ? null : String(Number(end.toFixed(digits)))
 }
 
-/** `WidgetFormatter.wholeEnd`: half away from zero, never "-0". */
+/** Half away from zero. */
+const nearest = (end: number): number => Math.sign(end) * Math.round(Math.abs(end))
+
+/** A whole end as text (`WidgetFormatter.wholeRange`): the nearest number wherever the value is, never "-0". */
 function wholeText(end: number | null): string {
-  return end === null ? '' : String(Math.sign(end) * Math.round(Math.abs(end)) || 0)
+  return end === null ? '' : String(nearest(end) || 0)
 }
 
 /** The interpreter's `wholeEnds`: decided for the pair. */
@@ -134,6 +140,13 @@ function wholeEnds(low: number | null, high: number | null, digits: number): Who
   const whole = { low: wholeText(low), high: wholeText(high) }
   const same = whole.low === (endText(low, digits) ?? '') && whole.high === (endText(high, digits) ?? '')
   return same || whole.low === whole.high ? null : whole
+}
+
+/** `GaugeFace.staysClose`: neither end moves by more than `WHOLE_SHIFT` of the range; an end alone has none to measure against. */
+function staysClose(low: number | null, high: number | null): boolean {
+  if (low === null || high === null || high <= low) return false
+  const most = (high - low) * WHOLE_SHIFT + 1e-9
+  return [low, high].every((end) => Math.abs(nearest(end) - end) <= most)
 }
 
 export function buildPreviewContent(
@@ -172,6 +185,7 @@ export function buildPreviewContent(
     low: endText(low, digits),
     high: endText(high, digits),
     whole: wholeEnds(low, high, digits),
+    isWholeClose: staysClose(low, high),
     fraction: isGauge ? fractionOf(first.value, low, high) : null,
     thresholds,
     coloured: coloursWholeRing(draft),

@@ -1,11 +1,12 @@
 /** Every part of the hub's model has one place on the page, and is said once. */
 import { describe, expect, it } from 'vitest'
 import type { HeroModel } from '@dominevo/types'
-import { linkedAction, pageView, withUnit, type PageView } from '../page-model.js'
+import { withUnit } from '../adjust-model.js'
+import { linkedAction, pageView, type PageView } from '../page-model.js'
 import { callWithValue } from '../hero-args.js'
 import { fitsSegments, isStepped, levelText, pickerOptions } from '../adjust-model.js'
 import { ageOf } from '../age.js'
-import { automation, cover, failedAutomation, garage, heater, heatPump, humidifier, sensor, tx, unknownHeater, vacuum, waterHeater } from '../fixtures/device-models.js'
+import { automation, cover, failedAutomation, garage, heater, heatPump, humidifier, sensor, tx, unknownHeater, vacuum, waterHeater, named } from '../fixtures/device-models.js'
 
 const valueNames = (view: PageView): readonly string[] => view.values.map((v) => ('text' in v.label ? v.label.text : v.label.key))
 
@@ -71,7 +72,7 @@ describe('pageView', () => {
   })
 
   it('does not repeat in the values what the consumption already says', () => {
-    const twice: HeroModel = { ...heater, sideTiles: { left: [{ label: tx('Energy'), value: tx('42 kWh') }], right: [{ label: tx('Power'), value: tx('1180 W') }] } }
+    const twice: HeroModel = { ...heater, sideTiles: { left: [named('energy', { label: tx('Energy'), value: tx('42 kWh') })], right: [named('power', { label: tx('Power'), value: tx('1180 W') })] } }
     expect(valueNames(pageView(twice, 'en'))).toEqual([])
   })
 })
@@ -109,7 +110,7 @@ describe('what is wrong, as a newer hub states it', () => {
   const offline: HeroModel = { ...cover, state: 'offline', title: tx('Offline', 'Non raggiungibile') }
 
   it('the faults are the problem line, in the person\'s language and once each', () => {
-    const model: HeroModel = { ...cover, ...{ faults: [fault('Motor blocked', { since: NOW }), fault('Low battery'), fault('Low battery')] } }
+    const model: HeroModel = Object.assign({}, cover, { faults: [fault('Motor blocked', { since: NOW }), fault('Low battery'), fault('Low battery')] })
     expect(pageView(model, 'en').problem).toBe('Motor blocked · Low battery')
     expect(pageView(model, 'it').problem).toBe('Motor blocked it · Low battery it')
   })
@@ -127,8 +128,8 @@ describe('what is wrong, as a newer hub states it', () => {
 
   it('a hub without the fields, one with no faults and an unreadable answer say nothing', () => {
     expect(pageView(cover, 'en').problem).toBeNull()
-    for (const faults of [[], 'broken', [null, { label: 'Motor' }, {}]]) expect(pageView({ ...cover, ...{ faults } }, 'en').problem).toBeNull()
-    expect(pageView({ ...offline, ...{ offlineSince: 'yesterday' } }, 'en').headlineSince).toBeNull()
+    for (const faults of [[], 'broken', [null, { label: 'Motor' }, {}]]) expect(pageView(Object.assign({}, cover, { faults }), 'en').problem).toBeNull()
+    expect(pageView(Object.assign({}, offline, { offlineSince: 'yesterday' }), 'en').headlineSince).toBeNull()
   })
 })
 

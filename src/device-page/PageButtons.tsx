@@ -62,7 +62,7 @@ export function PowerButtons({ power, timerDeviceId, locale, commands, tone, off
     <View style={styles.block}>
       <View style={styles.line}>
         {shown.map((action) => button(action, power?.on === true))}
-        {timerDeviceId === null ? null : <TimerButton deviceId={timerDeviceId} online={!offline} commands={commands} />}
+        {timerDeviceId === null ? null : <TimerButton deviceId={timerDeviceId} online={!offline} commands={commands} ownLine={shown.length > 1} />}
       </View>
       {shown.map((action) => (
         <CommandFailure key={action.id} id={action.id} commands={commands} />
@@ -72,17 +72,22 @@ export function PowerButtons({ power, timerDeviceId, locale, commands, tone, off
 }
 
 /** The device's one-tap timed run; while it runs, the time left with stop and start-again. */
-function TimerButton({ deviceId, online, commands }: { readonly deviceId: number; readonly online: boolean; readonly commands: PageCommands }): React.JSX.Element | null {
+function TimerButton({ deviceId, online, commands, ownLine }: {
+  readonly deviceId: number
+  readonly online: boolean
+  readonly commands: PageCommands
+  /** Beside two power buttons its words do not fit a phone. */
+  readonly ownLine: boolean
+}): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const { quickRun, left, busy, start, stop, restart } = useTimedRunController(deviceId, online)
+  const { quickRun, left, busy, start, stop, restart } = useTimedRunController(deviceId, online, commands.allow)
   if (quickRun === null) return null
-  const allowed = (label: string, method: string, act: () => Promise<void>): void => {
-    void commands.allow(label, { cap: 'timed-run', method }).then((sure) => (sure ? act() : undefined))
-  }
+  const stopLabel = t('v2.accessories.timedRun.stop')
+  const stopped = (): void => void commands.allow(stopLabel, { cap: 'timed-run', method: 'cancel' }).then((sure) => (sure ? stop() : undefined))
   const runLabel = t('v2.accessories.timedRun.quickRun', { duration: quickRun.duration, unit: t(`v2.accessories.timedRun.unit.${quickRun.unit}`) })
   if (left === null) {
-    return (
+    const button = (
       <Button
         grow
         size="xl"
@@ -90,40 +95,45 @@ function TimerButton({ deviceId, online, commands }: { readonly deviceId: number
         icon={(ink) => <Timer size={ICON.lg} color={ink} />}
         label={runLabel}
         disabled={busy}
-        onPress={() => allowed(runLabel, 'runFor', start)}
+        onPress={() => void start()}
         testID="device-page-timer"
       />
     )
+    return ownLine ? <View style={styles.ownLine}>{button}</View> : button
   }
   return (
     <View style={styles.armed} testID="device-page-timer-armed">
       <Text style={[styles.left, TABULAR, { color: colors.foreground }]} accessibilityLabel={t('v2.devicePage.timerLeft', { time: formatRemaining(left) })}>
         {formatRemaining(left)}
       </Text>
-      <Button size="xl" kind="neutral" icon={(ink) => <Square size={ICON.lg} color={ink} />} label={t('v2.accessories.timedRun.stop')} grow disabled={busy} onPress={() => allowed(t('v2.accessories.timedRun.stop'), 'cancel', stop)} testID="device-page-timer-stop" />
-      <Button size="xl" kind="neutral" icon={(ink) => <RotateCcw size={ICON.lg} color={ink} />} label={t('v2.accessories.timedRun.restart')} grow disabled={busy} onPress={() => allowed(runLabel, 'runFor', restart)} testID="device-page-timer-restart" />
+      <Button size="xl" kind="neutral" icon={(ink) => <Square size={ICON.lg} color={ink} />} label={stopLabel} grow disabled={busy} onPress={stopped} testID="device-page-timer-stop" />
+      <Button size="xl" kind="neutral" icon={(ink) => <RotateCcw size={ICON.lg} color={ink} />} label={t('v2.accessories.timedRun.restart')} grow disabled={busy} onPress={() => void restart()} testID="device-page-timer-restart" />
     </View>
   )
 }
 
 /** Three on a line only while their words fit a phone; longer words go two by two. */
 const LINE_WORDS_MAX = 9
+/** Up to this many letters a label fits half a phone's line beside its icon; a longer one asks for the room it needs. */
+const HALF_WORDS_MAX = 14
 
-export function ActionButtons({ actions, locale, commands, tone, offline }: SharedProps & { readonly actions: readonly HeroAction[] }): React.JSX.Element {
+export function ActionButtons({ actions, locale, commands, tone, offline, held }: SharedProps & { readonly actions: readonly HeroAction[]; readonly held: ReadonlySet<string> }): React.JSX.Element {
   const paint = useTonePaint(tone)
   const pairs = actions.length > 3 || (actions.length === 3 && actions.some((a) => heroText(a.label, locale).length > LINE_WORDS_MAX))
+  const long = (action: HeroAction): boolean => heroText(action.label, locale).length > HALF_WORDS_MAX
+  const share = actions.some(long) ? styles.beside : styles.share
   return (
     <View style={styles.block}>
       <View style={styles.line}>
         {actions.map((action) => (
-          <View key={action.id} style={pairs ? styles.half : styles.share}>
+          <View key={action.id} style={pairs ? styles.half : long(action) ? styles.wide : share}>
             <Button
               size="xl"
               kind="neutral"
               paint={action.emphasis === 'primary' ? paint : undefined}
               icon={(ink) => <CatalogIcon iconKey={action.icon} size={ICON.lg} color={ink} />}
               label={heroText(action.label, locale)}
-              disabled={offline || (commands.runningId !== null && commands.runningId !== action.id)}
+              disabled={offline || held.has(action.id) || (commands.runningId !== null && commands.runningId !== action.id)}
               busy={commands.runningId === action.id}
               onPress={() => void commands.run(action.id, action)}
               testID={`device-page-${action.id}`}
@@ -142,7 +152,10 @@ const styles = StyleSheet.create({
   block: { gap: SPACING.md },
   line: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.md },
   share: { flexGrow: 1, flexBasis: 0, minWidth: 96 },
+  wide: { flexGrow: 1, flexBasis: 200 },
+  beside: { flexGrow: 1, flexBasis: 120 },
   half: { flexGrow: 1, flexBasis: '40%' },
+  ownLine: { flexBasis: '100%', flexDirection: 'row' },
   armed: { flexBasis: '100%', flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
   left: { minWidth: 72, fontSize: TYPOGRAPHY.size.xl, fontWeight: TYPOGRAPHY.weight.bold },
 })

@@ -1,6 +1,6 @@
 /** What a chart says in words: its figure, the value under a finger, the time in each state. */
 import type { Translate } from '../../../data/export-format.js'
-import { withUnit } from '../../page-model.js'
+import { withUnit } from '../../adjust-model.js'
 import { valueName } from '../cap-words.js'
 import { lengthText } from '../run-model.js'
 import { figureOf, meanOf, valueAt, type Drawing } from './chart-data.js'

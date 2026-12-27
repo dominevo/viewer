@@ -10,7 +10,7 @@ import { resolveGlyphPaint } from '../../components/tiles/tile-model.js'
 import { tilePaint } from '../../device-levels/row-paint.js'
 import { THEME } from '../../theme/tokens.js'
 import { tileOf } from '../../widgets/grid-presets/fixtures/fixture-tiles.js'
-import { deviceTone, rowTone, tileTone } from '../device-tone.js'
+import { deviceTone, modelLit, rowTone, tileTone } from '../device-tone.js'
 import { parseHeroRowModels } from '../hero-parse.js'
 import { rowView, toneColor } from '../hero-view.js'
 import { tileTint } from '../tile-quick-action.js'
@@ -120,6 +120,19 @@ describe('a missing tone', () => {
       expect(deviceTone(raw, true)).toBe('muted')
       expect(deviceTone(raw, false)).toBe('muted')
     }
+  })
+})
+
+describe('whether a device model is drawn lit (planning#1639)', () => {
+  it('a climate device follows the hub: waiting is not lit, working is', () => {
+    expect(modelLit({ type: 'climate', state: 'on', lit: false })).toBe(false)
+    expect(modelLit({ type: 'climate', state: 'idle', lit: true })).toBe(true)
+  })
+
+  it('a climate device of a hub that does not say, and every other kind, follow the state', () => {
+    expect(modelLit({ type: 'climate', state: 'on' })).toBe(true)
+    expect(modelLit({ type: 'light', state: 'on', lit: false })).toBe(true)
+    expect(modelLit({ type: 'light', state: 'off', lit: true })).toBe(false)
   })
 })
 

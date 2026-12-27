@@ -33,8 +33,8 @@ export function typeHasLook(type: WidgetType): boolean {
  */
 export const OPENS_FAMILY_BY_DEVICE_TYPE: Readonly<Record<string, string>> = { lock: 'lock', 'alarm-panel': 'alarm' }
 
-/** Guarded families that are covers told apart by role (gate, garage door): a device search item carries no role, so the preview cannot flag them. */
-export const OPENS_FAMILIES_BY_ROLE: readonly string[] = ['gate', 'garage']
+/** Guarded families that are covers told apart by role (gate, garage door, motorised door): a device search item carries no role, so the preview cannot flag them. */
+export const OPENS_FAMILIES_BY_ROLE: readonly string[] = ['gate', 'garage', 'door']
 
 /** Device types whose primary action the widget never runs from the Home Screen: a tap opens the device. */
 export const OPENS_DEVICE_TYPES: readonly string[] = Object.keys(OPENS_FAMILY_BY_DEVICE_TYPE)

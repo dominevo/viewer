@@ -93,7 +93,7 @@ describe('pet fountain', () => {
     turnOff: { id: 'fountain.pump.off', label: { en: 'Pump off', it: 'Pompa off' }, icon: 'power', call: { cap: 'fountain', method: 'off', args: {} }, emphasis: 'normal', confirm: null },
   }
   it('shows the pump toggle AND the timer in one group', async () => {
-    const leading = React.createElement(HeroToggleSegments, { deviceId: 7, online: true, controls: [pump] })
+    const leading = React.createElement(HeroToggleSegments, { deviceId: 7, online: true, device: device('pet-fountain', []), controls: [pump] })
     mountScreen(React.createElement(AccessoryControl, { device: device('pet-fountain', ['timed-run']), leading }), { hub: HUB })
     const group = await dom.findByRole('toolbar')
     await within(group).findByRole('button', { name: 'Run 30 min' })

@@ -9,11 +9,11 @@ import React from 'react'
 import { cleanup, render } from '@testing-library/react'
 
 import { ThemeProvider } from '../../../theme/theme-provider.js'
-import { THEME, withAlpha } from '../../../theme/tokens.js'
+import { THEME, TYPOGRAPHY, withAlpha } from '../../../theme/tokens.js'
 import '../../../app/i18n.js'
 import type { WidgetFamily } from '../create-flow.js'
 import { everyFormat, stationGauge, titledList } from '../fixtures/designer-fixtures.js'
-import { INK_LEVEL } from '../preview-metrics.js'
+import { INK_LEVEL, LEGIBLE_POINTS, faceEnds } from '../preview-metrics.js'
 import { newDraft, type WidgetDraft } from '../widget-draft.js'
 import { buildPreviewContent } from '../preview-content.js'
 import { paletteRoleColor } from '../../../theme/palette-roles.js'
@@ -138,10 +138,10 @@ describe('WidgetFamilyPreview draws the design', () => {
     expect(drawn('watch', wide)).toBe('1018Temperature1018\u00A0hPa— – 1040')
   })
 
-  it('ends whose decimals do not fit are written whole, and left out only when that is no range', () => {
-    const drawn = (min: string, max: string, place: 'watch' | 'lock' = 'watch'): string => {
+  it('ends whose decimals make them small are written whole, unless that is no range or moves them far, and never follow the value', () => {
+    const drawn = (min: string, max: string, place: 'watch' | 'lock' = 'watch', value = '9.5'): string => {
       cleanup()
-      const readings = new Map([['7 weather-station temperature', '9.5 °C'], ['7 weather-station temperatureMin', min], ['7 weather-station temperatureMax', max]])
+      const readings = new Map([['7 weather-station temperature', `${value} °C`], ['7 weather-station temperatureMin', min], ['7 weather-station temperatureMax', max]])
       const content = buildPreviewContent({ ...stationGauge(), place }, readings, byPath)
       return render(React.createElement(ThemeProvider, null, React.createElement(WidgetFamilyPreview, { place, family: 'accessoryCircular', content }))).container.textContent ?? ''
     }
@@ -149,7 +149,35 @@ describe('WidgetFamilyPreview draws the design', () => {
     expect(drawn('7.4', '15.8', 'lock')).toBe('9.57.415.8')
     expect(drawn('-0.4', '12.5')).toBe('9.5013')
     expect(drawn('-12.5', '-3.2')).toBe('9.5-13-3')
-    expect(drawn('20.6', '21.4')).toBe('9.5')
+    expect(drawn('20.6', '21.4')).toBe('9.520.621.4')
+    for (const value of ['7.4', '8.9', '12.3', '13.5']) expect(drawn('7.4', '12.3', 'watch', value)).toBe(`${value}712`)
+    for (const value of ['20.7', '21.0', '21.2']) expect(drawn('20.6', '21.4', 'watch', value)).toBe(`${value}20.621.4`)
+    expect(drawn('3.6', '4.4', 'watch', '4.2')).toBe('4.23.64.4')
+    expect(drawn('3.4', '5.6', 'watch', '4.2'), '0.4 of 2.2').toBe('4.23.45.6')
+    expect(drawn('2.4', '6.4', 'watch', '4.2'), 'exactly a tenth').toBe('4.226')
+    expect(drawn('-12.5', '8.4', 'watch', '4.2')).toBe('4.2-138')
+    expect(drawn('7', '12', 'watch', '8.9')).toBe('8.9712')
+  })
+
+  it('an end alone stays exact while it can be read', () => {
+    const readings = new Map([['7 weather-station temperature', '9.5 °C'], ['7 weather-station temperatureMin', '12.6 °C']])
+    const drawn = buildPreviewContent(stationGauge(), readings, byPath)
+    expect(drawn.isWholeClose).toBe(false)
+    expect(faceEnds(drawn, 50)).toMatchObject({ low: '12.6', high: '' })
+  })
+
+  it('the ends of a round face are semibold, a unit under a value is medium', () => {
+    const weight = (draft: WidgetDraft, written: string): string => {
+      text(draft, 'accessoryCircular')
+      const label = [...document.querySelectorAll<HTMLElement>('div')].find((d) => d.children.length === 0 && d.textContent === written)
+      return label === undefined ? 'not drawn' : getComputedStyle(label).fontWeight
+    }
+    for (const variant of ['arc', 'stack'] as const) {
+      for (const end of ['5', '20']) expect(weight({ ...stationGauge(), variant }, end), `${variant} ${end}`).toBe(TYPOGRAPHY.weight.bold)
+    }
+    const value: WidgetDraft = { ...everyFormat(newDraft('w1', 'watch', 'value')), showUnit: true, bindings: stationGauge().bindings }
+    expect(weight(value, '°C')).toBe(TYPOGRAPHY.weight.medium)
+    expect(weight({ ...value, variant: 'trend' }, '3h')).toBe(TYPOGRAPHY.weight.medium)
   })
 
   it('a trend is an arrow and the change under a round value, and beside a rectangular one', () => {
@@ -212,8 +240,8 @@ describe('WidgetFamilyPreview draws the design', () => {
       expect(drawn.get('980')).toBeTruthy()
       expect(drawn.get('980')).toBe(drawn.get('1040'))
     }
-    // Too small to read on the watch's ring: left out, both of them. The three rows have the room.
-    expect([...sizes({ ...stationGauge(), variant: 'arc' }).keys()]).toEqual(['1018'])
+    // Four figures are still read on the largest watch face.
+    expect(Number.parseFloat(sizes({ ...stationGauge(), variant: 'arc' }).get('980') ?? '')).toBeGreaterThanOrEqual(LEGIBLE_POINTS)
     expect(sizes({ ...stationGauge(), variant: 'stack' }).has('980')).toBe(true)
     // As large as four figures can be on a 50 pt watch face and on the 76 pt one of the lock screen.
     expect(sizes({ ...stationGauge(), variant: 'stack' }).get('1018')).toBe(`${45 / (4 * 0.66)}px`)
@@ -223,14 +251,26 @@ describe('WidgetFamilyPreview draws the design', () => {
     expect(sizes(plain).get('1018')).toBe(lock)
   })
 
-  it('in one hue the scale and the zone colours are gone', () => {
+  it('in one hue the scale and the zone colours are gone, and the empty part of a round face stays bright', () => {
     const drawn = buildPreviewContent({ ...stationGauge(), scale: { mode: 'value', from: 'info', mid: null, to: 'danger' } }, station, byPath)
     const arcs = (look: 'colour' | 'oneHue'): readonly string[] => {
       cleanup()
       const { container } = render(React.createElement(ThemeProvider, null, React.createElement(WidgetFamilyPreview, { place: 'watch', family: 'accessoryCircular', content: drawn, look })))
-      return [...container.querySelectorAll('path')].map((path) => path.getAttribute('stroke') ?? '')
+      return [...container.querySelectorAll('path')].map((path) => path.getAttribute('stroke') ?? '').filter((stroke) => stroke !== '')
     }
-    expect(arcs('oneHue')).toEqual([withAlpha(THEME.dark.danger, INK_LEVEL.track), THEME.dark.danger])
+    // The filled part, then the empty one: the marker between them is set apart.
+    expect(arcs('oneHue')).toEqual([THEME.dark.danger, withAlpha(THEME.dark.danger, INK_LEVEL.faceTrack)])
     expect(arcs('colour')).not.toEqual(arcs('oneHue'))
+  })
+
+  it('the brighter track belongs to a marker that is drawn: with no value, or an end missing, it is the lower one', () => {
+    for (const lost of ['temperature', 'temperatureMax']) {
+      cleanup()
+      const readings = new Map([...station].filter(([path]) => path !== `7 weather-station ${lost}`))
+      const drawn = buildPreviewContent(stationGauge(), readings, byPath)
+      const { container } = render(React.createElement(ThemeProvider, null, React.createElement(WidgetFamilyPreview, { place: 'watch', family: 'accessoryCircular', content: drawn, look: 'oneHue' })))
+      const track = [...container.querySelectorAll('path')].map((path) => path.getAttribute('stroke'))
+      expect(track, lost).toEqual([withAlpha(THEME.dark.danger, INK_LEVEL.faceShade)])
+    }
   })
 })

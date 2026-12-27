@@ -8,6 +8,21 @@ import type { HeroModel, HeroText } from '@dominevo/types'
 import { isHeroText } from '../hero/hero-parse.js'
 import type { ValueControl } from './hero-args.js'
 
+/**
+ * What a tile or a detail says, by its name in the hub's vocabulary: the control it repeats, or the quantity it reads.
+ * An older hub names it by its label alone; then nothing is known to repeat it, and it is drawn.
+ */
+export function statedId(part: object): string | null {
+  const id: unknown = Reflect.get(part, 'id')
+  return typeof id === 'string' ? id : null
+}
+
+/** The voltage of the battery, which some devices report beside its level or alone. */
+export function statedVolts(badge: object): number | null {
+  const volts: unknown = Reflect.get(badge, 'volts')
+  return typeof volts === 'number' && Number.isFinite(volts) ? volts : null
+}
+
 /** The words of the device's faults, the main one first. */
 export function statedFaults(model: HeroModel): readonly HeroText[] {
   const faults: unknown = Reflect.get(model, 'faults')

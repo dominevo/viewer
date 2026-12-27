@@ -50,12 +50,15 @@ final class WidgetCornerTests: XCTestCase {
   }
 
   func testLongEndsAreWrittenWholeThenLeftOutTogether() throws {
-    func ends(_ low: Double, _ high: Double) throws -> DrawWholeEnds? {
-      try XCTUnwrap(corner("watch-ring", ["main": reading((low + high) / 2), "min": reading(low), "max": reading(high)]).gauge).ends
+    func ends(_ low: Double, _ high: Double, value: Double? = nil) throws -> DrawWholeEnds? {
+      try XCTUnwrap(corner("watch-ring", ["main": reading(value ?? (low + high) / 2), "min": reading(low), "max": reading(high)]).gauge).ends
     }
     XCTAssertEqual(try ends(7.4, 15.8), DrawWholeEnds(low: "7.4", high: "15.8"))
     XCTAssertEqual(try ends(-12.5, 15.8), DrawWholeEnds(low: "-13", high: "16"))
     XCTAssertEqual(try ends(980.5, 1040.2), DrawWholeEnds(low: "981", high: "1040"))
     XCTAssertNil(try ends(9000, 12000))
+    // The nearest whole ones, wherever the value is; there is no exact pair to keep, so how far they move does not count.
+    XCTAssertEqual(try ends(-12.4, 15.8, value: -12.4), DrawWholeEnds(low: "-12", high: "16"))
+    XCTAssertEqual(try ends(-12.4, -11.4), DrawWholeEnds(low: "-12", high: "-11"))
   }
 }

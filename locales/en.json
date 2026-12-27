@@ -443,6 +443,7 @@
       "unknown": "Palette unreadable ({{reason}}). Using the Dominevo preset."
     },
     "commandError": {
+      "refused": "The device did not carry out the command.",
       "notSent": "Not connected: the command was not sent.",
       "outcomeUnknown": "Connection lost: it is not known whether the command was carried out. Check before trying again.",
       "notSentShort": "Not sent",
@@ -2249,6 +2250,7 @@
         "to": "Window end",
         "capacity": "Capacity",
         "op": "Occupied / free",
+        "occupancySummary": "Occupancy summary",
         "sounds": "Sounds heard",
         "hitPercent": "Share of the window",
         "db": "Peak level (dBFS)",
@@ -6186,7 +6188,12 @@
         "fan": "Fan",
         "setpoint": "Target temperature",
         "circuit": "Circuit",
-        "power": "Power"
+        "power": "Power",
+        "brightness": "Brightness",
+        "color": "Colour",
+        "control": "Value",
+        "lock": "Lock",
+        "siren": "Siren"
       },
       "measure": {
         "temperature": "Temperature",
@@ -6319,6 +6326,33 @@
           "body": "The hub lets only an administrator read the recorded values. The operations are open to you."
         },
         "energy": "Energy"
+      },
+      "light": {
+        "white": "White",
+        "colour": "Colour"
+      },
+      "lock": {
+        "lock": "Lock",
+        "retry": "Retry",
+        "closeDoorFirst": "Close the door first"
+      },
+      "fan": {
+        "speed": "Speed",
+        "mode": "Mode",
+        "direction": "Direction",
+        "forward": "Summer",
+        "reverse": "Winter",
+        "oscillation": "Oscillation",
+        "sweep": "Sweep",
+        "from": "From",
+        "to": "To",
+        "fixed": "Fixed angle"
+      },
+      "siren": {
+        "duration": "Duration",
+        "plays": "Plays",
+        "default": "Default",
+        "seconds": "{{count}} s"
       }
     }
   },

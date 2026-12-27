@@ -88,6 +88,7 @@ describe('number and text hero controls', () => {
         deviceId: 9,
         name: 'Thermostat',
         online: true,
+        device: { type: 'control' },
         model: rowShell(numberControl, [textControl]),
         onOpen: () => undefined,
         openLabel: 'Open',

@@ -123,7 +123,7 @@ describe('the question the hub states', () => {
   const asking = (word: string): HeroModel => ({
     ...cover,
     role: 'cover-from-a-newer-hub',
-    rows: cover.rows.map((r) => ({ ...r, controls: r.controls.map((c) => (c.kind === 'slider' ? { ...c, ...{ confirm: word } } : c)) })),
+    rows: cover.rows.map((r) => ({ ...r, controls: r.controls.map((c) => (c.kind === 'slider' ? Object.assign({}, c, { confirm: word }) : c)) })),
   })
   it.each(['press', 'a-word-from-a-newer-hub'])('a slider that says it asks (%s) is not moved on one touch', async (word) => {
     await open(asking(word))
@@ -152,8 +152,8 @@ it('a robot\'s stop ends its task, so it asks, as on its web card', async () => 
 
 describe('the rule', () => {
   it('a position is never sent to a way in, whatever carries it', () => {
-    expect(commandRule('cover-garage', { cap: 'cover', method: 'setPosition' })).toBe('never')
-    expect(commandRule('cover-blind', { cap: 'cover', method: 'setPosition' })).toBe('run')
+    expect(commandRule({ type: 'cover', role: 'cover-garage' }, { cap: 'cover', method: 'setPosition' })).toBe('never')
+    expect(commandRule({ type: 'cover', role: 'cover-blind' }, { cap: 'cover', method: 'setPosition' })).toBe('run')
   })
 
   it('no other file of the page has a sender of its own', () => {

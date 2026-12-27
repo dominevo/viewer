@@ -1,5 +1,5 @@
 // i18n-ok-file: invented devices for the screenshots and the specs of the device page; never shown to an operator
-/** Hero models as the hub sends them, one per kind the page draws, with invented names and values. */
+/** Small hero models for the specs of the kinds that need no page part; every other kind, and every screenshot, has the hub's own (`kind-models.ts`). */
 import type { HeroAction, HeroControl, HeroModel, HeroRow, HeroText } from '@dominevo/types'
 
 export const tx = (en: string, it: string = en): HeroText => ({ en, it })
@@ -11,7 +11,7 @@ export function act(id: string, label: HeroText, icon: Icon, cap: string, method
   return { id, label, icon, call: { cap, method, args: {} }, emphasis: 'normal', confirm: null, ...extra }
 }
 
-const asControl = (action: HeroAction): HeroControl => ({ kind: 'action', action })
+export const asControl = (action: HeroAction): HeroControl => ({ kind: 'action', action })
 
 export function slider(id: string, label: HeroText, value: number | null, unit: string, range: readonly [number, number, number], cap: string, method: string, valueArg: string): HeroControl {
   const [min, max, step] = range
@@ -57,7 +57,10 @@ export function modelOf(deviceId: number, type: string, name: string, look: read
 
 export const row = (id: HeroRow['id'], icon: HeroRow['icon'], controls: readonly HeroControl[], part: Partial<HeroRow> = {}): HeroRow => ({ id, icon, status: null, controls: [...controls], ...part })
 
-const switchPower = (on: boolean | null): HeroModel['ownPower'] => ({ source: 'switch', on, assumed: false, turnOn: act('own-power.on', ON, 'power', 'switch', 'setOn'), turnOff: act('own-power.off', OFF, 'power', 'switch', 'setOff') })
+/** The id the hub gives a tile or a detail; the published types do not name it yet. */
+export const named = <T extends object>(id: string, part: T): T & { readonly id: string } => ({ ...part, id })
+
+export const switchPower = (on: boolean | null): HeroModel['ownPower'] => ({ source: 'switch', on, assumed: false, turnOn: act('own-power.on', ON, 'power', 'switch', 'setOn'), turnOff: act('own-power.off', OFF, 'power', 'switch', 'setOff') })
 
 const supply = (on: boolean | null): HeroModel['powerSupply'] => ({
   on,
@@ -72,7 +75,7 @@ export const heater = modelOf(9101, 'switch', 'Study heater', ['heater', 'heat']
   role: 'switch-heater',
   ownPower: switchPower(true),
   timedRun: { activeUntil: null, quickRun: { duration: 30, unit: 'min' }, run: act('timed-run.run', tx('Run'), 'timer', 'timed-run', 'runFor'), cancel: act('timed-run.cancel', tx('Stop'), 'square', 'timed-run', 'cancel'), remaining: null },
-  consumption: { kind: 'power', watts: 1180, detail: [{ label: tx('Voltage', 'Tensione'), value: 231, unit: 'V' }, { label: tx('Current', 'Corrente'), value: 5.1, unit: 'A' }, { label: tx('Energy', 'Energia totale'), value: 42, unit: 'kWh' }] },
+  consumption: { kind: 'power', watts: 1180, detail: [named('voltage', { label: tx('Voltage', 'Tensione'), value: 231, unit: 'V' }), named('current', { label: tx('Current', 'Corrente'), value: 5.1, unit: 'A' }), named('energy', { label: tx('Energy', 'Energia totale'), value: 42, unit: 'kWh' })] },
   rows: [row('run-for', 'timer', [asControl(act('timed-run.run', tx('Run'), 'timer', 'timed-run', 'runFor'))])],
   powerSupply: supply(true),
 })
@@ -125,7 +128,7 @@ export const vacuum = modelOf(9104, 'vacuum', 'Sample robot', ['bot', 'primary']
 
 export const humidifier = modelOf(9105, 'humidifier', 'Sample humidifier', ['droplets', 'info'], 'running', tx('Humidifying', 'Sta umidificando'), {
   facts: [{ id: 'level', icon: null, text: tx('48%'), tone: 'info' }],
-  sideTiles: { left: [], right: [{ label: tx('Target', 'Obiettivo'), value: tx('55%') }] },
+  sideTiles: { left: [], right: [named('humidifier.target', { label: tx('Target', 'Obiettivo'), value: tx('55%') })] },
   rows: [
     row('humidifier', 'droplets', [
       { kind: 'toggle', id: 'humidifier.power', label: tx('Power', 'Accensione'), on: true, turnOn: act('humidifier.on', ON, 'power', 'humidifier', 'setOn'), turnOff: act('humidifier.off', OFF, 'power-off', 'humidifier', 'setOn') },
@@ -176,7 +179,7 @@ export const sensor = modelOf(9109, 'sensor', 'Sample sensor', ['thermometer', '
     { quantity: 'temperature', reading: { value: 19.5, quantity: 'temperature' }, icon: 'thermometer', value: tx('19.5', '19,5'), unit: '°C', band: 'mild', level: null, word: tx('Mild', 'Mite'), tone: 'primary', since: null, sinceKind: 'updated', historyKey: 'cap:temperature-sensor.celsius' },
     { quantity: 'humidity', reading: { value: 48, quantity: 'humidity' }, icon: 'droplets', value: tx('48'), unit: '%', band: null, level: 0.48, word: tx('Comfortable', 'Buona'), tone: 'info', since: null, sinceKind: 'updated', historyKey: 'cap:humidity-sensor.percent' },
   ],
-  sideTiles: { left: [{ label: tx('Temperature', 'Temperatura'), value: tx('19.5°', '19,5°') }, { label: tx('Humidity', 'Umidità'), value: tx('48%') }], right: [] },
+  sideTiles: { left: [named('temperature', { label: tx('Temperature', 'Temperatura'), value: tx('19.5°', '19,5°') }), named('humidity', { label: tx('Humidity', 'Umidità'), value: tx('48%') })], right: [] },
   badges: [{ id: 'battery', icon: 'battery', tone: 'success', value: 82, label: tx('Battery 82%') }, { id: 'network-link', icon: 'wifi', tone: 'success', value: 64, label: tx('Zigbee') }],
 })
 

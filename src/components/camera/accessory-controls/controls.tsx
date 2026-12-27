@@ -34,6 +34,7 @@ import { PillButton, IconButton, ControlSpinner, OptionPicker, StepperArrows } f
 import { IconButtonGroup } from '../../ui/IconButtonGroup.js'
 import { UnknownOnOffPills, UnknownOnOffSegments } from './unknown-state.js'
 import type { GroupExtras } from './group-extras.js'
+import { useSirenQuestion, type NamedDevice } from '../../../hooks/use-siren-question.js'
 import { useRowArm } from '../../../hero/row-arm.js'
 import { LOCK_OPEN_ACTION, lockOpenAvailable } from '../../../hero/tile-action.js'
 import { BRIGHTNESS_LEVEL, FAN_SPEED, quantityArgs } from '../../../data/quantity-fields.js'
@@ -53,18 +54,26 @@ export interface GroupedControlProps extends AccessoryControlProps {
   readonly extras?: GroupExtras
 }
 
-export function SwitchControl({ deviceId, online, extras }: GroupedControlProps) {
+export interface SwitchControlProps extends GroupedControlProps {
+  /** What the switch turns on: a siren is asked for first. */
+  readonly device: NamedDevice
+}
+
+export function SwitchControl({ deviceId, online, device, extras }: SwitchControlProps) {
   const { t } = useTranslation()
   const status = useSwitchStatus(deviceId, online)
   const mutator = useCapMutator(deviceId)
+  const mayRun = useSirenQuestion(device)
   // `null` = unknown: bound and answered, but no value. Never read as off.
   const on = status.data?.on ?? null
   const send = useCallback(
     async (next: boolean) => {
-      await mutator.run('switch', 'setState', { on: next })
+      const args = { on: next }
+      if (!(await mayRun(t(next ? 'v2.accessories.powerOn' : 'v2.accessories.powerOff'), { cap: 'switch', method: 'setState', args }))) return
+      await mutator.run('switch', 'setState', args)
       void status.refetch()
     },
-    [mutator, status],
+    [mayRun, mutator, status, t],
   )
   if (status.isLoading && !status.data) return <ControlSpinner />
   const disabled = !online || mutator.pending
