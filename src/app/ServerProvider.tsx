@@ -450,7 +450,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
     async (targetId: string) => {
       const wasActive = targetId === serverId
       const target = (await store.getServers()).find((s) => s.id === targetId)
-      // As the person sees it now: removing an entry he already signed out of ends no other session in this browser.
+      // As the person sees it now: removing an entry they already signed out of ends no other session in this browser.
       const signedIn = (await store.getToken(targetId)) !== null
       // Push and device at that hub, and its key slot on the phone, BEFORE the sign-out below ends the session the
       // revoke is authorised by (and a retry holds aside).

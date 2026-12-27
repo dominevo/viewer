@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.243',
+    date: '2026-12-28',
+    notes: {
+      en: [
+        'In the browser, signing out really signs you out: the next person starts from the sign-in page.',
+        'The same when you remove the server from the list.',
+      ],
+      it: [
+        'Nel browser l’uscita ora vale davvero: chi arriva dopo parte dalla pagina di accesso.',
+        'Lo stesso quando rimuovi il server dall’elenco.',
+      ],
+    },
+  },
+  {
     version: '0.1.242',
     date: '2026-12-27',
     notes: {
