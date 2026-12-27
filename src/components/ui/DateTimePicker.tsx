@@ -21,6 +21,7 @@
 import React, { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useDateLocale } from '../../lib/date-locale.js'
 import { startOfLocalDay } from '../../lib/local-day.js'
 import { useTheme } from '../../theme/theme-provider.js'
@@ -358,12 +359,13 @@ export interface DateTimePickerSheetProps extends DateTimePickerProps {
 
 /** The picker in the kit's sheet (a bottom sheet on a phone, a dialog on the web). */
 export function DateTimePickerSheet({ visible, title, onClose, ...picker }: DateTimePickerSheetProps): React.JSX.Element {
+  const insets = useSafeAreaInsets()
   const { colors } = useTheme()
   return (
     <SheetModal
       visible={visible}
       onClose={onClose}
-      sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated }]}
+      sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated, paddingBottom: insets.bottom + SPACING.xl }]}
       testID="datetime-sheet"
     >
       <SheetHeader title={title} onClose={onClose} />

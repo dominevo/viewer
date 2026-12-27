@@ -1,0 +1,42 @@
+diff --git a/node_modules/react-native-draggable-flatlist/src/components/CellRendererComponent.tsx b/node_modules/react-native-draggable-flatlist/src/components/CellRendererComponent.tsx
+index e4e861a..c333bd3 100644
+--- a/node_modules/react-native-draggable-flatlist/src/components/CellRendererComponent.tsx
++++ b/node_modules/react-native-draggable-flatlist/src/components/CellRendererComponent.tsx
+@@ -20,6 +20,9 @@ import { useAnimatedValues } from "../context/animatedValueContext";
+ import CellProvider from "../context/cellContext";
+ import { useStableCallback } from "../hooks/useStableCallback";
+ 
++/** Longest a cell keeps its drag offset after the drop, ms. */
++const HELD_TRANSLATE_MAX_MS = 150;
++
+ type Props<T> = {
+   item: T;
+   index: number;
+@@ -60,7 +63,9 @@ function CellRendererComponent<T>(props: Props<T>) {
+     // the animated style may apply before the next paint, causing a flicker.
+     // Solution is to hold over the last animated value until the next onLayout.
+     // (Not required in web)
+-    if (translate.value && !isWeb) {
++    // Captured only DURING a drag: a late run with the old value, after the
++    // cell's onLayout cleared the hold, kept the row shifted for good.
++    if (activeKey && translate.value && !isWeb) {
+       heldTanslate.value = translate.value;
+     }
+     const t = activeKey ? translate.value : heldTanslate.value;
+@@ -69,6 +74,16 @@ function CellRendererComponent<T>(props: Props<T>) {
+     };
+   }, [translate, activeKey]);
+ 
++  // The hold ends with the next onLayout. A cell that gets none (dropped where
++  // it was, or a layout that landed before the drag ended) must not keep it.
++  useEffect(() => {
++    if (activeKey || isWeb) return;
++    const timer = setTimeout(() => {
++      heldTanslate.value = 0;
++    }, HELD_TRANSLATE_MAX_MS);
++    return () => clearTimeout(timer);
++  }, [activeKey, heldTanslate]);
++
+   const updateCellMeasurements = useStableCallback(() => {
+     const onSuccess: MeasureLayoutOnSuccessCallback = (x, y, w, h) => {
+       if (isWeb && horizontal) x += scrollOffset.value;

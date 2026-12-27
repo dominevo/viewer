@@ -7,6 +7,7 @@
 import React from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { X } from '../../lib/icons.js'
 import { SheetModal } from '../ui/SheetModal.js'
 import { SegmentedControl, type SegmentOption } from '../ui/SegmentedControl.js'
@@ -33,6 +34,7 @@ export function HighlightFeedbackSheet({
   onSetHighlight,
 }: HighlightFeedbackSheetProps): React.JSX.Element {
   const { t } = useTranslation()
+  const insets = useSafeAreaInsets()
   const { colors } = useTheme()
   const intensity: readonly SegmentOption<HighlightVibrationIntensity>[] = [
     { value: 'light', label: t('v2.gridBuilder.highlightIntensityLight') },
@@ -56,7 +58,7 @@ export function HighlightFeedbackSheet({
     <SheetModal
       visible={visible}
       onClose={onClose}
-      sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated }]}
+      sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated, paddingBottom: insets.bottom + SPACING.xl }]}
     >
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.foreground }]}>

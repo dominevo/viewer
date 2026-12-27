@@ -22,6 +22,7 @@ import {
   scrimOpacity,
   sheetAnimation,
   sheetBackdropStyle,
+  sheetHeightCap,
   sheetPresentation,
 } from '../SheetModal.js'
 
@@ -202,6 +203,28 @@ describe('SheetModal on a phone', () => {
     expect(aligned).toContain('flex-end')
     fireEvent.click(screen.getByLabelText('close-backdrop'))
     expect(onBackdrop).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a phone sheet never grows under the status bar', () => {
+  it('a card with no height of its own stops below the top inset', () => {
+    const cap = sheetHeightCap({ padding: 8 }, 800, 59)
+    expect(cap?.maxHeight).toBeLessThan(800 - 59)
+    expect(cap?.maxHeight).toBeGreaterThan(700)
+  })
+
+  it('a caller that sets its own height keeps it, also inside a style list', () => {
+    expect(sheetHeightCap([{ padding: 8 }, { maxHeight: '80%' }], 800, 59)).toBeNull()
+    expect(sheetHeightCap({ height: '100%' }, 800, 59)).toBeNull()
+  })
+
+  it('the frame applies it to the card', () => {
+    setTestPlatform('ios')
+    // jsdom reports a window of height 0.
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800)
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    render(createElement(SheetModal, { visible: true, onClose: vi.fn(), testID: 'tall-card', sheetStyle: { padding: 8 }, children: createElement(Text, null, 'x') }))
+    expect(getComputedStyle(screen.getByTestId('tall-card')).maxHeight).toMatch(/px$/)
   })
 })
 

@@ -9,6 +9,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import DraggableFlatList, { ScaleDecorator, type RenderItemParams } from 'react-native-draggable-flatlist'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { ConfirmFooter } from '../components/ui/Button.js'
 import { SheetHeader } from '../components/ui/SheetHeader.js'
@@ -77,44 +78,46 @@ const AppRow = React.memo(function AppRow({ app, shown, canUp, canDown, drag, is
   const { colors } = useTheme()
   return (
     <ScaleDecorator>
-      <View
-        testID={`edit-apps-row-${app.id}`}
-        style={[styles.row, { backgroundColor: isActive ? colors.surfaceHover : colors.surface, borderColor: colors.border }]}
-      >
-        <Pressable
-          testID={`edit-apps-grip-${app.id}`}
-          onPressIn={() => {
-            hapticTap()
-            drag()
-          }}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={t('v2.apps.dragHandle', { name: app.label })}
+      <View style={styles.cell}>
+        <View
+          testID={`edit-apps-row-${app.id}`}
+          style={[styles.row, { backgroundColor: isActive ? colors.surfaceHover : colors.surface, borderColor: colors.border }]}
         >
-          <GripVertical size={20} color={colors.foregroundMuted} />
-        </Pressable>
-        <AppIconView icon={app.icon} addonId={app.addonId} size={ICON_SIZE} color={shown ? colors.foreground : colors.foregroundSubtle} />
-        <View style={styles.toggle}>
-          <ToggleRow
-            label={app.label}
-            description={app.hosted ? t('v2.apps.alwaysShown') : undefined}
-            value={shown}
-            disabled={app.hosted}
-            onValueChange={(next) => onShown(app.id, next)}
-            switchTestID={`edit-apps-switch-${app.id}`}
-            switchAccessibilityLabel={t('v2.apps.showApp', { name: app.label })}
-            accessory={
-              <View style={styles.movers}>
-                <Mover testID={`edit-apps-up-${app.id}`} label={t('v2.apps.moveUp', { name: app.label })} disabled={!canUp} onPress={() => onMove(app.id, -1)}>
-                  <ChevronUp size={18} color={colors.foregroundMuted} />
-                </Mover>
-                <Mover testID={`edit-apps-down-${app.id}`} label={t('v2.apps.moveDown', { name: app.label })} disabled={!canDown} onPress={() => onMove(app.id, 1)}>
-                  <ChevronDown size={18} color={colors.foregroundMuted} />
-                </Mover>
-              </View>
-            }
-            last
-          />
+          <Pressable
+            testID={`edit-apps-grip-${app.id}`}
+            onPressIn={() => {
+              hapticTap()
+              drag()
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={t('v2.apps.dragHandle', { name: app.label })}
+          >
+            <GripVertical size={20} color={colors.foregroundMuted} />
+          </Pressable>
+          <AppIconView icon={app.icon} addonId={app.addonId} size={ICON_SIZE} color={shown ? colors.foreground : colors.foregroundSubtle} />
+          <View style={styles.toggle}>
+            <ToggleRow
+              label={app.label}
+              description={app.hosted ? t('v2.apps.alwaysShown') : undefined}
+              value={shown}
+              disabled={app.hosted}
+              onValueChange={(next) => onShown(app.id, next)}
+              switchTestID={`edit-apps-switch-${app.id}`}
+              switchAccessibilityLabel={t('v2.apps.showApp', { name: app.label })}
+              accessory={
+                <View style={styles.movers}>
+                  <Mover testID={`edit-apps-up-${app.id}`} label={t('v2.apps.moveUp', { name: app.label })} disabled={!canUp} onPress={() => onMove(app.id, -1)}>
+                    <ChevronUp size={18} color={colors.foregroundMuted} />
+                  </Mover>
+                  <Mover testID={`edit-apps-down-${app.id}`} label={t('v2.apps.moveDown', { name: app.label })} disabled={!canDown} onPress={() => onMove(app.id, 1)}>
+                    <ChevronDown size={18} color={colors.foregroundMuted} />
+                  </Mover>
+                </View>
+              }
+              last
+            />
+          </View>
         </View>
       </View>
     </ScaleDecorator>
@@ -124,6 +127,7 @@ const AppRow = React.memo(function AppRow({ app, shown, canUp, canDown, drag, is
 export function EditAppsSheet(): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
+  const insets = useSafeAreaInsets()
   const open = useEditAppsStore((s) => s.open)
   const close = useEditAppsStore((s) => s.closeSheet)
   const shell = useShellApps()
@@ -175,7 +179,7 @@ export function EditAppsSheet(): React.JSX.Element | null {
   )
 
   return (
-    <SheetModal visible={open} onClose={close} testID="edit-apps-sheet" sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated }]}>
+    <SheetModal visible={open} onClose={close} testID="edit-apps-sheet" sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated, paddingBottom: insets.bottom + SPACING.xl }]}>
       <SheetHeader title={t('v2.apps.editApps')} onClose={close} />
       <Text style={[styles.hint, { color: colors.foregroundMuted }]}>{t('v2.apps.editAppsHint')}</Text>
       <DraggableFlatList
@@ -185,7 +189,6 @@ export function EditAppsSheet(): React.JSX.Element | null {
         onDragEnd={onDragEnd}
         activationDistance={8}
         containerStyle={styles.list}
-        contentContainerStyle={styles.content}
       />
       <Pressable testID="edit-apps-reset" onPress={onReset} accessibilityRole="button" style={styles.reset}>
         <Text style={[styles.resetText, { color: colors.primary }]}>{t('v2.apps.resetToDefault')}</Text>
@@ -202,10 +205,11 @@ export function EditAppsSheet(): React.JSX.Element | null {
 }
 
 const styles = StyleSheet.create({
-  sheet: { padding: SPACING.xl, gap: SPACING.lg },
+  sheet: { padding: SPACING.xl, gap: SPACING.lg, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl },
   hint: { fontSize: TYPOGRAPHY.size.sm },
   list: { flexShrink: 1 },
-  content: { gap: SPACING.sm },
+  // The space belongs to the row: the list moves rows by their measured height, and a `gap` between them is not in it.
+  cell: { paddingBottom: SPACING.sm },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

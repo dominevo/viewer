@@ -6,6 +6,7 @@
 import React from 'react'
 import { StyleSheet, Text, TextInput, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { ConfirmFooter } from './Button.js'
@@ -39,6 +40,7 @@ export interface FormSheetProps {
 
 export function FormSheet(props: FormSheetProps): React.JSX.Element {
   const { visible, title, note, fields, values, secrets = {}, onChange, onSecretChange, serverErrors, submitLabel, busy = false, onSubmit, onCancel, testID } = props
+  const insets = useSafeAreaInsets()
   const { colors } = useTheme()
   const { t } = useTranslation()
   const draft: FormDraft = { values, secrets }
@@ -46,7 +48,7 @@ export function FormSheet(props: FormSheetProps): React.JSX.Element {
   const errorText = (e: FieldError | undefined): string | undefined =>
     e === undefined ? undefined : e.kind === 'required' ? t('v2.kit.form.required', { defaultValue: 'Required' }) : e.message
   return (
-    <SheetModal visible={visible} onClose={onCancel} testID={testID} sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated }]}>
+    <SheetModal visible={visible} onClose={onCancel} testID={testID} sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated, paddingBottom: insets.bottom + SPACING.xl }]}>
       <SheetHeader title={title} {...(busy ? {} : { onClose: onCancel })} />
       <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {note !== undefined && note !== '' ? <Text style={[styles.note, { color: colors.foregroundMuted }]}>{note}</Text> : null}

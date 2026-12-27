@@ -24,6 +24,9 @@
  *    is rendered BEFORE the backdrop's tap target so the first focusable control
  *    is the card's own, not the invisible "close" area behind it.
  *
+ *  - the height (iOS / Android): a card with no height of its own stops under
+ *    the status bar ({@link sheetHeightCap}).
+ *
  *  - the keyboard (iOS / Android): the card is lifted above the software
  *    keyboard by `KeyboardInsetView` — always, no opt-in. A card whose content
  *    can outgrow what is left above the keyboard wraps that content in a
@@ -57,7 +60,7 @@ import Animated, {
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { RADIUS } from '../../theme/tokens.js'
+import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { KeyboardInsetView } from './KeyboardInset.js'
 import { DialogWindow } from './DialogHost.js'
 import { MODAL_DISMISS_SETTLE_MS } from '../../activity/present-after-dismiss.js'
@@ -71,6 +74,16 @@ import {
   shouldCloseOnRelease,
 } from './sheet-drag.js'
 import { MODAL_ORIENTATIONS } from './modal-orientations.js'
+
+/**
+ * The tallest a phone sheet grows when its caller sets no height of its own: up to a gap under the status bar. Without it a
+ * list that outgrew the window pushed the sheet's own title out of the top. A list or a scroll view inside takes what is left.
+ */
+export function sheetHeightCap(style: StyleProp<ViewStyle>, windowHeight: number, topInset: number): ViewStyle | null {
+  const own = StyleSheet.flatten(style)
+  if (own?.maxHeight !== undefined || own?.height !== undefined) return null
+  return { maxHeight: windowHeight - topInset - SPACING.md }
+}
 
 /** How a sheet is presented on a platform. */
 export type SheetPresentation = 'sheet' | 'dialog'
@@ -377,7 +390,7 @@ export function SheetModal({
     <GestureDetector gesture={closeDrag}>
       <Animated.View
         testID={testID}
-        style={[sheetStyle, cardAnimated]}
+        style={[sheetHeightCap(sheetStyle, windowHeight, insets.top), sheetStyle, cardAnimated]}
         onLayout={(e) => {
           cardHeight.value = e.nativeEvent.layout.height
         }}
