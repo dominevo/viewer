@@ -31,6 +31,26 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.238',
+    date: '2026-12-27',
+    notes: {
+      en: [
+        'Apps open at once from the copy on the phone. Newer copies arrive in the background and are used after a restart.',
+        'Activity says when an app update is ready and offers the restart. Settings show the version of each app.',
+        'If a new copy of an app does not work, the one that worked opens instead.',
+        'Alarms, climate, media players and appliances now have their own device page.',
+        'Faster opening of cameras (trial) is now in the Cameras settings.',
+      ],
+      it: [
+        'Le app si aprono subito dalla copia sul telefono. Quelle nuove arrivano in secondo piano e si usano dopo un riavvio.',
+        'Attività dice quando un’app aggiornata è pronta e propone il riavvio. Nelle impostazioni c’è la versione di ogni app.',
+        'Se la copia nuova di un’app non funziona, si apre quella che funzionava.',
+        'Allarme, clima, lettori multimediali ed elettrodomestici hanno ora la loro pagina del dispositivo.',
+        'L’apertura più veloce delle telecamere (prova) ora è nelle impostazioni di Telecamere.',
+      ],
+    },
+  },
+  {
     version: '0.1.237',
     date: '2026-12-27',
     notes: {
