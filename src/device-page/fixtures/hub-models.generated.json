@@ -29166,6 +29166,547 @@
      "cap": "battery"
     }
    ]
+  },
+  "workload": {
+   "deviceId": 9301,
+   "type": "workload",
+   "role": "app-container",
+   "name": "Sample library",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Running",
+    "it": "In esecuzione"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "workload"
+    }
+   ]
+  },
+  "workloadHost": {
+   "deviceId": 9302,
+   "type": "workload",
+   "role": "host",
+   "name": "Sample host",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Running",
+    "it": "In esecuzione"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "workload"
+    }
+   ]
+  },
+  "workloadCrashed": {
+   "deviceId": 9303,
+   "type": "workload",
+   "role": "vm",
+   "name": "Sample mail server",
+   "state": "alert",
+   "stateAssumed": false,
+   "look": {
+    "icon": "triangle-alert",
+    "tone": "danger",
+    "background": "alert-wash",
+    "animation": "pulse"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "alert-wash",
+    "animation": "pulse"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Crashed",
+    "it": "Andato in errore"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "workload"
+    }
+   ]
+  },
+  "gateway": {
+   "deviceId": 9311,
+   "type": "gateway",
+   "role": null,
+   "name": "Sample hub",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "gateway",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": []
+  },
+  "container": {
+   "deviceId": 9321,
+   "type": "container",
+   "role": null,
+   "name": "Sample window set",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": []
+  },
+  "energy": {
+   "deviceId": 9331,
+   "type": "energy-system",
+   "role": null,
+   "name": "Sample energy",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": []
+  },
+  "weather": {
+   "deviceId": 9341,
+   "type": "weather",
+   "role": null,
+   "name": "Sample weather",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "cloud-sun",
+    "tone": "info",
+    "background": "sky",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "sky",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "weather",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "reading",
+     "icon": "thermometer",
+     "text": {
+      "en": "17.6°C",
+      "it": "17,6°C"
+     },
+     "tone": "primary"
+    },
+    {
+     "id": "reading",
+     "icon": "droplets",
+     "text": {
+      "en": "58%",
+      "it": "58%"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "reading",
+     "icon": "wind",
+     "text": {
+      "en": "4.2 m/s",
+      "it": "4,2 m/s"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "reading",
+     "icon": "gauge",
+     "text": {
+      "en": "1016 hPa",
+      "it": "1016 hPa"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "5 min ago",
+      "it": "5 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "humidity",
+      "label": {
+       "en": "Humidity",
+       "it": "Umidità"
+      },
+      "value": {
+       "en": "58%",
+       "it": "58%"
+      }
+     },
+     {
+      "id": "pressure",
+      "label": {
+       "en": "Pressure",
+       "it": "Pressione"
+      },
+      "value": {
+       "en": "1016 hPa",
+       "it": "1016 hPa"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "wind",
+      "label": {
+       "en": "Wind",
+       "it": "Vento"
+      },
+      "value": {
+       "en": "4.2 m/s",
+       "it": "4,2 m/s"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Partly cloudy",
+    "it": "Parzialmente nuvoloso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "weather"
+    },
+    {
+     "partId": "facts",
+     "cap": "weather"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "weather"
+    }
+   ]
+  },
+  "notifier": {
+   "deviceId": 9342,
+   "type": "notifier",
+   "role": null,
+   "name": "Sample messages",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "event-stream",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": []
+  },
+  "energyMeter": {
+   "deviceId": 9332,
+   "type": "energy-system",
+   "role": null,
+   "name": "Sample meter",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": []
   }
  },
  "recorded": {
@@ -32627,6 +33168,477 @@
     "source": "cap",
     "values": null
    }
-  ]
+  ],
+  "9301": [
+   {
+    "key": "cap:workload.resources.temperature",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "Temperature",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.resources.cpuPercent",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "CPU",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.resources.memoryUsedBytes",
+    "kind": "gauge",
+    "unit": "bytes",
+    "displayName": "Memory used",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.resources.memoryPercent",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "Memory",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.resources.netRxKbps",
+    "kind": "gauge",
+    "unit": "kbps",
+    "displayName": "Network received",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.resources.netTxKbps",
+    "kind": "gauge",
+    "unit": "kbps",
+    "displayName": "Network sent",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9302": [
+   {
+    "key": "cap:workload.resources.temperature",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "Temperature",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.resources.cpuPercent",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "CPU",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.resources.memoryUsedBytes",
+    "kind": "gauge",
+    "unit": "bytes",
+    "displayName": "Memory used",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.resources.memoryPercent",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "Memory",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.resources.netRxKbps",
+    "kind": "gauge",
+    "unit": "kbps",
+    "displayName": "Network received",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.resources.netTxKbps",
+    "kind": "gauge",
+    "unit": "kbps",
+    "displayName": "Network sent",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9303": [
+   {
+    "key": "cap:workload.resources.temperature",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "Temperature",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.resources.cpuPercent",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "CPU",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.resources.memoryUsedBytes",
+    "kind": "gauge",
+    "unit": "bytes",
+    "displayName": "Memory used",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.resources.memoryPercent",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "Memory",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.resources.netRxKbps",
+    "kind": "gauge",
+    "unit": "kbps",
+    "displayName": "Network received",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:workload.resources.netTxKbps",
+    "kind": "gauge",
+    "unit": "kbps",
+    "displayName": "Network sent",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9311": [],
+  "9321": [],
+  "9331": [
+   {
+    "key": "cap:energy-system.solar.powerW",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "Solar power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.solar.energyKwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "Solar energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.grid.powerW",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "Grid power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.grid.importKwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "Grid import",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.grid.exportKwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "Grid export",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.house.powerW",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "House power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.house.energyKwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "House energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.heatPump.powerW",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "Heat pump power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.heatPump.energyKwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "Heat pump energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.storage.stateOfChargePct",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "Storage charge",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.storage.storedKwh",
+    "kind": "gauge",
+    "unit": "kWh",
+    "displayName": "Stored energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.storage.capacityKwh",
+    "kind": "gauge",
+    "unit": "kWh",
+    "displayName": "Storage capacity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.storage.powerW",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "Storage power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.storage.chargedKwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "Storage charged",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.storage.dischargedKwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "Storage discharged",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.storage.healthPct",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "Storage health",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9332": [
+   {
+    "key": "cap:energy-system.solar.powerW",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "Solar power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.solar.energyKwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "Solar energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.grid.powerW",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "Grid power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.grid.importKwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "Grid import",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.grid.exportKwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "Grid export",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.house.powerW",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "House power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.house.energyKwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "House energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.heatPump.powerW",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "Heat pump power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.heatPump.energyKwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "Heat pump energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.storage.stateOfChargePct",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "Storage charge",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.storage.storedKwh",
+    "kind": "gauge",
+    "unit": "kWh",
+    "displayName": "Stored energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.storage.capacityKwh",
+    "kind": "gauge",
+    "unit": "kWh",
+    "displayName": "Storage capacity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.storage.powerW",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "Storage power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.storage.chargedKwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "Storage charged",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.storage.dischargedKwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "Storage discharged",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:energy-system.storage.healthPct",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "Storage health",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9341": [
+   {
+    "key": "cap:weather.temperature",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperature",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather.humidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "humidity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather.pressure",
+    "kind": "gauge",
+    "unit": "hPa",
+    "displayName": "pressure",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather.windSpeed",
+    "kind": "gauge",
+    "unit": "m/s",
+    "displayName": "windSpeed",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9342": []
  }
 }

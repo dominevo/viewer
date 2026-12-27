@@ -8,7 +8,8 @@ import type { HeroModel } from '@dominevo/types'
 
 import { parseHeroModel } from '../../hero/hero-parse.js'
 import type { StatusAnswer } from '../kind-status.js'
-import { cycleStatus, eventStatus, feederStatus, fountainStatus, stationStatus, updateStatus } from './status-answers.js'
+import { CONTAINER_PARTS, DEVICE_ROW, GATEWAY_LINK, HEAT_PUMP, WORKLOAD_HOST, WORKLOAD_OPTIONS } from '../kind-reads.js'
+import { CONTAINER_CHILDREN, cycleStatus, deviceRow, energyStatus, eventStatus, feederStatus, fountainStatus, GATEWAY_FACTS, GATEWAY_PAGE, HOST_CAN, hostStatus, linkedPump, notifierStatus, stationStatus, updateStatus, weatherStatus, WORKLOAD_CAN, workloadStatus } from './status-answers.js'
 import recorded from './hub-models.generated.json'
 
 const YEAR = 365 * 86_400_000
@@ -53,9 +54,19 @@ export function sampleAnswer(model: HeroModel, now: number): StatusAnswer | null
     9186: { 'event-emitter': eventStatus(now) },
     9187: {},
     9188: {},
+    9301: { workload: workloadStatus(now), [WORKLOAD_OPTIONS]: WORKLOAD_CAN, [WORKLOAD_HOST]: deviceRow(9302, 'workload', 'Sample host') },
+    9302: { workload: hostStatus(now), [WORKLOAD_OPTIONS]: HOST_CAN },
+    9303: { workload: { ...workloadStatus(now), state: 'crashed', since: now - 540_000, hostDeviceId: null }, [WORKLOAD_OPTIONS]: WORKLOAD_CAN },
+    9311: { [DEVICE_ROW]: deviceRow(9311, 'gateway', 'Sample hub', { metadata: GATEWAY_FACTS }), [GATEWAY_LINK]: { link: GATEWAY_PAGE } },
+    9321: { [CONTAINER_PARTS]: CONTAINER_CHILDREN },
+    9341: { weather: weatherStatus(now) },
+    9342: { notifier: notifierStatus(now) },
+    9331: { 'energy-system': energyStatus(now), [DEVICE_ROW]: deviceRow(9331, 'energy-system', 'Sample energy'), [HEAT_PUMP]: linkedPump },
+    9332: { 'energy-system': { ...energyStatus(now), solar: { powerW: 0, todayKwh: 0 }, grid: { powerW: null, importTodayKwh: null, exportTodayKwh: 0 }, heatPump: null, storage: null }, [DEVICE_ROW]: deviceRow(9332, 'energy-system', 'Sample meter'), [HEAT_PUMP]: { deviceId: null } },
   }
   const own = status[model.deviceId]
-  return own === undefined ? null : { status: own, methods: new Map(Object.keys(own).map((cap): [string, null] => [cap, null])) }
+  const besides = model.type === 'gateway' ? ['reboot', 'device-admin-link'] : []
+  return own === undefined ? null : { status: own, methods: new Map([...Object.keys(own), ...besides].map((cap): [string, null] => [cap, null])) }
 }
 
 /** `deviceHistory.listSeries` for one of these devices, as the hub answers it. */

@@ -1,7 +1,7 @@
 // i18n-ok-file: invented answers for the screenshots of the device page; never shown to an operator
 /** Puts in the cache what a hub would answer about one sample device, under the keys the page's own hooks read. */
 import type { QueryClient } from '@tanstack/react-query'
-import type { HeroModel } from '@dominevo/types'
+import type { HeroModel, HeroRowModel } from '@dominevo/types'
 
 import type { PowerSourceStatus } from '../../data/power-source.js'
 import type { NcAlarmLive, NcAlarmStatus } from '../../data/nc-alarm.js'
@@ -16,8 +16,10 @@ import { parseOperations } from '../history/operation-parse.js'
 import { parseRuns } from '../history/run-model.js'
 import type { ConsumableDetail } from '../use-consumables.js'
 import { samplePast, sampleRuns } from './past-operations.js'
+import { GATEWAY_LINK } from '../kind-reads.js'
 import { bindingsKey, kindStatusKey } from '../kind-status.js'
 import { recordedSeries, sampleAnswer } from './kind-models.js'
+import { CONTAINER_CHILDREN } from './status-answers.js'
 import { rawSeries, sampleHistory } from './past-values.js'
 
 const DAY = 86_400_000
@@ -42,6 +44,17 @@ function alarmStatus(model: HeroModel, now: number): NcAlarmStatus {
   return { deviceId: model.deviceId, live }
 }
 
+/** What the hub's rows say of the parts of the container: one that is on, one that reads, one that is not reached. */
+function partRows(container: HeroModel): ReadonlyMap<number, HeroRowModel> {
+  const base = { stateAssumed: false, scene: container.scene, primary: null, timedRun: null }
+  const [socket, thermometer, contact] = CONTAINER_CHILDREN
+  return new Map<number, HeroRowModel>([
+    [socket.id, { ...base, deviceId: socket.id, name: socket.name, type: socket.type, state: 'on', look: { ...container.look, tone: 'primary', icon: 'plug' }, statusLine: [{ en: 'On', it: 'Acceso' }], trailing: null }],
+    [thermometer.id, { ...base, deviceId: thermometer.id, name: thermometer.name, type: thermometer.type, state: 'idle', look: { ...container.look, tone: 'muted', icon: 'thermometer' }, statusLine: [{ en: '21.4 °C', it: '21,4 °C' }], trailing: null }],
+    [contact.id, { ...base, deviceId: contact.id, name: contact.name, type: contact.type, state: 'offline', look: { ...container.look, tone: 'muted', icon: 'app-window' }, statusLine: [{ en: 'Offline', it: 'Offline' }], trailing: null }],
+  ])
+}
+
 export function seedDevicePage(client: QueryClient, model: HeroModel, now: number): void {
   const id = model.deviceId
   client.setQueryData(['v2', 'hero', 'model', String(id), true], model)
@@ -52,8 +65,13 @@ export function seedDevicePage(client: QueryClient, model: HeroModel, now: numbe
   if (statedAlarm(model) !== undefined) client.setQueryData(ALARM_STATUS_KEY, alarmStatus(model, now))
   const answer = sampleAnswer(model, now)
   if (answer !== null) {
-    client.setQueryData(kindStatusKey(id, model.type), answer)
+    client.setQueryData(kindStatusKey(id, model.type), { ...answer, status: { ...answer.status, ...(model.type === 'gateway' ? { [GATEWAY_LINK]: { link: null } } : {}) } })
+    if (model.type === 'gateway') client.setQueryData(kindStatusKey(id, model.type, true), answer)
     client.setQueryData(bindingsKey(id), answer.methods)
+  }
+  if (model.type === 'container') {
+    const ids = CONTAINER_CHILDREN.map((part) => part.id)
+    for (const canActuate of [true, false]) client.setQueryData(['v2', 'hero', 'rows', ids, canActuate], { byId: partRows(model) })
   }
   if (model.timedRun !== null) client.setQueryData(['v2', 'cap-status', 'timedRun', id], { activeUntil: null, quickRun: model.timedRun.quickRun })
   if (model.consumables !== null) {

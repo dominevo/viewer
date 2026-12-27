@@ -5,7 +5,7 @@
  * What goes where is decided in `page-model.ts`; whether a device is drawn here at all in `native-page.ts`.
  */
 import React, { useEffect, useMemo, useState } from 'react'
-import { StyleSheet, Text } from 'react-native'
+import { Linking, StyleSheet, Text } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import type { HeroModel } from '@dominevo/types'
@@ -18,7 +18,7 @@ import { useHasFeature, useIsAdmin } from '../data/use-me.js'
 import { peekDeviceCardConfirm, subscribeDeviceCardSession, takeDeviceCardConfirm } from '../device-embed/device-card-session.js'
 import { heroLocale } from '../hero/hero-view.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
-import { Gamepad2, History, Package, Plug, SlidersHorizontal } from '../lib/icons.js'
+import { ExternalLink, Gamepad2, History, Package, Plug, Server, SlidersHorizontal } from '../lib/icons.js'
 import { POWER_STATE_KEYS } from '../power-source/use-power-source-control.js'
 import { remoteRoute } from '../remote/remote-route.js'
 import { agoLabel } from '../personal-device/status.js'
@@ -45,6 +45,7 @@ import { linkedAction, pageView, type PageLabel } from './page-model.js'
 import { CycleProgress } from './CycleProgress.js'
 import { SeekBlock } from './SeekBlock.js'
 import { PageScroll } from './PageScroll.js'
+import { PartSections } from './PartSections.js'
 import { usePageCommands, type PageCommands } from './use-page-commands.js'
 
 /** The pages a device page opens in its own place. */
@@ -57,6 +58,8 @@ export interface DevicePageProps {
   /** On screen: a prompt a link armed opens only here. */
   readonly active: boolean
   readonly onOpen: (page: DeviceSubpage) => void
+  /** Another device this one is made of, or runs on: opened in this page's place. */
+  readonly onOpenDevice: (deviceId: number, name: string) => void
   /** The person's own value and controls for this device's row; absent where there is no row to change. */
   readonly onOwnChoice?: () => void
 }
@@ -80,7 +83,7 @@ function useLinkedConfirm(model: HeroModel, active: boolean, commands: PageComma
   return disarmAsked
 }
 
-export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnChoice }: DevicePageProps): React.JSX.Element {
+export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOpenDevice, onOwnChoice }: DevicePageProps): React.JSX.Element {
   const { t, i18n } = useTranslation()
   const router = useRouter()
   const { colors } = useTheme()
@@ -89,9 +92,9 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
   const units = useUnitPreference(partKind(model) === 'control' || STATUS_CAPS[model.type] !== undefined)
   const admin = useIsAdmin()
   const canActuate = useCanActuate()
-  const status = useKindStatus(model, active)
+  const status = useKindStatus(model, active, admin)
   const answer = status.data ?? (status.isError ? null : undefined)
-  const kind = useMemo(() => kindView(model, answer, { word: (key) => t(key), language: i18n.language, units, now, mayCommand: canActuate, admin }), [admin, answer, canActuate, i18n.language, model, now, t, units])
+  const kind = useMemo(() => kindView(model, answer, { word: (key, values) => t(key, values ?? {}), language: i18n.language, units, now, mayCommand: canActuate, admin }), [admin, answer, canActuate, i18n.language, model, now, t, units])
   const composed = useMemo(() => kind?.model ?? withPageParts(withPhoneWords(model, (key) => t(key)), (key) => t(key), units), [kind, model, t, units])
   const reading = useMemo(() => settingReading(model, units), [model, units])
   const commands = usePageCommands({ model: composed, name: deviceName, reading, active, dispensing: kind?.dispensing })
@@ -108,6 +111,13 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
   const supply = model.powerSupply
   const attention = model.consumables?.attention ?? 0
   const links: readonly (RowProps & { readonly key: string })[] = [
+    ...(kind?.links ?? []).map(({ key, label, value, to }) => ({
+      key,
+      label,
+      value: value ?? undefined,
+      icon: to.kind === 'device' ? Server : ExternalLink,
+      onPress: () => (to.kind === 'device' ? onOpenDevice(to.deviceId, to.name) : void Linking.openURL(to.url)),
+    })),
     ...(mayRemote ? [{ key: 'remote', label: t('v2.hero.remote'), icon: Gamepad2, onPress: () => router.push(remoteRoute(deviceId, deviceName)) }] : []),
     { key: 'history', label: t('v2.devicePage.history.open'), icon: History, onPress: () => onOpen('history') },
     ...(supply === null ? [] : [{ key: 'power', label: t('v2.powerSource.title'), icon: Plug, value: t(POWER_STATE_KEYS[supply.on === null ? 'unknown' : supply.on ? 'on' : 'off']), onPress: () => onOpen('power') }]),
@@ -154,6 +164,7 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
           ))}
         </PageCard>
       ))}
+      <PartSections parts={kind?.parts ?? []} onOpen={onOpenDevice} />
       {model.consumption === null ? null : <ConsumptionCard consumption={model.consumption} locale={locale} now={now} />}
       {view.values.length === 0 ? null : (
         <PageCard title={t('v2.devicePage.values')} testID="device-page-values">

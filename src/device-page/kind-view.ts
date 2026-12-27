@@ -6,17 +6,24 @@
  * What the hub's summary says in facts and tiles is dropped: the capability says it in full. Unknown is a dash.
  */
 import type { HeroAction, HeroControl, HeroModel, HeroRow, HeroText } from '@dominevo/types'
-import { vocabTextFor } from '@dominevo/types/client'
+import { deviceIconKey, vocabTextFor } from '@dominevo/types/client'
 
 import type { UnitPreference } from '../account/use-unit-preference.js'
 import '../lib/framework-catalogs.js'
 import { CANCEL_FEED_ID } from './command-safety.js'
+import { containerView } from './container-view.js'
+import { energyView } from './energy-view.js'
 import { eventsView } from './events-view.js'
-import { STATUS_CAPS, type StatusAnswer } from './kind-status.js'
+import { gatewayView } from './gateway-view.js'
+import type { ContainerPart } from './kind-schemas.js'
+import { isStatusKind, STATUS_CAPS, type StatusAnswer } from './kind-status.js'
+import { notifierView } from './notifier-view.js'
 import { feederView, fountainView } from './pet-view.js'
 import { STATION_CAP, STATION_GROUPS, STATION_LEAD, stationValue } from './station-view.js'
 import { STATION_READINGS } from './station-readings.generated.js'
 import { updateView } from './update-view.js'
+import { weatherView } from './weather-view.js'
+import { workloadView } from './workload-view.js'
 import { get, isNumber } from './page-parts.js'
 
 export interface KindRow {
@@ -45,8 +52,15 @@ export interface FeedView {
   readonly last: string | null
   readonly readAt: number | null
 }
+/** A row that opens another device, or a page outside the app. */
+export interface KindLink {
+  readonly key: string
+  readonly label: string
+  readonly value: string | null
+  readonly to: { readonly kind: 'device'; readonly deviceId: number; readonly name: string } | { readonly kind: 'url'; readonly url: string }
+}
 export interface KindContext {
-  readonly word: (key: string) => string
+  readonly word: (key: string, values?: Readonly<Record<string, number>>) => string
   readonly language: string
   readonly units: UnitPreference
   readonly now: number
@@ -66,10 +80,15 @@ export interface KindPart {
   /** The device itself reports it; the hub's own word may only repeat the command it was sent. */
   readonly dispensing?: boolean
   readonly held?: readonly string[]
+  readonly links?: readonly KindLink[]
+  /** The devices this one is made of, in the hub's order. */
+  readonly parts?: readonly ContainerPart[]
+  /** How its state is drawn, where the hub's model has no reading of it. */
+  readonly look?: { readonly state: HeroModel['state']; readonly tone: HeroModel['look']['tone'] } | null
   /** The hub calls it an alert for a fault that is none. */
   readonly healthy?: boolean
 }
-export interface KindView extends Required<Omit<KindPart, 'rows' | 'healthy' | 'held'>> {
+export interface KindView extends Required<Omit<KindPart, 'rows' | 'healthy' | 'held' | 'look'>> {
   readonly model: HeroModel
   readonly held: ReadonlySet<string>
 }
@@ -117,36 +136,54 @@ function partOf(cap: string, model: HeroModel, answer: StatusAnswer, context: Ki
       return updateView(status, answer, context)
     case 'event-emitter':
       return eventsView(status, context)
+    case 'workload':
+      return workloadView(status, answer, model.role, context)
+    case 'energy-system':
+      return energyView(status, answer, context)
+    case 'weather':
+      return weatherView(status, model, context)
+    case 'notifier':
+      return notifierView(status, answer, context)
+    case 'gateway':
+      return gatewayView(answer, context)
+    case 'container':
+      return containerView(answer, context)
     default:
       return undefined
   }
 }
 
+/** Of these the hub's summary repeats nothing: whatever it carries besides stays on the page. */
+const KEEPS_FACTS: ReadonlySet<string> = new Set(['workload', 'energy-system', 'gateway', 'container', 'notifier'])
+const KEEPS_ROWS: ReadonlySet<string> = new Set([...KEEPS_FACTS, 'weather'])
+/** What the hub's model draws a device with when it has no icon for its kind. */
+const NO_ICON = 'power'
+const withKindIcon = (model: HeroModel): HeroModel => (model.look.icon === NO_ICON ? { ...model, look: { ...model.look, icon: deviceIconKey(model.type, model.role) } } : model)
+const NOTHING = { headline: '', subline: '', problem: null, note: null, since: null, groups: [], feed: null, dispensing: false, links: [], parts: [] } as const
+
 /** `null` = the hero model says this kind in full. `answer` is `undefined` while it is read and `null` when it could not be. */
 export function kindView(model: HeroModel, answer: StatusAnswer | null | undefined, context: KindContext): KindView | null {
+  if (!isStatusKind(model.type)) return null
   const cap = STATUS_CAPS[model.type]?.[0]
-  if (cap === undefined) return null
-  const base: HeroModel = { ...model, facts: [], sideTiles: { left: [], right: [] }, rows: [] }
-  const part = answer == null || !answer.methods.has(cap) ? undefined : partOf(cap, model, answer, context)
+  const kept: HeroModel = KEEPS_FACTS.has(model.type) ? withKindIcon(model) : { ...model, facts: [], sideTiles: { left: [], right: [] } }
+  const base: HeroModel = { ...kept, ...(KEEPS_ROWS.has(model.type) ? {} : { rows: [] }) }
+  const part = answer == null || (cap !== undefined && !answer.methods.has(cap)) ? undefined : partOf(cap ?? model.type, model, answer, context)
   const offline = model.state === 'offline'
   if (part === undefined) {
     const unread = answer !== undefined && !offline ? context.word('v2.devicePage.status.unread') : null
     // The hub's own words stay: they are what is known.
-    return { model: base, headline: '', subline: '', problem: null, note: unread, since: null, groups: [], feed: null, dispensing: false, held: new Set() }
+    return { ...NOTHING, model: base, note: unread, held: new Set() }
   }
-  const { healthy = false, rows = [], held = [], ...said } = part
+  const { healthy = false, rows = [], held = [], look = null, ...said } = part
   const calm = healthy && model.state === 'alert' ? { state: 'idle' as const, look: { ...model.look, tone: 'muted' as const } } : {}
+  const drawn = look === null || offline ? {} : { state: look.state, look: { ...base.look, tone: look.tone } }
   return {
-    subline: '',
-    problem: null,
-    since: null,
-    feed: null,
-    dispensing: false,
+    ...NOTHING,
     ...said,
     note: offline ? null : (said.note ?? null),
     // An offline device says so; its last words are not what it does now.
     ...(offline ? { headline: '', subline: '', since: null } : {}),
-    model: { ...base, ...calm, rows: [...rows] },
+    model: { ...base, ...calm, ...drawn, rows: [...rows, ...base.rows] },
     held: new Set(held),
   }
 }

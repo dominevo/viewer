@@ -36,7 +36,7 @@ function sample(deviceId, type, name, { role = null, caps, features = [], slices
 
 /** What the hub records for a device with these caps: the fields its capabilities declare, and the energy it works out from a power. */
 function recordedBy(caps) {
-  const declared = caps.flatMap((cap) => Object.entries(CAPS.get(cap)?.history?.fields ?? {}).map(([field, { kind, unit = null, values = null }]) => ({ key: `cap:${cap}.${field}`, kind, unit, displayName: field, source: 'cap', values })))
+  const declared = caps.flatMap((cap) => Object.entries(CAPS.get(cap)?.history?.fields ?? {}).map(([field, { kind, unit = null, values = null, displayName = field }]) => ({ key: `cap:${cap}.${field}`, kind, unit, displayName, source: 'cap', values })))
   return declared.some((s) => s.key === 'cap:power-meter.power') ? [...declared, { key: 'derived:energy.kwh', kind: 'counter', unit: 'kWh', displayName: 'kWh used', source: 'derived', values: null }] : declared
 }
 const recorded = new Map()
@@ -243,7 +243,7 @@ const samples = {
 }
 
 // The kinds the page reads from their own capability; what that answers is in `fixtures/status-answers.ts`.
-const { stationStatus, feederStatus, fountainStatus, cycleStatus, updateStatus, eventStatus } = await import('../src/device-page/fixtures/status-answers.ts')
+const { stationStatus, feederStatus, fountainStatus, cycleStatus, updateStatus, eventStatus, workloadStatus, hostStatus, energyStatus, weatherStatus, notifierStatus } = await import('../src/device-page/fixtures/status-answers.ts')
 const REMOTE = { state: 'home', location: null, gps: null, lastChangedAt: ago }
 const status = {
   station: sample(9180, 'weather-station', 'Sample station', { caps: ['weather-station'], slices: { 'weather-station': stationStatus(now) } }),
@@ -255,6 +255,15 @@ const status = {
   events: sample(9186, 'event-emitter', 'Sample buttons', { caps: ['event-emitter'], slices: { 'event-emitter': eventStatus(now) } }),
   presence: sample(9187, 'presence', 'Sample person', { caps: ['presence'], slices: { presence: REMOTE } }),
   phone: sample(9188, 'personal-device', 'Sample phone', { role: 'phone', caps: ['battery'], slices: { battery: { level: 82, charging: 'none', sleeping: false, lastUpdated: ago } } }),
+  workload: sample(9301, 'workload', 'Sample library', { role: 'app-container', caps: ['workload'], slices: { workload: workloadStatus(now) } }),
+  workloadHost: sample(9302, 'workload', 'Sample host', { role: 'host', caps: ['workload'], slices: { workload: hostStatus(now) } }),
+  workloadCrashed: sample(9303, 'workload', 'Sample mail server', { role: 'vm', caps: ['workload'], slices: { workload: { ...workloadStatus(now), state: 'crashed' } } }),
+  gateway: sample(9311, 'gateway', 'Sample hub', { caps: ['reboot', 'device-admin-link'], slices: {} }),
+  container: sample(9321, 'container', 'Sample window set', { caps: [], slices: {} }),
+  energy: sample(9331, 'energy-system', 'Sample energy', { caps: ['energy-system'], slices: { 'energy-system': energyStatus(now) } }),
+  weather: sample(9341, 'weather', 'Sample weather', { caps: ['weather'], slices: { weather: weatherStatus(now) } }),
+  notifier: sample(9342, 'notifier', 'Sample messages', { caps: ['notifier'], slices: { notifier: notifierStatus(now) } }),
+  energyMeter: sample(9332, 'energy-system', 'Sample meter', { caps: ['energy-system'], slices: {} }),
 }
 
 // The kinds the page drew before a hub sent its page parts.
