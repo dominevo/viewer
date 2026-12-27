@@ -40,7 +40,7 @@ export type PluginLoad =
   | { readonly status: 'ok'; readonly component: ComponentType<PluginRootProps>; readonly from: 'cache' | 'network'; readonly build: string; readonly version: string | null; readonly cost: PluginLoadCost; /** On a phone: what `HeldBuilds.closed` takes. */ readonly ticket?: number }
   | { readonly status: 'network'; readonly message: string; /** The hub no longer has the build that was asked: its list is out of date here. */ readonly moved?: true }
   | { readonly status: 'eval-error'; readonly message: string }
-  | { readonly status: 'host-mismatch'; readonly required: number; readonly host: number }
+  | { readonly status: 'host-mismatch'; readonly required: number; readonly host: number; /** Host modules the installed app does not have. */ readonly missing?: readonly string[] }
 
 export interface PluginLoaderDeps {
   readonly fetchText: FetchText
@@ -209,7 +209,7 @@ export async function loadPlugin(ref: PluginRef, deps: PluginLoaderDeps): Promis
 
 /** The build the hub lists: from a browser's cache, else downloaded. */
 async function loadListed(ref: PluginRef, deps: PluginLoaderDeps, patienceMs: number | null = null): Promise<PluginLoad> {
-  if (ref.hostApi > HOST_API) return { status: 'host-mismatch', required: ref.hostApi, host: HOST_API }
+  if (ref.hostApi > HOST_API || ref.unfit !== null) return { status: 'host-mismatch', required: ref.hostApi, host: HOST_API, ...(ref.unfit === null ? {} : { missing: ref.unfit.missing }) }
 
   if (deps.held === undefined) {
     const result = await tryCached(deps, ref.cacheKey, ref.build, ref.version)

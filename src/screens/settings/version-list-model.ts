@@ -105,8 +105,9 @@ function phoneAppState({ phone, listed, needsAppUpdate }: PhoneAppRowInput): Row
   // The only copy here is one that does not open.
   if (phone.broken === true) return { kind: 'failed', reason: null }
   if (listed === null) return { kind: 'unknown' }
-  if (phone.listed) return { kind: 'upToDate' }
+  // Also over a copy that is the newest this app can run: a newer one exists.
   if (needsAppUpdate) return { kind: 'needsAppUpdate' }
+  if (phone.listed) return { kind: 'upToDate' }
   if (phone.phase === 'failed') return { kind: 'failed', reason: null }
   return { kind: 'available' }
 }

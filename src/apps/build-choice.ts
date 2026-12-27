@@ -5,18 +5,26 @@
  * and every app together. Off: the stable build, and the beta leaves the list here, so nothing after this file can show,
  * fetch or name it. On: the NEWER of the two, so a beta that a later stable overtook is not a step back.
  *
+ * A build may need a newer version of this app: a higher host API, or a host module the installed binary lacks. Then the
+ * other build is followed if this app can run it (never the beta with the switch off), and else the copy on the phone
+ * stays. Either way the entry says so in `needsApp`; only when nothing at all opens does the person get a refusal.
+ *
  * It only says what to follow. What is open stays open: the copy on the phone is replaced at the next start
  * (`held-builds.ts`), whatever the switch does meanwhile.
  */
 import { listedBuildOf } from '../plugins/plugin-ref.js'
 import type { UpdateTrack } from '../app/update-track.js'
 import { compareVersions } from '../app/native-release.js'
-import type { AppCatalog, AppInfo, PluginBuildFiles, RnPluginEntry } from './app-catalog.js'
+import type { AppCatalog, AppInfo, PluginBuildFiles, RnPluginEntry, UnfitBuild } from './app-catalog.js'
 
 export interface OfferOptions {
   /** This install follows the beta builds. */
   readonly beta: boolean
   readonly platform: string
+  /** The host API of this app. */
+  readonly hostApi: number
+  /** Which of these host modules this app cannot give. */
+  readonly missingModules: (names: readonly string[]) => readonly string[]
 }
 
 interface Candidate {
@@ -24,7 +32,13 @@ interface Candidate {
   readonly track: UpdateTrack
 }
 
-const filesOf = ({ native, web, hostApi, version }: PluginBuildFiles): PluginBuildFiles => ({ native, web, hostApi, version })
+const filesOf = ({ native, web, hostApi, version, nativeModules }: PluginBuildFiles): PluginBuildFiles => ({ native, web, hostApi, version, ...(nativeModules === undefined ? {} : { nativeModules }) })
+
+/** What keeps this app from running a build; `null` when nothing does. */
+function unfit({ version, hostApi, nativeModules = [] }: PluginBuildFiles, options: OfferOptions): Omit<UnfitBuild, 'followed'> | null {
+  const missing = options.missingModules(nativeModules)
+  return hostApi > options.hostApi || missing.length > 0 ? { version, hostApi, missing } : null
+}
 
 /** `0.3.0-beta.2+hash` → `['0.3.0', 'beta.2']`. */
 function versionParts(raw: string): readonly [string, string | null] {
@@ -55,16 +69,21 @@ function candidates({ assets }: AppInfo, entry: RnPluginEntry, { beta: wantsBeta
 function offer(info: AppInfo, options: OfferOptions): readonly AppInfo[] {
   const { entry } = info.app
   if (entry.kind !== 'rn-plugin') return [info]
-  const [first] = candidates(info, entry, options)
-  if (first === undefined) return []
-  const chosen: RnPluginEntry = {
+  const ranked = candidates(info, entry, options)
+  const best = ranked[0]
+  if (best === undefined) return []
+  const chosen = ranked.find(({ files }) => unfit(files, options) === null) ?? best
+  // The best one, not every one passed over: what the person is told is that something newer is there.
+  const needsApp = unfit(best.files, options)
+  const followed: RnPluginEntry = {
     kind: 'rn-plugin',
-    ...first.files,
-    track: first.track,
+    ...chosen.files,
+    track: chosen.track,
     home: entry.native,
+    ...(needsApp === null ? {} : { needsApp: { ...needsApp, followed: chosen === best } }),
     ...(entry.acceptsFiles === undefined ? {} : { acceptsFiles: entry.acceptsFiles }),
   }
-  return [{ ...info, app: { ...info.app, entry: chosen } }]
+  return [{ ...info, app: { ...info.app, entry: followed } }]
 }
 
 /** The list with each app as the ONE build this install follows; an app with none is not in it. */

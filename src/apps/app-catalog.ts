@@ -35,6 +35,18 @@ export interface PluginBuildFiles {
   readonly web: string
   readonly hostApi: number
   readonly version: string
+  /** The host modules the bundle asks for, when it says. */
+  readonly nativeModules?: readonly string[]
+}
+
+/** A build the installed app cannot run. */
+export interface UnfitBuild {
+  readonly version: string
+  readonly hostApi: number
+  /** The modules it asks for that this app does not have. */
+  readonly missing: readonly string[]
+  /** It is the build of the entry itself: no build of the app runs here. */
+  readonly followed: boolean
 }
 
 /**
@@ -49,8 +61,10 @@ export interface RnPluginEntry extends PluginBuildFiles {
   readonly beta?: PluginBuildFiles
   /** The hub lists no stable build: the fields above are the beta's. */
   readonly betaOnly?: true
-  /** Which build the fields above are. Set by `build-choice.ts`, as is `home`. */
+  /** Which build the fields above are. Set by `build-choice.ts`, as are the two below. */
   readonly track?: UpdateTrack
+  /** A better build than the one above, or that very one when none fits, needs a newer version of this app. */
+  readonly needsApp?: UnfitBuild
   /** The asset of the stable build, which copies of the app were kept under before they went by app id. */
   readonly home?: string
   /** Takes files from the share sheet (planning#1264). PROPOSED server field: absent or invalid means the app is not offered. */
@@ -159,7 +173,8 @@ function parseBuildFiles(raw: unknown): PluginBuildFiles | null {
   const version = str(raw.version)
   const hostApi = typeof raw.hostApi === 'number' && Number.isInteger(raw.hostApi) ? raw.hostApi : null
   if (native === null || native === '' || web === null || web === '' || version === null || version === '' || hostApi === null) return null
-  return { native, web, hostApi, version }
+  const nativeModules = Array.isArray(raw.nativeModules) ? raw.nativeModules.filter((name): name is string => typeof name === 'string' && name !== '') : []
+  return { native, web, hostApi, version, ...(nativeModules.length > 0 ? { nativeModules } : {}) }
 }
 
 function parseEntry(raw: unknown): ShellAppEntry | null {

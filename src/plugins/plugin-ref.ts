@@ -2,7 +2,7 @@
  * plugin-ref — which build of an app a phone or a browser asks for, and under which name its copy is kept
  * (planning#909). Pure.
  */
-import type { AppInfo, PluginBuildFiles, RnPluginEntry } from '../apps/app-catalog.js'
+import type { AppInfo, PluginBuildFiles, RnPluginEntry, UnfitBuild } from '../apps/app-catalog.js'
 import { addonAssetRequest } from '../apps/app-icons.js'
 import { buildKey } from './held-index.js'
 
@@ -32,6 +32,8 @@ export interface PluginRef {
   readonly request: { readonly uri: string; readonly headers?: Record<string, string> }
   /** The host API the app entry declares. */
   readonly hostApi: number
+  /** This app cannot run it: the host modules it asks for that are not here, or a higher host API. */
+  readonly unfit: Pick<UnfitBuild, 'hostApi' | 'missing'> | null
 }
 
 /**
@@ -60,7 +62,7 @@ export function pluginRefOf(input: {
   readonly hubId: string
   readonly addonId: string
   readonly appId: string
-  readonly entry: PluginBuildFiles & Pick<RnPluginEntry, 'track' | 'home'>
+  readonly entry: PluginBuildFiles & Pick<RnPluginEntry, 'track' | 'home' | 'needsApp'>
   readonly assets: AppInfo['assets']
   readonly platform: string
   readonly serverUrl: string
@@ -79,5 +81,6 @@ export function pluginRefOf(input: {
     cacheKey: buildKey(family, listed.build),
     request: addonAssetRequest(platform, serverUrl, addonId, asset, token),
     hostApi: entry.hostApi,
+    unfit: entry.needsApp?.followed === true ? entry.needsApp : null,
   }
 }

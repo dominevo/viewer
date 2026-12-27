@@ -71,7 +71,7 @@ async function checkOne(info: PluginAppInfo, deps: AppBuildUpdaterDeps): Promise
   }
   if (ref.sha256 !== null) await deps.held.adopt(family, build, deps.digest)
   // Built for a newer app than this one: the copy held stays, and nothing is downloaded that could not run.
-  const wanted = ref.hostApi > deps.hostApi || deps.held.refused(family, build) ? 'held' : await deps.held.want(family, build, ref.version, ref.beta)
+  const wanted = ref.hostApi > deps.hostApi || ref.unfit !== null || deps.held.refused(family, build) ? 'held' : await deps.held.want(family, build, ref.version, ref.beta)
   if (wanted === 'failed') {
     await tell('failed')
     return true

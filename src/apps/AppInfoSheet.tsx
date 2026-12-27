@@ -48,11 +48,14 @@ export function AppInfoSheetView({ info, shellVersion, loadedFrom, running = nul
   const { t } = useTranslation()
   const { colors } = useTheme()
   const rows = appVersionRows({ info, shellVersion, hostApi: HOST_API, loadedFrom, running })
-  const needsUpdate = appCompat(info.app.entry, HOST_API) === 'needs-app-update'
-  const required = info.app.entry.kind === 'rn-plugin' ? info.app.entry.hostApi : HOST_API
+  const { entry } = info.app
+  const name = t(info.app.label.key, { defaultValue: info.app.label.fallback })
+  // The app opens with an older build, or no build of it runs here: two different things to say.
+  const opens = running !== null || (entry.kind === 'rn-plugin' && entry.needsApp?.followed === false)
+  const warning = appCompat(entry, HOST_API) === 'ok' ? null : t(opens ? 'v2.versions.newerNeedsUpdate' : 'v2.apps.pluginUpdateBody', { name })
   return (
     <PickerSheet
-      title={t(info.app.label.key, { defaultValue: info.app.label.fallback })}
+      title={name}
       onClose={onClose}
       testID="app-info-sheet"
       headerRight={
@@ -62,11 +65,11 @@ export function AppInfoSheetView({ info, shellVersion, loadedFrom, running = nul
       }
     >
       <View style={styles.body}>
-        {needsUpdate ? (
+        {warning === null ? null : (
           <Text testID="app-info-needs-update" style={[styles.warning, { color: colors.warning }]}>
-            {t('v2.versions.needsUpdateDetail', { required, host: HOST_API })}
+            {warning}
           </Text>
-        ) : null}
+        )}
         <Section>
           {rows.map((row, index) => (
             <Row

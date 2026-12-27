@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { parseAppInfos, type AppCatalog, type AppInfo, type RnPluginEntry } from '../app-catalog.js'
 import { offerBuilds, waitsForTrack } from '../build-choice.js'
 
+const ANY = { hostApi: 1, missingModules: () => [] }
 const SHA = (c: string): string => c.repeat(64)
 const STABLE = { native: 's/n.js', web: 's/w.js', hostApi: 1, version: '0.2.3+aaa' }
 const BETA = { native: 'b/n.js', web: 'b/w.js', hostApi: 1, version: '0.3.0+bbb' }
@@ -14,7 +15,7 @@ function infosOf(entry: Record<string, unknown>, assets?: Record<string, unknown
 const listOf = (entry: Record<string, unknown>, assets?: Record<string, unknown>): AppCatalog => ({ status: 'answered', apps: infosOf(entry, assets) })
 
 function offered(entry: Record<string, unknown>, beta: boolean, assets?: Record<string, unknown>): RnPluginEntry | null {
-  const catalog = offerBuilds(listOf(entry, assets), { beta, platform: 'ios' })
+  const catalog = offerBuilds(listOf(entry, assets), { beta, platform: 'ios', ...ANY })
   const found = catalog.status === 'answered' ? catalog.apps[0]?.app.entry : undefined
   return found?.kind === 'rn-plugin' ? found : null
 }
@@ -53,11 +54,11 @@ describe('beta means the newer of the two', () => {
 describe('an app that exists only as beta', () => {
   it('is offered with the switch on, and is not in the list with it off', () => {
     expect(offered({ beta: BETA }, true)).toMatchObject({ ...BETA, track: 'beta' })
-    expect(offerBuilds(listOf({ beta: BETA }), { beta: false, platform: 'ios' })).toEqual({ status: 'answered', apps: [] })
+    expect(offerBuilds(listOf({ beta: BETA }), { beta: false, platform: 'ios', ...ANY })).toEqual({ status: 'answered', apps: [] })
   })
   it('stays one when the saved list is read again', () => {
     const again = parseAppInfos(JSON.parse(JSON.stringify(infosOf({ beta: BETA })))) ?? []
-    expect(offerBuilds({ status: 'answered', apps: again }, { beta: false, platform: 'ios' })).toEqual({ status: 'answered', apps: [] })
+    expect(offerBuilds({ status: 'answered', apps: again }, { beta: false, platform: 'ios', ...ANY })).toEqual({ status: 'answered', apps: [] })
   })
   it('without a build at all it is no app', () => {
     expect(infosOf({ beta: { native: 'x' } })).toEqual([])
@@ -83,5 +84,5 @@ describe('before the settings are read', () => {
 
 it('an app that is no bundle passes through', () => {
   const catalog: AppCatalog = { status: 'answered', apps: parseAppInfos([{ addonId: 'a', app: { id: 'm', label: { key: 'k', fallback: 'M' }, entry: { kind: 'native', route: '/media' } } }]) ?? [] }
-  expect(offerBuilds(catalog, { beta: true, platform: 'ios' })).toBe(catalog)
+  expect(offerBuilds(catalog, { beta: true, platform: 'ios', ...ANY })).toBe(catalog)
 })

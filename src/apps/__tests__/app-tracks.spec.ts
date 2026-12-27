@@ -210,6 +210,18 @@ describe('turning it while an app is open', () => {
   })
 })
 
+describe('a beta made for a newer app than this one', () => {
+  it('is not fetched: the stable build opens', async () => {
+    turnBeta(true)
+    serve('0.2.3', '0.3.0')
+    hub.entry = { ...hub.entry, beta: { ...buildOf('b.js', '0.3.0'), hostApi: 999 } }
+    const view = await start()
+    await round()
+    expect(shown(view)).toBe('0.2.3')
+    expect(hub.asked).toEqual(['s.js'])
+  })
+})
+
 describe('at a cold start', () => {
   it('no build is fetched before the settings of the phone are read', async () => {
     serve('0.2.3', '0.3.0')

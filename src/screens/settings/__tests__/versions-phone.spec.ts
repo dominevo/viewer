@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountScreen } from '../../../testing/mount.js'
 import { setTestPlatform } from '../../../testing/platform-control.js'
 import { VIEWER_WEB_MOUNT, parseAppInfos, type AppCatalog } from '../../../apps/app-catalog.js'
+import { AppInfoSheetView } from '../../../apps/AppInfoSheet.js'
 import { appVersionRows } from '../../../apps/app-versions.js'
 import type { HeldBuild } from '../../../plugins/held-builds.js'
 import type { PhoneBuild } from '../../../plugins/use-phone-builds.js'
@@ -99,6 +100,9 @@ describe('phoneAppRowModel', () => {
     expect(of({ phone: copy(null, 'idle') })).toMatchObject({ installed: 'none', state: { kind: 'none' } })
     expect(of({ phone: null })).toMatchObject({ installed: '—', state: { kind: 'none' } })
   })
+  it('the newest copy this app can run does not hide that a newer one needs an app update', () => {
+    expect(of({ phone: copy('1.0.0+a', 'idle', true), listed: '1.1.0+b', needsAppUpdate: true })).toMatchObject({ state: { kind: 'needsAppUpdate' }, installed: '1.0.0', available: '1.1.0' })
+  })
   it('tells two builds of one version apart', () => {
     expect(of({ listed: '1.0.0+bbbbbbbbbb' })).toMatchObject({ installed: '1.0.0 (aaaaaaa)', available: '1.0.0 (bbbbbbb)' })
   })
@@ -110,6 +114,25 @@ describe('About this app', () => {
     if (info === undefined) throw new Error('no app')
     const rows = appVersionRows({ info, shellVersion: null, hostApi: 1, loadedFrom: 'cache', running: { version: '0.2.3+a', listed: false } })
     expect(rows.slice(0, 3)).toEqual([{ id: 'version', value: '0.2.3' }, { id: 'build', value: 'a' }, { id: 'builtFor', value: '—' }])
+  })
+})
+
+describe('a newer build this app cannot run', () => {
+  const info = apps.find((a) => a.app.id === 'Calendar')
+  const sheet = (followed: boolean, running: { version: string; listed: boolean } | null): void => {
+    if (info?.app.entry.kind !== 'rn-plugin') throw new Error('no app')
+    const entry = { ...info.app.entry, needsApp: { version: '0.3.0', hostApi: 99, missing: [], followed } }
+    mountScreen(React.createElement(AppInfoSheetView, { info: { ...info, app: { ...info.app, entry } }, shellVersion: null, loadedFrom: null, running, onClose: vi.fn() }), { hub: {} })
+  }
+  it('is one line in About this app while the app opens, and the refusal when nothing does', () => {
+    sheet(false, null)
+    expect(screen.getByText('A newer Calendar needs an app update.')).toBeTruthy()
+    cleanup()
+    sheet(true, { version: '0.2.3', listed: false })
+    expect(screen.getByText('A newer Calendar needs an app update.')).toBeTruthy()
+    cleanup()
+    sheet(true, null)
+    expect(screen.getByText('Calendar needs a newer version of this app than the one installed.')).toBeTruthy()
   })
 })
 

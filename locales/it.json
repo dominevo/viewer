@@ -5736,7 +5736,7 @@
       "loadedFrom": "Caricata da",
       "fromCache": "cache",
       "needsUpdate": "Richiede aggiornamento app",
-      "needsUpdateDetail": "Creata per host API {{required}}, questa app ha {{host}}.",
+      "newerNeedsUpdate": "Una versione più recente di {{name}} richiede un aggiornamento dell'app.",
       "fromHub": "hub",
       "unknown": "Sconosciuta",
       "title": "Versioni",

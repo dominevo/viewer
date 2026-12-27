@@ -117,6 +117,12 @@ describe('a round', () => {
     expect(seen[family('a')]).toMatchObject({ running: '1', next: null })
   })
 
+  it('leaves one alone that asks for a host module this app lacks', async () => {
+    const { deps } = rig({ refOf: ({ addonId, app: { id, entry }, assets }) => ({ ...pluginRefOf({ hubId: 'h', addonId, appId: id, entry, assets, platform: 'ios', serverUrl: '', token: null }), unfit: { hostApi: 1, missing: ['x'] } }) })
+    expect(await updateAppBuilds([app('a', '1')], deps)).toBe(true)
+    expect(deps.download).not.toHaveBeenCalled()
+  })
+
   it('stops between apps once the round belongs to nobody', async () => {
     let alive = true
     const download = vi.fn(async () => { alive = false; return GOOD })

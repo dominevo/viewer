@@ -7,7 +7,7 @@ import { evaluatePlugin, HELD_PATIENCE_MS, loadPlugin, type PluginLoaderDeps } f
 import { pluginRefOf, type PluginRef } from '../plugin-ref.js'
 
 const GOOD = 'module.exports.default = function Root() { return null }; module.exports.hostApi = 1'
-const ref: PluginRef = { family: 'hub1|media|native.js', formerly: 'hub1|media|native.js', beta: false, build: '1.0.0', version: '1.0.0', sha256: null, bytes: null, identified: true, cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
+const ref: PluginRef = { family: 'hub1|media|native.js', formerly: 'hub1|media|native.js', beta: false, unfit: null, build: '1.0.0', version: '1.0.0', sha256: null, bytes: null, identified: true, cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
 
 function deps(over: Partial<PluginLoaderDeps> = {}): PluginLoaderDeps {
   return {
@@ -106,6 +106,15 @@ describe('loadPlugin', () => {
     const r = await loadPlugin({ ...ref, hostApi: 34 }, d)
     expect(r).toEqual({ status: 'host-mismatch', required: 34, host: 33 })
     expect(d.fetchText).not.toHaveBeenCalled()
+  })
+  it('refuses a build that asks for a host module this app lacks, before any request, and opens a held copy instead', async () => {
+    const d = deps()
+    const unfit = { ...ref, unfit: { hostApi: 1, missing: ['x'] } }
+    expect(await loadPlugin(unfit, d)).toMatchObject({ status: 'host-mismatch', missing: ['x'] })
+    expect(d.fetchText).not.toHaveBeenCalled()
+    const held = createHeldBuilds({ cache: d.cache, storage: { read: async () => null, write: async () => undefined } })
+    await held.store(ref.family, 'old', GOOD)
+    expect(await loadPlugin(unfit, { ...d, held })).toMatchObject({ status: 'ok', build: 'old' })
   })
   it('loads a cached or fetched bundle declared for API 3 on a host at 6, before and after the download', async () => {
     const d3 = deps({ fetchText: vi.fn(async () => 'module.exports.default = function R() {}; module.exports.hostApi = 3') })

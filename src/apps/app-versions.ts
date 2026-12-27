@@ -30,11 +30,11 @@ export function splitPluginVersion(raw: string): PluginVersion {
 export type AppCompat = 'ok' | 'needs-app-update'
 
 /**
- * Can this build of the app run the entry? Only a plugin declares a host API; an entry built for a
- * NEWER one than this build implements needs an app update. Equal and below are fine.
+ * Is there a build of the app that this one cannot run? Only a plugin declares a host API; one built for a NEWER API than
+ * this app implements, or for host modules it lacks, needs an app update. What opens meanwhile is `build-choice.ts`'s.
  */
 export function appCompat(entry: ShellAppEntry, hostApi: number): AppCompat {
-  return entry.kind === 'rn-plugin' && entry.hostApi > hostApi ? 'needs-app-update' : 'ok'
+  return entry.kind === 'rn-plugin' && (entry.needsApp !== undefined || entry.hostApi > hostApi) ? 'needs-app-update' : 'ok'
 }
 
 /** Where a plugin bundle was read from: the device cache or the hub (`PluginLoad.from`, `network` = hub). */

@@ -66,7 +66,7 @@ function usePhoneAppRows(catalog: AppCatalog, onOpenApp: (appId: string) => void
       return phoneAppRowModel({
         ...row,
         phone: builds[app.id] ?? null,
-        listed: hubSaid && listedBuildOf(app.entry, info.assets, Platform.OS).identified ? app.entry.version : null,
+        listed: hubSaid && listedBuildOf(app.entry, info.assets, Platform.OS).identified ? (app.entry.needsApp?.version ?? app.entry.version) : null,
         needsAppUpdate: appCompat(app.entry, HOST_API) === 'needs-app-update',
         notDownloaded: t('v2.versions.notDownloaded'),
       })

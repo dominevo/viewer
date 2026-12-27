@@ -24,6 +24,8 @@ import { catalogOf, filterAppsByDevice, filterAppsByFeature, parseAppInfos, type
 import { offerBuilds, waitsForTrack } from '../apps/build-choice.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useWalkieSupport } from '../intercom/use-intercom.js'
+import { missingModules } from '../plugins/binary-modules.js'
+import { HOST_API } from '../plugins/host-registry.js'
 import { useDeviceSettingsStore } from '../store/device-settings-store.js'
 import { appListTicket, readAppList, writeAppList, type AppListOwner } from './app-list-cache.js'
 import { capQuery } from './cap-query.js'
@@ -107,7 +109,7 @@ export function useAppCatalog(): AppCatalogHandle {
     const shown: AppCatalog = hub.status === 'answered' || savedApps === null ? hub : { status: 'answered', apps: savedApps, saved: hub.status }
     // Without the settings an app could be taken for its other build, or for absent.
     if (Platform.OS !== 'web' && !settingsRead && waitsForTrack(shown)) return PENDING
-    const chosen = offerBuilds(shown, { beta, platform: Platform.OS })
+    const chosen = offerBuilds(shown, { beta, platform: Platform.OS, hostApi: HOST_API, missingModules })
     const offered = filterAppsByDevice(filterAppsByFeature(chosen, granted), { walkie })
     // A saved list with nothing in it proves nothing: "no apps" is the hub's to say.
     return offered.status === 'answered' && offered.saved !== undefined && offered.apps.length === 0 ? hub : offered
