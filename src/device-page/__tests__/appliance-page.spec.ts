@@ -53,6 +53,22 @@ describe('the page of a dishwasher', () => {
     expect([...view('dishDoorOpen').held]).toEqual(['cycle.start'])
   })
 
+  it('has one solid button, the one that starts or goes on; none with a fault', () => {
+    const solid = (name: KindSample): readonly string[] => {
+      const page = view(name)
+      return [...(page.power?.solid === true ? ['power'] : []), ...page.actions.flatMap((r) => r.actions).filter((a) => a.emphasis === 'primary').map((a) => a.id)]
+    }
+    expect(solid('dish')).toEqual(['cycle.start'])
+    expect(solid('dishPaused')).toEqual(['cycle.resume'])
+    expect(solid('dishRuns')).toEqual([])
+    expect(solid('dishFault')).toEqual([])
+    expect(view('dishFault')).toMatchObject({ tone: 'danger', faulty: true, power: { on: true } })
+    expect(solid('washer')).toEqual(['power'])
+    expect(solid('dryer')).toEqual(['power'])
+    // Finished: nothing runs.
+    expect(solid('washerDone')).toEqual([])
+  })
+
   it('says a delayed start and a fault', () => {
     expect(view('dishDelayed').subline).toBe('Starts in 1 h 30')
     expect(view('dishFault').headline).toBe('Water drain blocked')

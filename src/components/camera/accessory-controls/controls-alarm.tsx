@@ -70,7 +70,7 @@ export function AlarmControl({ deviceId, online, extras }: AlarmControlProps) {
               active={state === `armed_${mode}`}
               disabled={!online || armBusy || !model.canArm}
               haptic="action"
-              onPress={() => panel.arm(mode)}
+              onPress={() => void panel.arm(mode)}
             />
           ))}
           <IconButton
@@ -80,7 +80,7 @@ export function AlarmControl({ deviceId, online, extras }: AlarmControlProps) {
             active={state === 'disarmed'}
             disabled={!online || disarmBusy || !model.canDisarm}
             haptic="action"
-            onPress={() => panel.disarm()}
+            onPress={() => void panel.disarm()}
           />
           {extras?.items}
         </IconButtonGroup>

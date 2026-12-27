@@ -5,7 +5,7 @@
  */
 import type { HeroModel } from '@dominevo/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 
 import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
@@ -41,8 +41,14 @@ afterEach(() => {
 })
 
 describe('commands of an appliance', () => {
-  it('starts, and chooses the programme by its key', async () => {
-    open(kindSample('dish'), { 'dishwasher.start': {}, 'dishwasher.setProgram': {} })
+  it('chooses the programme by its key, not by its name', async () => {
+    open(kindSample('dish'), { 'dishwasher.setProgram': {} })
+    fireEvent.click(within(await screen.findByTestId('device-page-appliance.program')).getByText('Auto 45-65'))
+    await waitFor(() => expect(sent('dishwasher.setProgram')).toEqual([{ deviceId: 9200, program: 'Dishcare.Dishwasher.Program.Auto2' }]))
+  })
+
+  it('starts', async () => {
+    open(kindSample('dish'), { 'dishwasher.start': {} })
     await press('cycle.start')
     await waitFor(() => expect(sent('dishwasher.start')).toEqual([{ deviceId: 9200 }]))
   })

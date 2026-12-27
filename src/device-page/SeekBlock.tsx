@@ -38,7 +38,7 @@ export function SeekBlock({ seek, locale, commands, tone, offline }: {
 }): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const { control, playingSince } = seek
+  const { control, movable, playingSince } = seek
   const now = useSecond(playingSince !== null && !offline)
   const [preview, setPreview] = useState<number | null>(null)
   const at = preview ?? positionNow({ position: control.value ?? 0, duration: control.max, playingSince: offline ? null : playingSince }, now)
@@ -55,7 +55,7 @@ export function SeekBlock({ seek, locale, commands, tone, offline }: {
         step={control.step}
         onPreview={setPreview}
         onCommit={(value) => void commands.set(control, value)}
-        disabled={offline || commands.runningId !== null}
+        disabled={!movable || offline || commands.runningId !== null}
         fill={fill}
         testID={`device-page-${control.id}`}
       />

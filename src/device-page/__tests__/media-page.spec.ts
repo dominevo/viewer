@@ -41,11 +41,12 @@ describe('the page of a media player', () => {
     expect(commands(page)).toContain('playback.play')
   })
 
-  it('off, it has its power and nothing that would claim it plays', () => {
+  it('off, it has its power, and its keys and volume take no press', () => {
     const page = view('mediaOff')
     expect(page).toMatchObject({ headline: 'Off', seek: null, power: { on: false } })
-    expect(commands(page)).toEqual([])
-    expect(controls(page).every((id) => page.held.has(id))).toBe(true)
+    expect(commands(page)).toEqual(['playback.play', 'playback.previous', 'playback.next'])
+    expect(controls(page)).toEqual(['volume.level', 'volume.mute', 'source.pick', 'playback.shuffle', 'playback.repeat'])
+    expect([...commands(page), ...controls(page)].every((id) => page.held.has(id))).toBe(true)
   })
 
   it('not read yet is not off: both commands, separate keys, no level', () => {
@@ -64,6 +65,21 @@ describe('the page of a media player', () => {
     expect(value(page, 'source')).toBe('Antenna')
   })
 
+  it('on and saying no more, it plays by its one solid button', () => {
+    const solid = (page: PageView): readonly string[] => [...page.actions.flatMap((r) => r.actions).filter((a) => a.emphasis === 'primary').map((a) => a.id), ...(page.power?.solid === true ? ['power'] : [])]
+    expect(solid(view('mediaOn'))).toEqual(['playback.play'])
+    expect(solid(view('media'))).toEqual(['playback.pause'])
+    expect(solid(view('mediaPaused'))).toEqual(['playback.play'])
+    expect(solid(view('mediaOff'))).toEqual([])
+  })
+
+  it('says where the track is when it cannot be moved', () => {
+    const page = view('mediaReports')
+    expect(page.seek).toBeNull()
+    expect(value(page, 'position')).toBe('1:02 / 3:34')
+    expect(value(view('media'), 'position')).toBeUndefined()
+  })
+
   it('has no key the player does not declare', () => {
     const page = view('mediaPlain')
     expect(commands(page).filter((id) => id !== 'playback.pause')).toEqual([])
@@ -74,8 +90,13 @@ describe('the page of a media player', () => {
   it('offline it keeps no bar, and a person who may only look has no control', () => {
     expect(view('mediaOffline')).toMatchObject({ offline: true, seek: null })
     const page = view('mediaGated')
-    expect(page).toMatchObject({ power: null, seek: null })
+    expect(page).toMatchObject({ power: null, seek: { movable: false, control: { value: 62_000, max: 214_000 } } })
+    expect(page.seek?.playingSince).toBeGreaterThan(0)
     expect([...commands(page), ...controls(page)]).toEqual([])
+    expect(['volume.mute', 'playback.shuffle', 'playback.repeat'].map((key) => value(page, key))).toEqual(['v2.devicePage.off', 'v2.devicePage.off', 'v2.devicePage.off'])
+    // Off, the hub's rows and gates name no shuffle and no repeat; the page still blocks them.
+    const off: HeroModel = Object.assign({}, kindSample('mediaOff'), { gated: kindSample('mediaGated').gated.filter((id) => id !== 'playback') })
+    expect(controls(pageView(withPageParts(off, word), 'en', word))).toEqual([])
     expect(value(page, 'volume')).toBe('35%')
     expect(value(page, 'source')).toBe('Radio')
   })

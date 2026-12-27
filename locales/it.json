@@ -6361,7 +6361,8 @@
         "high": "Raffresca sopra",
         "now": "Ora {{value}}",
         "valve": "Valvola",
-        "startIn": "In quale modalità accendere?"
+        "startIn": "In quale modalità accendere?",
+        "targetHumidity": "Umidità obiettivo"
       },
       "siren": {
         "duration": "Durata",
@@ -6376,10 +6377,14 @@
         "mute": "Muto",
         "source": "Sorgente",
         "repeatAll": "Tutto",
-        "repeatOne": "Uno"
+        "repeatOne": "Uno",
+        "shuffle": "Casuale",
+        "repeat": "Ripeti"
       },
       "alarm": {
-        "code": "Codice della centrale"
+        "code": "Codice della centrale",
+        "notReady": "Non inviato: la centrale non è ancora pronta a ricevere un comando. Riprova tra poco.",
+        "offline": "La centrale non è raggiungibile, quindi non è stata disinserita."
       }
     }
   },

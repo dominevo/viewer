@@ -10,7 +10,6 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Platform, StyleSheet, Text, View, type GestureResponderEvent, type ViewStyle } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import Svg, { Circle, Path } from 'react-native-svg'
-import type { HeroAction } from '@dominevo/types'
 
 import { CatalogIcon } from '../components/CatalogIcon.js'
 import { beginControlDrag, endControlDrag } from '../components/ui/control-drag-lock.js'
@@ -21,12 +20,12 @@ import { useTheme } from '../theme/theme-provider.js'
 import { ICON, SPACING, TABULAR, TYPOGRAPHY } from '../theme/tokens.js'
 import { levelText, stepFrom } from './adjust-model.js'
 import { StepLine } from './Adjustments.js'
-import type { ClimateBand, Scale } from './climate-part.js'
+import { BAND_ID, type BandEnds, type ClimateBand, type Scale } from './climate-part.js'
 import { CommandFailure } from './CommandFailure.js'
 import { arcPath, bandWith, DIAL, dialDrawing, handleUnder, partOfArc, pointAt, valueUnder } from './dial-model.js'
 import { PageCard } from './PageCard.js'
 import { TARGET_ID } from './page-compose.js'
-import { BAND_ID, type ClimateView } from './page-model.js'
+import type { ClimateView } from './page-model.js'
 import type { PageCommands } from './use-page-commands.js'
 
 const DEGREES = '°'
@@ -39,6 +38,8 @@ const HANDLE = 9
 /** On the screen: a finger is wider than the handle. */
 const REACH = 28
 const BOX = 220
+/** The arc is open at the bottom: under its handles the drawing has nothing, and the card does not keep that room. */
+const DRAWN = 128
 
 interface Handle {
   readonly end: 'target' | 'low' | 'high'
@@ -72,11 +73,9 @@ export function ClimateDial({ view, icon, locale, commands, tone, offline, held 
   const shownAim = moved?.end === 'target' ? moved.value : aim
   const handles: readonly Handle[] = ends !== null ? [{ end: 'low', value: ends.low }, { end: 'high', value: ends.high }] : shownAim === null ? [] : [{ end: 'target', value: shownAim }]
 
-  const sendBand = (from: ClimateBand, next: { readonly low: number; readonly high: number }): void => {
+  const sendBand = (from: ClimateBand, next: BandEnds): void => {
     if (from.call === null || (next.low === from.low && next.high === from.high)) return
-    const word = t('v2.devicePage.climate.range')
-    const action: HeroAction = { id: BAND_ID, label: { en: word, it: word }, icon: 'thermometer', call: { ...from.call, args: { ...from.call.args, [from.lowArg]: next.low, [from.highArg]: next.high } }, emphasis: 'normal', confirm: null }
-    void commands.run(BAND_ID, action)
+    void commands.setBand(t('v2.devicePage.climate.range'), { ...from.call, args: { ...from.call.args, [from.lowArg]: next.low, [from.highArg]: next.high } }, next)
   }
   const commit = (handle: Handle): void => {
     if (handle.end === 'target') {
@@ -101,7 +100,7 @@ export function ClimateDial({ view, icon, locale, commands, tone, offline, held 
   return (
     <PageCard testID="device-page-climate">
       <View style={styles.box} {...touch.handlers} onLayout={touch.onLayout} testID="device-page-dial">
-        <Svg width="100%" height="100%" viewBox={`0 0 ${DIAL.size} ${DIAL.size}`} style={styles.inert}>
+        <Svg width="100%" height="100%" viewBox={`0 0 ${DIAL.size} ${DRAWN}`} style={styles.inert}>
           <Path d={arcPath(0, 1) ?? ''} stroke={colors.border} strokeWidth={TRACK} fill="none" />
           {thin ? <Path d={arcPath(0, 1) ?? ''} stroke={paint} strokeWidth={RING} fill="none" /> : null}
           {stretch === null ? null : <Path d={stretch} stroke={paint} strokeWidth={TRACK} fill="none" />}
@@ -210,9 +209,9 @@ function useDialTouch({ handles, scale, enabled, onMove, onCommit }: DialTouch) 
 const WEB: ViewStyle & { readonly userSelect?: 'none' } = Platform.OS === 'web' ? { userSelect: 'none' } : {}
 
 const styles = StyleSheet.create({
-  box: { width: BOX, height: BOX, alignSelf: 'center', ...WEB },
+  box: { width: BOX, height: (BOX * DRAWN) / DIAL.size, alignSelf: 'center', ...WEB },
   inert: { pointerEvents: 'none' },
-  centre: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', gap: SPACING.xs },
+  centre: { position: 'absolute', top: 0, right: 0, left: 0, height: BOX, alignItems: 'center', justifyContent: 'center', gap: SPACING.xs },
   large: { fontSize: TYPOGRAPHY.size.xxl, fontWeight: TYPOGRAPHY.weight.bold },
   small: { fontSize: TYPOGRAPHY.size.sm },
   humidity: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },

@@ -6361,7 +6361,8 @@
         "high": "Cool above",
         "now": "Now {{value}}",
         "valve": "Valve",
-        "startIn": "Turn on in which mode?"
+        "startIn": "Turn on in which mode?",
+        "targetHumidity": "Target humidity"
       },
       "siren": {
         "duration": "Duration",
@@ -6376,10 +6377,14 @@
         "mute": "Mute",
         "source": "Source",
         "repeatAll": "All",
-        "repeatOne": "One"
+        "repeatOne": "One",
+        "shuffle": "Shuffle",
+        "repeat": "Repeat"
       },
       "alarm": {
-        "code": "Panel code"
+        "code": "Panel code",
+        "notReady": "Not sent: the panel is not ready to take a command yet. Try again in a moment.",
+        "offline": "The panel cannot be reached, so it was not disarmed."
       }
     }
   },

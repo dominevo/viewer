@@ -53,6 +53,31 @@ describe('commands of a thermostat', () => {
     await waitFor(() => expect(sent('climateControl.setTargetRange')).toEqual([{ deviceId: 9183, targetLow: 20, targetHigh: 23.5 }]))
   })
 
+  it('a band that was just sent is where the next step starts', async () => {
+    // The device goes on reporting 24.
+    open(kindSample('climateBand'), { 'climateControl.setTargetRange': {} })
+    await press('climate.band.high-down')
+    await waitFor(() => expect(sent('climateControl.setTargetRange')).toHaveLength(1))
+    await waitFor(() => expect(inert('climate.band.high-down')).toBe(false))
+    expect(screen.getByText('23.5°')).toBeTruthy()
+    await press('climate.band.high-down')
+    await waitFor(() => expect(sent('climateControl.setTargetRange')).toEqual([
+      { deviceId: 9183, targetLow: 20, targetHigh: 23.5 },
+      { deviceId: 9183, targetLow: 20, targetHigh: 23 },
+    ]))
+    // The other end goes with what was sent of this one.
+    await waitFor(() => expect(inert('climate.band.low-up')).toBe(false))
+    await press('climate.band.low-up')
+    await waitFor(() => expect(sent('climateControl.setTargetRange')).toContainEqual({ deviceId: 9183, targetLow: 20.5, targetHigh: 23 }))
+  })
+
+  it('a refused band goes back to the device’s own', async () => {
+    open(kindSample('climateBand'), { 'climateControl.setTargetRange': () => { throw new Error('compressor locked') } })
+    await press('climate.band.high-down')
+    expect(await screen.findByText(/compressor locked/)).toBeTruthy()
+    expect(screen.getByText('24°')).toBeTruthy()
+  })
+
   it('returns to the mode it remembers at once, and asks which when it remembers none', async () => {
     open(kindSample('climateOff'), { 'climateControl.setMode': {} })
     await press('own-power.on')

@@ -18,6 +18,7 @@ import { heroLocale, heroText } from '../hero/hero-view.js'
 import { useHeroCaller } from '../hero/use-hero.js'
 import { log } from '../lib/logger.js'
 import { commandRule, type CommandedCall } from './command-safety.js'
+import { BAND_ID, type BandEnds } from './climate-part.js'
 import { callWithValue, type ValueControl } from './hero-args.js'
 import { asReported } from './page-compose.js'
 import type { Reading } from './page-parts.js'
@@ -36,6 +37,8 @@ export interface PageCommands {
   /** `linked`: a link asked for it, so the person is always asked. */
   readonly run: (id: string, action: HeroAction, linked?: boolean) => Promise<void>
   readonly set: (control: ValueControl, value: string | number) => Promise<void>
+  /** The two setpoints of a climate device, sent by one `call` and held like any other value. */
+  readonly setBand: (label: string, call: HeroCall, ends: BandEnds) => Promise<void>
   /** Whether a command this sender does not send itself (the timer's) may go: asks where it has to. */
   readonly allow: (label: string, call: CommandedCall) => Promise<boolean>
   /** Reads the device again, after a command this sender did not send itself. */
@@ -197,6 +200,16 @@ export function usePageCommands({ model, name, reading = null, active }: PageCom
     [ask, locale, questionOf, reading, send, t],
   )
 
+  const setBand = useCallback(
+    async (label: string, call: HeroCall, ends: BandEnds): Promise<void> => {
+      const question = questionOf({ label, call, confirm: null, linked: false, yes: t(CONFIRM_KEYS.press.action) })
+      if (question !== null && !(await ask(question))) return
+      fireControlHaptic('tap')
+      await send(BAND_ID, call, { id: BAND_ID, value: ends, at: 'once' })
+    },
+    [ask, questionOf, send, t],
+  )
+
   const allow = useCallback(
     async (label: string, call: CommandedCall): Promise<boolean> => {
       const question = questionOf({ label, call, confirm: null, linked: false, yes: t(CONFIRM_KEYS.press.action) })
@@ -206,5 +219,5 @@ export function usePageCommands({ model, name, reading = null, active }: PageCom
   )
 
   const shown = useMemo(() => withSentValues(model, sent), [model, sent])
-  return { runningId, failed: error !== null && lastId !== null ? { id: lastId, reason: error } : null, shown, run, set, allow, refresh }
+  return { runningId, failed: error !== null && lastId !== null ? { id: lastId, reason: error } : null, shown, run, set, setBand, allow, refresh }
 }

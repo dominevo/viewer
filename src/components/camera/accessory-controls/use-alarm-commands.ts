@@ -37,9 +37,11 @@ export interface AlarmCommands {
   readonly busy: boolean
   /** Why the last command did not go through, on either path. */
   readonly problems: readonly string[]
-  readonly arm: (mode: AlarmArmMode, code?: string | null) => void
+  /** `false` = nothing was sent: it is not known which way it goes, or one is still on its way. */
+  readonly arm: (mode: AlarmArmMode, code?: string | null) => boolean
   readonly armAnyway: (refusalId: string) => void
-  readonly disarm: (code?: string | null) => void
+  /** `false` = nothing was sent: one is still on its way. */
+  readonly disarm: (code?: string | null) => boolean
 }
 
 /** `onSettled`: a command was answered, whatever the answer. */
@@ -97,14 +99,15 @@ export function useAlarmCommands(deviceId: number, online: boolean, onSettled?: 
     onSettled: settleArm,
   }
 
-  const arm = (mode: AlarmArmMode, code: string | null = null): void => {
-    if (model.armPath === null || !claim(armInFlight)) return
+  const arm = (mode: AlarmArmMode, code: string | null = null): boolean => {
+    if (model.armPath === null || !claim(armInFlight)) return false
     // Only the cap takes a code.
     if (model.armPath === 'nc' && code === null) {
       ncArm.mutate(mode, armHandlers)
-      return
+      return true
     }
     void armMutator.run('alarmPanel', 'arm', code === null ? { mode } : { mode, code }).then(settleArm)
+    return true
   }
 
   const armAnyway = (refusalId: string): void => {
@@ -112,14 +115,15 @@ export function useAlarmCommands(deviceId: number, online: boolean, onSettled?: 
     ncArmAnyway.mutate(refusalId, armHandlers)
   }
 
-  const disarm = (code: string | null = null): void => {
-    if (!claim(disarmInFlight)) return
+  const disarm = (code: string | null = null): boolean => {
+    if (!claim(disarmInFlight)) return false
     setLast(null)
     if (model.disarmPath === 'nc' && code === null) {
       ncDisarm.mutate(undefined, { onError: setNcError, onSettled: settleDisarm })
-      return
+      return true
     }
     void disarmMutator.run('alarmPanel', 'disarm', code === null ? {} : { code }).then(settleDisarm)
+    return true
   }
 
   const disarmBusy = disarmMutator.pending || ncDisarm.isPending

@@ -11,6 +11,7 @@ import React from 'react'
 import { armDeviceCardConfirm, dropDeviceCard, presentDeviceCard } from '../../device-embed/device-card-session.js'
 import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
 import { hubCalls, type HubResponses } from '../../testing/hub-stub.js'
+import { emitAppState } from '../../testing/app-state-control.js'
 import { mountScreen } from '../../testing/mount.js'
 import { kindSample, type KindSample } from '../fixtures/kind-models.js'
 import { nativePageCovers } from '../native-page.js'
@@ -25,14 +26,23 @@ vi.mock('react-native-webview', async () => {
 })
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
 
+let verdict: 'pending' | null = null
+vi.mock('../../data/use-me.js', async (original) => {
+  const real = await original<typeof import('../../data/use-me.js')>()
+  return { ...real, useAdminVerdict: () => { const asked = real.useAdminVerdict(); return verdict ?? asked } }
+})
+
 const word = (key: string): string => key
 const view = (name: KindSample): PageView => pageView(withPageParts(kindSample(name), word), 'en', word)
 
 const CODE = '4821'
 let show: (active: boolean) => void = () => undefined
+let rerender: (next: typeof verdict) => void = () => undefined
 function Host({ model }: { readonly model: HeroModel }): React.ReactElement {
   const [active, setActive] = React.useState(true)
+  const [, setTurn] = React.useState(0)
   show = (next) => act(() => setActive(next))
+  rerender = (next) => act(() => { verdict = next; setTurn((turn) => turn + 1) })
   return React.createElement(DeviceDetailBody, { deviceId: model.deviceId, deviceName: model.name, active })
 }
 function open(name: KindSample, hub: HubResponses = {}): void {
@@ -61,6 +71,7 @@ const settle = (): Promise<void> => act(async () => new Promise((done) => setTim
 
 afterEach(() => {
   cleanup()
+  verdict = null
   dropDeviceCard()
   vi.restoreAllMocks()
 })
@@ -181,6 +192,35 @@ describe('commands of an alarm panel', () => {
     expect(sent('disarm')).toEqual([])
   })
 
+  it('the code is gone when the app goes to the background', async () => {
+    open('alarmArmedCode')
+    await press('alarm.disarm')
+    await type(CODE)
+    act(() => emitAppState('background'))
+    expect(screen.queryByTestId('device-page-alarm-code')).toBeNull()
+    act(() => emitAppState('active'))
+    await press('alarm.disarm')
+    expect(await screen.findByTestId('device-page-alarm-code')).toHaveProperty('value', '')
+    expect(sent('disarm')).toEqual([])
+  })
+
+  it('an arm that cannot go yet says so and keeps the code', async () => {
+    open('alarmCode')
+    await press('alarm.arm.away')
+    await type(CODE)
+    // Who this person is is asked again: which way an arm goes is not known.
+    rerender('pending')
+    fireEvent.click(at('alarm-submit'))
+    expect((await screen.findByTestId('device-page-alarm-notice')).textContent).toContain('Not sent')
+    expect(at('alarm-code')).toHaveProperty('value', CODE)
+    expect(sent('arm')).toEqual([])
+    rerender(null)
+    fireEvent.click(at('alarm-submit'))
+    await waitFor(() => expect(sent('arm')).toEqual([{ deviceId: kindSample('alarmCode').deviceId, mode: 'away', code: CODE }]))
+    expect(screen.queryByTestId('device-page-alarm-code')).toBeNull()
+    expect(screen.queryByTestId('device-page-alarm-notice')).toBeNull()
+  })
+
   it('the code reaches the command and nothing else: no log, no storage', async () => {
     const lines: unknown[] = []
     for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void lines.push(args))
@@ -204,6 +244,17 @@ describe('commands of an alarm panel', () => {
       armDeviceCardConfirm(9241, 'disarm')
     })
     await screen.findByText('Disarm: Sample alarm')
+    expect(sent('disarm')).toEqual([])
+  })
+
+  it('a link that asks to disarm a panel that cannot be reached says why nothing happened', async () => {
+    open('alarmOffline')
+    await screen.findByTestId('device-page-alarm')
+    act(() => {
+      presentDeviceCard({ deviceId: 9247, deviceName: 'Sample alarm', deviceType: 'alarm-panel' })
+      armDeviceCardConfirm(9247, 'disarm')
+    })
+    expect((await screen.findByTestId('device-page-alarm-notice')).textContent).toContain('cannot be reached')
     expect(sent('disarm')).toEqual([])
   })
 

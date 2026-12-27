@@ -64,7 +64,7 @@ export function PowerButtons({ power, timerDeviceId, locale, commands, tone, off
   return (
     <View style={styles.block}>
       <View style={styles.line}>
-        {shown.map((action) => button(action, power?.on === true))}
+        {shown.map((action) => button(action, power?.solid === true))}
         {timerDeviceId === null ? null : <TimerButton deviceId={timerDeviceId} online={!offline} commands={commands} ownLine={shown.length > 1} />}
       </View>
       {power === null || power.starts.length === 0 ? null : (

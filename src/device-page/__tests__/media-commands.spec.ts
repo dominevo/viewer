@@ -71,6 +71,15 @@ describe('commands of a media player', () => {
     expect(screen.getByTestId('device-page-seek-at').textContent).toBe('1:02')
   })
 
+  it('shows a person who may only look where the track is, and moves nothing', async () => {
+    open(kindSample('mediaGated'), { 'mediaPlayer.seek': null })
+    const bar = await screen.findByTestId('device-page-track.position')
+    expect(bar.getAttribute('tabindex')).toBe('-1')
+    fireEvent.keyDown(bar, { key: 'ArrowRight' })
+    expect(sent('mediaPlayer.seek')).toEqual([])
+    expect(screen.getByTestId('device-page-seek-at').textContent).toMatch(/^1:0/)
+  })
+
   it('has no key for what the player does not take', async () => {
     open(kindSample('mediaPlain'))
     await screen.findByTestId('device-page')

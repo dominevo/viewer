@@ -133,7 +133,7 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
       )}
       {view.alarm === null ? null : <AlarmBlock {...shared} deviceId={deviceId} alarm={view.alarm} active={active} disarmAsked={disarmAsked} />}
       {view.siren === null ? null : <SirenBlock {...shared} held={held} siren={view.siren} />}
-      {view.adjustments.length === 0 ? null : <Adjustments {...shared} held={held} lit={view.lit} blocks={view.adjustments} />}
+      {view.adjustments.length === 0 ? null : <Adjustments {...shared} held={held} lit={view.lit && !view.faulty} blocks={view.adjustments} />}
       {view.swatches.length === 0 ? null : <ColorSwatches {...shared} held={held} swatches={view.swatches} />}
       {view.axes.length === 0 ? null : <FanAxes {...shared} held={held} axes={view.axes} />}
       {model.consumption === null ? null : <ConsumptionCard consumption={model.consumption} locale={locale} now={now} />}

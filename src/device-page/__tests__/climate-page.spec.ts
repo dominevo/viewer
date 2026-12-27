@@ -6,7 +6,8 @@ import { arcPath, bandWith, dialDrawing, handleUnder, pointAt, valueUnder } from
 import { kindSample, type KindSample } from '../fixtures/kind-models.js'
 import { nativePageCovers } from '../native-page.js'
 import { withPageParts } from '../page-compose.js'
-import { BAND_ID, pageView, type PageView } from '../page-model.js'
+import { BAND_ID } from '../climate-part.js'
+import { pageView, type PageView } from '../page-model.js'
 
 const word = (key: string): string => key
 const view = (name: KindSample): PageView => pageView(withPageParts(kindSample(name), word), 'en', word)
@@ -39,6 +40,17 @@ describe('the page of a thermostat', () => {
     expect(view('climateOff')).toMatchObject({ tone: 'muted', lit: false })
   })
 
+  it('says the humidity it aims for beside what it does', () => {
+    expect(view('climateHumidity').subline).toBe('Heating · v2.devicePage.climate.targetHumidity 55%')
+  })
+
+  it('turning off is the solid button only while the device is lit', () => {
+    expect(view('climate').power).toMatchObject({ on: true, solid: true })
+    expect(view('climateWaits').power).toMatchObject({ on: true, solid: false })
+    const faulty: HeroModel = Object.assign({}, kindSample('climate'), { faults: [{ label: { en: 'Fan stuck', it: 'Ventola ferma' } }] })
+    expect(pageView(withPageParts(faulty, word), 'en', word)).toMatchObject({ problem: 'Fan stuck', faulty: true, power: { solid: false } })
+  })
+
   it('off holds everything but the mode, which starts it', () => {
     const { held } = view('climateOff')
     expect(held.has('climate.mode')).toBe(false)
@@ -64,6 +76,12 @@ describe('the page of a thermostat', () => {
 
   it('a person who may only look has the values and no control', () => {
     const page = view('climateGated')
+    expect(page.values.map((v) => ['text' in v.label ? v.label.text : v.label.key, v.value])).toEqual([
+      ['Preset', 'Eco'],
+      ['Fan', 'Auto'],
+      ['Swing vertical', 'v2.devicePage.on'],
+      ['Swing horizontal', 'v2.devicePage.off'],
+    ])
     expect(page).toMatchObject({ power: null, adjustments: [], climate: { target: null, bandSettable: false, part: { target: { value: 22 } } } })
   })
 

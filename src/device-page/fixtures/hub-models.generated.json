@@ -2832,6 +2832,57 @@
        "args": {}
       },
       "valueArg": "source"
+     },
+     "shuffle": {
+      "on": false,
+      "turnOn": {
+       "id": "playback.shuffle.on",
+       "label": {
+        "en": "Shuffle on",
+        "it": "Casuale attivo"
+       },
+       "icon": "shuffle",
+       "call": {
+        "cap": "media-player",
+        "method": "setShuffle",
+        "args": {
+         "shuffle": true
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "playback.shuffle.off",
+       "label": {
+        "en": "Shuffle off",
+        "it": "Casuale disattivo"
+       },
+       "icon": "shuffle",
+       "call": {
+        "cap": "media-player",
+        "method": "setShuffle",
+        "args": {
+         "shuffle": false
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     },
+     "repeat": {
+      "current": "off",
+      "options": [
+       "off",
+       "all",
+       "one"
+      ],
+      "call": {
+       "cap": "media-player",
+       "method": "setRepeat",
+       "args": {}
+      },
+      "valueArg": "repeat"
      }
     }
    },
@@ -3388,6 +3439,57 @@
        "args": {}
       },
       "valueArg": "source"
+     },
+     "shuffle": {
+      "on": false,
+      "turnOn": {
+       "id": "playback.shuffle.on",
+       "label": {
+        "en": "Shuffle on",
+        "it": "Casuale attivo"
+       },
+       "icon": "shuffle",
+       "call": {
+        "cap": "media-player",
+        "method": "setShuffle",
+        "args": {
+         "shuffle": true
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "playback.shuffle.off",
+       "label": {
+        "en": "Shuffle off",
+        "it": "Casuale disattivo"
+       },
+       "icon": "shuffle",
+       "call": {
+        "cap": "media-player",
+        "method": "setShuffle",
+        "args": {
+         "shuffle": false
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     },
+     "repeat": {
+      "current": "off",
+      "options": [
+       "off",
+       "all",
+       "one"
+      ],
+      "call": {
+       "cap": "media-player",
+       "method": "setRepeat",
+       "args": {}
+      },
+      "valueArg": "repeat"
      }
     }
    },
@@ -3525,9 +3627,172 @@
      "track": null,
      "artist": null,
      "seek": null,
-     "transport": [],
-     "volume": null,
-     "source": null
+     "transport": [
+      {
+       "id": "playback.previous",
+       "label": {
+        "en": "Previous",
+        "it": "Precedente"
+       },
+       "icon": "skip-back",
+       "call": {
+        "cap": "media-player",
+        "method": "previous",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "playback.play",
+       "label": {
+        "en": "Play",
+        "it": "Riproduci"
+       },
+       "icon": "play",
+       "call": {
+        "cap": "media-player",
+        "method": "play",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "playback.next",
+       "label": {
+        "en": "Next",
+        "it": "Successivo"
+       },
+       "icon": "skip-forward",
+       "call": {
+        "cap": "media-player",
+        "method": "next",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     ],
+     "volume": {
+      "level": 35,
+      "set": {
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "call": {
+        "cap": "media-player",
+        "method": "setVolume",
+        "args": {}
+       },
+       "valueArg": "volumeLevel"
+      },
+      "down": null,
+      "up": null,
+      "mute": {
+       "reads": true,
+       "on": false,
+       "turnOn": {
+        "id": "volume.mute",
+        "label": {
+         "en": "Mute",
+         "it": "Muto"
+        },
+        "icon": "volume-x",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "volume.unmute",
+        "label": {
+         "en": "Unmute",
+         "it": "Riattiva"
+        },
+        "icon": "volume-2",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     },
+     "source": {
+      "current": "Radio",
+      "options": [
+       "Radio",
+       "Bluetooth",
+       "Line in"
+      ],
+      "call": {
+       "cap": "media-player",
+       "method": "selectSource",
+       "args": {}
+      },
+      "valueArg": "source"
+     },
+     "shuffle": {
+      "on": false,
+      "turnOn": {
+       "id": "playback.shuffle.on",
+       "label": {
+        "en": "Shuffle on",
+        "it": "Casuale attivo"
+       },
+       "icon": "shuffle",
+       "call": {
+        "cap": "media-player",
+        "method": "setShuffle",
+        "args": {
+         "shuffle": true
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "playback.shuffle.off",
+       "label": {
+        "en": "Shuffle off",
+        "it": "Casuale disattivo"
+       },
+       "icon": "shuffle",
+       "call": {
+        "cap": "media-player",
+        "method": "setShuffle",
+        "args": {
+         "shuffle": false
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     },
+     "repeat": {
+      "current": "off",
+      "options": [
+       "off",
+       "all",
+       "one"
+      ],
+      "call": {
+       "cap": "media-player",
+       "method": "setRepeat",
+       "args": {}
+      },
+      "valueArg": "repeat"
+     }
     }
    },
    "gated": [],
@@ -3774,7 +4039,9 @@
        }
       }
      },
-     "source": null
+     "source": null,
+     "shuffle": null,
+     "repeat": null
     }
    },
    "gated": [],
@@ -4046,7 +4313,38 @@
      "track": "News 7",
      "artist": null,
      "seek": null,
-     "transport": [],
+     "transport": [
+      {
+       "id": "playback.play",
+       "label": {
+        "en": "Play",
+        "it": "Riproduci"
+       },
+       "icon": "play",
+       "call": {
+        "cap": "media-player",
+        "method": "play",
+        "args": {}
+       },
+       "emphasis": "primary",
+       "confirm": null
+      },
+      {
+       "id": "playback.pause",
+       "label": {
+        "en": "Pause",
+        "it": "Pausa"
+       },
+       "icon": "pause",
+       "call": {
+        "cap": "media-player",
+        "method": "pause",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     ],
      "volume": {
       "level": null,
       "set": null,
@@ -4124,7 +4422,9 @@
       "options": [],
       "call": null,
       "valueArg": "source"
-     }
+     },
+     "shuffle": null,
+     "repeat": null
     }
    },
    "gated": [],
@@ -4159,6 +4459,342 @@
     },
     {
      "partId": "channel",
+     "cap": "media-player"
+    },
+    {
+     "partId": "source",
+     "cap": "media-player"
+    }
+   ]
+  },
+  "mediaOn": {
+   "deviceId": 9228,
+   "type": "media-player",
+   "role": null,
+   "name": "Sample speaker",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "media",
+    "state": "paused"
+   },
+   "look": {
+    "icon": "tv",
+    "tone": "muted",
+    "background": "glow",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "tv",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "media": {
+     "phase": "on",
+     "title": {
+      "en": "On",
+      "it": "Acceso"
+     },
+     "since": null,
+     "track": null,
+     "artist": null,
+     "seek": null,
+     "transport": [
+      {
+       "id": "playback.play",
+       "label": {
+        "en": "Play",
+        "it": "Riproduci"
+       },
+       "icon": "play",
+       "call": {
+        "cap": "media-player",
+        "method": "play",
+        "args": {}
+       },
+       "emphasis": "primary",
+       "confirm": null
+      },
+      {
+       "id": "playback.pause",
+       "label": {
+        "en": "Pause",
+        "it": "Pausa"
+       },
+       "icon": "pause",
+       "call": {
+        "cap": "media-player",
+        "method": "pause",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     ],
+     "volume": null,
+     "source": null,
+     "shuffle": null,
+     "repeat": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "media-player"
+    },
+    {
+     "partId": "scene",
+     "cap": "media-player"
+    }
+   ]
+  },
+  "mediaReports": {
+   "deviceId": 9229,
+   "type": "media-player",
+   "role": null,
+   "name": "Sample speaker",
+   "state": "idle",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "media",
+    "state": "paused"
+   },
+   "look": {
+    "icon": "tv",
+    "tone": "muted",
+    "background": "glow",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "tv",
+    "mode": "paused",
+    "level": 0.35
+   },
+   "facts": [
+    {
+     "id": "source",
+     "icon": "radio",
+     "text": {
+      "en": "Radio",
+      "it": "Radio"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "volume",
+     "icon": "volume-2",
+     "text": {
+      "en": "35%",
+      "it": "35%"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "progress",
+     "icon": "activity",
+     "text": {
+      "en": "1:02 / 3:34",
+      "it": "1:02 / 3:34"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "label": {
+       "en": "Track",
+       "it": "Brano"
+      },
+      "value": {
+       "en": "Night train",
+       "it": "Night train"
+      }
+     },
+     {
+      "label": {
+       "en": "Source",
+       "it": "Sorgente"
+      },
+      "value": {
+       "en": "Radio",
+       "it": "Radio"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "volume.level",
+      "label": {
+       "en": "Volume",
+       "it": "Volume"
+      },
+      "value": {
+       "en": "35%",
+       "it": "35%"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Idle",
+    "it": "Inattivo"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "now-playing",
+     "icon": "music",
+     "status": {
+      "en": "Night train — The Sample Band",
+      "it": "Night train — The Sample Band"
+     },
+     "controls": []
+    },
+    {
+     "id": "playback",
+     "placement": "scene",
+     "icon": "play",
+     "status": null,
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "playback.play",
+        "label": {
+         "en": "Play",
+         "it": "Riproduci"
+        },
+        "icon": "play",
+        "call": {
+         "cap": "media-player",
+         "method": "play",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "source",
+     "icon": "radio",
+     "status": {
+      "en": "Radio",
+      "it": "Radio"
+     },
+     "controls": []
+    }
+   ],
+   "page": {
+    "media": {
+     "phase": "on",
+     "title": {
+      "en": "Paused",
+      "it": "In pausa"
+     },
+     "since": null,
+     "track": "Night train",
+     "artist": "The Sample Band",
+     "seek": null,
+     "transport": [
+      {
+       "id": "playback.play",
+       "label": {
+        "en": "Play",
+        "it": "Riproduci"
+       },
+       "icon": "play",
+       "call": {
+        "cap": "media-player",
+        "method": "play",
+        "args": {}
+       },
+       "emphasis": "primary",
+       "confirm": null
+      }
+     ],
+     "volume": null,
+     "source": {
+      "current": "Radio",
+      "options": [],
+      "call": null,
+      "valueArg": "source"
+     },
+     "shuffle": null,
+     "repeat": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "media-player"
+    },
+    {
+     "partId": "facts",
+     "cap": "media-player"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "media-player"
+    },
+    {
+     "partId": "scene",
+     "cap": "media-player"
+    },
+    {
+     "partId": "now-playing",
+     "cap": "media-player"
+    },
+    {
+     "partId": "playback",
      "cap": "media-player"
     },
     {
@@ -4272,7 +4908,9 @@
       }
      ],
      "volume": null,
-     "source": null
+     "source": null,
+     "shuffle": null,
+     "repeat": null
     }
    },
    "gated": [],
@@ -4804,6 +5442,57 @@
        "args": {}
       },
       "valueArg": "source"
+     },
+     "shuffle": {
+      "on": false,
+      "turnOn": {
+       "id": "playback.shuffle.on",
+       "label": {
+        "en": "Shuffle on",
+        "it": "Casuale attivo"
+       },
+       "icon": "shuffle",
+       "call": {
+        "cap": "media-player",
+        "method": "setShuffle",
+        "args": {
+         "shuffle": true
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "playback.shuffle.off",
+       "label": {
+        "en": "Shuffle off",
+        "it": "Casuale disattivo"
+       },
+       "icon": "shuffle",
+       "call": {
+        "cap": "media-player",
+        "method": "setShuffle",
+        "args": {
+         "shuffle": false
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     },
+     "repeat": {
+      "current": "off",
+      "options": [
+       "off",
+       "all",
+       "one"
+      ],
+      "call": {
+       "cap": "media-player",
+       "method": "setRepeat",
+       "args": {}
+      },
+      "valueArg": "repeat"
      }
     }
    },
@@ -5360,6 +6049,57 @@
        "args": {}
       },
       "valueArg": "source"
+     },
+     "shuffle": {
+      "on": false,
+      "turnOn": {
+       "id": "playback.shuffle.on",
+       "label": {
+        "en": "Shuffle on",
+        "it": "Casuale attivo"
+       },
+       "icon": "shuffle",
+       "call": {
+        "cap": "media-player",
+        "method": "setShuffle",
+        "args": {
+         "shuffle": true
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "playback.shuffle.off",
+       "label": {
+        "en": "Shuffle off",
+        "it": "Casuale disattivo"
+       },
+       "icon": "shuffle",
+       "call": {
+        "cap": "media-player",
+        "method": "setShuffle",
+        "args": {
+         "shuffle": false
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     },
+     "repeat": {
+      "current": "off",
+      "options": [
+       "off",
+       "all",
+       "one"
+      ],
+      "call": {
+       "cap": "media-player",
+       "method": "setRepeat",
+       "args": {}
+      },
+      "valueArg": "repeat"
      }
     }
    },
@@ -9759,6 +10499,7 @@
      },
      "current": 19.5,
      "humidity": 48,
+     "targetHumidity": null,
      "dial": "stretch",
      "works": true,
      "target": {
@@ -10206,6 +10947,7 @@
      },
      "current": 21.5,
      "humidity": 48,
+     "targetHumidity": null,
      "dial": "stretch",
      "works": false,
      "target": {
@@ -10653,6 +11395,7 @@
      },
      "current": 27,
      "humidity": 48,
+     "targetHumidity": null,
      "dial": "stretch",
      "works": true,
      "target": {
@@ -11064,6 +11807,7 @@
      },
      "current": 25.5,
      "humidity": 48,
+     "targetHumidity": null,
      "dial": "stretch",
      "works": true,
      "target": null,
@@ -11115,6 +11859,463 @@
     },
     {
      "partId": "climate-fan",
+     "cap": "climate-control"
+    }
+   ]
+  },
+  "climateHumidity": {
+   "deviceId": 9191,
+   "type": "climate",
+   "role": null,
+   "name": "Sample thermostat",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "climate",
+    "state": "heat"
+   },
+   "thermal": {
+    "current": 19.5,
+    "target": 22,
+    "targetRange": null
+   },
+   "look": {
+    "icon": "flame",
+    "tone": "heat",
+    "background": "heat-rise",
+    "animation": "none"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "heat-rise",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "thermostat",
+    "mode": "heat",
+    "level": 0.6521739130434783
+   },
+   "facts": [
+    {
+     "id": "climate",
+     "icon": "thermometer",
+     "text": {
+      "en": "22° (19.5°)",
+      "it": "22° (19,5°)"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "→ 55%",
+      "it": "→ 55%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Indoor",
+       "it": "In casa"
+      },
+      "value": {
+       "en": "19.5°",
+       "it": "19,5°"
+      }
+     },
+     {
+      "id": "humidity",
+      "label": {
+       "en": "Humidity",
+       "it": "Umidità"
+      },
+      "value": {
+       "en": "48%",
+       "it": "48%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Heating",
+    "it": "Riscalda"
+   },
+   "caption": {
+    "en": "Heating · fan Auto",
+    "it": "Riscalda · ventola Auto"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "climate-control",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "heat"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "off"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "climate-mode",
+     "icon": "thermometer",
+     "status": {
+      "en": "Heating",
+      "it": "Riscalda"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.mode",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "heat",
+       "options": [
+        "heat",
+        "cool",
+        "auto",
+        "dry",
+        "fan_only",
+        "off"
+       ],
+       "optionLabels": {
+        "off": {
+         "en": "Off",
+         "it": "Spento"
+        },
+        "heat": {
+         "en": "Heat",
+         "it": "Caldo"
+        },
+        "cool": {
+         "en": "Cool",
+         "it": "Freddo"
+        },
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "dry": {
+         "en": "Dry",
+         "it": "Deum."
+        },
+        "fan_only": {
+         "en": "Fan",
+         "it": "Vent."
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {}
+       },
+       "valueArg": "mode"
+      },
+      {
+       "kind": "picker",
+       "id": "climate.preset",
+       "label": {
+        "en": "Preset",
+        "it": "Preset"
+       },
+       "current": "eco",
+       "options": [
+        "eco",
+        "away",
+        "sleep"
+       ],
+       "call": {
+        "cap": "climate-control",
+        "method": "setPreset",
+        "args": {}
+       },
+       "valueArg": "preset"
+      }
+     ]
+    },
+    {
+     "id": "climate-fan",
+     "icon": "fan",
+     "status": {
+      "en": "auto",
+      "it": "auto"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.fan",
+       "label": {
+        "en": "Fan",
+        "it": "Ventola"
+       },
+       "current": "auto",
+       "options": [
+        "auto",
+        "low",
+        "medium",
+        "high"
+       ],
+       "optionLabels": {
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "low": {
+         "en": "Low",
+         "it": "Bassa"
+        },
+        "medium": {
+         "en": "Medium",
+         "it": "Media"
+        },
+        "high": {
+         "en": "High",
+         "it": "Alta"
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setFanMode",
+        "args": {}
+       },
+       "valueArg": "fanMode"
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-vertical",
+       "label": {
+        "en": "Swing vertical",
+        "it": "Oscillazione verticale"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "climate.swing-vertical.on",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-vertical.off",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-horizontal",
+       "label": {
+        "en": "Swing horizontal",
+        "it": "Oscillazione orizzontale"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "climate.swing-horizontal.on",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-horizontal.off",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "setpoint",
+     "icon": "thermometer",
+     "status": {
+      "en": "22°",
+      "it": "22°"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "climate.target",
+       "label": {
+        "en": "Target",
+        "it": "Obiettivo"
+       },
+       "value": 22,
+       "min": 7,
+       "max": 30,
+       "step": 0.5,
+       "unit": "°",
+       "call": {
+        "cap": "climate-control",
+        "method": "setTarget",
+        "args": {}
+       },
+       "valueArg": "target"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "climate": {
+     "doing": {
+      "en": "Heating",
+      "it": "Sta riscaldando"
+     },
+     "current": 19.5,
+     "humidity": 48,
+     "targetHumidity": 55,
+     "dial": "stretch",
+     "works": true,
+     "target": {
+      "min": 7,
+      "max": 30,
+      "step": 0.5,
+      "value": 22,
+      "call": {
+       "cap": "climate-control",
+       "method": "setTarget",
+       "args": {}
+      },
+      "valueArg": "target"
+     },
+     "band": null,
+     "valve": null,
+     "startModes": [],
+     "unread": null,
+     "precision": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "own-power",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-mode",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-fan",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "setpoint",
      "cap": "climate-control"
     }
    ]
@@ -11480,6 +12681,7 @@
      },
      "current": 19.5,
      "humidity": 48,
+     "targetHumidity": null,
      "dial": "ring",
      "works": true,
      "target": null,
@@ -11905,6 +13107,7 @@
      "doing": null,
      "current": 19.5,
      "humidity": 48,
+     "targetHumidity": null,
      "dial": "stretch",
      "works": false,
      "target": {
@@ -12345,6 +13548,7 @@
      "doing": null,
      "current": 19.5,
      "humidity": 48,
+     "targetHumidity": null,
      "dial": "stretch",
      "works": false,
      "target": {
@@ -12538,6 +13742,7 @@
      "doing": null,
      "current": null,
      "humidity": null,
+     "targetHumidity": null,
      "dial": "stretch",
      "works": false,
      "target": null,
@@ -12972,6 +14177,7 @@
      },
      "current": 19.5,
      "humidity": 48,
+     "targetHumidity": null,
      "dial": "stretch",
      "works": true,
      "target": {
@@ -13419,6 +14625,7 @@
      },
      "current": 19.5,
      "humidity": 48,
+     "targetHumidity": null,
      "dial": "stretch",
      "works": true,
      "target": {
@@ -13558,6 +14765,7 @@
      "doing": null,
      "current": null,
      "humidity": null,
+     "targetHumidity": null,
      "dial": "stretch",
      "works": false,
      "target": null,
@@ -28775,6 +29983,56 @@
     "values": null
    }
   ],
+  "9191": [
+   {
+    "key": "cap:climate-control.mode",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "mode",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentTemp",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "currentTemp",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentHumidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "currentHumidity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.target",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "target",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetHigh",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetHigh",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetLow",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetLow",
+    "source": "cap",
+    "values": null
+   }
+  ],
   "9200": [
    {
     "key": "cap:dishwasher.filterCleaningDue",
@@ -29988,6 +31246,58 @@
    }
   ],
   "9227": [
+   {
+    "key": "cap:media-player.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.volumeLevel",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "volumeLevel",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.isMuted",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "isMuted",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9228": [
+   {
+    "key": "cap:media-player.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.volumeLevel",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "volumeLevel",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.isMuted",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "isMuted",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9229": [
    {
     "key": "cap:media-player.state",
     "kind": "enum",

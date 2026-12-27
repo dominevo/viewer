@@ -22,6 +22,10 @@ import { DISARM_ID, inTransition, type AlarmPart } from './alarm-part.js'
 import { ActionButtons } from './PageButtons.js'
 import type { PageCommands } from './use-page-commands.js'
 
+/** Why a press or a link sent nothing. */
+type Unsent = 'notReady' | 'offline'
+const UNSENT_KEYS: Readonly<Record<Unsent, string>> = { notReady: 'v2.devicePage.alarm.notReady', offline: 'v2.devicePage.alarm.offline' }
+
 export interface AlarmBlockProps {
   readonly deviceId: number
   readonly alarm: AlarmPart
@@ -36,12 +40,18 @@ export interface AlarmBlockProps {
 }
 
 export function AlarmBlock({ deviceId, alarm, locale, commands, tone, offline, active, disarmAsked }: AlarmBlockProps): React.JSX.Element {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
   const panel = useAlarmCommands(deviceId, !offline, commands.refresh)
   const [asking, setAsking] = useState<HeroAction | null>(null)
+  const [unsent, setUnsent] = useState<Unsent | null>(null)
   const moving = inTransition(alarm)
   const current = alarm.modes.find((mode) => mode.current)?.action.id ?? null
 
-  const close = useCallback(() => setAsking(null), [])
+  const close = useCallback(() => {
+    setAsking(null)
+    setUnsent(null)
+  }, [])
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- leaving the screen drops the code, not only hides it
     if (!active) close()
@@ -49,12 +59,15 @@ export function AlarmBlock({ deviceId, alarm, locale, commands, tone, offline, a
     return () => leaving.remove()
   }, [active, close])
 
-  const send = (action: HeroAction, code: string | null): void => {
+  const command = (action: HeroAction, code: string | null): boolean => {
     if (action.id === DISARM_ID) return panel.disarm(code)
     const mode = AlarmArmModeSchema.safeParse(action.call.args['mode'])
-    if (mode.success) panel.arm(mode.data, code)
+    return mode.success && panel.arm(mode.data, code)
   }
+  /** What could not go stays asked, with its code, and says so. */
+  const send = (action: HeroAction, code: string | null): void => (command(action, code) ? close() : setUnsent('notReady'))
   const choose = async (action: HeroAction): Promise<void> => {
+    setUnsent(null)
     if (alarm.codeRequired !== false) return setAsking(action)
     if (await commands.allow(heroText(action.label, locale), action.call)) send(action, null)
   }
@@ -62,7 +75,8 @@ export function AlarmBlock({ deviceId, alarm, locale, commands, tone, offline, a
   const disarm = alarm.modes.find((mode) => mode.action.id === DISARM_ID && !mode.current)?.action ?? null
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a link opens the question or the code entry
-    if (disarmAsked > 0 && disarm !== null && !offline) void choose(disarm)
+    if (disarmAsked > 0 && offline) setUnsent('offline')
+    else if (disarmAsked > 0 && disarm !== null) void choose(disarm)
     // A link is one question: what the panel does afterwards never asks it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disarmAsked])
@@ -98,11 +112,13 @@ export function AlarmBlock({ deviceId, alarm, locale, commands, tone, offline, a
           key={asking.id}
           submitLabel={heroText(asking.label, locale)}
           onCancel={close}
-          onSubmit={(code) => {
-            close()
-            send(asking, code)
-          }}
+          onSubmit={(code) => send(asking, code)}
         />
+      )}
+      {unsent === null || (unsent === 'offline' && !offline) ? null : (
+        <Text accessibilityRole="alert" testID="device-page-alarm-notice" style={[styles.label, { color: colors.warning }]}>
+          {t(UNSENT_KEYS[unsent])}
+        </Text>
       )}
       <AlarmNotes
         wide
@@ -119,9 +135,7 @@ function CodeEntry({ submitLabel, onSubmit, onCancel }: { readonly submitLabel: 
   const { colors } = useTheme()
   const [code, setCode] = useState('')
   const submit = (): void => {
-    if (code === '') return
-    setCode('')
-    onSubmit(code)
+    if (code !== '') onSubmit(code)
   }
   const label = t('v2.devicePage.alarm.code')
   return (

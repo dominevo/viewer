@@ -41,6 +41,17 @@ export interface MediaSource {
   readonly call: HeroCall | null
   readonly valueArg: string
 }
+export interface MediaShuffle {
+  readonly on: boolean
+  readonly turnOn: HeroAction
+  readonly turnOff: HeroAction
+}
+export interface MediaRepeat {
+  readonly current: string
+  readonly options: readonly string[]
+  readonly call: HeroCall
+  readonly valueArg: string
+}
 export interface MediaPart {
   readonly phase: MediaPhase
   readonly title: HeroText
@@ -51,6 +62,8 @@ export interface MediaPart {
   readonly transport: readonly HeroAction[]
   readonly volume: MediaVolume | null
   readonly source: MediaSource | null
+  readonly shuffle: MediaShuffle | null
+  readonly repeat: MediaRepeat | null
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string'
@@ -75,14 +88,18 @@ function isSource(value: unknown): value is MediaSource {
   return isTextOrNone(get(value, 'current')) && listOf(get(value, 'options'), isText) !== null && (call === null || isHeroCall(call)) && isText(get(value, 'valueArg'))
 }
 
+const isShuffle = (value: unknown): value is MediaShuffle => typeof get(value, 'on') === 'boolean' && isHeroAction(get(value, 'turnOn')) && isHeroAction(get(value, 'turnOff'))
+const isRepeat = (value: unknown): value is MediaRepeat => isText(get(value, 'current')) && listOf(get(value, 'options'), isText) !== null && isHeroCall(get(value, 'call')) && isText(get(value, 'valueArg'))
+
 export function statedMedia(model: HeroModel): MediaPart | undefined {
   const part = partOf(model, 'media')
   const [phase, title, since, track, artist] = [get(part, 'phase'), get(part, 'title'), get(part, 'since'), get(part, 'track'), get(part, 'artist')]
-  const [seek, volume, source] = [get(part, 'seek'), get(part, 'volume'), get(part, 'source')]
+  const [seek, volume, source, shuffle, repeat] = [get(part, 'seek'), get(part, 'volume'), get(part, 'source'), get(part, 'shuffle'), get(part, 'repeat')]
   const transport = listOf(get(part, 'transport'), isHeroAction)
   if (!isPhase(phase) || !isHeroText(title) || transport === null || !isNumberOrNone(since) || !isTextOrNone(track) || !isTextOrNone(artist)) return undefined
   if (!(seek === null || isSeek(seek)) || !(volume === null || isVolume(volume)) || !(source === null || isSource(source))) return undefined
-  return { phase, title, since, track, artist, seek, transport, volume, source }
+  if (!(shuffle === null || isShuffle(shuffle)) || !(repeat === null || isRepeat(repeat))) return undefined
+  return { phase, title, since, track, artist, seek, transport, volume, source, shuffle, repeat }
 }
 
 /** Where the track is now: a track that plays moves on by the clock from its last report, never past its end. */
