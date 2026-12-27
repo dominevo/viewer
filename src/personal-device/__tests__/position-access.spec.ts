@@ -34,7 +34,8 @@ describe('positionAccessOf', () => {
     expect(positionAccessOf(on, { ...never, asked: false })).toEqual({ background: false, permission: 'not-determined' })
   })
   it('"Not now" is told as not sent, never as sending', () => {
-    expect(positionAccessOf(off, always)).toEqual({ background: false, permission: 'always' })
+    expect(positionAccessOf(off, always)).toEqual({ background: false, permission: 'always', sent: false })
+    expect(positionAccessOf(off, whileUsing)).toEqual({ background: false, permission: 'when-in-use', sent: false })
   })
   it('says precise:false only for an approximate position', () => {
     expect(positionAccessOf(on, { ...always, approximate: true })).toEqual({ background: true, permission: 'always', precise: false })
