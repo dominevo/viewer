@@ -85,6 +85,11 @@ describe('the rows', () => {
 describe('phoneAppRowModel', () => {
   const copy = (running: string | null, phase: AppBuildPhase, listed = false): PhoneBuild => ({ running, runningVersion: running, next: null, nextVersion: null, phase, listed })
   const of = (over: Partial<PhoneAppRowInput>) => phoneAppRowModel({ id: 'a', label: 'A', sub: '', onOpen: () => undefined, phone: copy('1.0.0+aaaaaaaaaa', 'idle', over.listed === undefined), listed: '1.0.0+aaaaaaaaaa', needsAppUpdate: false, notDownloaded: 'none', ...over })
+  it('a phone whose only copy does not open says so, whatever the hub lists', () => {
+    const phone: PhoneBuild = { ...copy('1.0.0+a', 'idle', true), broken: true }
+    expect(of({ phone }).state.kind).toBe('failed')
+    expect(of({ phone, listed: null }).state.kind).toBe('failed')
+  })
   it('says where each app stands', () => {
     expect(of({}).state.kind).toBe('upToDate')
     expect(of({ listed: '1.1.0+b' })).toMatchObject({ state: { kind: 'available' }, installed: '1.0.0', available: '1.1.0' })

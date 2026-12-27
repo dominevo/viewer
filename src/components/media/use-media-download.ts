@@ -41,6 +41,7 @@ import { findDesktopBridge } from '../../auth/desktop-signin.js'
 import { useThumbAuth } from '../../data/use-thumb-auth.js'
 import { headersForOrigin } from '../../connection/trusted-origins.js'
 import { log } from '../../lib/logger.js'
+import { whileWorking } from '../../lib/running-work.js'
 import { useNotice } from '../ui/confirm.js'
 import {
   desktopHubFileSaver,
@@ -147,7 +148,7 @@ export function useMediaDownloadOutcome(): MediaDownloadRun {
   const { serverUrl: hubUrl } = useThumbAuth()
   return useCallback(
     async (request: MediaDownloadRequest): Promise<MediaDownloadOutcome> => {
-      if (Platform.OS !== 'web') return downloadOnDevice(request, hubUrl)
+      if (Platform.OS !== 'web') return whileWorking('download', () => downloadOnDevice(request, hubUrl))
       const save = shellSaver()
       const ask = save === null ? null : hubFileRequest(request, hubUrl)
       if (save === null || ask === null) return openInBrowser(request.url)

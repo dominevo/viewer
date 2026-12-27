@@ -102,6 +102,8 @@ function phoneAppState({ phone, listed, needsAppUpdate }: PhoneAppRowInput): Row
   if (phone.phase === 'downloading') return { kind: 'downloading', progress: null }
   // No copy yet: the row says so in place of a version, and nothing is out of date.
   if (phone.running === null && !needsAppUpdate && phone.phase !== 'failed') return { kind: 'none' }
+  // The only copy here is one that does not open.
+  if (phone.broken === true) return { kind: 'failed', reason: null }
   if (listed === null) return { kind: 'unknown' }
   if (phone.listed) return { kind: 'upToDate' }
   if (needsAppUpdate) return { kind: 'needsAppUpdate' }

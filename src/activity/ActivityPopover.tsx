@@ -22,7 +22,7 @@ import { accentInk, SPACING } from '../theme/tokens.js'
 import { POPOVER_MIN_WIDTH } from '../navigation/popover-metrics.js'
 import { activityPopoverSize } from './activity-popover-size.js'
 import { ActivityRow } from './ActivityRow.js'
-import { restartForUpdate } from './app-update-activity.js'
+import { useRestartForUpdate } from './use-restart-for-update.js'
 import { useActivityList } from './use-activity-list.js'
 
 export interface ActivityPopoverProps {
@@ -34,6 +34,7 @@ export interface ActivityPopoverProps {
 
 export function ActivityPopover({ visible, onClose, anchor, menuAlign }: ActivityPopoverProps): React.JSX.Element {
   const { t } = useTranslation()
+  const restart = useRestartForUpdate()
   const { colors, mode } = useTheme()
   const { listed, listFailed, canClearFinished, nowMs, clearFinished, clearItem, onDownload, onShare, onOpenResult } =
     useActivityList(visible, onClose)
@@ -91,7 +92,7 @@ export function ActivityPopover({ visible, onClose, anchor, menuAlign }: Activit
             <Text style={[styles.hubNote, { color: colors.foregroundMuted }]}>{t('v2.activity.hubUnknown')}</Text>
           ) : null}
           {listed.map((item) => (
-            <ActivityRow key={item.id} item={item} nowMs={nowMs} onDownload={onDownload} onShare={onShare} onRemove={clearItem} onRestart={restartForUpdate} onOpenResult={onOpenResult} />
+            <ActivityRow key={item.id} item={item} nowMs={nowMs} onDownload={onDownload} onShare={onShare} onRemove={clearItem} onRestart={restart} onOpenResult={onOpenResult} />
           ))}
         </ScrollView>
       )}

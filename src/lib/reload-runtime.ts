@@ -16,11 +16,19 @@ import { runtimeQuiesce } from './runtime-quiesce.js'
 /** Long enough for a tile download on a slow link; short enough that a stuck one does not hold the restart. */
 export const RELOAD_DRAIN_TIMEOUT_MS = 4_000
 
+const beforeReload: (() => Promise<void>)[] = []
+
+/** Runs `step` before a restart on purpose. For the life of the runtime. */
+export function beforeRuntimeReload(step: () => Promise<void>): void {
+  beforeReload.push(step)
+}
+
 export async function reloadRuntimeForUpdate(reason: string): Promise<void> {
   runtimeQuiesce.requestQuiesce()
   const inflight = runtimeQuiesce.inflight()
   const drained = await runtimeQuiesce.waitForIdle(RELOAD_DRAIN_TIMEOUT_MS)
   log.info('crash', 'restarting the runtime to apply an OTA update', { reason, inflight, drained })
+  for (const step of beforeReload) await step().catch((e: unknown) => log.warn('crash', 'a step before the restart failed', { error: String(e) }))
   // Awaited, not fired off: the marker must be on disk before the runtime it
   // describes is replaced.
   await getExitMarkerRecorder().record('ota-reload')

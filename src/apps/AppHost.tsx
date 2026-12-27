@@ -7,13 +7,17 @@
  * Which apps exist is the hub's answer (`apps.listApps`); nothing here names one.
  */
 import React, { useEffect, useRef } from 'react'
-import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native'
 import { usePathname, useRouter } from 'expo-router'
+import { useTranslation } from 'react-i18next'
 
 import { useServer } from '../app/ServerProvider.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { log } from '../lib/logger.js'
+import { useNotice } from '../components/ui/confirm.js'
 import { useAppCatalog } from '../data/use-apps.js'
+import { phoneBuilds } from '../plugins/phone-builds.js'
+import { pluginRefOf } from '../plugins/plugin-loader.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { catalogToOpen, findApp, hubAnswer, nativeRouteOf } from './app-catalog.js'
 import { type AppId, DEFAULT_APP, LAUNCH_COVER_MAX_MS, launchCoversViewer, launchResolvable, offeredLaunchPreferences, resolveLaunchApp, resolveSwitchApp, switchResolvable, wantedOf } from './app-launch.js'
@@ -25,6 +29,8 @@ import { ServerSwitchLoader } from './ServerSwitchLoader.js'
 
 export function AppHost(): React.JSX.Element {
   const { colors } = useTheme()
+  const { t } = useTranslation()
+  const notice = useNotice()
   const { server } = useServer()
   const router = useRouter()
   const pathname = usePathname()
@@ -64,12 +70,13 @@ export function AppHost(): React.JSX.Element {
   // Launch resolution: once, when it can be decided. After a server switch the same app stays when
   // the new server offers it, else that server's last app, else the launch default.
   useEffect(() => {
-    if (!hydrated || settled) return
+    if (!hydrated || settled) return undefined
+    let current = true
     // An app whose bundle the phone holds opens from the saved list, without waiting for the hub (planning#909).
     const known = catalogToOpen(listed, carried === null ? wantedOf(preference, lastApp) : carried.appId)
     const fallback = resolveLaunchApp(preference, lastApp, known)
     // A native-route app is on screen by its ROUTE: the store holds only a framed app (or the Viewer).
-    const settle = (launched: AppId): void => {
+    const open = (launched: AppId): void => {
       // The admin UI frames the Viewer alone: whatever was used last or preferred, no other app (planning#1055).
       const app = isAdminFrame() ? null : launched
       const entry = app === null ? undefined : findApp(known, app)?.app.entry
@@ -77,14 +84,39 @@ export function AppHost(): React.JSX.Element {
       wantedNative.current = native ? app : null
       useAppStore.getState().settleLaunch(native ? null : app)
     }
+    // On a phone an app whose last opening never finished does not open by itself: it may have taken the whole app with
+    // it, and opening it again at every start would lock the person out (`held-builds.ts`). The Viewer opens instead.
+    const settle = (launched: AppId): void => {
+      const info = launched === null ? null : findApp(known, launched)
+      if (Platform.OS === 'web' || info === null || info.app.entry.kind !== 'rn-plugin' || isAdminFrame() || serverId === null) {
+        open(launched)
+        return
+      }
+      const { label, entry } = info.app
+      const { family, build, identified } = pluginRefOf({ hubId: serverId, addonId: info.addonId, entry, assets: info.assets, platform: Platform.OS, serverUrl: '', token: null })
+      void phoneBuilds()
+        .mayOpenByItself(family, identified ? build : null)
+        .then((may) => {
+          if (!current || useAppStore.getState().launchSettled) return
+          open(may ? launched : DEFAULT_APP)
+          if (may) return
+          log.warn('apps', 'an app was not opened at launch: an earlier opening did not finish', { app: launched, family })
+          const name = t(label.key, { defaultValue: label.fallback })
+          notice({ title: t('v2.apps.notOpenedTitle', { name }), message: t('v2.apps.notOpenedAtLaunch', { name }) })
+        })
+    }
+    const cancel = (): void => {
+      current = false
+    }
     if (carried === null) {
       if (launchResolvable(preference, lastApp, known)) settle(fallback)
-      return
+      return cancel
     }
-    if (!switchResolvable(carried.appId, known)) return
+    if (!switchResolvable(carried.appId, known)) return undefined
     const remembered = serverId === null ? undefined : lastAppByServer[serverId]
     settle(resolveSwitchApp({ previous: carried.appId, remembered, catalog: known, fallback }))
-  }, [hydrated, settled, preference, lastApp, listed, carried, serverId, lastAppByServer])
+    return cancel
+  }, [hydrated, settled, preference, lastApp, listed, carried, serverId, lastAppByServer, t, notice])
 
   // A stored preference the hub no longer offers (a legacy bare id) goes back to "last used".
   // Note: a failed listApps at boot settles the launch to the Viewer for the session.

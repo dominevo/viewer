@@ -3,16 +3,15 @@
  *
  * One round goes through the listed apps ONE AT A TIME: a build the phone does not hold is downloaded, compiled
  * without running it, confirmed with the hub, and stored beside the copy that runs. Nothing here opens, reloads or
- * replaces an app. A failure is reported and leaves the round going; the next round tries again.
+ * replaces an app. A failure is reported and leaves the round going; a later round tries again once `download-backoff.ts`
+ * lets it. Compiling and hashing hold the JS thread, so no app is started while the person watches, talks or transfers.
  */
 import type { AppInfo, RnPluginEntry } from '../apps/app-catalog.js'
 import { log } from '../lib/logger.js'
 import type { AppBuildPhase, AppBuildStatus } from './app-builds-store.js'
+import type { DownloadBackoff, Failure } from './download-backoff.js'
 import type { HeldBuilds } from './held-builds.js'
-import { BuildMovedError, sourceProblem, type BuildVerdict, type PluginRef } from './plugin-loader.js'
-
-/** A download that says nothing for this long is given up, so one app never blocks the others. */
-export const APP_DOWNLOAD_TIMEOUT_MS = 120_000
+import { BuildMovedError, InvalidChecksumError, sourceProblem, type BuildVerdict, type PluginRef } from './plugin-loader.js'
 
 export type PluginAppInfo = AppInfo & { readonly app: { readonly entry: RnPluginEntry } }
 
@@ -26,6 +25,10 @@ export interface AppBuildUpdaterDeps {
   readonly refOf: (info: PluginAppInfo) => PluginRef
   readonly download: (ref: PluginRef) => Promise<string>
   readonly confirm: (info: PluginAppInfo, ref: PluginRef, source: string) => Promise<BuildVerdict>
+  /** What failed before in this run. */
+  readonly backoff: DownloadBackoff
+  /** The person watches, talks or transfers: nothing is started now. */
+  readonly busy: () => boolean
   readonly digest: (source: string) => Promise<string>
   /** The hub has another build than its list said: read the list again. */
   readonly moved: () => void
@@ -36,21 +39,19 @@ export interface AppBuildUpdaterDeps {
   readonly hostApi: number
 }
 
-async function within<T>(work: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const limit = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error('the download timed out')), ms) // i18n-ok: logged diagnostic, never drawn
-  })
-  try {
-    return await Promise.race([work, limit])
-  } finally {
-    clearTimeout(timer)
-  }
-}
+/** How often a download already here asks whether the person is still busy. */
+export const BUSY_POLL_MS = 5_000
+
+const failureOf = (e: unknown): Failure => (e instanceof BuildMovedError ? 'moved' : e instanceof InvalidChecksumError ? 'final' : 'failed')
 
 /** Downloads and stores one build. Throws with the reason when it cannot. */
 async function fetchBuild(info: PluginAppInfo, ref: PluginRef, deps: AppBuildUpdaterDeps): Promise<void> {
-  const source = await within(deps.download(ref), APP_DOWNLOAD_TIMEOUT_MS)
+  const source = await deps.download(ref)
+  // Something may have started while it arrived: what follows holds the JS thread, so it waits with the bytes in hand.
+  while (deps.busy()) {
+    if (!deps.alive()) throw new Error('the round ended while the person was busy') // i18n-ok: logged diagnostic, never drawn
+    await new Promise((resolve) => setTimeout(resolve, BUSY_POLL_MS))
+  }
   const problem = sourceProblem(source)
   if (problem !== null) throw new Error(problem)
   const verdict = await deps.confirm(info, ref, source)
@@ -74,20 +75,38 @@ async function checkOne(info: PluginAppInfo, deps: AppBuildUpdaterDeps): Promise
   if (ref.sha256 !== null) await deps.held.adopt(family, build, deps.digest)
   // Built for a newer app than this one: the copy held stays, and nothing is downloaded that could not run.
   const wanted = ref.hostApi > deps.hostApi || deps.held.refused(family, build) ? 'held' : await deps.held.want(family, build, ref.version)
+  if (wanted === 'failed') {
+    await tell('failed')
+    return true
+  }
   if (wanted === 'held') {
     await tell('idle')
     return true
   }
+  if (deps.backoff.waits(ref.cacheKey)) {
+    await tell('failed')
+    return false
+  }
+  if (deps.busy()) {
+    await tell('idle')
+    return false
+  }
   await tell('downloading')
   try {
     await fetchBuild(info, ref, deps)
+    deps.backoff.succeeded(ref.cacheKey)
     log.info('plugin', 'an app build is on the phone', { app: info.app.id, build })
     await tell('idle')
     return true
   } catch (e) {
-    if (e instanceof BuildMovedError) {
-      // Not a failure to tell: the hub moved on, and its next list says to what.
-      log.info('plugin', 'the hub has another build than it listed', { app: info.app.id, build, reason: e.message })
+    // The connection or the app went away under it: that says nothing about the build.
+    if (!deps.alive()) {
+      await tell('idle')
+      return false
+    }
+    if (!deps.backoff.failed(ref.cacheKey, failureOf(e))) {
+      // Not a failure to tell: our list is old, and the next one says what the hub has.
+      log.info('plugin', 'the hub has another build than it listed', { app: info.app.id, build, reason: e instanceof Error ? e.message : String(e) })
       deps.moved()
       await tell('idle')
       return false

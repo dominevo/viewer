@@ -4,9 +4,10 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 
 import { parseAppInfos, type AppInfo } from '../../apps/app-catalog.js'
-import { updateAppBuilds, type AppBuildUpdaterDeps } from '../app-build-updater.js'
-import type { AppBuildStatus } from '../app-builds-store.js'
+import { BUSY_POLL_MS, updateAppBuilds, type AppBuildUpdaterDeps } from '../app-build-updater.js'
+import { useAppBuildsStore, type AppBuildStatus } from '../app-builds-store.js'
 import { confirmBuild } from '../confirm-build.js'
+import { BACKOFF_FIRST_MS, createDownloadBackoff } from '../download-backoff.js'
 import { createHeldBuilds, type HeldBuilds } from '../held-builds.js'
 import { createMemoryPluginCache, type PluginCache } from '../plugin-cache.js'
 import { fetchPluginText, pluginRefOf } from '../plugin-loader.js'
@@ -34,6 +35,8 @@ function rig(over: Partial<AppBuildUpdaterDeps> = {}, held?: HeldBuilds) {
     confirm: async () => 'same',
     digest: async (source) => sha(source),
     moved: vi.fn(),
+    backoff: createDownloadBackoff(),
+    busy: () => false,
     ...over,
   }
   return { cache, deps, seen, phases }
@@ -121,6 +124,72 @@ describe('a round', () => {
   })
 })
 
+describe('a build that cannot be fetched', () => {
+  it('is not asked again at the next round, but after a while, and then less and less often', async () => {
+    let now = 0
+    const download = vi.fn(async (): Promise<string> => { throw new Error('HTTP 500') })
+    const { deps, seen } = rig({ download, backoff: createDownloadBackoff(() => now) })
+    const round = (): Promise<boolean> => updateAppBuilds([app('a', '1')], deps)
+    await round()
+    await round()
+    expect(download).toHaveBeenCalledTimes(1)
+    expect(seen[family('a')]?.phase).toBe('failed')
+    now = BACKOFF_FIRST_MS
+    await round()
+    expect(download).toHaveBeenCalledTimes(2)
+    now += BACKOFF_FIRST_MS
+    await round()
+    expect(download).toHaveBeenCalledTimes(2)
+    // Another build is another matter.
+    await updateAppBuilds([app('a', '2')], deps)
+    expect(download).toHaveBeenCalledTimes(3)
+  })
+  it('says nothing against the build when the connection went away under it', async () => {
+    let alive = true
+    const download = vi.fn(async (): Promise<string> => { alive = false; throw new Error('Network request failed') })
+    const { deps } = rig({ download, alive: () => alive })
+    await updateAppBuilds([app('a', '1')], deps)
+    alive = true
+    await updateAppBuilds([app('a', '1')], deps)
+    expect(download).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('while the person watches, talks or transfers', () => {
+  it('nothing is downloaded, and what arrived meanwhile waits before it is compiled', async () => {
+    vi.useFakeTimers()
+    try {
+      let busy = true
+      const download = vi.fn(async () => { busy = true; return GOOD })
+      const confirm = vi.fn(async () => 'same' as const)
+      const { deps, cache } = rig({ download, confirm, busy: () => busy })
+      expect(await updateAppBuilds([app('a', '1')], deps)).toBe(false)
+      expect(download).not.toHaveBeenCalled()
+      busy = false
+      const round = updateAppBuilds([app('a', '1')], deps)
+      await vi.advanceTimersByTimeAsync(BUSY_POLL_MS * 3)
+      expect(download).toHaveBeenCalledTimes(1)
+      expect(confirm).not.toHaveBeenCalled()
+      busy = false
+      await vi.advanceTimersByTimeAsync(BUSY_POLL_MS)
+      expect(await round).toBe(true)
+      expect(await cache.keys()).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('the store of what is ready', () => {
+  it('forgets an app the hub withdrew', async () => {
+    const { deps } = rig({ report: useAppBuildsStore.getState().report })
+    await updateAppBuilds([app('a', '1'), app('b', '1')], deps)
+    useAppBuildsStore.getState().retain([family('b')])
+    expect(Object.keys(useAppBuildsStore.getState().byFamily)).toEqual([family('b')])
+    useAppBuildsStore.getState().reset()
+  })
+})
+
 describe('a hub that gives checksums', () => {
   const NEWER = 'module.exports.hostApi = 1; module.exports.n = 2'
   const stamped = (version: string, source: string | null): AppInfo => ({ ...app('a', version), assets: source === null ? {} : { 'n.js': { sha256: sha(source), bytes: source.length } } })
@@ -155,6 +224,40 @@ describe('a hub that gives checksums', () => {
     expect(await updateAppBuilds([stamped('2', NEWER)], refused)).toBe(false)
     expect(deps.moved).toHaveBeenCalledTimes(1)
     expect(seen[family('a')]).toMatchObject({ running: sha(GOOD), next: null, phase: 'idle' })
+  })
+  it('the same bytes refused twice are a failure, told and not repeated; the first time only the list was old', async () => {
+    const download = vi.fn(async () => NEWER)
+    const { deps, seen } = rig({ confirm: verify, download })
+    await updateAppBuilds([stamped('1', GOOD)], deps)
+    expect(seen[family('a')]?.phase).toBe('idle')
+    await updateAppBuilds([stamped('1', GOOD)], deps)
+    expect(seen[family('a')]?.phase).toBe('failed')
+    expect(deps.moved).toHaveBeenCalledTimes(1)
+    await updateAppBuilds([stamped('1', GOOD)], deps)
+    expect(download).toHaveBeenCalledTimes(2)
+  })
+  it('a checksum the hub calls invalid (400) is our fault: failed at once, never repeated', async () => {
+    let now = 0
+    const download = vi.fn(() => fetchPluginText('https://hub/n.js', { version: '1', sha256: sha(GOOD) }, undefined, async () => ({ ok: false, status: 400, text: async () => '' })))
+    const { deps, seen } = rig({ confirm: verify, download, backoff: createDownloadBackoff(() => now) })
+    await updateAppBuilds([stamped('1', GOOD)], deps)
+    expect(seen[family('a')]?.phase).toBe('failed')
+    expect(deps.moved).not.toHaveBeenCalled()
+    now = Number.MAX_SAFE_INTEGER
+    await updateAppBuilds([stamped('1', GOOD)], deps)
+    expect(download).toHaveBeenCalledTimes(1)
+  })
+  it('a key missing from one list and back in the next changes nothing: no download, no update, the copy stays', async () => {
+    const { deps, cache, seen } = rig({ confirm: verify })
+    await updateAppBuilds([stamped('1', GOOD)], deps)
+    const before = { keys: await cache.keys(), status: seen[family('a')] }
+    for (const source of [null, GOOD, null]) {
+      expect(await updateAppBuilds([stamped('1', source)], deps)).toBe(true)
+      expect(await cache.keys()).toEqual(before.keys)
+      expect(seen[family('a')]).toEqual(before.status)
+    }
+    expect(deps.download).toHaveBeenCalledTimes(1)
+    expect(deps.moved).not.toHaveBeenCalled()
   })
   it('a file the hub could not read is not an update', async () => {
     const { deps, seen } = rig({ confirm: verify })

@@ -12,11 +12,14 @@
  * `LiveView.web.tsx` instead of this file.
  */
 import React, { forwardRef } from 'react'
+import { useRunningWork } from '../lib/running-work.js'
 import { LiveViewWebView } from './LiveViewWebView.js'
 import type { LiveViewHandle, LiveViewProps } from './live-view-types.js'
 
 export type { LiveViewHandle, LiveViewProps } from './live-view-types.js'
 
 export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveView(props, ref) {
+  // Seen by the background work only, so that it waits: a muted picture claims no audio.
+  useRunningWork('video')
   return <LiveViewWebView ref={ref} {...props} />
 })

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { createHeldBuilds } from '../held-builds.js'
 import { createMemoryPluginCache } from '../plugin-cache.js'
-import { evaluatePlugin, fetchPluginText, loadPlugin, pluginRefOf, type PluginLoaderDeps, type PluginRef } from '../plugin-loader.js'
+import { APP_DOWNLOAD_TIMEOUT_MS, downloadOnce, evaluatePlugin, fetchPluginText, loadPlugin, pluginRefOf, type PluginLoaderDeps, type PluginRef } from '../plugin-loader.js'
 
 const GOOD = 'module.exports.default = function Root() { return null }; module.exports.hostApi = 1'
 const ref: PluginRef = { family: 'hub1|media|native.js', build: '1.0.0', version: '1.0.0', sha256: null, identified: true, cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
@@ -250,5 +250,59 @@ describe('pluginRefOf', () => {
     const a = pluginRefOf({ hubId: 'a', addonId: 'm', entry, assets: undefined, platform: 'ios', serverUrl: 'https://x', token: null })
     const b = pluginRefOf({ hubId: 'b', addonId: 'm', entry, assets: undefined, platform: 'ios', serverUrl: 'https://x', token: null })
     expect(a.cacheKey).not.toBe(b.cacheKey)
+  })
+})
+
+describe('a download that stalls', () => {
+  const stalled = (): Promise<string> => new Promise(() => undefined)
+  it('is given up after a while, its request ended, and the next one is a new request', async () => {
+    vi.useFakeTimers()
+    try {
+      let signal: AbortSignal | undefined
+      const result = loadPlugin(ref, deps({ fetchText: (_uri, _headers, s) => { signal = s; return stalled() } }))
+      await vi.advanceTimersByTimeAsync(APP_DOWNLOAD_TIMEOUT_MS)
+      expect(await result).toMatchObject({ status: 'network' })
+      expect(signal?.aborted).toBe(true)
+      expect(await loadPlugin(ref, deps())).toMatchObject({ status: 'ok' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('is replaced when a person asks again, and who waited for it gets the new one', async () => {
+    const waiting = downloadOnce(ref, stalled)
+    expect(await loadPlugin(ref, deps({ again: true }))).toMatchObject({ status: 'ok' })
+    expect(await waiting).toBe(GOOD)
+  })
+  it('does not hold the same build asked at another address', async () => {
+    void downloadOnce(ref, stalled).catch(() => undefined)
+    const other = { ...ref, request: { uri: 'https://other-route/n.js' } }
+    expect(await downloadOnce(other, async () => GOOD)).toBe(GOOD)
+    // Ends the stalled one, which would hold the later specs.
+    await downloadOnce(ref, async () => GOOD, true)
+  })
+})
+
+describe('when the copies on the phone failed', () => {
+  const phoneWith = async (build: string) => {
+    const cache = createMemoryPluginCache()
+    const held = createHeldBuilds({ cache, storage: { read: async () => null, write: async () => undefined } })
+    await held.store(ref.family, build, GOOD)
+    held.opened(ref.family, build)
+    await held.crashed(ref.family, build)
+    return { cache, held }
+  }
+  it('the listed build is downloaded when it is another one', async () => {
+    const d = deps(await phoneWith('0.9.0'))
+    expect(await loadPlugin(ref, d)).toMatchObject({ status: 'ok', from: 'network', build: '1.0.0' })
+  })
+  it('the failed copy is tried again, without a download, when it is the listed build, the hub is out of reach or cannot say its build', async () => {
+    const same = deps(await phoneWith('1.0.0'))
+    expect(await loadPlugin(ref, same)).toMatchObject({ status: 'ok', from: 'cache', build: '1.0.0' })
+    const unread = deps(await phoneWith('0.9.0'))
+    expect(await loadPlugin({ ...ref, identified: false }, unread)).toMatchObject({ status: 'ok', from: 'cache', build: '0.9.0' })
+    expect(same.fetchText).not.toHaveBeenCalled()
+    expect(unread.fetchText).not.toHaveBeenCalled()
+    const offline = deps({ ...(await phoneWith('0.9.0')), fetchText: async () => { throw new Error('offline') } })
+    expect(await loadPlugin(ref, offline)).toMatchObject({ status: 'ok', from: 'cache', build: '0.9.0' })
   })
 })

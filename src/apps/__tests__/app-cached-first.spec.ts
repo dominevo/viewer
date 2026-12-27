@@ -10,7 +10,7 @@
  */
 import { createHash } from 'node:crypto'
 
-import { act, cleanup, type RenderResult } from '@testing-library/react'
+import { act, cleanup, fireEvent, type RenderResult } from '@testing-library/react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import React from 'react'
@@ -20,6 +20,7 @@ import { resetStubConnection, setStubConnection } from '../../testing/connection
 import { mountScreen } from '../../testing/mount.js'
 import { setTestPlatform } from '../../testing/platform-control.js'
 import { readAppList, forgetAppList } from '../../data/app-list-cache.js'
+import { useAppCatalog } from '../../data/use-apps.js'
 import { log } from '../../lib/logger.js'
 import { createHeldBuilds, type HeldBuilds } from '../../plugins/held-builds.js'
 import { createMemoryPluginCache, type PluginCache } from '../../plugins/plugin-cache.js'
@@ -27,7 +28,9 @@ import { APP_BUILDS_CHECK_DELAY_MS, APP_BUILDS_RECHECK_MS, AppBuildsBridge } fro
 import { readyAppUpdates, useAppBuildsStore } from '../../plugins/app-builds-store.js'
 import { APP_LOAD_SCOPE, useAppLoadMeasures } from '../../plugins/app-load-measures.js'
 import { APP_HEALTHY_AFTER_MS } from '../../plugins/PluginAppFrame.js'
+import { emitAppState, setTestAppState } from '../../testing/app-state-control.js'
 import { useAppStore } from '../app-store.js'
+import { buildShellApps } from '../shell-model.js'
 import { catalogToOpen, hubAnswer, parseAppInfos, type AppCatalog } from '../app-catalog.js'
 import { AppFrames } from '../AppFrames.js'
 import { AppHost } from '../AppHost.js'
@@ -53,6 +56,10 @@ const bundle = (version: string): string => `
   var React = require('react');
   module.exports = { hostApi: 1, default: function Root() { return React.createElement('div', { 'data-testid': 'plugin-root', 'data-version': '${version}' }) } };
 `
+const crashing = (version: string): string => `
+  var React = require('react');
+  module.exports = { hostApi: 1, default: function Root() { React.createElement('div', { 'data-version': '${version}' }); throw new Error('render boom') } };
+`
 const FAMILY = 'hub-a|addon-p1|n.js'
 const sha = (source: string): string => createHash('sha256').update(source).digest('hex')
 const hub = { version: '1', stamp: null as string | null, listed: true, serve: (v: string): string => bundle(v), fetches: 0 }
@@ -75,9 +82,12 @@ async function pass(ms: number): Promise<void> {
 }
 
 const bump = { run: (): void => undefined }
+const end = { now: (): void => undefined }
+const seen: { catalog: AppCatalog | null } = { catalog: null }
 const client: { current: QueryClient | null } = { current: null }
 function Tree(): React.ReactElement {
   client.current = useQueryClient()
+  seen.catalog = useAppCatalog().catalog
   const [, setN] = React.useState(0)
   bump.run = () => setN((n) => n + 1)
   return React.createElement(React.Fragment, null, React.createElement(AppHost), React.createElement(AppFrames), React.createElement(AppBuildsBridge))
@@ -86,7 +96,9 @@ function Tree(): React.ReactElement {
 async function start(responses: Record<string, unknown> = HUB): Promise<RenderResult> {
   cleanup()
   phone.files = cache
-  phone.held = createHeldBuilds({ cache, storage: { read: async () => index, write: async (text) => { index = text } } })
+  const run = { alive: true }
+  end.now = () => { run.alive = false }
+  phone.held = createHeldBuilds({ cache, storage: { read: async () => index, write: async (text) => { if (run.alive) index = text } } })
   useAppBuildsStore.getState().reset()
   useAppStore.setState({ hydrated: true, launchSettled: false, launchPreference: 'last', lastApp: 'p1', active: { appId: null }, carried: null, entryPath: null })
   const view = mountScreen(React.createElement(Tree), { hub: responses })
@@ -94,6 +106,11 @@ async function start(responses: Record<string, unknown> = HUB): Promise<RenderRe
   return view
 }
 const shown = (view: RenderResult): string | null => view.queryByTestId('plugin-root')?.getAttribute('data-version') ?? null
+
+const openApp = async (): Promise<void> => {
+  act(() => useAppStore.getState().open({ appId: 'p1' }))
+  await pass(200)
+}
 
 /** The app stays open until the hub's list is asked again: that is how a newer build is heard of. */
 async function hubListsAgain(): Promise<void> {
@@ -113,6 +130,7 @@ beforeEach(async () => {
   session.token = tokenOf('u1')
   resetStubConnection()
   setTestPlatform('ios')
+  setTestAppState('active')
   vi.stubGlobal('fetch', async (url: string) => {
     hub.fetches += 1
     const asked = new URL(url).searchParams.get('sha256')
@@ -162,6 +180,18 @@ describe('without the hub', () => {
     expect(shown(await start())).toBeNull()
     await forgetAppList('hub-a')
     expect(await readAppList({ serverId: 'hub-a', token: tokenOf('u1') })).toBeNull()
+  })
+})
+
+describe('a saved list with nothing in it', () => {
+  it('does not say "no apps" while the hub has not answered', async () => {
+    hub.listed = false
+    await start()
+    setStubConnection({ state: 'connecting', hasSystem: false })
+    await start()
+    const { catalog } = seen
+    expect(catalog).not.toBeNull()
+    if (catalog !== null) expect(buildShellApps({ catalog, activeAppId: null, translate: (l) => l.fallback }).selectorState).toBe('pending')
   })
 })
 
@@ -226,6 +256,70 @@ describe('a newer build on the hub', () => {
   })
 })
 
+/** Version 1 stayed up, version 2 waits on the phone. */
+async function secondWaits(serve: (v: string) => string): Promise<void> {
+  await start()
+  await pass(APP_HEALTHY_AFTER_MS + 100)
+  hub.version = '2'
+  hub.serve = serve
+  await hubListsAgain()
+  await pass(APP_BUILDS_CHECK_DELAY_MS + 1_000)
+}
+
+describe('a new copy that crashes while it draws', () => {
+  it('Retry opens the one that worked, and so does every later start', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    await secondWaits(crashing)
+    const view = await start()
+    expect(shown(view)).toBeNull()
+    fireEvent.click(view.getByText('Try again'))
+    await pass(200)
+    expect(shown(view)).toBe('1')
+    expect(shown(await start())).toBe('1')
+  })
+
+  it('with nothing else on the phone, a fixed build on the hub opens in the same run', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    hub.serve = crashing
+    const view = await start()
+    expect(shown(view)).toBeNull()
+    hub.version = '2'
+    hub.serve = bundle
+    await hubListsAgain()
+    expect(shown(view)).toBe('2')
+  })
+})
+
+describe('an app that takes the whole process with it at start', () => {
+  /** The process ends here: nothing of it runs any more, the marker included. */
+  const killed = (): void => {
+    end.now()
+    cleanup()
+  }
+  it('does not open by itself at the next start: the Viewer does, and says why; opened by hand it is the copy that worked', async () => {
+    await secondWaits(bundle)
+    await start()
+    killed()
+    setStubConnection({ state: 'disconnected', hasSystem: false })
+    const view = await start()
+    expect(shown(view)).toBeNull()
+    expect(useAppStore.getState().active.appId).toBeNull()
+    expect(view.getByText('p1 was not opened')).toBeTruthy()
+    await openApp()
+    expect(shown(view)).toBe('1')
+  })
+
+  it('a person who leaves the app while it opens condemns nothing', async () => {
+    await secondWaits(bundle)
+    await start()
+    act(() => emitAppState('background'))
+    await pass(10)
+    killed()
+    setTestAppState('active')
+    expect(shown(await start())).toBe('2')
+  })
+})
+
 describe('a hub that gives checksums', () => {
   it('a list out of date is read again and the app opens (first opening, no copy)', async () => {
     hub.stamp = sha(bundle('0'))
@@ -252,6 +346,16 @@ describe('a hub that gives checksums', () => {
     hub.stamp = sha(bundle('other'))
     await list()
     expect(shown(view)).toBe('other')
+  })
+})
+
+describe('an app the hub withdrew', () => {
+  it('is no longer among the updates a restart brings', async () => {
+    await secondWaits(bundle)
+    expect(readyAppUpdates(useAppBuildsStore.getState().byFamily)).toHaveLength(1)
+    hub.listed = false
+    await hubListsAgain()
+    expect(readyAppUpdates(useAppBuildsStore.getState().byFamily)).toEqual([])
   })
 })
 

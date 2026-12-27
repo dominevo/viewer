@@ -10,7 +10,7 @@
  * has a screen here.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, StyleSheet, View } from 'react-native'
+import { AppState, Platform, StyleSheet, View } from 'react-native'
 import { NavigationIndependentTree } from '@react-navigation/native'
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useQueryClient } from '@tanstack/react-query'
@@ -89,6 +89,8 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
   const hubId = server?.id ?? null
   const entry = info.app.entry
   const [state, setState] = useState<State>({ status: 'loading' })
+  // The app of this load crashed while rendering.
+  const [broken, setBroken] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   const ref = useMemo(
@@ -142,15 +144,19 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     }
     let alive = true
     setState({ status: 'loading' })
+    setBroken(false)
     startedWith.current = reachRef.current
     startedKey.current = `${target.cacheKey}#${String(target.hostApi)}`
     startedAt.current = performance.now()
+    // Retry and Reload are a person's: a download already under way may be the one that hangs.
+    const again = !recovering.current && loadedRef.current !== null && loadedRef.current.attempt !== attempt
     const identity: FrameLoadIdentity = { loadKey, version: listedBuild ?? '', attempt }
     returnLedger.noteFrameLoad(info.app.id, frameLoadReason(loadedRef.current, identity, recovering.current ? 'recovery' : 'person'))
     recovering.current = false
     loadedRef.current = identity
     const deps: PluginLoaderDeps = {
-      fetchText: (uri, headers) => fetchPluginText(uri, target, headers, fetch),
+      fetchText: (uri, headers, signal) => fetchPluginText(uri, target, headers, fetch, signal),
+      again,
       cache: pluginCache(),
       require: hostRequire(),
       confirm: (ref, source) =>
@@ -162,7 +168,10 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
       ...(onPhone ? { held: phoneBuilds() } : {}),
     }
     void loadPlugin(target, deps).then((result) => {
-      if (!alive) return
+      if (!alive) {
+        if (result.status === 'ok' && result.ticket !== undefined) void phoneBuilds().closed(target.family, result.ticket)
+        return
+      }
       if (result.status !== 'ok') log.warn('plugin', `${info.app.id} did not load`, { status: result.status, ...('message' in result ? { error: result.message } : {}) })
       // The list named a build the hub no longer has: the new list names one that loads.
       if (result.status === 'network' && result.moved === true) void queryClient.invalidateQueries({ queryKey: APPS_QUERY_SCOPE })
@@ -188,8 +197,8 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     setAttempt((n) => n + 1)
   }, [failedOnNetwork, serverUrl, token, connected])
 
-  // An app that did not load has nothing to protect: when the hub lists another build, that one is tried.
-  const notLoaded = state.status === 'network' || state.status === 'eval-error' || state.status === 'host-mismatch'
+  // An app that did not load, or that crashed, has nothing to protect: when the hub lists another build, that one is tried.
+  const notLoaded = broken || state.status === 'network' || state.status === 'eval-error' || state.status === 'host-mismatch'
   useEffect(() => {
     if (!onPhone || !notLoaded || listedKey === null || startedKey.current === null || startedKey.current === listedKey) return
     recovering.current = true
@@ -244,26 +253,49 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
       }
     }
   }, [failed, state.status, appId, visible])
+  const family = ref?.family ?? null
   const onCrash = useCallback((error: Error) => {
     log.error('plugin', `${appId} crashed while rendering`, { error: error.message })
+    setBroken(true)
+    // The next load opens another copy (`held-builds.ts`).
+    if (onPhone && family !== null && state.status === 'ok') void phoneBuilds().crashed(family, state.build)
     demoted.current = true
     crashed.current = true
     useAppStore.getState().setFailedApp(appId)
     useAppStore.getState().remember(null)
-  }, [appId])
+  }, [appId, onPhone, family, state])
 
   // The first render of a load is measured once (the callback is new only with a new load), and the copy that stays up is the one to fall back to.
-  const family = ref?.family ?? null
   const onFirstRender = useCallback((): void => {
     if (!onPhone || state.status !== 'ok' || crashed.current) return
     useAppLoadMeasures.getState().record(appId, { ...state.cost, build: state.build, version: state.version, from: state.from, firstRenderMs: performance.now() - startedAt.current })
   }, [onPhone, state, appId])
   useEffect(() => {
-    if (!onPhone || state.status !== 'ok' || !visible || family === null) return undefined
+    if (!onPhone || state.status !== 'ok' || family === null) return undefined
+    const { build, ticket } = state
+    if (!visible) {
+      if (ticket !== undefined) void phoneBuilds().closed(family, ticket)
+      return undefined
+    }
+    // Any end that runs this code is an orderly one: the app was alive, so an opening cut short says nothing about it.
+    let open = true
+    const close = (): void => {
+      if (open && ticket !== undefined && !crashed.current) void phoneBuilds().closed(family, ticket)
+      open = false
+    }
     const timer = setTimeout(() => {
-      if (!crashed.current) void phoneBuilds().proved(family, state.build)
+      if (crashed.current) return
+      open = false
+      void phoneBuilds().proved(family, build)
     }, APP_HEALTHY_AFTER_MS)
-    return () => clearTimeout(timer)
+    const states = AppState.addEventListener('change', (next) => {
+      if (next === 'background') close()
+    })
+    return () => {
+      clearTimeout(timer)
+      states.remove()
+      close()
+    }
   }, [onPhone, state, visible, family])
 
   const frame = useMemo(() => ({ appId: info.app.id, visible }), [info.app.id, visible])

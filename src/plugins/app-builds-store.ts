@@ -20,6 +20,8 @@ export interface AppBuildStatus extends HeldBuild {
 export interface AppBuildsState {
   readonly byFamily: Readonly<Record<string, AppBuildStatus>>
   readonly report: (family: string, status: AppBuildStatus) => void
+  /** Drops what is not one of these families: the hub withdrew the app, or it is another hub's. */
+  readonly retain: (families: readonly string[]) => void
   readonly reset: () => void
 }
 
@@ -28,8 +30,13 @@ export const useAppBuildsStore = create<AppBuildsState>((set) => ({
   report: (family, status) =>
     set((s) => {
       const held = s.byFamily[family]
-      const same = held !== undefined && held.running === status.running && held.next === status.next && held.runningVersion === status.runningVersion && held.nextVersion === status.nextVersion && held.phase === status.phase && held.label.key === status.label.key && held.label.fallback === status.label.fallback
+      const same = held !== undefined && held.running === status.running && held.next === status.next && held.runningVersion === status.runningVersion && held.nextVersion === status.nextVersion && held.phase === status.phase && held.broken === status.broken && held.label.key === status.label.key && held.label.fallback === status.label.fallback
       return same ? s : { byFamily: { ...s.byFamily, [family]: status } }
+    }),
+  retain: (families) =>
+    set((s) => {
+      const kept = Object.entries(s.byFamily).filter(([family]) => families.includes(family))
+      return kept.length === Object.keys(s.byFamily).length ? s : { byFamily: Object.fromEntries(kept) }
     }),
   reset: () => set({ byFamily: {} }),
 }))

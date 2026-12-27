@@ -95,7 +95,9 @@ export function useAppCatalog(): AppCatalogHandle {
   const catalog = useMemo(() => {
     const hub = catalogOf({ status: answer, data })
     const shown: AppCatalog = hub.status === 'answered' || savedApps === null ? hub : { status: 'answered', apps: savedApps, saved: hub.status }
-    return filterAppsByDevice(filterAppsByFeature(shown, granted), { walkie })
+    const offered = filterAppsByDevice(filterAppsByFeature(shown, granted), { walkie })
+    // A saved list with nothing in it proves nothing: "no apps" is the hub's to say.
+    return offered.status === 'answered' && offered.saved !== undefined && offered.apps.length === 0 ? hub : offered
   }, [answer, data, savedApps, granted, walkie])
   return { catalog, refetch: () => void refetch() }
 }

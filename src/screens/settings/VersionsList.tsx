@@ -19,6 +19,7 @@ import { Button } from '../../components/ui/Button.js'
 import { ProgressStrip } from '../../components/ui/ProgressStrip.js'
 import { RowsMenu } from '../../components/ui/RowsMenu.js'
 import { Section } from '../../components/ui/Section.js'
+import { useRestartRefusal } from '../../activity/use-restart-for-update.js'
 import { reloadRuntimeForUpdate } from '../../lib/reload-runtime.js'
 import { Check, Download, HelpCircle, MoreHorizontal, Power, RefreshCw, TriangleAlert } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
@@ -227,6 +228,7 @@ export function useBundleControl(installed: string): {
   const status = Updates.useUpdates()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ActionOutcome | null>(null)
+  const refused = useRestartRefusal()
   const flagsState = bundleState({
     isEnabled: Updates.isEnabled,
     isChecking: status.isChecking,
@@ -240,6 +242,8 @@ export function useBundleControl(installed: string): {
   // An action that failed before expo-updates recorded an error (a restart that threw) is still told.
   const state: BundleState = (flagsState.kind === 'upToDate' || flagsState.kind === 'restart') && failure?.kind === 'failed' ? { kind: 'failed', reason: failure.reason } : flagsState
   const run = (action: RowAction): void => {
+    // Both end in a restart; the check does not.
+    if (action !== 'check' && refused()) return
     setFailure(null)
     if (action === 'restart') {
       void restartNow(CALLS).then(setFailure)
