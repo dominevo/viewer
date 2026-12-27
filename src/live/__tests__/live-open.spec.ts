@@ -56,6 +56,7 @@ describe('an ordinary opening', () => {
       warmPage: false,
       connectedMs: 1_110,
       drawnMs: 1_510,
+      shownMs: null,
       totalMs: 1_510,
       drawnBy: 'frame',
       path: 'away',

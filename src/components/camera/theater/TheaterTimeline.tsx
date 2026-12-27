@@ -252,6 +252,8 @@ export interface TheaterTimelineProps {
   /** Landscape overlay mode: no opaque background (the host wrapper draws a
    *  translucent scrim over the video instead). */
   readonly transparent?: boolean
+  /** The page behind shows through, and nothing else changes: unlike `transparent`, nothing here floats on the picture. */
+  readonly seeThrough?: boolean
   /** The stream's slot was laid out: whoever draws behind it follows. */
   readonly onStreamSlotLayout?: () => void
   /**
@@ -2579,7 +2581,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
 
   // `fill` must let the video through: the drawer supplies its own scrim, and
   // an opaque container here would paint over the picture it floats on.
-  const transparent = props.transparent === true || shape === 'fill'
+  const transparent = props.transparent === true || props.seeThrough === true || shape === 'fill'
 
   return (
     <View

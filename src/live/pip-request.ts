@@ -183,6 +183,57 @@ export function parsePipModeReport(raw: string): PipModeReport | null {
   return { mode: obj.mode }
 }
 
+/** Whether any video of the page is in the window, asked and answered while nobody watches the page. */
+export interface PipWindowReport {
+  readonly open: boolean
+}
+
+/**
+ * Injected into a page whose window has outlived its camera page (`ready-view/`). It answers at once, and says it again
+ * by itself when the window ends.
+ *
+ * `PIP_MODE_WATCH_SCRIPT` listens to one `<video>`, so it is silent when the page replaces that element. This one looks
+ * at the whole document: every presentation event, and every element that comes or goes. It stops watching with the
+ * first "no window"; injected again while it watches, it only answers.
+ */
+export const PIP_WINDOW_SCRIPT: string =
+  `(function(){` +
+  `var open=function(){` +
+  `if(document.pictureInPictureElement!=null){return true;}` +
+  `var all=document.querySelectorAll('video');` +
+  `for(var i=0;i<all.length;i++){if(all[i].webkitPresentationMode==='picture-in-picture'){return true;}}` +
+  `return false;};` +
+  `var post=function(is){window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(` +
+  `JSON.stringify({type:'pipwindow',open:is}));};` +
+  `var events=['webkitpresentationmodechanged','leavepictureinpicture'];` +
+  `var now=open();` +
+  `if(now&&!window.__dominevoPipWindow){` +
+  `window.__dominevoPipWindow=1;` +
+  `var look=function(){` +
+  `if(open()){return;}` +
+  `watch.disconnect();` +
+  `events.forEach(function(name){document.removeEventListener(name,look,true);});` +
+  `window.__dominevoPipWindow=0;` +
+  `post(false);};` +
+  `var watch=new MutationObserver(look);` +
+  `watch.observe(document,{childList:true,subtree:true});` +
+  `events.forEach(function(name){document.addEventListener(name,look,true);});}` +
+  `post(now);})(); true;`
+
+/** Narrow an untrusted page→host payload to a window report, or null. */
+export function parsePipWindowReport(raw: string): PipWindowReport | null {
+  if (!raw.includes('"pipwindow"')) return null
+  let data: unknown
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (typeof data !== 'object' || data === null || Reflect.get(data, 'type') !== 'pipwindow') return null
+  const open: unknown = Reflect.get(data, 'open')
+  return typeof open === 'boolean' ? { open } : null
+}
+
 export interface PipExitReport {
   readonly modeAtCall: string | null
   readonly called: boolean

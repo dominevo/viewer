@@ -16,7 +16,8 @@
  * ## An opening never waits for it
  *
  * `take` answers at once: the page, or `null` when it is not there, still loading, or busy. After a `take` the page has
- * `READY_VIEW_ANSWER_MS`; silent past that, it is dead: the borrower is told (`onLost`) and opens a page of its own, and
+ * `READY_VIEW_ANSWER_MS`, plus one turn of the app's thread for an answer that is already there and waits behind the
+ * timer; silent past that, it is dead: the borrower is told (`onLost`) and opens a page of its own, and
  * this one is replaced. The same when the system ends the page.
  *
  * ## Whose words are these
@@ -25,8 +26,13 @@
  *
  * ## Picture in picture
  *
- * The window belongs to the page. While it is open the page stays with its camera also after the camera page has gone;
- * whoever opens a camera meanwhile gets `null`. The camera is given back when the window closes.
+ * The window belongs to the page. While it is open the page stays with its camera also after the camera page has gone.
+ * It is then a hidden page that plays, with nobody to stop it, so it ends in one of these ways:
+ *
+ *  - the page says the window is gone (`PIP_WINDOW_SCRIPT`), whichever video element it was in;
+ *  - the page is asked every `READY_VIEW_WINDOW_CHECK_MS`, and two questions in a row without an answer end the page;
+ *  - another player opens, on this page or on one of its own, or something else in the app starts to sound. A new
+ *    camera has always closed the window of the one before, and two must never be heard together.
  *
  * ## How long it lives
  *
@@ -41,7 +47,7 @@ import type { EmbedConfig } from '../embed-player-config.js'
 import { log } from '../../lib/logger.js'
 import { PAGE_CAP_WAITING, pageCameraScript, parsePageCameraReport, type TakeCamera } from '../page-camera.js'
 import { PIP_MODE_ACTIVE } from '../pip-foreground.js'
-import { parsePipModeReport } from '../pip-request.js'
+import { parsePipModeReport, parsePipWindowReport, PIP_WINDOW_SCRIPT } from '../pip-request.js'
 import type { ReadyViewPlacement } from './ready-view-placement.js'
 
 export const READY_VIEW_SCOPE = 'live:ready'
@@ -52,6 +58,8 @@ export const READY_VIEW_ANSWER_MS = 500
 export const READY_VIEW_LOAD_MS = 15_000
 /** From the last camera page that used its own page to building this one. */
 export const READY_VIEW_BUILD_DELAY_MS = 1_000
+/** How often a page whose window outlived its camera page is asked whether the window is still there. */
+export const READY_VIEW_WINDOW_CHECK_MS = 5_000
 /** How long an unused page is kept in the background. */
 export const READY_VIEW_BACKGROUND_MS = 20_000
 
@@ -86,7 +94,7 @@ export type ReadyViewTake = Omit<TakeCamera, 'request'>
 
 export interface ReadyViewLease {
   readonly injectJavaScript: (script: string) => void
-  /** Another camera on the same page. `false`: the page stays with the old one (picture in picture), take your own. */
+  /** Another camera on the same page; the old one's picture in picture closes. `false`: not yours any more. */
   readonly change: (take: ReadyViewTake) => boolean
   readonly place: (placement: ReadyViewPlacement) => void
   /** Let the picture be seen. Hidden again by `giveBack`. */
@@ -109,8 +117,8 @@ export interface ReadyViewSnapshot {
 }
 
 type Use =
-  | { readonly kind: 'held'; readonly holder: ReadyViewHolder; muted: boolean }
-  | { readonly kind: 'window'; readonly muted: boolean }
+  | { readonly kind: 'held'; readonly holder: ReadyViewHolder; deviceId: number; muted: boolean }
+  | { readonly kind: 'window'; readonly deviceId: number }
 
 const NOTHING: ReadyViewSnapshot = {
   mounted: false,
@@ -140,9 +148,13 @@ export class ReadyView {
   private wanted = false
   private leaveWhenFree = false
   private ownPages = 0
+  /** Every player on a page of its own, wherever it is: beside one, no window is kept. */
+  private others = 0
+  private unanswered = 0
   private backgroundAtMs: number | null = null
 
   private answerTimer: Timer | null = null
+  private windowTimer: Timer | null = null
   private loadTimer: Timer | null = null
   private buildTimer: Timer | null = null
   private backgroundTimer: Timer | null = null
@@ -189,17 +201,25 @@ export class ReadyView {
       const { use } = this
       if (use?.kind !== 'held') return
       if (report.refused === undefined) return use.holder.onAnswered()
-      log.warn(READY_VIEW_SCOPE, 'the page refused the camera', { reason: report.refused })
+      log.warn(READY_VIEW_SCOPE, 'the page refused the camera', { tags: { deviceId: use.deviceId }, reason: report.refused })
       this.use = null
       this.publish({ shown: false })
       use.holder.onLost('refused')
       return this.freed()
     }
+    const inWindow = parsePipWindowReport(raw)
     if (!this.answered || this.use === null) return
+    if (inWindow !== null) {
+      // Asked of a page nobody holds; said late, it is not for the next holder either.
+      if (this.use.kind !== 'window') return
+      this.unanswered = 0
+      if (!inWindow.open) this.endWindow('closed')
+      return
+    }
     const mode = raw.includes('"pipmode"') ? parsePipModeReport(raw) : null
     if (mode !== null) this.windowOpen = mode.mode === PIP_MODE_ACTIVE
     if (this.use.kind === 'held') return this.use.holder.onMessage(raw)
-    if (mode !== null && !this.windowOpen) this.release()
+    if (mode !== null && !this.windowOpen) this.endWindow('closed')
   }
 
   /** The system ended the page's process: nothing more will come from it. */
@@ -241,14 +261,24 @@ export class ReadyView {
 
   // ── What a camera page does ───────────────────────────────────────────────
 
+  /** Can be taken now. A window that outlived its camera page does not hold it: it closes for the next camera. */
   isFree(): boolean {
-    return this.waiting && this.use === null && this.surface !== null
+    return this.waiting && this.use?.kind !== 'held' && this.surface !== null
+  }
+
+  /** Close the window that outlived its camera page, if there is one. */
+  endWindow(why: 'closed' | 'another player' | 'other sound'): void {
+    if (this.use?.kind !== 'window') return
+    log.info(READY_VIEW_SCOPE, 'picture in picture is over', { tags: { deviceId: this.use.deviceId }, why })
+    this.release()
   }
 
   take(take: ReadyViewTake, holder: ReadyViewHolder): ReadyViewLease | null {
     if (!this.isFree()) return null
-    const mine: Use = { kind: 'held', holder, muted: take.config.muted }
+    const mine: Use = { kind: 'held', holder, deviceId: take.config.deviceId, muted: take.config.muted }
+    this.windowTimer = stop(this.windowTimer)
     this.use = mine
+    this.publish({ windowSound: false })
     this.ask((request) => pageCameraScript({ kind: 'takeCamera', value: { request, ...take } }))
     const ifMine = (run: () => void): void => {
       if (this.use === mine) run()
@@ -257,10 +287,8 @@ export class ReadyView {
       injectJavaScript: (script) => ifMine(() => this.surface?.injectJavaScript(script)),
       change: (next) => {
         if (this.use !== mine) return false
-        if (this.windowOpen) {
-          this.giveBack(mine.muted)
-          return false
-        }
+        mine.deviceId = next.config.deviceId
+        mine.muted = next.config.muted
         this.ask((request) => pageCameraScript({ kind: 'takeCamera', value: { request, ...next } }))
         return true
       },
@@ -270,18 +298,31 @@ export class ReadyView {
         mine.muted = muted
       },
       abandon: () => ifMine(() => this.replace('abandoned')),
-      giveBack: () => ifMine(() => this.giveBack(mine.muted)),
+      giveBack: () => ifMine(() => this.giveBack(mine.deviceId, mine.muted)),
+    }
+  }
+
+  /** A player that is never offered this page opens; call the answer when it leaves. */
+  otherPlayer(): () => void {
+    this.others += 1
+    this.endWindow('another player')
+    let open = true
+    return () => {
+      if (open) this.others -= 1
+      open = false
     }
   }
 
   /** A camera page opens a page of its own; call the answer when it leaves. */
   ownPage(): () => void {
+    const leave = this.otherPlayer()
     this.ownPages += 1
     this.buildTimer = stop(this.buildTimer)
     let open = true
     return () => {
       if (!open) return
       open = false
+      leave()
       this.ownPages -= 1
       this.wanted = true
       this.schedule()
@@ -290,17 +331,25 @@ export class ReadyView {
 
   // ── Inside ────────────────────────────────────────────────────────────────
 
-  private giveBack(muted: boolean): void {
-    if (this.windowOpen) {
-      log.info(READY_VIEW_SCOPE, 'the page stays with its camera: picture in picture is open')
-      this.use = { kind: 'window', muted }
-      this.publish({ shown: false, windowSound: !muted })
-      return
-    }
-    this.release()
+  private giveBack(deviceId: number, muted: boolean): void {
+    if (!this.windowOpen || this.others > 0) return this.release()
+    log.info(READY_VIEW_SCOPE, 'the page stays with its camera: picture in picture is open', { tags: { deviceId } })
+    this.use = { kind: 'window', deviceId }
+    this.publish({ shown: false, windowSound: !muted })
+    this.unanswered = 0
+    this.checkWindow()
+  }
+
+  private checkWindow(): void {
+    // One question without an answer may be the app coming back from a pause; two are a page that is gone.
+    if (this.unanswered >= 2) return this.replace('silent')
+    this.unanswered += 1
+    this.surface?.injectJavaScript(PIP_WINDOW_SCRIPT)
+    this.windowTimer = setTimeout(() => this.checkWindow(), READY_VIEW_WINDOW_CHECK_MS)
   }
 
   private release(): void {
+    this.windowTimer = stop(this.windowTimer)
     this.use = null
     this.publish({ shown: false, windowSound: false })
     this.ask((request) => pageCameraScript({ kind: 'giveBackCamera', value: { request } }))
@@ -329,7 +378,9 @@ export class ReadyView {
     this.answered = false
     this.windowOpen = false
     stop(this.answerTimer)
-    this.answerTimer = setTimeout(() => this.replace('silent'), READY_VIEW_ANSWER_MS)
+    this.answerTimer = setTimeout(() => {
+      this.answerTimer = setTimeout(() => this.replace('silent'), 0)
+    }, READY_VIEW_ANSWER_MS)
     this.surface?.injectJavaScript(script(this.newest))
   }
 
@@ -340,6 +391,7 @@ export class ReadyView {
       this.use = null
       this.newest = null
       this.answerTimer = stop(this.answerTimer)
+      this.windowTimer = stop(this.windowTimer)
       this.publish({ shown: false, windowSound: false })
       if (use?.kind === 'held') use.holder.onLost('restarted')
       return this.freed()
@@ -353,7 +405,11 @@ export class ReadyView {
   private replace(why: ReadyViewLoss): void {
     if (!this.snapshot.mounted) return
     const { use } = this
-    log.warn(READY_VIEW_SCOPE, 'the ready live view is replaced', { why, held: use?.kind ?? 'free' })
+    log.warn(READY_VIEW_SCOPE, 'the ready live view is replaced', {
+      ...(use === null ? {} : { tags: { deviceId: use.deviceId } }),
+      why,
+      held: use?.kind ?? 'free',
+    })
     this.unload()
     if (use?.kind === 'held') use.holder.onLost(why)
     this.wanted = !this.leaveWhenFree
@@ -363,6 +419,7 @@ export class ReadyView {
 
   private unload(): void {
     this.answerTimer = stop(this.answerTimer)
+    this.windowTimer = stop(this.windowTimer)
     this.loadTimer = stop(this.loadTimer)
     this.waiting = false
     this.use = null

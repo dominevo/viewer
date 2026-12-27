@@ -4,6 +4,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { log } from '../../../lib/logger.js'
+import { PIP_WINDOW_SCRIPT } from '../../pip-request.js'
 import type { EmbedConfig } from '../../embed-player-config.js'
 import { buildPlayerEmbedConfig } from '../../embed-player-config.js'
 import {
@@ -11,6 +13,7 @@ import {
   READY_VIEW_BACKGROUND_MS,
   READY_VIEW_BUILD_DELAY_MS,
   READY_VIEW_LOAD_MS,
+  READY_VIEW_WINDOW_CHECK_MS,
   ReadyView,
   type ReadyViewLoss,
 } from '../ready-view.js'
@@ -153,7 +156,7 @@ describe('an opening never waits', () => {
     const { holder } = taken()
     vi.advanceTimersByTime(READY_VIEW_ANSWER_MS - 1)
     expect(holder.lost).toEqual([])
-    vi.advanceTimersByTime(1)
+    vi.advanceTimersByTime(2)
     expect([holder.lost, mounted()]).toEqual([['silent'], false])
     const old = view.getSnapshot().generation
     vi.advanceTimersByTime(READY_VIEW_BUILD_DELAY_MS)
@@ -173,7 +176,7 @@ describe('an opening never waits', () => {
     const { lease } = taken()
     view.hear(answer(page.last()))
     lease.giveBack()
-    vi.advanceTimersByTime(READY_VIEW_ANSWER_MS)
+    vi.advanceTimersByTime(READY_VIEW_ANSWER_MS + 1)
     expect(mounted()).toBe(false)
   })
 
@@ -320,31 +323,160 @@ describe('when it is there', () => {
 })
 
 describe('picture in picture', () => {
-  it('stays with its camera, sends another one elsewhere, and gives back when the window closes', () => {
+  const inWindow = (open: boolean): string => JSON.stringify({ type: 'pipwindow', open })
+  const checks = (): number => page.scripts.filter((script) => script === PIP_WINDOW_SCRIPT).length
+  const kinds = (): string[] => page.requests().map((r) => r.kind)
+  /** Camera 1's window is open and its camera page has gone. */
+  function windowLeft(): Holder {
     ready()
     const { holder, lease } = taken()
     view.hear(answer(page.last()))
     view.hear(pip('picture-in-picture'))
     lease.show()
     lease.giveBack()
-    expect(page.requests().map((r) => r.kind)).toEqual(['takeCamera'])
+    return holder
+  }
+
+  it('stays with its camera, and gives back when the window closes', () => {
+    const holder = windowLeft()
+    expect(kinds()).toEqual(['takeCamera'])
     expect(view.getSnapshot()).toMatchObject({ mounted: true, shown: false, windowSound: true })
-    expect(view.take({ config: config(2) }, new Holder())).toBeNull()
     const heard = holder.heard.length
     view.hear('still of camera 1')
     expect(holder.heard.length).toBe(heard)
     view.hear(pip('inline'))
-    expect(page.requests().map((r) => r.kind)).toEqual(['takeCamera', 'giveBackCamera'])
+    expect(kinds()).toEqual(['takeCamera', 'giveBackCamera'])
     expect([view.getSnapshot().windowSound, view.isFree()]).toEqual([false, true])
   })
 
-  it('another camera on the same screen leaves the window alone', () => {
+  it('ends also when only the document knows: the element with the listener was replaced', () => {
+    windowLeft()
+    expect(checks()).toBe(1)
+    view.hear(inWindow(true))
+    expect(kinds()).toEqual(['takeCamera'])
+    view.hear(inWindow(false))
+    expect([kinds(), view.getSnapshot().windowSound]).toEqual([['takeCamera', 'giveBackCamera'], false])
+    view.hear(answer(page.last()))
+    vi.advanceTimersByTime(READY_VIEW_WINDOW_CHECK_MS * 5)
+    expect([checks(), mounted()]).toEqual([1, true])
+  })
+
+  it('is asked again and again, and stays for as long as the page says so', () => {
+    windowLeft()
+    for (let n = 1; n <= 10; n++) {
+      expect(checks()).toBe(n)
+      view.hear(inWindow(true))
+      vi.advanceTimersByTime(READY_VIEW_WINDOW_CHECK_MS)
+    }
+    expect([mounted(), view.getSnapshot().windowSound]).toEqual([true, true])
+  })
+
+  it('a page that no longer answers is ended, after a second question', () => {
+    windowLeft()
+    vi.advanceTimersByTime(READY_VIEW_WINDOW_CHECK_MS)
+    expect([checks(), mounted()]).toEqual([2, true])
+    vi.advanceTimersByTime(READY_VIEW_WINDOW_CHECK_MS)
+    expect([mounted(), view.getSnapshot().windowSound]).toEqual([false, false])
+  })
+
+  it('the next camera takes the page, and the window closes', () => {
+    windowLeft()
+    const next = taken(2)
+    expect(page.requests().map((r) => [r.kind, r.deviceId])).toEqual([['takeCamera', 1], ['takeCamera', 2]])
+    expect(view.getSnapshot().windowSound).toBe(false)
+    view.hear(inWindow(false))
+    view.hear(answer(page.last()))
+    view.hear(inWindow(false))
+    vi.advanceTimersByTime(READY_VIEW_WINDOW_CHECK_MS * 5)
+    expect([next.holder.heard, next.holder.lost, checks(), mounted()]).toEqual([[], [], 1, true])
+  })
+
+  it('another camera on the same screen closes it, as a swap always did', () => {
     ready()
     const { lease } = taken()
     view.hear(answer(page.last()))
     view.hear(pip('picture-in-picture'))
-    expect(lease.change({ config: config(2) })).toBe(false)
-    expect(page.requests()).toHaveLength(1)
+    expect(lease.change({ config: config(2, true) })).toBe(true)
+    expect(page.requests().map((r) => r.deviceId)).toEqual([1, 2])
+    view.hear(answer(page.last()))
+    lease.giveBack()
+    expect(kinds().at(-1)).toBe('giveBackCamera')
+  })
+
+  it.each([
+    ['one that is never offered this page', () => view.otherPlayer()],
+    ['a camera page on a page of its own', () => view.ownPage()],
+  ])('a player that opens elsewhere closes it, %s', (_name, open) => {
+    windowLeft()
+    open()
+    expect([kinds().at(-1), view.getSnapshot().windowSound]).toEqual(['giveBackCamera', false])
+  })
+
+  it('beside another player no window is kept; once that one has left it is again', () => {
+    ready()
+    const other = view.otherPlayer()
+    const first = taken()
+    view.hear(answer(page.last()))
+    view.hear(pip('picture-in-picture'))
+    first.lease.giveBack()
+    expect(kinds()).toEqual(['takeCamera', 'giveBackCamera'])
+    other()
+    other()
+    const second = taken()
+    view.hear(answer(page.last()))
+    view.hear(pip('picture-in-picture'))
+    second.lease.giveBack()
+    expect(kinds()).toEqual(['takeCamera', 'giveBackCamera', 'takeCamera'])
+  })
+
+  it.each([
+    ['20 s in the background', () => { view.background(); vi.setSystemTime(Date.now() + READY_VIEW_BACKGROUND_MS) }],
+    ['a memory warning', () => view.memoryWarning()],
+  ])('%s does not cut the window; the page goes when the window does', (_name, happens) => {
+    windowLeft()
+    happens()
+    expect(mounted()).toBe(true)
+    view.hear(inWindow(false))
+    expect(mounted()).toBe(false)
+  })
+
+  it('the sound the window has is the one the camera had last', () => {
+    ready()
+    const { lease } = taken()
+    view.hear(answer(page.last()))
+    view.hear(pip('picture-in-picture'))
+    lease.setMuted(true)
+    lease.giveBack()
+    expect(view.getSnapshot()).toMatchObject({ mounted: true, windowSound: false })
+  })
+})
+
+describe('the answer and the bound', () => {
+  it('an answer that waits behind the timer on a busy thread still counts', () => {
+    ready()
+    const { holder } = taken()
+    const mine = page.last()
+    // The thread was held up: the timer is due, and the answer is already queued behind it.
+    setTimeout(() => view.hear(answer(mine)), READY_VIEW_ANSWER_MS)
+    vi.advanceTimersByTime(READY_VIEW_ANSWER_MS + 100)
+    expect([holder.lost, holder.answered, mounted()]).toEqual([[], 1, true])
+  })
+})
+
+describe('what the log says', () => {
+  it('names the camera whenever there is one', () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+    ready()
+    taken(7)
+    view.hear(answer(page.last(), { deviceId: null, refused: 'no token' }))
+    const { lease } = taken(7)
+    lease.change({ config: config(8) })
+    view.pageEnded()
+    expect(warn.mock.calls.map((call) => call[2])).toEqual([
+      { tags: { deviceId: 7 }, reason: 'no token' },
+      { tags: { deviceId: 8 }, why: 'ended', held: 'held' },
+    ])
+    warn.mockRestore()
   })
 })
 

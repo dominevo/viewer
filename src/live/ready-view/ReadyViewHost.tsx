@@ -17,6 +17,7 @@ import { useLiveHubUrl } from '../../connection/use-live-hub-url.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { WAITING_PAGE_CONFIG } from '../page-camera.js'
+import { audioOwners } from '../audio-owners.js'
 import { useAudioClaim } from '../use-audio-claim.js'
 import { useNativeEmbedSource } from '../use-native-embed-source.js'
 import { readyView } from './ready-view.js'
@@ -37,6 +38,17 @@ function Host(): React.JSX.Element | null {
   const serverUrl = useLiveHubUrl()
   const { mounted, generation, windowSound } = useSyncExternalStore(readyView.subscribe, readyView.getSnapshot)
   useAudioClaim('live', windowSound)
+  // After the claim above, so that only what starts to sound later counts. A claim may still go: the camera page's own.
+  useEffect(() => {
+    if (!windowSound) return undefined
+    let known = audioOwners.held().length
+    return audioOwners.subscribe(() => {
+      const held = audioOwners.held().length
+      const another = held > known
+      known = held
+      if (another) readyView.endWindow('other sound')
+    })
+  }, [windowSound])
 
   useEffect(() => {
     const close = readyView.open()

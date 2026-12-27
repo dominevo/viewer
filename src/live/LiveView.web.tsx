@@ -6,7 +6,7 @@
  */
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useLiveHubUrl } from '../connection/use-live-hub-url.js'
-import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, ActivityIndicator, Pressable, StyleSheet } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useTranslation } from 'react-i18next'
@@ -429,6 +429,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   // Cover lifecycle — same model as the iOS host: opaque until the embed reports
   // `playing`, then a short fade-out so the poster dissolves into the video.
   const coverActive = state !== 'playing' && !hasPlayed
+  useLayoutEffect(() => liveOpen.covered(coverActive), [liveOpen, coverActive])
   const [coverMounted, setCoverMounted] = useState(true)
   const coverOpacity = useSharedValue(1)
   useEffect(() => {

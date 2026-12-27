@@ -665,7 +665,7 @@ go();})(); true;`
       endPendingRef.current()
       const take = takeNowRef.current()
       const swapped = take !== null && readyLeaseRef.current.change(take)
-      log.info('live:lifecycle', swapped ? 'camera swapped on the ready page' : 'the ready page stays with its camera', {
+      log.info('live:lifecycle', swapped ? 'camera swapped on the ready page' : 'the ready page cannot take the camera', {
         tags: { deviceId },
         from,
       })
@@ -1276,10 +1276,13 @@ go();})(); true;`
   const coverStyle = useAnimatedStyle(() => ({ opacity: coverOpacity.value }))
   useLayoutEffect(() => {
     const lease = readyLeaseRef.current
-    if (!ready.borrowed || coverActive || lease === null) return
-    if (readyView?.placed === true) lease.show()
-    else lease.abandon()
-  }, [ready.borrowed, coverActive, readyView])
+    const placed = !ready.borrowed || readyView?.placed === true
+    if (ready.borrowed && !coverActive && lease !== null) {
+      if (placed) lease.show()
+      else lease.abandon()
+    }
+    liveOpen.covered(coverActive || !placed)
+  }, [ready.borrowed, coverActive, readyView, liveOpen])
 
   if (!source) {
     // No active server configured — show the error surface with retry disabled

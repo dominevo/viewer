@@ -15,11 +15,17 @@
  *
  * Every `…Ms` counts from the start (`clock`), and one nobody measured is `null`, never 0.
  *
+ * `drawnMs` is the page's word: the picture is drawn there. The player's cover may still be over it, on the ready page
+ * until the camera page is at rest, so `shownMs` is the later of the two: drawn, and the cover starting to lift. It is
+ * `null` when the opening ended with the cover still there.
+ *
  * ## The ready page against a page of its own
  *
  *     quantile_over_time(0.5, {job="…"} |= "live:open" | json
  *       | meta_data_outcome="playing" | meta_data_clock="tap" | __error__=""
- *       | unwrap meta_data_drawnMs | __error__="" [7d]) by (meta_data_path, meta_data_warmPage)
+ *       | unwrap meta_data_shownMs | __error__="" [7d]) by (meta_data_path, meta_data_warmPage)
+ *
+ * `meta_data_drawnMs` instead compares with lines older than `shownMs`; it flatters the ready page.
  *
  * An opening the ready page lost on the way (`live:ready` warns) counts as `warmPage` false, with the time it cost.
  */
@@ -93,6 +99,8 @@ export interface LiveOpenLine {
   readonly warmPage: boolean
   readonly connectedMs: number | null
   readonly drawnMs: number | null
+  /** The viewer sees the picture. */
+  readonly shownMs: number | null
   /** To the picture, or to the moment the opening ended without one. */
   readonly totalMs: number
   readonly drawnBy: LiveOpening['drawnBy']
@@ -213,6 +221,11 @@ export function hasPicture(opening: LiveOpening): boolean {
   return opening.drawnBy !== null
 }
 
+/** When the viewer saw the picture: `line` was made as it was drawn, `uncoveredAtMs` is when the cover went. */
+export function shownAt(line: LiveOpenLine, startMs: number, uncoveredAtMs: number): LiveOpenLine {
+  return { ...line, shownMs: Math.max(line.totalMs, uncoveredAtMs - startMs) }
+}
+
 /** The line of an opening that ends at `nowMs`; `ending` is why, when it ends without a picture. */
 export function liveOpenLine(
   opening: LiveOpening,
@@ -232,6 +245,7 @@ export function liveOpenLine(
     warmPage: opening.warmPage,
     connectedMs: opening.connectedMs,
     drawnMs: opening.drawnMs,
+    shownMs: null,
     totalMs: opening.drawnMs ?? nowMs - opening.startMs,
     drawnBy: opening.drawnBy,
     path: context.path,

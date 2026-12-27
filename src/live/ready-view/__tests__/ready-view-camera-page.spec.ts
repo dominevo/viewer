@@ -71,6 +71,14 @@ function opaqueAroundPlayer(): string[] {
   throw new Error('the player is not on the page')
 }
 
+/** The bar with the transport, under the picture when the phone is upright. */
+function playbackBar(): string {
+  const bar = document.querySelector('[role="toolbar"][aria-label="Playback controls"]')
+  if (bar === null) throw new Error('no playback bar')
+  const { margin, backgroundColor } = getComputedStyle(bar)
+  return `${margin} ${backgroundColor}`
+}
+
 const HUB = { 'deviceManager.listAll': [{ id: 1, name: 'Front door', isCamera: true, online: true }] }
 const q = (id: string): HTMLElement | null => document.querySelector(`[data-testid="${id}"]`)
 const tick = async (ms: number): Promise<void> => {
@@ -132,6 +140,21 @@ describe('the camera page over the ready page', () => {
     await tick(PAGE_SETTLE_FALLBACK_MS)
     expect(q('ready-live-view')?.style.opacity).toBe('1')
     expect(opaqueAroundPlayer()).toEqual([])
+  })
+
+  it('leaves the playback bar as it is on a page of its own', async () => {
+    setSwitch(false)
+    mountScreen(React.createElement(CameraDetailScreen, { deviceId: 1 }), { hub: HUB })
+    await tick(PAGE_SETTLE_FALLBACK_MS)
+    const usual = playbackBar()
+    cleanup()
+    resetWebViewStub()
+    setSwitch(true)
+    await openCamera()
+    await answer()
+    await tick(PAGE_SETTLE_FALLBACK_MS)
+    expect(q('ready-live-view')?.style.opacity).toBe('1')
+    expect(playbackBar()).toBe(usual)
   })
 
   it('goes on in landscape, on the same page', async () => {

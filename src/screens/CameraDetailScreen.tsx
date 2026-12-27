@@ -3408,7 +3408,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     <TheaterTimeline
       ref={timelineRef}
       frameHeader
-      transparent={readyStage.open}
+      seeThrough={readyStage.open}
       onStreamSlotLayout={readyStage.onMoved}
       layoutMode={layoutMode}
       railWidth={wideSizes.railWidth}

@@ -64,7 +64,7 @@ export function useReadyView(input: ReadyViewInput): ReadyViewUse {
   })
 
   useLayoutEffect(() => {
-    if (!offered) return undefined
+    if (!offered) return readyView.otherPlayer()
     if (!borrowed) return readyView.ownPage()
     const take = now.current.takeNow()
     const taken =

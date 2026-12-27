@@ -43,7 +43,8 @@ const webView = (): SurfaceProps => surface.props
 const T0 = new Date(2026, 9, 14, 12, 0, 0).getTime()
 const KEYS = [
   'clock', 'connectedMs', 'deviceId', 'drawnBy', 'drawnMs', 'hostMountedMs', 'iceLocal', 'iceProtocol', 'iceRemote',
-  'origin', 'outcome', 'pageLoadedMs', 'path', 'power', 'profileRequested', 'profileServed', 'retries', 'totalMs', 'view',
+  'origin', 'outcome', 'pageLoadedMs', 'path', 'power', 'profileRequested', 'profileServed', 'retries', 'shownMs', 'totalMs',
+  'view',
   'warmPage',
 ]
 
@@ -151,7 +152,6 @@ describe.each(HOSTS)('the $name host', (host) => {
     expect(lines()).toEqual([])
     at(1_300)
     host.say(report('drawn', 1_200, DRAWN))
-    cleanup()
 
     expect(lines()).toEqual([
       {
@@ -165,6 +165,7 @@ describe.each(HOSTS)('the $name host', (host) => {
         warmPage: false,
         connectedMs: 900,
         drawnMs: 1_300,
+        shownMs: 1_300,
         totalMs: 1_300,
         drawnBy: 'frame',
         path: 'away',
@@ -178,6 +179,30 @@ describe.each(HOSTS)('the $name host', (host) => {
       },
     ])
     expect(Object.keys(lines()[0] ?? {}).sort()).toEqual(KEYS)
+  })
+
+  it('a picture drawn under the cover is shown when the cover goes', () => {
+    open()
+    at(800)
+    host.say(report('drawn', 700, DRAWN))
+    // Nothing that comes after the picture changes what the line says of it.
+    host.say(report('connected', 750))
+    expect(lines()).toEqual([])
+    at(950)
+    host.say(state('playing'))
+    expect(lines()).toMatchObject([{ outcome: 'playing', drawnMs: 800, shownMs: 950, totalMs: 800, connectedMs: null }])
+    at(3_000)
+    cleanup()
+    expect(lines()).toHaveLength(1)
+  })
+
+  it('left while the picture was still covered, it says that nobody saw it', () => {
+    open()
+    at(800)
+    host.say(report('drawn', 700, DRAWN))
+    at(850)
+    cleanup()
+    expect(lines()).toMatchObject([{ outcome: 'playing', drawnMs: 800, shownMs: null, totalMs: 800 }])
   })
 
   it('a switch inside the player ends the first opening and measures the second', () => {
@@ -242,7 +267,7 @@ describe.each(HOSTS)('the $name host', (host) => {
     at(800)
     host.say(state('playing'))
     cleanup()
-    expect(lines()).toMatchObject([{ outcome: 'playing', drawnBy: 'state', drawnMs: null, totalMs: 800 }])
+    expect(lines()).toMatchObject([{ outcome: 'playing', drawnBy: 'state', drawnMs: null, shownMs: 800, totalMs: 800 }])
   })
 
   it('going to the background ends it, and coming back writes nothing more', () => {
