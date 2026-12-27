@@ -16,7 +16,7 @@ import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-q
 import type { HeroAction, HeroCall, HeroModel, HeroRowModel } from '@dominevo/types'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capQuery } from '../data/cap-query.js'
-import { useCapMutator } from '../data/use-accessory-controls.js'
+import { useCapMutator, type CommandOutcome } from '../data/use-accessory-controls.js'
 import { useSirenQuestion, type NamedDevice } from '../hooks/use-siren-question.js'
 import { log } from '../lib/logger.js'
 import { RECONCILE_MS } from '../data/reconcile.js'
@@ -111,6 +111,8 @@ export interface HeroCaller {
   readonly runAction: (action: HeroAction) => Promise<void>
   /** Send a cap call that is not (or not only) a hero action — a tile press the row model does not list — then re-read. `false` = it did not go through (`error` says why). */
   readonly runCall: (call: HeroCall) => Promise<boolean>
+  /** `runCall`, for a caller to whom "failed" and "may have happened" are not the same. */
+  readonly sendCall: (call: HeroCall) => Promise<CommandOutcome>
   /** Read the hero back now; a press that waits for the device's report polls with it. */
   readonly refresh: () => Promise<void>
   /** Send a value to a slider / picker's call. */
@@ -122,17 +124,22 @@ export function useHeroCaller(deviceId: number): HeroCaller {
   const mutator = useCapMutator(deviceId)
   const queryClient = useQueryClient()
   const reread = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: HERO_QUERY_ROOT }),
-    [queryClient],
+    async () => {
+      // The page of some kinds is read from the device's own capability (`device-page/kind-status.ts`).
+      const page = queryClient.invalidateQueries({ queryKey: ['v2', 'cap-status', 'device-page', String(deviceId)] })
+      await Promise.all([queryClient.invalidateQueries({ queryKey: HERO_QUERY_ROOT }), page])
+    },
+    [deviceId, queryClient],
   )
-  const runCall = useCallback(
-    async (call: HeroCall): Promise<boolean> => {
-      const taken = await mutator.run(capRouterKey(call.cap), call.method, call.args)
+  const sendCall = useCallback(
+    async (call: HeroCall): Promise<CommandOutcome> => {
+      const outcome = await mutator.send(capRouterKey(call.cap), call.method, call.args)
       await reread()
-      return taken
+      return outcome
     },
     [mutator, reread],
   )
+  const runCall = useCallback(async (call: HeroCall): Promise<boolean> => (await sendCall(call)) === 'done', [sendCall])
   const runAction = useCallback(async (action: HeroAction): Promise<void> => void (await runCall(action.call)), [runCall])
   const runValue = useCallback(
     async (call: { cap: string; method: string; valueArg: string }, value: string | number): Promise<void> => {
@@ -141,7 +148,7 @@ export function useHeroCaller(deviceId: number): HeroCaller {
     },
     [mutator, reread],
   )
-  return { pending: mutator.pending, error: mutator.error, runAction, runCall, refresh: reread, runValue }
+  return { pending: mutator.pending, error: mutator.error, runAction, runCall, sendCall, refresh: reread, runValue }
 }
 
 /** The sender of a device row: an action that makes a siren sound is asked for first. */

@@ -4,6 +4,8 @@ import { StyleSheet, View } from 'react-native'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { HeroModel } from '@dominevo/types'
 
+import { CommandOutcomeUnknownError } from '@dominevo/sdk'
+
 import { useServer } from '../../app/ServerProvider.js'
 import { ConnectionContext } from '../../connection/ConnectionProvider.js'
 import { SystemController } from '../../connection/system-controller.js'
@@ -13,13 +15,20 @@ import { meQueryKey, toSessionUser } from '../../data/use-me.js'
 import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
+import { kindStatusKey, type StatusAnswer } from '../kind-status.js'
 import { heatPump } from './device-models.js'
-import { earlierSamples, kindSamples } from './kind-models.js'
+import { earlierSamples, kindSamples, statusSamples } from './kind-models.js'
 import { seedDevicePage } from './seed-device-page.js'
+import { feederStatus } from './status-answers.js'
 
+/** The feeder, on a hub that never answers a feed. */
+const UNANSWERED = 'feederUnanswered'
+const NEVER_ANSWERS = { trpcClient: { petFeeder: { feed: { mutate: () => Promise.reject(new CommandOutcomeUnknownError()) } } } }
+/** The feeder, with two hoppers and nothing wrong. */
+const TWO_HOPPERS = 'feederTwoHoppers'
 const noop = (): void => undefined
 
-const SAMPLES: ReadonlyMap<string, HeroModel> = new Map([...earlierSamples(), ['heatPump', heatPump], ...kindSamples()])
+const SAMPLES: ReadonlyMap<string, HeroModel> = new Map([...earlierSamples(), ['heatPump', heatPump], ...kindSamples(), ...statusSamples()])
 
 export interface DevicePageShotScreenProps {
   /** A name of the generated samples, or `heatPump`; any other name draws the page before the hub has answered. */
@@ -32,15 +41,23 @@ export interface DevicePageShotScreenProps {
 export function DevicePageShotScreen({ sample, width, admin }: DevicePageShotScreenProps): React.JSX.Element {
   const { server, sessionToken } = useServer()
   const { colors } = useTheme()
-  const model = SAMPLES.get(sample) ?? null
+  const unanswered = sample === UNANSWERED
+  const model = SAMPLES.get(unanswered || sample === TWO_HOPPERS ? 'feeder' : sample) ?? null
   const [client] = useState(() => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Number.POSITIVE_INFINITY } } })
     queryClient.setQueryData(meQueryKey(server?.serverUrl ?? null, sessionToken), toSessionUser({ id: 'u1', username: 'tester', isAdmin: admin }))
     if (model !== null) seedDevicePage(queryClient, model, Date.now())
+    if (model !== null && sample === TWO_HOPPERS) {
+      const status = { ...feederStatus(Date.now()), isDualHopper: true, food1: 70, food2: 45, lastFeedGrams: null, lastFeedHopper1: 60, lastFeedHopper2: 30 }
+      queryClient.setQueryData<StatusAnswer>(kindStatusKey(model.deviceId, model.type), { status: { 'pet-feeder': status }, methods: new Map([['pet-feeder', null]]) })
+    }
     return queryClient
   })
   // Never told to connect: the page draws the seeded answers, and a command is refused as on a phone with no hub.
-  const [controller] = useState(() => new SystemController({ serverUrl: 'http://hub.invalid', candidates: [] }))
+  const [controller] = useState(() => {
+    const idle = new SystemController({ serverUrl: 'http://hub.invalid', candidates: [] })
+    return unanswered ? Object.assign(idle, { getSystem: () => NEVER_ANSWERS }) : idle
+  })
   const connection = useMemo(() => ({ controller, state: model === null ? ('connecting' as const) : ('disconnected' as const), startingUp: false }), [controller, model])
   return (
     <ConnectionContext.Provider value={connection}>

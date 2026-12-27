@@ -14,7 +14,7 @@ import { useUnitPreference } from '../account/use-unit-preference.js'
 import { CatalogIcon } from '../components/CatalogIcon.js'
 import { Row, type RowProps } from '../components/ui/Row.js'
 import { Section } from '../components/ui/Section.js'
-import { useHasFeature } from '../data/use-me.js'
+import { useHasFeature, useIsAdmin } from '../data/use-me.js'
 import { peekDeviceCardConfirm, subscribeDeviceCardSession, takeDeviceCardConfirm } from '../device-embed/device-card-session.js'
 import { heroLocale } from '../hero/hero-view.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
@@ -32,7 +32,11 @@ import { ConsumptionCard } from './ConsumptionCard.js'
 import { ColorSwatches, FanAxes, SirenBlock } from './KindBlocks.js'
 import { settingReading, withPageParts } from './page-compose.js'
 import { DayChartCard } from './history/charts/DayChartCard.js'
+import { FeedBlock } from './FeedBlock.js'
+import { useKindStatus, STATUS_CAPS } from './kind-status.js'
+import { kindView } from './kind-view.js'
 import { partKind } from './native-page.js'
+import { withPhoneWords } from './phone-view.js'
 import { PageArtwork } from './PageArtwork.js'
 import { ActionButtons, PowerButtons } from './PageButtons.js'
 import { PageCard, ValueLine } from './PageCard.js'
@@ -82,19 +86,25 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
   const { colors } = useTheme()
   const locale = heroLocale(i18n.language)
   const now = useClock()
-  const units = useUnitPreference(partKind(model) === 'control')
-  const composed = useMemo(() => withPageParts(model, (key) => t(key), units), [model, t, units])
-  const reading = useMemo(() => settingReading(model, units), [model, units])
-  const commands = usePageCommands({ model: composed, name: deviceName, reading, active })
+  const units = useUnitPreference(partKind(model) === 'control' || STATUS_CAPS[model.type] !== undefined)
+  const admin = useIsAdmin()
   const canActuate = useCanActuate()
+  const status = useKindStatus(model, active)
+  const answer = status.data ?? (status.isError ? null : undefined)
+  const kind = useMemo(() => kindView(model, answer, { word: (key) => t(key), language: i18n.language, units, now, mayCommand: canActuate, admin }), [admin, answer, canActuate, i18n.language, model, now, t, units])
+  const composed = useMemo(() => kind?.model ?? withPageParts(withPhoneWords(model, (key) => t(key)), (key) => t(key), units), [kind, model, t, units])
+  const reading = useMemo(() => settingReading(model, units), [model, units])
+  const commands = usePageCommands({ model: composed, name: deviceName, reading, active, dispensing: kind?.dispensing })
   const mayRemote = useHasFeature('device.remote') && canActuate && model.remote !== null && !model.gated.includes('remote')
   const view = useMemo(() => pageView(commands.shown, locale, (key) => t(key)), [commands.shown, locale, t])
   const disarmAsked = useLinkedConfirm(model, active, commands)
 
   const words = (label: PageLabel): string => ('text' in label ? label.text : t(label.key))
-  const since = view.headlineSince === null ? '' : sinceText(view.headlineSince, now, (key, opts) => t(key, opts))
+  const headlineSince = kind?.since ?? view.headlineSince
+  const since = headlineSince === null ? '' : sinceText(headlineSince, now, (key, opts) => t(key, opts))
   const shared = { locale, commands, tone: view.tone, offline: view.offline }
-  const { held } = view
+  const held = kind?.held ?? view.held
+  const note = kind?.note ?? (view.note === null ? null : words(view.note))
   const supply = model.powerSupply
   const attention = model.consumables?.attention ?? 0
   const links: readonly (RowProps & { readonly key: string })[] = [
@@ -115,20 +125,21 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
         tone={view.tone}
         lit={view.lit}
         offline={view.offline}
-        title={view.headline}
-        subtitle={[view.subline, since].filter((part) => part !== '').join(', ')}
-        problem={view.problem}
+        title={kind?.headline || view.headline}
+        subtitle={[kind?.subline ?? '', view.subline, since].filter((part) => part !== '').join(', ')}
+        problem={kind?.problem ?? view.problem}
       />
       {view.progress === null ? null : <CycleProgress percent={view.progress} tone={view.tone} />}
       {view.seek === null ? null : <SeekBlock {...shared} seek={view.seek} />}
       {view.climate === null ? null : <ClimateDial {...shared} held={held} view={view.climate} icon={view.icon} />}
       <PowerButtons {...shared} power={view.power} timerDeviceId={view.timer ? deviceId : null} />
+      {kind?.feed == null ? null : <FeedBlock {...shared} feed={kind.feed} now={now} />}
       {view.actions.map((row) => (
         <ActionButtons key={row.key} {...shared} held={held} actions={row.actions} />
       ))}
-      {view.note === null ? null : (
+      {note === null ? null : (
         <Text testID="device-page-note" style={[styles.note, { color: colors.warning }]}>
-          {words(view.note)}
+          {note}
         </Text>
       )}
       {view.alarm === null ? null : <AlarmBlock {...shared} deviceId={deviceId} alarm={view.alarm} active={active} disarmAsked={disarmAsked} />}
@@ -136,6 +147,13 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
       {view.adjustments.length === 0 ? null : <Adjustments {...shared} held={held} lit={view.lit && !view.faulty} blocks={view.adjustments} />}
       {view.swatches.length === 0 ? null : <ColorSwatches {...shared} held={held} swatches={view.swatches} />}
       {view.axes.length === 0 ? null : <FanAxes {...shared} held={held} axes={view.axes} />}
+      {(kind?.groups ?? []).map((group) => (
+        <PageCard key={group.key} title={group.title} testID={`device-page-group-${group.key}`}>
+          {group.rows.map((row) => (
+            <ValueLine key={row.key} label={row.label} value={row.at === null ? row.value : agoLabel(row.at, now, i18n.language)} />
+          ))}
+        </PageCard>
+      ))}
       {model.consumption === null ? null : <ConsumptionCard consumption={model.consumption} locale={locale} now={now} />}
       {view.values.length === 0 ? null : (
         <PageCard title={t('v2.devicePage.values')} testID="device-page-values">

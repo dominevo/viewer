@@ -22,7 +22,7 @@ import type { HeroCaller } from '../hero/use-hero.js'
 import { ChevronDown, Minus, Plus } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { CONTROL, ICON, RADIUS, SPACING, TABULAR, TYPOGRAPHY } from '../theme/tokens.js'
-import { fitsSegments, isStepped, levelText, stepBy, stepFrom, optionLabel, pickerOptions } from './adjust-model.js'
+import { fitsSegments, isStepped, levelText, numberRange, stepBy, stepFrom, optionLabel, pickerOptions } from './adjust-model.js'
 import { CommandFailure } from './CommandFailure.js'
 import { SETTING_ID } from './page-compose.js'
 import { statedControl } from './page-parts.js'
@@ -359,8 +359,10 @@ function Typed({ control, locale, commands, disabled }: ControlProps<Kind<'numbe
   const label = heroText(control.label, locale)
   const step = control.kind === 'number' ? (control.step ?? 1) : null
   const value = typeof control.value === 'number' ? control.value : null
+  const range = control.kind === 'number' ? numberRange(control) : null
+  const next = (by: number, direction: -1 | 1): number | null => (range !== null ? stepFrom({ ...range, value }, direction) : value === null ? null : stepBy(value, by, direction))
   const stepper = (direction: 'down' | 'up'): React.JSX.Element | null =>
-    step === null ? null : <StepButton id={control.id} label={label} direction={direction} next={value === null ? null : stepBy(value, step, direction === 'up' ? 1 : -1)} disabled={disabled} onStep={(next) => void commands.set(control, next)} />
+    step === null ? null : <StepButton id={control.id} label={label} direction={direction} next={next(step, direction === 'up' ? 1 : -1)} disabled={disabled} onStep={(to) => void commands.set(control, to)} />
   const caller: Pick<HeroCaller, 'pending' | 'runValue'> = {
     pending: commands.runningId === control.id,
     runValue: (_call, value) => commands.set(control, value),
@@ -378,6 +380,7 @@ function Typed({ control, locale, commands, disabled }: ControlProps<Kind<'numbe
           unit: control.kind === 'number' ? control.unit : '',
           step: control.kind === 'number' ? control.step : null,
           precision: precisionOf(control, commands),
+          range,
           call: { cap: control.call.cap, method: control.call.method, valueArg: control.valueArg },
         }}
         caller={caller}

@@ -19,11 +19,11 @@ export function PageCard({ title, children, testID }: { readonly title?: string;
   )
 }
 
-/** `value` null = the device has not reported it: a dash, never a zero. */
+/** `value` null = the device has not reported it: a dash, never a zero. Empty = there is only the label to say. */
 export function ValueLine({ label, value }: { readonly label: string; readonly value: string | null }): React.JSX.Element {
   const { colors } = useTheme()
   return (
-    <View style={styles.line} accessible accessibilityLabel={`${label}: ${value ?? '—'}`}>
+    <View style={styles.line} accessible accessibilityLabel={value === '' ? label : `${label}: ${value ?? '—'}`}>
       <Text style={[styles.label, { color: colors.foreground }]}>{label}</Text>
       <Text style={[styles.value, TABULAR, { color: value === null ? colors.foregroundSubtle : colors.foreground }]}>{value ?? '—'}</Text>
     </View>

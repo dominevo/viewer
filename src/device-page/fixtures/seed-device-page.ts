@@ -16,7 +16,8 @@ import { parseOperations } from '../history/operation-parse.js'
 import { parseRuns } from '../history/run-model.js'
 import type { ConsumableDetail } from '../use-consumables.js'
 import { samplePast, sampleRuns } from './past-operations.js'
-import { recordedSeries } from './kind-models.js'
+import { bindingsKey, kindStatusKey } from '../kind-status.js'
+import { recordedSeries, sampleAnswer } from './kind-models.js'
 import { rawSeries, sampleHistory } from './past-values.js'
 
 const DAY = 86_400_000
@@ -49,6 +50,11 @@ export function seedDevicePage(client: QueryClient, model: HeroModel, now: numbe
     client.setQueryData(powerSourceKey(id), power)
   }
   if (statedAlarm(model) !== undefined) client.setQueryData(ALARM_STATUS_KEY, alarmStatus(model, now))
+  const answer = sampleAnswer(model, now)
+  if (answer !== null) {
+    client.setQueryData(kindStatusKey(id, model.type), answer)
+    client.setQueryData(bindingsKey(id), answer.methods)
+  }
   if (model.timedRun !== null) client.setQueryData(['v2', 'cap-status', 'timedRun', id], { activeUntil: null, quickRun: model.timedRun.quickRun })
   if (model.consumables !== null) {
     const known = details(now)

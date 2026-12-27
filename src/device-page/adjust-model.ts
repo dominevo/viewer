@@ -1,6 +1,6 @@
 /** How an adjustment is drawn, decided from its control alone. */
 import type { HeroControl } from '@dominevo/types'
-import { snapValue } from '../components/ui/slider-model.js'
+import { snapValue, type SliderRange } from '../components/ui/slider-model.js'
 import { heroText, type HeroLocale } from '../hero/hero-view.js'
 
 /** The number of a reading with its unit; a unit that is a word takes a space, `°` and `%` do not. */
@@ -13,8 +13,9 @@ type Slider = Extract<HeroControl, { kind: 'slider' }>
 type Picker = Extract<HeroControl, { kind: 'picker' }>
 
 /** A temperature is set in steps; any other level is slid. */
-export function isStepped(control: Pick<Slider, 'unit'>): boolean {
-  return control.unit.startsWith('°')
+export function isStepped(control: Pick<Slider, 'unit' | 'max'>): boolean {
+  // A level whose top is not known has no track to be drawn on.
+  return control.unit.startsWith('°') || control.max === Number.MAX_SAFE_INTEGER
 }
 
 function decimalsOf(step: number): number {
@@ -30,8 +31,15 @@ export function stepBy(value: number, step: number, direction: -1 | 1): number {
 export function stepFrom(control: Pick<Slider, 'value' | 'min' | 'max' | 'step'>, direction: -1 | 1): number | null {
   if (control.value === null) return null
   const next = snapValue(control.value + direction * control.step, control)
-  return next === control.value ? null : next
+  // A value past an end goes back into the range, never further from where the press points.
+  return (next - control.value) * direction > 0 ? next : null
 }
+
+type NumberControl = Extract<HeroControl, { kind: 'number' }>
+
+/** A free number of the model names no ends; these are the web card's, in whole minutes. */
+const PUMP_MINUTES: SliderRange = { min: 0, max: 240, step: 1 }
+export const numberRange = ({ call }: Pick<NumberControl, 'call'>): SliderRange | null => (call.cap === 'pump-cycle' ? PUMP_MINUTES : null)
 
 /** `null` = the device has not reported a level: a dash, never the minimum. `precision` = the decimals chosen for the device. */
 export function levelText(value: number | null, unit: string, language: string, step = 1, precision: number | null = null): string {

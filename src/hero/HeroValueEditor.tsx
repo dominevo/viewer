@@ -13,6 +13,7 @@ import React, { useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { IconButton, fireControlHaptic } from '../components/camera/accessory-controls/control-atoms.js'
+import { snapValue, type SliderRange } from '../components/ui/slider-model.js'
 import { Check, X } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { controlHitSlop, RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
@@ -39,6 +40,8 @@ export interface ValueEditorSpec {
   /** The decimals the value is shown with; absent = as it is. The field opens on the whole number. */
   readonly precision?: number | null
   readonly display?: ValueDisplay
+  /** What may be sent, in the unit it is shown in; a number outside it, or between two steps, is not. */
+  readonly range?: SliderRange | null
   readonly call: { readonly cap: string; readonly method: string; readonly valueArg: string }
 }
 
@@ -49,10 +52,11 @@ export function valueText(spec: Pick<ValueEditorSpec, 'value' | 'unit' | 'precis
   return typeof spec.value === 'number' ? `${precision === null ? spec.value : spec.value.toFixed(precision)}${spec.unit === '' ? '' : ` ${spec.unit}`}` : spec.value
 }
 
-/** What a typed number is: a finite number, else null (nothing to send). */
-export function parseTyped(text: string): number | null {
+/** What a typed number is: a finite number within the range, else null (nothing to send). */
+export function parseTyped(text: string, range: SliderRange | null = null): number | null {
   const n = Number(text.trim().replace(',', '.'))
-  return text.trim() === '' || !Number.isFinite(n) ? null : n
+  if (text.trim() === '' || !Number.isFinite(n)) return null
+  return range === null || snapValue(n, range) === n ? n : null
 }
 
 export function HeroValueEditor({
@@ -71,7 +75,7 @@ export function HeroValueEditor({
   const shown = typeof spec.value === 'number' ? display.toShown(spec.value) : spec.value
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
-  const typed = spec.kind === 'number' ? parseTyped(draft) : draft
+  const typed = spec.kind === 'number' ? parseTyped(draft, spec.range) : draft
 
   const begin = (): void => {
     fireControlHaptic('tap')

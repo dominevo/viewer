@@ -6204,6 +6204,78 @@
       }
     },
     "devicePage": {
+      "status": {
+        "unread": "The readings of this device could not be read.",
+        "never": "This device has not reported its readings yet."
+      },
+      "station": {
+        "climate": "Temperature and humidity",
+        "wind": "Wind",
+        "rain": "Rain",
+        "sun": "Sun",
+        "pressure": "Pressure"
+      },
+      "feeder": {
+        "fault": "Fault",
+        "feeding": "Dispensing",
+        "eating": "Pet is eating",
+        "low": "Food is low",
+        "ready": "Ready",
+        "feed": "Feed {{grams}} g",
+        "feedHopper1": "Feed {{grams}} g from hopper 1",
+        "feedHopper2": "Feed {{grams}} g from hopper 2",
+        "cancel": "Cancel feeding",
+        "call": "Call pet",
+        "refilled": "Mark refilled",
+        "childLock": "Child lock",
+        "light": "Indicator light",
+        "sound": "Feed sound",
+        "food": "Food",
+        "bowl": "In bowl",
+        "lastPortion": "Last portion",
+        "portion": "Portion",
+        "hopper": "Hopper",
+        "hopper1": "Hopper 1",
+        "hopper2": "Hopper 2",
+        "mains": "Mains",
+        "onBattery": "On battery",
+        "backupBattery": "Backup battery",
+        "lastKnown": "Last portion on record: {{portion}}, read {{age}}.",
+        "unknown": "It is not known whether the food came out. Look in the bowl before you feed again."
+      },
+      "fountain": {
+        "fault": "Fault",
+        "empty": "Tank empty",
+        "running": "Pump running",
+        "stopped": "Pump off",
+        "low": "Water is low",
+        "water": "Water",
+        "volume": "Volume",
+        "pump": "Pump",
+        "cycle": "Pump cycle",
+        "run": "Runs for",
+        "rest": "Rests for"
+      },
+      "update": {
+        "installing": "Updating",
+        "available": "Update available",
+        "current": "Up to date",
+        "versions": "Versions",
+        "installed": "Installed",
+        "latest": "Available",
+        "install": "Install",
+        "step": {
+          "sending": "Sending the update",
+          "ready": "Ready to install",
+          "waiting": "Waiting to install",
+          "applying": "Installing"
+        }
+      },
+      "events": {
+        "none": "No event yet",
+        "title": "Events",
+        "count": "Events since start"
+      },
       "on": "On",
       "off": "Off",
       "timerLeft": "{{time}} left",
