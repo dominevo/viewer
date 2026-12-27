@@ -11,6 +11,8 @@ import { ConnectionContext } from '../../../connection/ConnectionProvider.js'
 import { WATCH_DESIGNS_STATUSES } from '../../../watch-probe/watch-designs-state.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING } from '../../../theme/tokens.js'
+import { SystemFlow } from '../../system/SystemFlow.js'
+import type { SystemDraft } from '../../system/system-widget.js'
 import { CreateFlow } from '../create/CreateFlow.js'
 import { ValueStep } from '../create/ValueStep.js'
 import { RangeEndSheet, type EditableEnd } from '../create/RangeEndSheet.js'
@@ -23,7 +25,22 @@ import { describePicked, type PickedDescription } from '../../../components/devi
 import { STATION, STATION_ID, deviceEnd, everyFormat, slotGauge, slotValue, stationGauge, titledList, todayGauge } from './designer-fixtures.js'
 import { fixtureConnection } from './fixture-hub.js'
 
-export const DESIGNER_SHOT_VIEWS = ['new', 'devices', 'fixed', 'errors', 'zones', 'stack', 'home', 'home-stack', 'lock', 'end-fixed', 'end-device', 'picker', 'watch-sync', 'today', 'today-ends', 'title', 'copy-list', 'copy-camera', 'full', 'trend-small', 'trend-medium', 'corner-word', 'list-line', 'list-rows', 'list-grid', 'title-grid', 'title-home', 'round', 'round-unit', 'corner', 'rectangle', 'line', 'small', 'medium', 'lock-round', 'lock-rectangle', 'copy'] as const
+/** The page of a system widget (planning#1667), by the slot and what it shows. */
+const SYSTEM_SHOTS = ['system-batteries', 'system-attention', 'system-summary', 'system-cluster', 'system-cameras', 'system-medium', 'system-round', 'system-line', 'system-box'] as const
+
+const SYSTEM_DRAFTS: Readonly<Record<(typeof SYSTEM_SHOTS)[number], Pick<SystemDraft, 'place' | 'family' | 'view'>>> = {
+  'system-batteries': { place: 'home', family: 'small', view: 'batteries' },
+  'system-attention': { place: 'home', family: 'large', view: 'attention' },
+  'system-summary': { place: 'home', family: 'medium', view: 'summary' },
+  'system-cluster': { place: 'home', family: 'large', view: 'cluster' },
+  'system-cameras': { place: 'home', family: 'small', view: 'recordings' },
+  'system-medium': { place: 'home', family: 'medium', view: 'recordings' },
+  'system-round': { place: 'watch', family: 'accessoryCircular', view: 'cluster' },
+  'system-line': { place: 'lock', family: 'accessoryInline', view: 'summary' },
+  'system-box': { place: 'watch', family: 'accessoryRectangular', view: 'batteries' },
+}
+
+export const DESIGNER_SHOT_VIEWS = ['new', 'devices', 'fixed', 'errors', 'zones', 'stack', 'home', 'home-stack', 'lock', 'end-fixed', 'end-device', 'picker', 'watch-sync', 'today', 'today-ends', 'title', 'copy-list', 'copy-camera', 'full', 'trend-small', 'trend-medium', 'corner-word', 'list-line', 'list-rows', 'list-grid', 'title-grid', 'title-home', 'round', 'round-unit', 'corner', 'rectangle', 'line', 'small', 'medium', 'lock-round', 'lock-rectangle', 'copy', ...SYSTEM_SHOTS] as const
 export type DesignerShotView = (typeof DESIGNER_SHOT_VIEWS)[number]
 
 const noop = (): void => undefined
@@ -132,9 +149,11 @@ function Content({ view }: { readonly view: DesignerShotView }): React.JSX.Eleme
   if (view === 'picker') return <DeviceValueSheet kind="value" multiple={false} requires={RANGE_END_REQUIRES} title="Minimum" value={[]} onChange={noop} onClose={noop} />
   if (view === 'today-ends') return <TodayEndsPage />
   if (view === 'watch-sync') return <WatchSyncStates />
+  const system = SYSTEM_SHOTS.find((shot) => shot === view)
+  if (system !== undefined) return <SystemFlow initial={{ id: 's1', name: 'My home', ...SYSTEM_DRAFTS[system] }} existing onSave={() => 'saved'} onDelete={noop} onClose={noop} onDuplicate={noop} />
   const copy = view === 'copy' || view === 'copy-list' || view === 'copy-camera'
   const existing = view !== 'new' && !copy
-  return <CreateFlow initial={view === 'new' ? newDraft('w1') : draftFor(view)} existing={existing} copy={copy} onSave={() => 'saved'} onDelete={noop} onClose={noop} {...(existing && view !== 'full' ? { onDuplicate: noop } : {})} />
+  return <CreateFlow initial={view === 'new' ? newDraft('w1') : draftFor(view)} existing={existing} copy={copy} onSave={() => 'saved'} onSaveSystem={() => 'saved'} onDelete={noop} onClose={noop} {...(existing && view !== 'full' ? { onDuplicate: noop } : {})} />
 }
 
 /** The real create flow, range sheet and device picker over a fixture hub. Opened only through `app/dev/widget-designer.tsx`. */

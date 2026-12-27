@@ -37,7 +37,7 @@ const v1 = { version: 1, id: 'w-v1', name: 'Old', families: ['small'], template:
 describe('every design the designer writes', () => {
   it.each(['control', 'value', 'gauge', 'list', 'camera'] as const)('%s is a v2 list element', (type) => {
     const design = designFromDraft({ ...newDraft('w', 'home', type), name: 'N', bindings: [{ key: 'main', deviceId: 3 }, { key: 'main', deviceId: 4 }] })
-    expect(JSON.parse(widgetDesignsJson([design]))).toEqual({ designs: [design] })
+    expect(JSON.parse(widgetDesignsJson([design], []))).toEqual({ designs: [design] })
   })
 })
 
@@ -52,7 +52,7 @@ describe('the native value batch ceiling', () => {
 describe('writeWidgetDesignsToNative', () => {
   it('hands native the v2 list under the hub key', async () => {
     const write = vi.fn().mockResolvedValue(undefined)
-    expect(await writeWidgetDesignsToNative([gauge], 'hub-a', write)).toBe(true)
+    expect(await writeWidgetDesignsToNative([gauge], 'hub-a', write, [])).toBe(true)
     expect(write).toHaveBeenCalledTimes(1)
     const [json, hubKey] = write.mock.calls[0]
     expect(hubKey).toBe('hub-a')
@@ -62,16 +62,16 @@ describe('writeWidgetDesignsToNative', () => {
   it('hands native only the valid designs; a design this build cannot read never reaches it', async () => {
     const write = vi.fn().mockResolvedValue(undefined)
     for (const bad of [[oldDraft], [v1], [{ ...gauge, tap: 'dance' }], 'x', null]) {
-      expect(await writeWidgetDesignsToNative(bad, 'hub-a', write)).toBe(true)
+      expect(await writeWidgetDesignsToNative(bad, 'hub-a', write, [])).toBe(true)
       expect(JSON.parse(write.mock.calls.at(-1)?.[0])).toEqual({ designs: [] })
     }
-    expect(await writeWidgetDesignsToNative([oldDraft, v1, gauge], 'hub-a', write)).toBe(true)
+    expect(await writeWidgetDesignsToNative([oldDraft, v1, gauge], 'hub-a', write, [])).toBe(true)
     expect(JSON.parse(write.mock.calls.at(-1)?.[0])).toEqual({ designs: [gauge] })
   })
 
   it('reports a native refusal instead of throwing', async () => {
     const write = vi.fn().mockRejectedValue(new Error('ERR_WIDGET_DESIGNS_DECODE'))
-    expect(await writeWidgetDesignsToNative([gauge], 'hub-a', write)).toBe(false)
+    expect(await writeWidgetDesignsToNative([gauge], 'hub-a', write, [])).toBe(false)
   })
 
 })
@@ -106,7 +106,7 @@ describe('the viewer.widgets section through the sync ENGINE', () => {
     expect(port.calls.filter((c) => c.startsWith('put'))).toEqual([])
     expect(port.row(WIDGETS_PREFERENCE_NAMESPACE)?.value).toEqual({ designs: row })
     const write = vi.fn().mockResolvedValue(undefined)
-    await writeWidgetDesignsToNative(useWidgetDesignsStore.getState().raw, HUB, write)
+    await writeWidgetDesignsToNative(useWidgetDesignsStore.getState().raw, HUB, write, [])
     expect(JSON.parse(write.mock.calls[0][0])).toEqual({ designs: [gauge] })
   })
 

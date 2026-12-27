@@ -52,6 +52,15 @@ final class WatchDesignListTests: XCTestCase {
     XCTAssertTrue(WatchDesignList.fits(ring, family: .accessoryCorner))
   }
 
+  func testASystemWidgetHasAFaceForEveryFamilyItIsMadeFor() {
+    let source = WidgetSource(key: "main", kind: .system, view: "cluster")
+    for family in [WidgetSizeClass.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline] {
+      let system = WidgetDesign(id: "s", name: "S", families: [family], sources: [source], sizes: [:], place: .watch)
+      XCTAssertTrue(WatchDesignList.fits(system, family: family), "\(family)")
+      XCTAssertEqual(WatchDesignSync.forWatch(WidgetDesignList(designs: [system])), [system])
+    }
+  }
+
   func testOnlyAWatchDesignFits() {
     XCTAssertFalse(WatchDesignList.fits(design("lock", [.accessoryCircular], place: .lock), family: .accessoryCircular))
     XCTAssertFalse(WatchDesignList.fits(design("home", [.accessoryCircular], place: .home), family: .accessoryCircular))

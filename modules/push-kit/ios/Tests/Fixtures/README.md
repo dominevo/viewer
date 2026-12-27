@@ -17,3 +17,4 @@ here is a TEST-ONLY throwaway.
   too long to list is its heading and count alone) and `triggered` (a count the hub capped, "15+").
 - `designer/*.json`: written by the app's designer (`src/widgets/designer/__tests__/widget-native-fixtures.spec.ts`, `vitest -u`).
 - `spark-labels.json`: where the numbers of a chart's extremes go, run by both `WidgetSparkLabelsTests` and `spark-labels.spec.ts`.
+- `system/*.json`: the hub's documented answers of the four summaries of the system widgets (planning#1667), as written there.

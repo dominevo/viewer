@@ -20,6 +20,7 @@ import { useReelHighlightStore } from '../../store/reel-highlight-store.js'
 import { scopedStorageKey, useServerScopeStore } from '../../store/server-scope.js'
 import { useSettingsStore } from '../../store/settings-store.js'
 import { STORAGE_KEY_LEVELS } from '../../store/storage-levels.js'
+import { useSystemWidgetsStore } from '../../store/system-widgets-store.js'
 import { useWallSpansStore } from '../../store/wall-spans-store.js'
 import { useWidgetDesignsStore } from '../../store/widget-designs-store.js'
 import { buildAccountSections } from '../account-sections.js'
@@ -30,7 +31,7 @@ import { createMemoryAccountPort, type MemoryAccountPort } from '../memory-accou
 
 const HUB = 'hub-a'
 const GRID_OF_A = 'Grid of A'
-const NAMESPACES: readonly AccountNamespace[] = ['viewer.app', 'viewer.cameras', 'viewer.rows', 'viewer.grids', 'viewer.widgets']
+const NAMESPACES: readonly AccountNamespace[] = ['viewer.app', 'viewer.cameras', 'viewer.rows', 'viewer.grids', 'viewer.widgets', 'viewer.system-widgets']
 
 function documents(port: MemoryAccountPort): Readonly<Record<string, AccountDocument | undefined>> {
   return Object.fromEntries(NAMESPACES.map((ns) => [ns, port.row(ns)?.value]))
@@ -53,6 +54,7 @@ function editAsA(): void {
   useReelFilterStore.getState().toggleClass('person', [])
   const { highlight } = useReelHighlightStore.getState()
   useReelHighlightStore.getState().applyAccount({ ...highlight, motion: !highlight.motion })
+  useSystemWidgetsStore.getState().setDesigns([{ id: 's1' }])
   const { filter } = useEventsFilterStore.getState()
   useEventsFilterStore.getState().setShowStationary(!filter.showStationary)
 }
@@ -73,6 +75,7 @@ beforeAll(async () => {
       useGridStore,
       useWallSpansStore,
       useWidgetDesignsStore,
+      useSystemWidgetsStore,
     ].map((store) => store.getState().hydrate()),
   )
 })
@@ -105,6 +108,7 @@ describe('the account of the next person', () => {
     // Exactly what a device nobody ever used would have written.
     expect(documents(accountOfB)).toEqual(documents(untouched))
     expect(JSON.stringify(documents(accountOfB))).not.toContain(GRID_OF_A)
+    expect(accountOfA.row('viewer.system-widgets')?.value).toEqual({ designs: [{ id: 's1' }] })
   })
 
   it('receives nothing of a person whose hub kept no account settings', async () => {

@@ -252,17 +252,22 @@ export function unitsPatch(on: boolean): Pick<WidgetDraft, 'showUnit' | 'showRan
 /** A name's length in the design schema. */
 export const NAME_MAX = 80
 
-/** A copy to make for another slot: a name of its own, because a face lists the designs by name alone. */
-export function copyOf(draft: WidgetDraft, id: string, taken: readonly string[]): WidgetDraft {
-  const unnumbered = draft.name.replace(/ \d+$/, '')
-  const base = taken.includes(unnumbered) ? unnumbered : draft.name
+/** The name of a copy: the first number not taken after the name it is a copy of. */
+export function copyName(name: string, taken: readonly string[]): string {
+  const unnumbered = name.replace(/ \d+$/, '')
+  const base = taken.includes(unnumbered) ? unnumbered : name
   const named = (count: number): string => {
     const suffix = ` ${String(count)}`
     return `${base.slice(0, NAME_MAX - suffix.length)}${suffix}`
   }
   let count = 2
   while (taken.includes(named(count))) count += 1
-  return { ...draft, id, name: named(count) }
+  return named(count)
+}
+
+/** A copy to make for another slot: a name of its own, because a face lists the designs by name alone. */
+export function copyOf(draft: WidgetDraft, id: string, taken: readonly string[]): WidgetDraft {
+  return { ...draft, id, name: copyName(draft.name, taken) }
 }
 
 /** Switching type resets what belonged to the old one (variant, values, ends, tap); the same type keeps everything. */

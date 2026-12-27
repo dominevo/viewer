@@ -11,7 +11,7 @@ import { useLeaveGuard } from '../../../hooks/use-leave-guard.js'
 import { ChevronLeft } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { ICON, SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
-import { nextStep, previousStep, type CreateStep, type WidgetFamily, type WidgetPlace } from '../create-flow.js'
+import { nextStep, previousStep, type CreateStep, type WidgetPlace } from '../create-flow.js'
 import { NOTHING_FILLED, withPickedDefaults } from '../picked-defaults.js'
 import { buildPreviewContent, defaultIconKeyFor } from '../preview-content.js'
 import { beforeSlot, leftOutOf, withRoom, type Slotted } from '../slot-memory.js'
@@ -31,6 +31,8 @@ import {
 } from '../widget-draft.js'
 import { bindingKey, optionOfPick, readBindingsOf, readingsOf, tapOpensDevice } from '../widget-readings.js'
 import type { SaveResult } from '../widget-save.js'
+import { SystemFlow } from '../../system/SystemFlow.js'
+import type { SystemDraft, SystemFamily } from '../../system/system-widget.js'
 import { todayReadings } from '../today-ends.js'
 import { useTodayExtremes } from '../use-today-extremes.js'
 import { resolveRequiresFor } from '../value-fit.js'
@@ -50,6 +52,8 @@ export interface CreateFlowProps {
   readonly copy?: boolean
   /** What the Save did; the flow says so when it was not `saved`. */
   readonly onSave: (draft: WidgetDraft) => SaveResult
+  /** What the Save of a system widget did (planning#1667). */
+  readonly onSaveSystem: (draft: SystemDraft) => SaveResult
   readonly onDelete: () => void
   readonly onClose: () => void
   /** Starts a copy of the stored design; absent when the list has no room for one, and the page says so. */
@@ -72,7 +76,7 @@ function shownErrors(shown: ShownErrors, draft: WidgetDraft): DraftErrors {
  * an option advances; the Value page is left with Continue, because the unit and a gauge's ends are on it. Back keeps the
  * choices. A stored widget keeps the formats it has: a face may be showing it in one of them, so its slot is not asked again. The edits live in one local draft; the final page's Save writes the design once and Discard puts the draft back to what is stored.
  */
-export function CreateFlow({ initial, existing, copy = false, onSave, onDelete, onClose, onDuplicate }: CreateFlowProps): React.JSX.Element {
+export function CreateFlow({ initial, existing, copy = false, onSave, onSaveSystem, onDelete, onClose, onDuplicate }: CreateFlowProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const confirm = useConfirm()
@@ -83,6 +87,9 @@ export function CreateFlow({ initial, existing, copy = false, onSave, onDelete, 
   const [saveProblem, setSaveProblem] = useState<Exclude<SaveResult, 'saved'> | null>(null)
 
   const [slotted, setSlotted] = useState<Slotted | null>(null)
+  /** The slot a system widget would fill, and the one being made. */
+  const [slot, setSlot] = useState<SystemFamily | null>(null)
+  const [system, setSystem] = useState<SystemDraft | null>(null)
   const leftOut = leftOutOf(draft, slotted)
 
   const dirty = copy || !sameDraft(draft, saved)
@@ -169,7 +176,13 @@ export function CreateFlow({ initial, existing, copy = false, onSave, onDelete, 
   }
 
   /** A copy whose values still fit its new slot has nothing left to ask. Picking again brings back what the last slot left out. */
-  const pickSlot = (place: WidgetPlace, family: WidgetFamily): void => {
+  const pickSlot = (place: WidgetPlace, family: SystemFamily): void => {
+    setSlot(family)
+    if (family === 'large') {
+      setDraft((d) => ({ ...d, place }))
+      setStep('what')
+      return
+    }
     const from = beforeSlot(draft, slotted, mainOption)
     const next = withSlot(from, place, family)
     setSlotted({ from, to: next })
@@ -186,6 +199,10 @@ export function CreateFlow({ initial, existing, copy = false, onSave, onDelete, 
     if (existing && previous === 'where') void closeStored()
     else if (previous === null) onClose()
     else setStep(previous)
+  }
+
+  if (system !== null) {
+    return <SystemFlow initial={system} existing={false} onSave={onSaveSystem} onDelete={onDelete} onClose={onClose} onBack={() => setSystem(null)} />
   }
 
   const header = (
@@ -243,7 +260,8 @@ export function CreateFlow({ initial, existing, copy = false, onSave, onDelete, 
         {step === 'where' ? (
           <WhereStep
             place={draft.place}
-            families={draft.families}
+            families={slot === 'large' ? ['large'] : draft.families}
+            {...(copy ? { offers: (family: SystemFamily) => family !== 'large' } : {})}
             onPick={pickSlot}
           />
         ) : step === 'what' ? (
@@ -254,6 +272,10 @@ export function CreateFlow({ initial, existing, copy = false, onSave, onDelete, 
             onPick={(type) => {
               update({ type })
               setStep(nextStep('what'))
+            }}
+            systemFamily={copy || slot === null ? undefined : slot}
+            onPickSystem={(view) => {
+              if (slot !== null) setSystem({ id: draft.id, name: t(`v2.widgets.system.view.${view}.title`), place: draft.place, family: slot, view })
             }}
           />
         ) : (

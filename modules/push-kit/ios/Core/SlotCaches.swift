@@ -10,11 +10,14 @@ public enum SlotCacheFiles {
   /// The saved grids of the user, per grid (`GridLayoutCache`).
   public static let gridLayouts = "grid-layouts.json"
 
+  /// The hub's summaries of the system widgets, per answer (`SystemCache`).
+  public static let systemWidgets = "system-widgets.json"
+
   /// The device picker's last list (`DevicePickerStore`): one slot's list, not a section per slot.
   public static let devicePicker = "device-picker.json"
 
   /// Every file whose top level is `slot -> section`.
-  public static let all = [levelDesigns, gridLayouts]
+  public static let all = [levelDesigns, gridLayouts, systemWidgets]
 }
 
 public enum SlotCaches {
