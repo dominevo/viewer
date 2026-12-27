@@ -135,15 +135,16 @@ public enum CategoryRegistration {
     case register(UNNotificationCategory)
   }
 
-  /// A push with buttons keeps the dynamic category (`built`). A push with media and no buttons gets the
-  /// separate media category, which never carries buttons: sharing the dynamic one would show it under the
-  /// buttons another push registered.
+  /// The media category never carries buttons. A push without buttons gets it: sharing the dynamic one would show it under
+  /// the buttons another push registered. So does a push with buttons when `buttonless` (planning#1666): the system draws the
+  /// category's before our view runs, and the view sets the list from the notification's records. `buttonless` only when no
+  /// Watch would lose them (`WatchMuteFact.watchSetsButtons`); else the push keeps the dynamic category (`built`).
   public static func plan(
     built: UNNotificationCategory?, neededWithoutButtons: Bool, mediaCategoryId: String,
-    existingIds: Set<String>
+    existingIds: Set<String>, buttonless: Bool = false
   ) -> Plan {
-    if let built { return .register(built) }
-    guard neededWithoutButtons else { return .skip }
+    if let built, !buttonless { return .register(built) }
+    guard built != nil || neededWithoutButtons else { return .skip }
     return existingIds.contains(mediaCategoryId)
       ? .reuseExisting(id: mediaCategoryId) : .register(ExtensionCategory.empty(id: mediaCategoryId))
   }

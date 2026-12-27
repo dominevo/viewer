@@ -24,7 +24,7 @@ enum LevelRowCell {
     let head = LevelDraw.row([
       LevelDraw.tile(parts, side: tileSide, size: .label, look: look), LevelDraw.column([LevelDraw.name(device, lines: lines)]),
     ], height: even?.head)
-    let foot = Self.foot(parts, room: room, thermal: device.tile.isThermal, lit: look.unknown ? nil : device.tile.lit, stateOnly: style == .narrow)
+    let foot = Self.foot(parts, room: room, thermal: device.tile.isThermal, on: isOn(device.tile.state), stateOnly: style == .narrow)
     let buttons = LevelActions.icons(foot.actions, room: room, width: foot.width, metrics, lit: look.fill).buttons
     let last = LevelDraw.row([state(parts, text: foot.text, height: metrics.buttonHeight)] + buttons, space: LevelInterpreter.gap)
     guard let even else { return LevelDraw.cell([head, .spacer, last], metrics) }
@@ -52,9 +52,9 @@ enum LevelRowCell {
   /// The foot in `room` points (planning#1422). WHICH controls it draws is decided by the room and by the tile's own facts,
   /// never by the length of a word, a name or a language, so a row looks the same whatever its state is called:
   ///  - a tile with temperatures (`thermal`: a thermostat, a water heater) whose primary and stepper do not leave
-  ///    `stateReserve` beside them draws one of the two: the stepper when the tile is lit (the row is for setting the
-  ///    temperature), the primary when it is known and not lit (off: the button that turns it on is the one it needs). `lit` nil
-  ///    is a state that is not known: nothing is taken away. A row with the room draws both;
+  ///    `stateReserve` beside them draws one of the two: the stepper when the device is on (the row is for setting the
+  ///    temperature), the primary when it is off (the button that turns it on is the one it needs). `on` nil is a state that
+  ///    is not known: nothing is taken away. A row with the room draws both;
   ///  - the controls the design marks droppable (a stepper, by its `priority`) go when the kept ones leave them no room at
   ///    `buttonWidth`: a cover is open, stop and close, and its position stays in the larger cells and on the device page;
   ///  - kept controls that still do not fit beside each other are drawn narrower, down to `narrowButtonWidth`, all of them.
@@ -65,11 +65,11 @@ enum LevelRowCell {
   /// `stateOnly` is the narrow row of the Devices grid: beside its controls the state word stands alone at every width, so a phone a
   /// few points wider does not grow a reading the others lack. A tile with no controls (a weather station, a sensor) has the whole
   /// line for its reading and keeps it when it fits; one with no state word says its reading.
-  static func foot(_ parts: LevelParts, room: Double, thermal: Bool, lit: Bool?, stateOnly: Bool = false) -> Foot {
+  static func foot(_ parts: LevelParts, room: Double, thermal: Bool, on: Bool?, stateOnly: Bool = false) -> Foot {
     let gap = WidgetScaleMetrics.space(LevelInterpreter.gap)
     func count(_ actions: [LevelAction]) -> Int { actions.reduce(0) { $0 + 1 + $1.companion.count } }
     func span(_ actions: [LevelAction], _ width: Double) -> Double { Double(count(actions)) * width + gap * Double(max(count(actions) - 1, 0)) }
-    let wanted = thermal ? Self.thermal(parts.actions, lit: lit, fits: { span($0, buttonWidth) + gap + stateReserve <= room }) : parts.actions
+    let wanted = thermal ? Self.thermal(parts.actions, on: on, fits: { span($0, buttonWidth) + gap + stateReserve <= room }) : parts.actions
     // The state's place stays at the left of the buttons even when it draws no word (it is what a screen reader reads), and it
     // takes one gap.
     let beside = room - gap
@@ -85,12 +85,21 @@ enum LevelRowCell {
     return Foot(text: text, actions: actions, width: buttonWidth)
   }
 
+  /// Whether a thermal tile is on, by its state; nil when that is not known. Only `off` is off: `idle` is on and waiting at its
+  /// target, and the hub sends that one not lit (planning#1639), so `lit` does not answer this.
+  static func isOn(_ state: String) -> Bool? {
+    switch state {
+    case "", GlyphRule.unknownState, GlyphRule.offlineState: return nil
+    default: return state != GlyphRule.offState
+    }
+  }
+
   /// The controls of a thermal row: all of them when they fit with the reserve (`fits`), or when the tile has no primary beside
-  /// a stepper to choose between; else the stepper for a lit tile, the primary for one that is off.
-  private static func thermal(_ actions: [LevelAction], lit: Bool?, fits: ([LevelAction]) -> Bool) -> [LevelAction] {
+  /// a stepper to choose between; else the stepper for a device that is on, the primary for one that is off.
+  private static func thermal(_ actions: [LevelAction], on: Bool?, fits: ([LevelAction]) -> Bool) -> [LevelAction] {
     let hasBoth = actions.contains(where: \.primary) && actions.contains { !$0.primary && !$0.companion.isEmpty }
-    guard hasBoth, let lit, !fits(actions) else { return actions }
-    return actions.filter { lit ? !$0.primary : $0.companion.isEmpty }
+    guard hasBoth, let on, !fits(actions) else { return actions }
+    return actions.filter { on ? !$0.primary : $0.companion.isEmpty }
   }
 
   /// The height of two lines of the name.

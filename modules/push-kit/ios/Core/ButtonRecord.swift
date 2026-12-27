@@ -62,7 +62,7 @@ extension ActionCategoryBuilder {
     return UNNotificationAction(identifier: identifier, title: title, options: options(for: action))
   }
 
-  /// What the action bar is set to, or nil to leave the category's own buttons: nothing stored means a notification this kit
+  /// What the action bar is set to, or nil to leave it as it is: nothing stored means a notification this kit
   /// did not decorate. Hiding the verdicts or the alarm's buttons may leave none, and then the bar is empty, not the category's.
   public static func actionsToShow(
     for records: [ButtonRecord], hidingVerdicts: Bool, drawnInside: Set<String> = [], choosingMute: Bool = false

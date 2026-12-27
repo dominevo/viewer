@@ -150,3 +150,32 @@ public struct WatchLongLookButtons: Equatable {
     return ButtonRecord.decode(userInfo: userInfo).filter { MuteGroup.isDuration($0.action) && !$0.action.authenticationRequired }
   }
 }
+
+/// The system's list of buttons under the long look, as its controller keeps it between deliveries. A category without buttons
+/// (planning#1666) gives none: the list is then the notification's own, and the watch puts in it what its body does not draw.
+public struct WatchSystemList {
+  /// The actions `buttons` was planned on.
+  private var actions: [UNNotificationAction] = []
+  public private(set) var buttons: WatchLongLookButtons?
+
+  public init() {}
+
+  /// `found` is the list as the controller finds it; `buttonless` is a category that never has buttons. There, and wherever the
+  /// list is empty, the buttons are read from the notification at every delivery: what is found is at most what was set
+  /// before. The answer is what to set, nil when the list is right as it is.
+  public mutating func received(
+    found: [UNNotificationAction], buttonless: Bool, userInfo: [AnyHashable: Any],
+    plan: (_ given: [String], _ previous: WatchLongLookButtons?) -> WatchLongLookButtons
+  ) -> (buttons: WatchLongLookButtons, set: [UNNotificationAction]?) {
+    let isOwn = buttonless || found.isEmpty
+    let given = isOwn ? MuteGroup.categoryActions(for: ButtonRecord.decode(userInfo: userInfo), grouped: false) : found
+    let ids = given.map(\.identifier)
+    let next = plan(ids, buttons)
+    if isOwn || next.all == ids { actions = given }
+    buttons = next
+    let left = actions.filter { next.shown.contains($0.identifier) }
+    // The same identifiers can stand for other titles, so a list of our own is set again even when they match.
+    let isRight = isOwn ? left.isEmpty && found.isEmpty : next.shown == ids
+    return (next, isRight ? nil : left)
+  }
+}
