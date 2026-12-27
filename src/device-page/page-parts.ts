@@ -9,18 +9,18 @@ import { isHeroText } from '../hero/hero-parse.js'
 
 const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
 
-function partOf(model: HeroModel, name: string): unknown {
+export function partOf(model: HeroModel, name: string): unknown {
   const page: unknown = Reflect.get(model, 'page')
   return isObject(page) ? Reflect.get(page, name) : undefined
 }
 
 const CONFIRMS: readonly unknown[] = [null, 'press', 'off-while-running']
 
-function isHeroCall(value: unknown): value is HeroCall {
+export function isHeroCall(value: unknown): value is HeroCall {
   return isObject(value) && typeof Reflect.get(value, 'cap') === 'string' && typeof Reflect.get(value, 'method') === 'string' && isObject(Reflect.get(value, 'args'))
 }
 
-function isHeroAction(value: unknown): value is HeroAction {
+export function isHeroAction(value: unknown): value is HeroAction {
   if (!isObject(value)) return false
   return (
     typeof Reflect.get(value, 'id') === 'string' &&
@@ -44,12 +44,12 @@ export function statedSince(model: HeroModel): number | null {
   return typeof at === 'number' && at > 0 ? at : null
 }
 
-const get = (value: unknown, key: string): unknown => (isObject(value) ? Reflect.get(value, key) : undefined)
-const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+export const get = (value: unknown, key: string): unknown => (isObject(value) ? Reflect.get(value, key) : undefined)
+export const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const isActionOrNone = (value: unknown): value is HeroAction | null => value === null || isHeroAction(value)
 
 /** Every entry read, or `null` when one cannot be: a shorter list would hide a choice. */
-function listOf<T>(value: unknown, isEntry: (entry: unknown) => entry is T): readonly T[] | null {
+export function listOf<T>(value: unknown, isEntry: (entry: unknown) => entry is T): readonly T[] | null {
   return Array.isArray(value) && value.every(isEntry) ? value : null
 }
 

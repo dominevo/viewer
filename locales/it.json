@@ -6210,7 +6210,10 @@
         "color": "Colore",
         "control": "Valore",
         "lock": "Serratura",
-        "siren": "Sirena"
+        "siren": "Sirena",
+        "playback": "Riproduzione",
+        "channel": "Canale",
+        "doNotDisturb": "Non disturbare"
       },
       "measure": {
         "temperature": "Temperatura",
@@ -6365,11 +6368,42 @@
         "to": "A",
         "fixed": "Angolo fisso"
       },
+      "appliance": {
+        "program": "Programma",
+        "power": "Alimentazione",
+        "progress": "Avanzamento"
+      },
+      "climate": {
+        "target": "Temperatura",
+        "range": "Intervallo di temperatura",
+        "low": "Scalda sotto",
+        "high": "Raffresca sopra",
+        "now": "Ora {{value}}",
+        "valve": "Valvola",
+        "startIn": "In quale modalità accendere?",
+        "targetHumidity": "Umidità obiettivo"
+      },
       "siren": {
         "duration": "Durata",
         "plays": "Ripetizioni",
         "default": "Predefinita",
         "seconds": "{{count}} s"
+      },
+      "media": {
+        "position": "Punto del brano",
+        "positionOf": "{{at}} di {{of}}",
+        "volume": "Volume",
+        "mute": "Muto",
+        "source": "Sorgente",
+        "repeatAll": "Tutto",
+        "repeatOne": "Uno",
+        "shuffle": "Casuale",
+        "repeat": "Ripeti"
+      },
+      "alarm": {
+        "code": "Codice della centrale",
+        "notReady": "Non inviato: la centrale non è ancora pronta a ricevere un comando. Riprova tra poco.",
+        "offline": "La centrale non è raggiungibile, quindi non è stata disinserita."
       }
     }
   },

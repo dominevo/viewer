@@ -4,7 +4,7 @@
  *
  * What goes where is decided in `page-model.ts`; whether a device is drawn here at all in `native-page.ts`.
  */
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { StyleSheet, Text } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -25,7 +25,9 @@ import { agoLabel } from '../personal-device/status.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { TYPOGRAPHY } from '../theme/tokens.js'
 import { Adjustments } from './Adjustments.js'
+import { AlarmBlock } from './AlarmBlock.js'
 import { sinceText, useClock } from './age.js'
+import { ClimateDial } from './ClimateDial.js'
 import { ConsumptionCard } from './ConsumptionCard.js'
 import { ColorSwatches, FanAxes, SirenBlock } from './KindBlocks.js'
 import { settingReading, withPageParts } from './page-compose.js'
@@ -36,6 +38,8 @@ import { ActionButtons, PowerButtons } from './PageButtons.js'
 import { PageCard, ValueLine } from './PageCard.js'
 import { HEADLINE_GLYPH, PageHeadline } from './PageHeadline.js'
 import { linkedAction, pageView, type PageLabel } from './page-model.js'
+import { CycleProgress } from './CycleProgress.js'
+import { SeekBlock } from './SeekBlock.js'
 import { PageScroll } from './PageScroll.js'
 import { usePageCommands, type PageCommands } from './use-page-commands.js'
 
@@ -53,13 +57,15 @@ export interface DevicePageProps {
   readonly onOwnChoice?: () => void
 }
 
-/** A link asked for a garage door: the person confirms here, and only then it moves. */
-function useLinkedConfirm(model: HeroModel, active: boolean, commands: PageCommands): void {
+/** Answers how many times a link asked to disarm: the alarm's own block asks for that, with its code. A link asked for a garage door: the person confirms here, and only then it moves. */
+function useLinkedConfirm(model: HeroModel, active: boolean, commands: PageCommands): number {
+  const [disarmAsked, setDisarmAsked] = useState(0)
   // Read through a subscription, not a snapshot: two links with the same word in a row are two questions.
   useEffect(() => {
     const ask = (): void => {
       if (!active || peekDeviceCardConfirm(model.deviceId) === null) return
       const word = takeDeviceCardConfirm(model.deviceId)
+      if (word === 'disarm') return setDisarmAsked((asked) => asked + 1)
       const action = word === null ? null : linkedAction(model, word)
       if (action === null) return
       void commands.run(action.id, action, true)
@@ -67,6 +73,7 @@ function useLinkedConfirm(model: HeroModel, active: boolean, commands: PageComma
     ask()
     return subscribeDeviceCardSession(ask)
   }, [active, commands, model])
+  return disarmAsked
 }
 
 export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnChoice }: DevicePageProps): React.JSX.Element {
@@ -82,7 +89,7 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
   const canActuate = useCanActuate()
   const mayRemote = useHasFeature('device.remote') && canActuate && model.remote !== null && !model.gated.includes('remote')
   const view = useMemo(() => pageView(commands.shown, locale, (key) => t(key)), [commands.shown, locale, t])
-  useLinkedConfirm(model, active, commands)
+  const disarmAsked = useLinkedConfirm(model, active, commands)
 
   const words = (label: PageLabel): string => ('text' in label ? label.text : t(label.key))
   const since = view.headlineSince === null ? '' : sinceText(view.headlineSince, now, (key, opts) => t(key, opts))
@@ -112,17 +119,21 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
         subtitle={[view.subline, since].filter((part) => part !== '').join(', ')}
         problem={view.problem}
       />
+      {view.progress === null ? null : <CycleProgress percent={view.progress} tone={view.tone} />}
+      {view.seek === null ? null : <SeekBlock {...shared} seek={view.seek} />}
+      {view.climate === null ? null : <ClimateDial {...shared} held={held} view={view.climate} icon={view.icon} />}
       <PowerButtons {...shared} power={view.power} timerDeviceId={view.timer ? deviceId : null} />
       {view.actions.map((row) => (
         <ActionButtons key={row.key} {...shared} held={held} actions={row.actions} />
       ))}
       {view.note === null ? null : (
         <Text testID="device-page-note" style={[styles.note, { color: colors.warning }]}>
-          {t(view.note)}
+          {words(view.note)}
         </Text>
       )}
+      {view.alarm === null ? null : <AlarmBlock {...shared} deviceId={deviceId} alarm={view.alarm} active={active} disarmAsked={disarmAsked} />}
       {view.siren === null ? null : <SirenBlock {...shared} held={held} siren={view.siren} />}
-      {view.adjustments.length === 0 ? null : <Adjustments {...shared} held={held} lit={view.lit} blocks={view.adjustments} />}
+      {view.adjustments.length === 0 ? null : <Adjustments {...shared} held={held} lit={view.lit && !view.faulty} blocks={view.adjustments} />}
       {view.swatches.length === 0 ? null : <ColorSwatches {...shared} held={held} swatches={view.swatches} />}
       {view.axes.length === 0 ? null : <FanAxes {...shared} held={held} axes={view.axes} />}
       {model.consumption === null ? null : <ConsumptionCard consumption={model.consumption} locale={locale} now={now} />}

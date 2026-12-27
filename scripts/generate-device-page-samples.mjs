@@ -104,7 +104,102 @@ const plug = (deviceId, on, more = {}) =>
     ...more,
   })
 
+const HEATING = {
+  mode: 'heat', action: 'heating', availableModes: ['off', 'heat', 'cool', 'auto', 'dry', 'fan_only'], fanMode: 'auto', availableFanModes: ['auto', 'low', 'medium', 'high'], preset: 'eco', availablePresets: ['eco', 'away', 'sleep'],
+  target: 22, targetHigh: null, targetLow: null, targetHumidity: null, currentTemp: 19.5, currentHumidity: 48, swingVertical: true, swingHorizontal: false, minTemp: 7, maxTemp: 30, tempStep: 0.5, lastActiveMode: 'heat', lastFetchedAt: now,
+}
+const climate = (deviceId, status, more = {}) =>
+  sample(deviceId, 'climate', 'Sample thermostat', {
+    caps: ['climate-control'],
+    features: ['climate-swing-vertical', 'climate-swing-horizontal'],
+    slices: status === null ? {} : { 'climate-control': { ...HEATING, ...status } },
+    ...more,
+  })
+const BAND = { mode: 'heat_cool', action: 'cooling', availableModes: ['off', 'heat_cool', 'heat', 'cool'], target: null, targetLow: 20, targetHigh: 24, currentTemp: 25.5, lastActiveMode: 'heat_cool' }
+
+const [ECO, AUTO, FAST] = ['Eco50', 'Auto2', 'Quick65'].map((name) => `Dishcare.Dishwasher.Program.${name}`)
+const DISH = {
+  availability: 'available', state: 'idle', operationState: 'Ready', program: null, selectedProgram: ECO, availablePrograms: [ECO, AUTO, FAST], remaining: null, delayedStart: null, progress: null, doorOpen: false, doorLocked: null, remoteStartAllowed: true, remoteControlActive: true, localControlActive: null,
+  powerOn: true, powerState: 'On', filterCleaningDue: null, machineCareDue: null, machineCareRemainingRuns: null, halfLoad: null, hygienePlus: null, extraDry: null, intensiveZone: null, varioSpeedPlus: null, childLock: null, activeEvents: [], errorCode: null, errorLabel: null, lastFetchedAt: now,
+}
+const dish = (deviceId, status, more = {}) =>
+  sample(deviceId, 'dishwasher', 'Sample dishwasher', {
+    caps: ['dishwasher'],
+    slices: status === null ? {} : { dishwasher: { ...DISH, ...status } },
+    page: { dishwasherPrograms: [{ key: AUTO, name: 'Auto 45-65' }] },
+    ...more,
+  })
+const RUNS = { state: 'running', operationState: 'Run', program: ECO, progress: 42, remaining: 5880 }
+const washer = (deviceId, type, running, on, more = {}) =>
+  sample(deviceId, type, `Sample ${type}`, {
+    caps: ['running-state', 'switch', 'timed-run', 'power-meter'],
+    slices: {
+      'timed-run': timer,
+      ...(running === undefined ? {} : { 'running-state': { running, since: running === null ? null : ago, source: 'assigned', phase: null, lastFetchedAt: now } }),
+      ...(on === null ? {} : { switch: power(on), 'power-meter': METER }),
+    },
+    ...more,
+  })
+
+const MEDIA_FEATURES = ['power', 'previous', 'next', 'volume', 'volume-step', 'mute', 'seek', 'select-source', 'shuffle', 'repeat'].map((name) => `media-player-${name}`)
+const PLAYS = {
+  state: 'playing', stateSource: 'reported', assumedFields: [], volumeLevel: 35, isMuted: false, muteReadback: true, source: 'Radio', availableSources: ['Radio', 'Bluetooth', 'Line in'], sources: [], keys: [],
+  currentMedia: { type: 'music', title: 'Night train', artist: 'The Sample Band' }, position: 62_000, duration: 214_000, shuffle: false, repeat: 'off', positionUpdatedAt: now, contentId: null, idleReason: null, lastChangedAt: ago,
+}
+const STILL = { currentMedia: null, position: null, duration: null, positionUpdatedAt: null, shuffle: null, repeat: null }
+const media = (deviceId, status, more = {}) =>
+  sample(deviceId, 'media-player', 'Sample speaker', { caps: ['media-player'], features: MEDIA_FEATURES, slices: status === null ? {} : { 'media-player': { ...PLAYS, ...status } }, ...more })
+
+const alarm = (deviceId, status, more = {}) =>
+  sample(deviceId, 'alarm-panel', 'Sample alarm', { caps: ['alarm-panel'], slices: status === null ? {} : { 'alarm-panel': { state: 'disarmed', targetMode: null, availableModes: ['home', 'away', 'night', 'vacation', 'custom_bypass'], codeRequired: false, lastChangedAt: ago, ...status } }, ...more })
+
 const samples = {
+  alarm: alarm(9240, {}),
+  alarmArmed: alarm(9241, { state: 'armed_away' }),
+  alarmArming: alarm(9242, { state: 'arming', targetMode: 'home' }),
+  alarmTriggered: alarm(9243, { state: 'triggered', targetMode: 'away' }),
+  alarmCode: alarm(9244, { codeRequired: true, availableModes: ['home', 'away'] }),
+  alarmArmedCode: alarm(9245, { state: 'armed_home', codeRequired: true, availableModes: ['home', 'away'] }),
+  alarmUnknown: alarm(9246, null),
+  alarmOffline: alarm(9247, { state: 'armed_home' }, { online: false }),
+  alarmGated: alarm(9248, { state: 'armed_home' }, READ_ONLY),
+  media: media(9220, {}),
+  mediaPaused: media(9221, { state: 'paused' }),
+  mediaOff: media(9222, { state: 'off', ...STILL, shuffle: false, repeat: 'off' }),
+  mediaUnknown: media(9223, { state: 'off', ...STILL, volumeLevel: null, isMuted: null, source: '', availableSources: [], lastChangedAt: 0 }),
+  mediaKeys: media(9224, { state: 'on', ...STILL, volumeLevel: null, isMuted: null, muteReadback: false, source: 'Antenna', availableSources: [], currentMedia: { type: 'channel', title: 'News 7' } }, { features: ['power', 'volume-step', 'mute', 'channel-step'].map((name) => `media-player-${name}`) }),
+  mediaOn: media(9228, { ...STILL, state: 'on', volumeLevel: null, source: '', availableSources: [] }, { features: [] }),
+  mediaReports: media(9229, { state: 'paused' }, { features: [] }),
+  mediaPlain: media(9225, { ...STILL, volumeLevel: null, source: '', availableSources: [] }, { features: [] }),
+  mediaOffline: media(9226, {}, { online: false }),
+  mediaGated: media(9227, {}, READ_ONLY),
+  dish: dish(9200, {}),
+  dishRuns: dish(9201, RUNS),
+  dishPaused: dish(9202, { ...RUNS, state: 'paused', operationState: 'Pause' }),
+  dishDoorOpen: dish(9203, { doorOpen: true }),
+  dishNoRemote: dish(9204, { remoteStartAllowed: false }),
+  dishDelayed: dish(9205, { operationState: 'DelayedStart', delayedStart: 5400 }),
+  dishFault: dish(9206, { state: 'error', operationState: 'Error', errorLabel: 'Water drain blocked' }),
+  dishUnknown: dish(9207, null),
+  dishOffline: dish(9208, {}, { online: false }),
+  dishGated: dish(9209, RUNS, READ_ONLY),
+  washer: washer(9210, 'washer', true, true),
+  washerDone: washer(9211, 'washer', false, true),
+  washerOff: washer(9212, 'washer', false, false),
+  washerUnknown: washer(9213, 'washer', undefined, null),
+  dryer: washer(9214, 'dryer', true, true),
+  climate: climate(9180, {}),
+  climateWaits: climate(9181, { action: 'idle', currentTemp: 21.5 }),
+  climateCools: climate(9182, { mode: 'cool', action: 'cooling', target: 23, currentTemp: 27 }),
+  climateBand: climate(9183, BAND),
+  climateHumidity: climate(9191, { targetHumidity: 55 }),
+  climateDry: climate(9184, { mode: 'dry', action: 'drying', target: null }),
+  climateOff: climate(9185, { mode: 'off', action: 'off' }),
+  climateOffNoMemory: climate(9186, { mode: 'off', action: 'off', lastActiveMode: undefined }),
+  climateUnknown: climate(9187, null),
+  climateOffline: climate(9188, {}, { online: false }),
+  climateGated: climate(9189, {}, READ_ONLY),
+  climateValve: climate(9190, null, { role: 'climate-radiator', caps: ['heating-valve'], features: [], slices: { 'heating-valve': { position: 40, lastChangedAt: ago, lastFetchedAt: now } } }),
   plug: plug(9120, true),
   plugOff: plug(9121, false),
   plugUnknown: plug(9122, null),

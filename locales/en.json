@@ -6210,7 +6210,10 @@
         "color": "Colour",
         "control": "Value",
         "lock": "Lock",
-        "siren": "Siren"
+        "siren": "Siren",
+        "playback": "Playback",
+        "channel": "Channel",
+        "doNotDisturb": "Do not disturb"
       },
       "measure": {
         "temperature": "Temperature",
@@ -6365,11 +6368,42 @@
         "to": "To",
         "fixed": "Fixed angle"
       },
+      "appliance": {
+        "program": "Programme",
+        "power": "Appliance power",
+        "progress": "Progress"
+      },
+      "climate": {
+        "target": "Target",
+        "range": "Temperature range",
+        "low": "Heat below",
+        "high": "Cool above",
+        "now": "Now {{value}}",
+        "valve": "Valve",
+        "startIn": "Turn on in which mode?",
+        "targetHumidity": "Target humidity"
+      },
       "siren": {
         "duration": "Duration",
         "plays": "Plays",
         "default": "Default",
         "seconds": "{{count}} s"
+      },
+      "media": {
+        "position": "Position in the track",
+        "positionOf": "{{at}} of {{of}}",
+        "volume": "Volume",
+        "mute": "Mute",
+        "source": "Source",
+        "repeatAll": "All",
+        "repeatOne": "One",
+        "shuffle": "Shuffle",
+        "repeat": "Repeat"
+      },
+      "alarm": {
+        "code": "Panel code",
+        "notReady": "Not sent: the panel is not ready to take a command yet. Try again in a moment.",
+        "offline": "The panel cannot be reached, so it was not disarmed."
       }
     }
   },

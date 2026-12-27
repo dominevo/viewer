@@ -1,11 +1,14 @@
 /** What a control shows between the command that was sent and the device's own report. */
 import type { HeroControl, HeroModel } from '@dominevo/types'
 
-type ControlValue = string | number | boolean | null
+import { BAND_ID, statedClimate, type BandEnds } from './climate-part.js'
+import { get } from './page-parts.js'
+
+type ControlValue = string | number | boolean | BandEnds | null
 
 export interface SentValue {
   readonly id: string
-  readonly value: string | number | boolean
+  readonly value: string | number | boolean | BandEnds
   /** What the device reported when it was sent: any other report ends the wait. */
   readonly over: ControlValue
 }
@@ -31,6 +34,7 @@ function valueOf(control: HeroControl): ControlValue {
 
 export function reportedValue(model: HeroModel, id: string): ControlValue {
   if (id === OWN_POWER) return model.ownPower?.on ?? null
+  if (id === BAND_ID) return statedClimate(model)?.band ?? null
   const control = controlsOf(model).find((c) => c.kind !== 'action' && c.id === id)
   return control === undefined ? null : valueOf(control)
 }
@@ -42,9 +46,12 @@ export function switchedBy(model: HeroModel, actionId: string): Pick<SentValue, 
   return toggle === undefined ? null : { id: toggle.id, value: toggle.turnOn.id === actionId }
 }
 
+const isBandEnds = (value: ControlValue | undefined): value is BandEnds => typeof value === 'object' && value !== null
+const isSame = (a: ControlValue, b: ControlValue): boolean => (isBandEnds(a) && isBandEnds(b) ? a.low === b.low && a.high === b.high : a === b)
+
 export function isAwaited(model: HeroModel, { id, value, over }: SentValue): boolean {
   const reported = reportedValue(model, id)
-  return reported === over && reported !== value
+  return isSame(reported, over) && !isSame(reported, value)
 }
 
 function put(control: HeroControl, value: SentValue['value']): HeroControl {
@@ -55,13 +62,24 @@ function put(control: HeroControl, value: SentValue['value']): HeroControl {
   return control
 }
 
+/** The two setpoints are no control of a row: they are read off the page part. */
+function withBand(model: HeroModel, ends: BandEnds): HeroModel {
+  const part = statedClimate(model)
+  if (part === undefined || part.band === null) return model
+  const page = get(model, 'page')
+  const climate = { ...part, band: { ...part.band, low: ends.low, high: ends.high } }
+  return Object.assign({}, model, { page: Object.assign({}, page, { climate }) })
+}
+
 /** The model with each awaited value in place of the reported one. */
 export function withSentValues(model: HeroModel, sent: readonly SentValue[]): HeroModel {
   const awaited = new Map(sent.filter((s) => isAwaited(model, s)).map((s) => [s.id, s.value]))
   if (awaited.size === 0) return model
   const power = awaited.get(OWN_POWER)
+  const band = awaited.get(BAND_ID)
+  const base = isBandEnds(band) ? withBand(model, band) : model
   return {
-    ...model,
+    ...base,
     ownPower: model.ownPower !== null && typeof power === 'boolean' ? { ...model.ownPower, on: power } : model.ownPower,
     rows: model.rows.map((row) => ({
       ...row,
