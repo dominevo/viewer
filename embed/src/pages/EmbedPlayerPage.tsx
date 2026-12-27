@@ -1025,6 +1025,28 @@ function EmbedPlayer({
               command.profile as string,
             )
             break
+          case 'playClip': {
+            // The browser host's way to the same call the app injects; a field of the wrong type is refused there or here.
+            const { deviceId, clipId, provider, offsetMs, profile, onlyIfMissing } = command
+            if (
+              typeof deviceId !== 'number' ||
+              typeof clipId !== 'string' ||
+              typeof provider !== 'string' ||
+              typeof offsetMs !== 'number'
+            ) {
+              emitHost({ type: 'log', scope: 'clip:play', msg: 'playClip REFUSED — the message is malformed', data: {} })
+              break
+            }
+            api.playClip(
+              deviceId,
+              clipId,
+              provider,
+              offsetMs,
+              typeof profile === 'string' ? profile : undefined,
+              onlyIfMissing === true,
+            )
+            break
+          }
           // Epoch-carrying commands: the RN host injects `epochMs` (see
           // LiveViewWebView), NOT `value` — reading only `value` passed
           // `undefined` epochs through to the feeder, which then seeked to an
@@ -1089,7 +1111,7 @@ function EmbedPlayer({
             break
         }
       }),
-    [],
+    [emitHost],
   )
 
   const key = targetKey(target)

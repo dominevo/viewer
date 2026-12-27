@@ -5,6 +5,7 @@
 import { act } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildPlayerEmbedConfig } from '../../../../src/live/embed-player-config'
+import { playbackCommandToMessage } from '../../../../src/live/live-control-map'
 import { hubs } from './fake-hub'
 import {
   config,
@@ -91,6 +92,20 @@ describe('a page opened on a clip', () => {
     const sent = moves(await playing())
     expect(sent.filter((m) => JSON.stringify(m).includes('file-1'))).toEqual([])
     if (expected.t === 'playClip') expect(sent).toMatchObject([expected])
+  })
+
+  it('a clip asked for by the browser host, whose commands are messages, is played', async () => {
+    await openPage(config(7))
+    const channel = await playing()
+    const ask = (fields: object): void =>
+      act(() => {
+        const command = { ...playbackCommandToMessage({ kind: 'playClip', deviceId: 7, clipId: 'file-2', provider: 'recorder', offsetMs: 500, profile: 'mid' }), ...fields }
+        window.dispatchEvent(new MessageEvent('message', { data: { type: 'embed-command', command } }))
+      })
+    ask({ clipId: 3 })
+    expect(moves(channel)).toEqual([])
+    ask({})
+    expect(moves(channel)).toMatchObject([{ t: 'playClip', deviceId: 7, clipId: 'file-2', offsetMs: 500, profile: 'mid' }])
   })
 
   describe('the host repeats the clip, "if it is not there"', () => {
