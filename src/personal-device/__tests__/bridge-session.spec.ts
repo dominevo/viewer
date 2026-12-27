@@ -11,8 +11,10 @@ import { resetRouterStub, routerCalls } from '../../testing/native-stubs/expo-ro
 let session: { loading: boolean; token: string | null } = { loading: false, token: null }
 const onForeground = vi.fn()
 
-vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => session }))
+vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ ...session, server: null }) }))
 vi.mock('../../hooks/use-screen-active.js', () => ({ useAppForeground: () => true }))
+vi.mock('../../connection/server-name.js', () => ({ serverLabelOf: () => 'hub' }))
+vi.mock('../use-position-consent.js', () => ({ usePositionQuestion: () => undefined }))
 vi.mock('../native.js', () => ({ personalDeviceSupported: () => true }))
 vi.mock('../runtime.js', () => ({ onForeground: (...a: unknown[]) => onForeground(...a) }))
 vi.mock('../use-personal-device.js', () => ({

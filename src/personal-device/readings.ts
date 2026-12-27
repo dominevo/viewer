@@ -166,7 +166,7 @@ export async function collectReadings(settings: PersonalDeviceSettings, takenAt:
   const [position, battery, link, steps, pressure, lux, free] = await Promise.all([
     wantPosition ? soft('position', () => readFix(foreground)) : undefined,
     settings.battery ? soft('battery', readBattery) : undefined,
-    settings.network ? soft('network', () => readLink(settings.wifiName, locationGranted)) : undefined,
+    settings.network ? soft('network', () => readLink(settings.location && settings.wifiName, locationGranted)) : undefined,
     settings.steps ? soft('steps', readSteps) : undefined,
     // foreground only: a sensor listener does not outlive the app's turn
     settings.barometer && foreground ? soft('barometer', readPressure) : undefined,

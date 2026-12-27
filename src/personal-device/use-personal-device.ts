@@ -34,7 +34,7 @@ export interface LocationPermissionView {
   /** The phone has answered at least once: before that `snapshot` is null without meaning "no location here". */
   readonly read: boolean
   /** Asks the OS (call it from a tap that explained why). */
-  readonly request: (wantAlways: boolean) => Promise<LocationPermissionState>
+  readonly request: () => Promise<LocationPermissionState>
   readonly refresh: () => Promise<void>
 }
 
@@ -50,8 +50,8 @@ export function useLocationPermission(): LocationPermissionView {
   useEffect(() => {
     if (foreground) void refresh()
   }, [foreground, refresh])
-  const request = useCallback(async (wantAlways: boolean) => {
-    const next = await requestLocationAccess(wantAlways)
+  const request = useCallback(async () => {
+    const next = await requestLocationAccess()
     setSnapshot(next)
     setRead(true)
     return mapLocationPermission(next)

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * What the setup screen DOES between its two steps (planning#1098): Continue registers once and stores what the
- * phone's location answer allows, a failure stays on step 1, a take-over replaces the registration, coming back
+ * What the setup screen DOES between its two steps (planning#1098): Continue registers once and stores nothing about the
+ * position, a failure stays on step 1, a take-over replaces the registration, coming back
  * repeats nothing, nothing is stored before the phone's first answer, and the push registration follows a
  * permission re-read.
  */
@@ -24,10 +24,12 @@ import { PersonalDeviceSetupScreen } from '../PersonalDeviceSetupScreen.js'
 interface PhoneAnswer {
   snapshot: LocationPermissionSnapshot | null
   read: boolean
+  /** The stored position choice. */
+  location: boolean
   request: ReturnType<typeof vi.fn>
 }
 
-const phone = vi.hoisted((): PhoneAnswer => ({ snapshot: null, read: true, request: vi.fn() }))
+const phone = vi.hoisted((): PhoneAnswer => ({ snapshot: null, read: true, location: true, request: vi.fn() }))
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
@@ -52,7 +54,7 @@ vi.mock('../../../personal-device/use-personal-device.js', async () => {
   const { DEFAULT_SETTINGS } = await import('../../../personal-device/settings.js')
   const permissionState = await import('../../../personal-device/permission-state.js')
   return {
-    usePersonalDevice: () => ({ serverId: 'test-hub', settings: DEFAULT_SETTINGS, loaded: true }),
+    usePersonalDevice: () => ({ serverId: 'test-hub', settings: { ...DEFAULT_SETTINGS, location: phone.location }, loaded: true }),
     useLocationPermission: () => ({
       snapshot: phone.snapshot,
       state: permissionState.mapLocationPermission(phone.snapshot),
@@ -102,6 +104,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   phone.snapshot = ALWAYS
   phone.read = true
+  phone.location = true
   vi.mocked(registerThisDevice).mockResolvedValue({ kind: 'registered', deviceId: 7 })
   vi.mocked(adoptOwnDevice).mockResolvedValue({ kind: 'registered', deviceId: 41 })
   vi.mocked(listOwnDevices).mockResolvedValue({ kind: 'devices', devices: [], current: null })
@@ -119,32 +122,32 @@ describe('personal-device setup: leaving step 1', () => {
     expect(mapLocationPermission(REFUSED)).toBe('refused')
   })
 
-  it('Continue registers once, stores the device and the location the phone allows, and opens step 2', async () => {
+  it('Continue registers once, stores the device, reports where the phone is, and opens step 2', async () => {
     mountScreen(React.createElement(PersonalDeviceSetupScreen))
     fireEvent.change(screen.getByTestId('personal-device-name'), { target: { value: '  Anna phone ' } })
     await continueToStep2()
     expect(registerThisDevice).toHaveBeenCalledTimes(1)
-    expect(writes()).toEqual([{ enabled: true, deviceId: 7, deviceName: 'Anna phone' }, { location: true }])
+    expect(writes()).toEqual([{ enabled: true, deviceId: 7, deviceName: 'Anna phone' }])
     expect(syncBackgroundDelivery).toHaveBeenCalledTimes(1)
     expect(reportNow).toHaveBeenCalledWith('setup')
     expect(screen.getByTestId('personal-device-setup-step').textContent).toBe(setup.step.replace('{{n}}', '2').replace('{{total}}', '2'))
   })
 
-  it('Back then Continue registers nothing again and does not rewrite the location switch', async () => {
+  it('Back then Continue registers and reports nothing again', async () => {
     mountScreen(React.createElement(PersonalDeviceSetupScreen))
     await continueToStep2()
     fireEvent.click(screen.getByTestId('personal-device-setup-back'))
     await continueToStep2()
     expect(registerThisDevice).toHaveBeenCalledTimes(1)
-    expect(locationWrites()).toEqual([true])
+    expect(locationWrites()).toEqual([])
     expect(reportNow).toHaveBeenCalledTimes(1)
   })
 
-  it('a refused location is stored as off, and no first report is sent', async () => {
+  it('a refused location stores nothing about the position, and no first report is sent', async () => {
     phone.snapshot = REFUSED
     mountScreen(React.createElement(PersonalDeviceSetupScreen))
     await continueToStep2()
-    expect(locationWrites()).toEqual([false])
+    expect(locationWrites()).toEqual([])
     expect(reportNow).not.toHaveBeenCalled()
     expect(syncBackgroundDelivery).not.toHaveBeenCalled()
   })
@@ -194,7 +197,7 @@ describe('personal-device setup: leaving step 1', () => {
     await continueToStep2()
     expect(adoptOwnDevice).toHaveBeenCalledTimes(1)
     expect(registerThisDevice).not.toHaveBeenCalled()
-    expect(writes()).toEqual([{ enabled: true, deviceId: 41, deviceName: OTHER.name }, { location: true }])
+    expect(writes()).toEqual([{ enabled: true, deviceId: 41, deviceName: OTHER.name }])
   })
 
   it('a Continue pressed as soon as the take-over is drawn registers nothing (planning#1576)', async () => {
@@ -238,11 +241,28 @@ describe('personal-device setup: leaving step 1', () => {
 })
 
 describe('personal-device setup: the location question', () => {
-  it('asks "While using" only: Always is the separate Settings switch', async () => {
-    phone.snapshot = { ...ALWAYS, granted: false, asked: false, background: false }
+  const ask = async (): Promise<void> => {
     mountScreen(React.createElement(PersonalDeviceSetupScreen))
     fireEvent.click(await screen.findByTestId('personal-device-ask-location'))
     await waitFor(() => expect(phone.request).toHaveBeenCalledTimes(1))
-    expect(phone.request).toHaveBeenCalledWith(false)
+  }
+
+  it('a new device asks the phone and stores nothing: the permission decides', async () => {
+    phone.snapshot = { ...ALWAYS, granted: false, asked: false, background: false }
+    phone.request.mockResolvedValue('always')
+    await ask()
+    expect(writes()).toEqual([])
+  })
+
+  it('a stored off with Always granted: Continue is no yes, Allow is', async () => {
+    phone.location = false
+    phone.request.mockResolvedValue('always')
+    mountScreen(React.createElement(PersonalDeviceSetupScreen))
+    await continueToStep2()
+    expect(locationWrites()).toEqual([])
+    expect(reportNow).not.toHaveBeenCalled()
+    cleanup()
+    await ask()
+    await waitFor(() => expect(writes()).toContainEqual({ location: true, locationAsked: true }))
   })
 })

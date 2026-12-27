@@ -26,12 +26,12 @@ export async function readLocationSnapshot(): Promise<LocationPermissionSnapshot
 }
 
 /** The OS prompt for "while using"; then, when granted, the step up to "always" (the OS decides when to show it). */
-export async function requestLocationAccess(wantAlways: boolean): Promise<LocationPermissionSnapshot | null> {
+export async function requestLocationAccess(): Promise<LocationPermissionSnapshot | null> {
   const Location = loadLocation()
   if (Location === null) return null
   try {
     const foreground = await Location.requestForegroundPermissionsAsync()
-    if (foreground.granted && wantAlways) await Location.requestBackgroundPermissionsAsync()
+    if (foreground.granted) await Location.requestBackgroundPermissionsAsync()
   } catch (error: unknown) {
     log.warn('personal-device', 'location permission request failed', { error: error instanceof Error ? error.message : String(error) })
   }

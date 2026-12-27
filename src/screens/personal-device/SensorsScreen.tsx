@@ -1,5 +1,5 @@
 /**
- * Sensors (`/personal-device-sensors`): exactly what this phone tells the hub, one switch per reading.
+ * Sensors (`/personal-device-sensors`): what this phone tells the hub besides its position, one switch per reading.
  *
  * Three groups, as approved: on by default, optional and off by default, and what is always sent. A row whose
  * reading cannot exist on this phone or binary is not drawn. Everything here goes only to the hub.
@@ -16,6 +16,7 @@ import { Smartphone } from '../../lib/icons.js'
 import { sensorSupport } from '../../personal-device/native.js'
 import { createPersonalDeviceIdentity } from '../../notifications/registration/device-identity.js'
 import { useLocationPermission, usePersonalDevice } from '../../personal-device/use-personal-device.js'
+import { sendPosition } from '../../personal-device/use-position-consent.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { PermissionNotice } from './PermissionNotice.js'
@@ -44,7 +45,7 @@ export function SensorsScreen(): React.JSX.Element {
           support={sensorSupport()}
           afterDefault={
             settings.location ? (
-              <PermissionNotice state={permission.state} canAskAgain={permission.snapshot?.canAskAgain ?? true} wantsAlways={settings.backgroundLocation === true} onRequest={() => void permission.request(false)} />
+              <PermissionNotice state={permission.state} canAskAgain={permission.snapshot?.canAskAgain ?? true} onRequest={() => sendPosition(permission.request)} />
             ) : null
           }
         />

@@ -25,10 +25,9 @@ export function agoLabel(at: number, now: number, locale: string): string {
     : date.toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
-/** How many optional and default readings are switched on, for the "Sensors" row. */
+/** How many readings are switched on, for the "Sensors" row; the position has a row of its own. */
 export function enabledSensorCount(settings: PersonalDeviceSettings): number {
   const flags = [
-    settings.location,
     settings.battery,
     settings.network,
     settings.appState,

@@ -1,6 +1,6 @@
 /**
  * What syncBackgroundDelivery hands the OS: low-power movement updates plus place regions, never the continuous
- * `DEFAULT` live updates, and nothing at all with the switch off.
+ * `DEFAULT` live updates, and nothing at all without "Always".
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LocationPermissionSnapshot } from '../permission-state.js'
@@ -27,6 +27,7 @@ const world = vi.hoisted(() => ({
   places: [] as readonly { id: string; latitude: number; longitude: number; radiusM: number }[],
   hub: true,
   significant: false,
+  always: true,
 }))
 
 vi.mock('../../lib/logger.js', () => ({ log: { debug: vi.fn(), info: (...a: unknown[]) => native.info(...a), warn: vi.fn(), error: vi.fn() } }))
@@ -52,7 +53,7 @@ vi.mock('../trail-store.js', () => ({ trailFor: () => ({ read: async () => ({ fi
 vi.mock('../delivery-log.js', () => ({ countFixes: async () => undefined, countDropped: async () => undefined, countCrossing: async () => undefined, countReport: async () => undefined }))
 vi.mock('../reporter.js', () => ({ runReport: (...a: unknown[]) => native.runReport(...a) }))
 vi.mock('../readings.js', () => ({ collectReadings: async () => ({}), readFix: async () => null }))
-vi.mock('../location-permission.js', () => ({ readLocationSnapshot: async () => ALWAYS }))
+vi.mock('../location-permission.js', () => ({ readLocationSnapshot: async () => ({ ...ALWAYS, background: world.always }) }))
 vi.mock('../task.js', () => ({ PERSONAL_DEVICE_TASK: 'updates', PERSONAL_DEVICE_REGION_TASK: 'regions' }))
 vi.mock('../native.js', () => ({
   personalDeviceSupported: () => true,
@@ -122,6 +123,7 @@ beforeEach(() => {
   native.geofenceStop.mockClear()
   world.hub = true
   world.significant = false
+  world.always = true
   native.sigOn = false
   native.sigStarts = 0
   native.sigStops = 0
@@ -133,8 +135,8 @@ beforeEach(() => {
 })
 
 describe('syncBackgroundDelivery', () => {
-  it('switch ON + Always: low-power updates (never DEFAULT) and the 20 nearest places as regions', async () => {
-    world.settings = { ...reporting, backgroundLocation: true }
+  it('Always: low-power updates (never DEFAULT) and the 20 nearest places as regions', async () => {
+    world.settings = reporting
     const { syncBackgroundDelivery } = await freshRuntime()
     expect(await syncBackgroundDelivery()).toBe('running')
     expect(native.profiles).toEqual(['lowPower'])
@@ -147,7 +149,7 @@ describe('syncBackgroundDelivery', () => {
 
   it('an update handle left running by an older build (continuous profile) is restarted once as low-power', async () => {
     native.started = true
-    world.settings = { ...reporting, backgroundLocation: true }
+    world.settings = reporting
     const { syncBackgroundDelivery } = await freshRuntime()
     await syncBackgroundDelivery()
     await syncBackgroundDelivery()
@@ -155,10 +157,11 @@ describe('syncBackgroundDelivery', () => {
     expect(native.profiles).toEqual(['lowPower'])
   })
 
-  it('switch OFF with Always granted: nothing runs, and what an older build left running is stopped', async () => {
+  it('without Always: nothing runs, and what an older build left running is stopped', async () => {
     native.started = true
     native.geofenceStarted = true
-    world.settings = { ...reporting, backgroundLocation: false }
+    world.settings = reporting
+    world.always = false
     const { syncBackgroundDelivery } = await freshRuntime()
     expect(await syncBackgroundDelivery()).toBe('stopped')
     expect(native.profiles).toEqual([])
@@ -169,7 +172,7 @@ describe('syncBackgroundDelivery', () => {
 
   it('no hub connection: updates still run, the registered regions are left as they are', async () => {
     world.hub = false
-    world.settings = { ...reporting, backgroundLocation: true }
+    world.settings = reporting
     const { syncBackgroundDelivery } = await freshRuntime()
     expect(await syncBackgroundDelivery()).toBe('running')
     expect(native.geofence).not.toHaveBeenCalled()
@@ -178,9 +181,9 @@ describe('syncBackgroundDelivery', () => {
 })
 
 describe('iOS with the native significant-change monitor', () => {
-  it('switch ON: the monitor starts, and the low-power updates do NOT (no double delivery)', async () => {
+  it('Always: the monitor starts, and the low-power updates do NOT (no double delivery)', async () => {
     world.significant = true
-    world.settings = { ...reporting, backgroundLocation: true }
+    world.settings = reporting
     const { syncBackgroundDelivery } = await freshRuntime()
     expect(await syncBackgroundDelivery()).toBe('running')
     expect(native.sigStarts).toBe(1)
@@ -191,37 +194,27 @@ describe('iOS with the native significant-change monitor', () => {
   it('a low-power handle an older build left running is stopped when the monitor takes over', async () => {
     world.significant = true
     native.started = true
-    world.settings = { ...reporting, backgroundLocation: true }
+    world.settings = reporting
     const { syncBackgroundDelivery } = await freshRuntime()
     await syncBackgroundDelivery()
     expect(native.stops).toBe(1)
     expect(native.profiles).toEqual([])
   })
 
-  it('switch OFF stops the monitor', async () => {
+  it('without Always the monitor stops', async () => {
     world.significant = true
     native.sigOn = true
-    world.settings = { ...reporting, backgroundLocation: false }
+    world.settings = reporting
+    world.always = false
     const { syncBackgroundDelivery } = await freshRuntime()
     expect(await syncBackgroundDelivery()).toBe('stopped')
     expect(native.sigStops).toBe(1)
   })
 })
 
-describe('onForeground: an older install is migrated BEFORE the delivery is lined up', () => {
-  it('Always + reporting + no stored choice: the switch is stored ON, and only then does the delivery start', async () => {
-    world.settings = { ...reporting, backgroundLocation: null }
-    const { onForeground } = await freshRuntime()
-    await onForeground('hub-a')
-    expect(native.events.indexOf('patch:{"backgroundLocation":true}')).toBeGreaterThanOrEqual(0)
-    expect(native.events.indexOf('patch:{"backgroundLocation":true}')).toBeLessThan(native.events.indexOf('start-updates'))
-    expect(native.profiles).toEqual(['lowPower'])
-  })
-})
-
 describe('a place crossing', () => {
   it('reports with the region trigger', async () => {
-    world.settings = { ...reporting, backgroundLocation: true }
+    world.settings = reporting
     const { handleRegionEvent } = await freshRuntime()
     await handleRegionEvent('enter', 'p1')
     expect(native.runReport).toHaveBeenCalledTimes(1)
@@ -229,7 +222,7 @@ describe('a place crossing', () => {
   })
 
   it('a crossing the hub spacing refused is logged at info, not lost silently', async () => {
-    world.settings = { ...reporting, backgroundLocation: true }
+    world.settings = reporting
     native.runReport.mockResolvedValue({ kind: 'gated', reason: 'spacing' })
     const { handleRegionEvent } = await freshRuntime()
     await handleRegionEvent('exit', 'p2')

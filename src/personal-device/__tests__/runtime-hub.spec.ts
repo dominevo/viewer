@@ -24,6 +24,7 @@ vi.mock('../settings-store.js', () => ({
   patchPersonalDeviceSettings: async () => ({}),
   readActiveHubPointer: async () => 'hub-a',
 }))
+vi.mock('../location-permission.js', () => ({ readLocationSnapshot: async () => ({ granted: true, asked: true, canAskAgain: true, background: true, approximate: false, servicesEnabled: true }) }))
 vi.mock('../trail-store.js', () => ({ trailFor: () => ({ read: async () => ({ fixes: [] }), add: added }), forgetTrail: async () => undefined }))
 vi.mock('../delivery-log.js', () => ({ countFixes: async () => undefined, countDropped: async () => undefined, countCrossing: async () => undefined, countReport: async () => undefined }))
 vi.mock('../../device-cert/runtime.js', () => ({ defaultDeviceName: () => 'phone' }))

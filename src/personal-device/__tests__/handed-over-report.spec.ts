@@ -34,6 +34,7 @@ const world = vi.hoisted(() => ({
   /** What happened, in order, over the network and in native code. */
   steps: [] as string[],
   uploader: true,
+  always: true,
   entry: null as TrailUploadEntry | null,
   asked: [] as TrailUploadRequest[],
   /** The note on disk at the moment native code was asked. */
@@ -96,7 +97,7 @@ vi.mock('../readings.js', () => ({
     return world.position
   },
 }))
-vi.mock('../location-permission.js', () => ({ readLocationSnapshot: async () => ({ granted: true, asked: true, canAskAgain: true, background: true, approximate: false, servicesEnabled: true }) }))
+vi.mock('../location-permission.js', () => ({ readLocationSnapshot: async () => ({ granted: true, asked: true, canAskAgain: true, background: world.always, approximate: false, servicesEnabled: true }) }))
 vi.mock('../task.js', () => ({ PERSONAL_DEVICE_TASK: 'updates', PERSONAL_DEVICE_REGION_TASK: 'regions' }))
 vi.mock('../native.js', () => ({
   personalDeviceSupported: () => true,
@@ -183,7 +184,7 @@ beforeEach(() => {
   phase = 'background'
   world.disk.clear()
   world.keychain.clear()
-  world.disk.set(SETTINGS, JSON.stringify({ ...DEFAULT_SETTINGS, enabled: true, deviceId: 7, setupDone: true, backgroundLocation: true }))
+  world.disk.set(SETTINGS, JSON.stringify({ ...DEFAULT_SETTINGS, enabled: true, deviceId: 7, setupDone: true }))
   world.disk.set('dominevo.v2.personal-device.active-hub', 'hub-a')
   world.disk.set('dominevo.v2.personal-device.delivery-owner', JSON.stringify({ serverId: 'hub-a', since: START - 600 * MIN }))
   world.disk.set('v2.servers', JSON.stringify([{ id: 'hub-a', label: 'a', serverUrl: PUBLIC }]))
@@ -203,6 +204,7 @@ beforeEach(() => {
   world.lines = []
   world.steps = []
   world.uploader = true
+  world.always = true
   world.entry = null
   world.asked = []
   world.notedAtStart = []
@@ -244,6 +246,16 @@ describe('a report that did not reach the hub', () => {
     // Handed over: nothing of the same wake sends it as well.
     expect(reports()).toHaveLength(1)
     expect(world.holds.size).toBe(0)
+  })
+
+  it('"Always" taken back while the report was on its way: iOS gets nothing', async () => {
+    world.answer = () => {
+      world.always = false
+      return broken()
+    }
+    await wake(START - 5, MIN)
+    expect(world.asked).toEqual([])
+    expect(onDisk()).toEqual([START - 5])
   })
 
   it('no address answers: it goes to the public one, before iOS stops the app', async () => {

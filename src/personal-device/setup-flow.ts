@@ -1,6 +1,6 @@
 /**
  * The state logic of the first-run setup, two steps (planning#1098): step 1 asks the phone's permissions,
- * step 2 chooses what is sent. Pure: the screen feeds it the OS answers and draws what it says.
+ * step 2 chooses what else is sent. Pure: the screen feeds it the OS answers and draws what it says.
  *
  * A permission request has exactly three looks. `pending` carries a button that asks; `granted` carries a
  * check and the result, nothing to press; `refused` is neutral, says what it means, and carries the one
@@ -25,17 +25,23 @@ export interface PermissionRequestView {
   readonly action: PermissionRequestAction | null
 }
 
+const LOCATION_PENDING: PermissionRequestView = { status: 'pending', descriptionKey: 'v2.personalDevice.setup.locationPending', resultKey: null, action: 'request' }
+
 function granted(descriptionKey: string, resultKey: string): PermissionRequestView {
   return { status: 'granted', descriptionKey, resultKey, action: null }
 }
 
-/** The location request row; null where the phone has no location to ask for (the row is not drawn). */
-export function locationRequestView(state: LocationPermissionState, canAskAgain: boolean): PermissionRequestView | null {
+/**
+ * The location request row; null where the phone has no location to ask for (the row is not drawn). `sends` = false: the
+ * person had turned the position off in this app, so what the phone allows is still their choice to make here.
+ */
+export function locationRequestView(state: LocationPermissionState, canAskAgain: boolean, sends: boolean): PermissionRequestView | null {
+  if (!sends && canReadLocation(state)) return LOCATION_PENDING
   switch (state) {
     case 'unsupported':
       return null
     case 'undetermined':
-      return { status: 'pending', descriptionKey: 'v2.personalDevice.setup.locationPending', resultKey: null, action: 'request' }
+      return LOCATION_PENDING
     case 'always':
       return granted('v2.personalDevice.setup.locationAlways', 'v2.personalDevice.setup.resultAlways')
     case 'while-using':
@@ -61,29 +67,4 @@ export function notificationsRequestView(permission: NotificationPermission, ena
   }
   if (permission === 'granted' && enabled) return granted('v2.personalDevice.setup.notificationsGranted', 'v2.personalDevice.setup.resultAllowed')
   return { status: 'pending', descriptionKey: 'v2.personalDevice.setup.notificationsPending', resultKey: null, action: 'request' }
-}
-
-/** What the location switch is set to when step 1 is left: on only when the phone can actually read a position. */
-export function locationSettingAfterPermissions(state: LocationPermissionState): boolean {
-  return canReadLocation(state)
-}
-
-/**
- * Why the location switch of step 2 is locked off, as a locale key; null when it is free. A phone with no
- * location at all is not locked: there was no permission to refuse.
- */
-export function locationLockReason(state: LocationPermissionState): string | null {
-  switch (state) {
-    case 'refused':
-      return 'v2.personalDevice.setup.lockRefused'
-    case 'undetermined':
-      return 'v2.personalDevice.setup.lockNotAsked'
-    case 'services-off':
-      return 'v2.personalDevice.setup.lockServicesOff'
-    case 'always':
-    case 'while-using':
-    case 'approximate':
-    case 'unsupported':
-      return null
-  }
 }
