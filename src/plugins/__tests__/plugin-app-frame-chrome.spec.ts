@@ -22,10 +22,9 @@ import type { PluginLoad, PluginRootProps } from '../plugin-loader.js'
 
 const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad }))
 
+vi.mock('../plugin-ref.js', () => ({ pluginRefOf: () => ({}) }))
 vi.mock('../plugin-loader.js', () => ({
   loadPlugin: async () => load.result,
-  fetchPluginText: async () => '',
-  pluginRefOf: () => ({}),
 }))
 vi.mock('@react-navigation/native', () => ({ NavigationIndependentTree: ({ children }: { children: unknown }) => children }))
 vi.mock('../plugin-cache.js', () => ({ pluginCache: () => ({}) }))

@@ -9,7 +9,7 @@ import { pluginApps } from './app-build-updater.js'
 import { useAppBuildsStore, type AppBuildPhase } from './app-builds-store.js'
 import type { HeldBuild } from './held-builds.js'
 import { phoneBuilds } from './phone-builds.js'
-import { pluginRefOf } from './plugin-loader.js'
+import { pluginRefOf } from './plugin-ref.js'
 
 export interface PhoneBuild extends HeldBuild {
   readonly phase: AppBuildPhase

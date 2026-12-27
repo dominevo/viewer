@@ -16,7 +16,8 @@ import { registerHostBack } from '../host-back.js'
 import { fireEvent } from '@testing-library/react'
 import type { PluginLoad, PluginRootProps } from '../plugin-loader.js'
 const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad }))
-vi.mock('../plugin-loader.js', () => ({ loadPlugin: async () => load.result, fetchPluginText: async () => '', pluginRefOf: () => ({}) }))
+vi.mock('../plugin-ref.js', () => ({ pluginRefOf: () => ({}) }))
+vi.mock('../plugin-loader.js', () => ({ loadPlugin: async () => load.result }))
 vi.mock('@react-navigation/native', () => ({ NavigationIndependentTree: ({ children }: { children: unknown }) => children }))
 vi.mock('../plugin-cache.js', () => ({ pluginCache: () => ({}) }))
 vi.mock('../host-modules.js', () => ({ hostRequire: () => () => null }))

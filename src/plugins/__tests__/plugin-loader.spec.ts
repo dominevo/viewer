@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { createHeldBuilds } from '../held-builds.js'
 import { createMemoryPluginCache } from '../plugin-cache.js'
-import { APP_DOWNLOAD_SILENCE_MS, downloadOnce, downloadLimitMs, evaluatePlugin, fetchPluginText, HELD_PATIENCE_MS, loadPlugin, pluginRefOf, type PluginLoaderDeps, type PluginRef } from '../plugin-loader.js'
+import { APP_DOWNLOAD_SILENCE_MS, downloadOnce, downloadLimitMs, fetchPluginText } from '../plugin-download.js'
+import { evaluatePlugin, HELD_PATIENCE_MS, loadPlugin, type PluginLoaderDeps } from '../plugin-loader.js'
+import { pluginRefOf, type PluginRef } from '../plugin-ref.js'
 
 const GOOD = 'module.exports.default = function Root() { return null }; module.exports.hostApi = 1'
 const ref: PluginRef = { family: 'hub1|media|native.js', build: '1.0.0', version: '1.0.0', sha256: null, bytes: null, identified: true, cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }

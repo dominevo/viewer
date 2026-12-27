@@ -12,7 +12,9 @@ import { log } from '../lib/logger.js'
 import type { AppBuildPhase, AppBuildStatus } from './app-builds-store.js'
 import type { DownloadBackoff, Failure } from './download-backoff.js'
 import type { HeldBuilds } from './held-builds.js'
-import { BuildMovedError, InvalidChecksumError, sourceProblem, type BuildVerdict, type PluginRef } from './plugin-loader.js'
+import { BuildMovedError, InvalidChecksumError } from './plugin-download.js'
+import { sourceProblem } from './plugin-loader.js'
+import type { BuildVerdict, PluginRef } from './plugin-ref.js'
 
 export type PluginAppInfo = AppInfo & { readonly app: { readonly entry: RnPluginEntry } }
 

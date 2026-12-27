@@ -1,7 +1,7 @@
 /** Asks the hub which build of an app it lists NOW: the second half of a download without a checksum (`BuildVerdict`). */
 import type { AppInfo } from '../apps/app-catalog.js'
 import { log } from '../lib/logger.js'
-import { listedBuildOf, type BuildVerdict } from './plugin-loader.js'
+import { listedBuildOf, type BuildVerdict } from './plugin-ref.js'
 
 export interface ListedApp {
   readonly addonId: string

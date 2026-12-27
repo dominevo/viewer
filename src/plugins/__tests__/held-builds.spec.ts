@@ -1,7 +1,8 @@
 /** The copies of an app on the phone, and which one opens (planning#909). One `createHeldBuilds` is one run of the app. */
 import { describe, expect, it } from 'vitest'
 
-import { createHeldBuilds, STRUCK_FOR_MS, type HeldBuilds, type IndexStorage } from '../held-builds.js'
+import { createHeldBuilds, type HeldBuilds, type IndexStorage } from '../held-builds.js'
+import { STRUCK_FOR_MS } from '../held-index.js'
 import { createMemoryPluginCache } from '../plugin-cache.js'
 
 const F = 'hub1|media|native.js'

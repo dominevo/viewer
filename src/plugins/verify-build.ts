@@ -1,6 +1,6 @@
 /** Whether what a download brought is the build it was asked as (planning#909). */
 import { log } from '../lib/logger.js'
-import type { BuildVerdict, PluginRef } from './plugin-loader.js'
+import type { BuildVerdict, PluginRef } from './plugin-ref.js'
 
 export interface BuildCheck {
   readonly digest: (source: string) => Promise<string>

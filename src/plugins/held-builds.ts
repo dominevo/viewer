@@ -17,9 +17,9 @@
  * A `failed` copy is never picked, wanted or announced. It is deleted once another is held, and is opened again only
  * when the phone has nothing else and a person asks ({@link HeldBuilds.lastResort}). Staying up clears its marks.
  */
-import { isRecord } from '../data/cap-query.js'
 import { log } from '../lib/logger.js'
 import { runtimeQuiesce } from '../lib/runtime-quiesce.js'
+import { afterStart, buildKey, CHECKSUM, EMPTY, forgiven, markFailed, parseIndex, without, type BuildIndex, type IndexEntry } from './held-index.js'
 import type { PluginCache } from './plugin-cache.js'
 
 export interface HeldBuild {
@@ -33,22 +33,6 @@ export interface HeldBuild {
   /** What is held is only a copy marked `failed`. */
   readonly broken?: true
 }
-
-interface IndexEntry {
-  readonly proven: string | null
-  readonly next: string | null
-  /** The version each held build was listed as: a build that is a checksum does not say it. */
-  readonly versions: Readonly<Record<string, string>>
-  /** Builds that crashed or never came up; the latest {@link MAX_MARKS}. */
-  readonly failed: readonly string[]
-  /** Openings of a build that a start found unfinished. */
-  readonly strikes: Readonly<Record<string, number>>
-  /** Those of `failed` that only their strikes marked, and when. */
-  readonly struck: Readonly<Record<string, number>>
-  /** The build being opened right now, or when the process ended. */
-  readonly opening: string | null
-}
-type BuildIndex = Readonly<Record<string, IndexEntry>>
 
 /** Where the index is persisted, as text. */
 export interface IndexStorage {
@@ -95,72 +79,6 @@ export interface HeldBuilds {
   /** Whether {@link drop} removed this build in this runtime. */
   refused(family: string, build: string): boolean
 }
-
-const EMPTY: IndexEntry = { proven: null, next: null, versions: {}, failed: [], strikes: {}, struck: {}, opening: null }
-
-/** Marks kept per app: enough for the builds a hub can go back to, without growing for ever. */
-const MAX_MARKS = 10
-/** Unfinished openings that mark a build failed. */
-export const STRIKES_TO_FAIL = 2
-/** How long a mark made by strikes holds. */
-export const STRUCK_FOR_MS = 24 * 60 * 60_000
-
-const CHECKSUM = /^[0-9a-f]{64}$/
-
-function parseIndex(text: string | null): BuildIndex {
-  if (text === null) return {}
-  try {
-    const raw: unknown = JSON.parse(text)
-    if (!isRecord(raw)) return {}
-    const id = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
-    const names = (v: unknown): Record<string, string> => (isRecord(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string')) : {})
-    const ids = (v: unknown): readonly string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
-    const counts = (v: unknown): Record<string, number> => (isRecord(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, number] => typeof e[1] === 'number')) : {})
-    return Object.fromEntries(
-      Object.entries(raw).flatMap(([family, entry]) =>
-        isRecord(entry)
-          ? [[family, { proven: id(entry.proven), next: id(entry.next), versions: names(entry.versions), failed: ids(entry.failed), strikes: counts(entry.strikes), struck: counts(entry.struck), opening: id(entry.opening) }]]
-          : [],
-      ),
-    )
-  } catch {
-    // Unreadable: the copies are still on disk, and any of them opens.
-    return {}
-  }
-}
-
-const without = <T>(record: Readonly<Record<string, T>>, key: string): Readonly<Record<string, T>> => Object.fromEntries(Object.entries(record).filter(([k]) => k !== key))
-
-const markFailed = (entry: IndexEntry, build: string): IndexEntry => ({
-  ...entry,
-  next: entry.next === build ? null : entry.next,
-  failed: [...entry.failed.filter((id) => id !== build), build].slice(-MAX_MARKS),
-  strikes: without(entry.strikes, build),
-  struck: without(entry.struck, build),
-})
-
-/** The marks made by strikes that are over: each build gets one more try. A clock set back by a day or more ends them too. */
-function forgiven(entry: IndexEntry, now: number): IndexEntry {
-  const over = Object.keys(entry.struck).filter((id) => Math.abs(now - (entry.struck[id] ?? 0)) >= STRUCK_FOR_MS)
-  return over.reduce<IndexEntry>((e, id) => ({ ...e, failed: e.failed.filter((f) => f !== id), strikes: { ...e.strikes, [id]: STRIKES_TO_FAIL - 1 }, struck: without(e.struck, id) }), entry)
-}
-
-/** What a start finds: an opening the previous runtime never finished is a strike against that build. */
-function afterStart(entry: IndexEntry, now: number): IndexEntry {
-  const { opening } = entry
-  if (opening === null) return entry
-  const strikes = (entry.strikes[opening] ?? 0) + 1
-  const closed = { ...entry, opening: null }
-  if (strikes >= STRIKES_TO_FAIL) {
-    // A build that crashed for sure stays marked for good.
-    const forGood = entry.failed.includes(opening) && entry.struck[opening] === undefined
-    const marked = markFailed(closed, opening)
-    return forGood ? marked : { ...marked, struck: { ...marked.struck, [opening]: now } }
-  }
-  return { ...closed, strikes: Object.fromEntries(Object.entries({ ...without(entry.strikes, opening), [opening]: strikes }).slice(-MAX_MARKS)) }
-}
-
-export const buildKey = (family: string, build: string): string => `${family}@${build}`
 
 export function createHeldBuilds({ cache, storage, now = Date.now }: { readonly cache: PluginCache; readonly storage: IndexStorage; readonly now?: () => number }): HeldBuilds {
   let index: BuildIndex | null = null

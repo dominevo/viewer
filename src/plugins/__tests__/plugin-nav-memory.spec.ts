@@ -22,10 +22,9 @@ interface ContainerProps {
 const nav = vi.hoisted(() => ({ props: [] as ContainerProps[], hubId: 'hub-1' as string | null }))
 const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad }))
 
+vi.mock('../plugin-ref.js', () => ({ pluginRefOf: () => ({}) }))
 vi.mock('../plugin-loader.js', () => ({
   loadPlugin: async () => load.result,
-  fetchPluginText: async () => '',
-  pluginRefOf: () => ({}),
 }))
 vi.mock('@react-navigation/native', async () => {
   const react = await import('react')

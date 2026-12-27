@@ -10,7 +10,9 @@ import { confirmBuild } from '../confirm-build.js'
 import { BACKOFF_FIRST_MS, createDownloadBackoff } from '../download-backoff.js'
 import { createHeldBuilds, type HeldBuilds } from '../held-builds.js'
 import { createMemoryPluginCache, type PluginCache } from '../plugin-cache.js'
-import { fetchPluginText, loadPlugin, pluginRefOf } from '../plugin-loader.js'
+import { fetchPluginText } from '../plugin-download.js'
+import { loadPlugin } from '../plugin-loader.js'
+import { pluginRefOf } from '../plugin-ref.js'
 import { verifyBuild } from '../verify-build.js'
 
 const sha = (source: string): string => createHash('sha256').update(source).digest('hex')

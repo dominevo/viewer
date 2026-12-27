@@ -14,10 +14,9 @@ import type { PluginLoad } from '../plugin-loader.js'
 const seen: Array<Readonly<Record<string, string>>> = []
 
 const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad }))
+vi.mock('../plugin-ref.js', () => ({ pluginRefOf: () => ({}) }))
 vi.mock('../plugin-loader.js', () => ({
   loadPlugin: async () => load.result,
-  fetchPluginText: async () => '',
-  pluginRefOf: () => ({}),
 }))
 vi.mock('@react-navigation/native', () => ({ NavigationIndependentTree: ({ children }: { children: unknown }) => children }))
 vi.mock('../plugin-cache.js', () => ({ pluginCache: () => ({}) }))
