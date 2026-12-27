@@ -172,7 +172,7 @@ describe('persistence format', () => {
 })
 
 describe('the app update item', () => {
-  const draft = { state: 'downloading', progress: 0.4, version: null, error: null } as const
+  const draft = { state: 'downloading', progress: 0.4, updates: [], error: null } as const
 
   it('is never serialised: it is a fact about this launch, not a list to restore', () => {
     const list = upsertAppUpdate([exp('e1', 1)], draft, 5)
@@ -193,7 +193,7 @@ describe('the app update item', () => {
     const dismissed = first.map((i) => (i.kind === 'app-update' ? { ...i, dismissed: true } : i))
     const tick = upsertAppUpdate(dismissed, { ...draft, progress: 0.7 }, 6)
     expect(tick[0]).toMatchObject({ kind: 'app-update', progress: 0.7, dismissed: true, createdAt: 5 })
-    const ready = upsertAppUpdate(tick, { state: 'ready', progress: null, version: null, error: null }, 7)
+    const ready = upsertAppUpdate(tick, { state: 'ready', progress: null, updates: [], error: null }, 7)
     expect(ready[0]).toMatchObject({ state: 'ready', dismissed: false, seen: false })
   })
 
@@ -208,5 +208,5 @@ describe('the app update item', () => {
 })
 
 function upsertAppUdateReady(): ActivityList {
-  return upsertAppUpdate([], { state: 'ready', progress: null, version: null, error: null }, 5)
+  return upsertAppUpdate([], { state: 'ready', progress: null, updates: [], error: null }, 5)
 }

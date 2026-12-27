@@ -11,6 +11,7 @@ import { Platform } from 'react-native'
 import * as FileSystem from 'expo-file-system/legacy'
 
 import { log } from '../lib/logger.js'
+import { whileWorking } from '../lib/running-work.js'
 import { shareFile } from '../lib/share-file.js'
 import { useAuthHeaders, useHubUrl } from './kit-hub-url.js'
 import { fileAddress, safeFileName, type KitShareFileResult } from './kit-share-file.js'
@@ -76,7 +77,7 @@ async function shareOnNative({ url, headers, fileName, mime }: MediaShareTarget)
 
 export async function shareKitMedia(target: MediaShareTarget): Promise<KitShareFileResult> {
   try {
-    return Platform.OS === 'web' ? await shareOnWeb(target) : await shareOnNative(target)
+    return Platform.OS === 'web' ? await shareOnWeb(target) : await whileWorking('download', () => shareOnNative(target))
   } catch (error) {
     log.warn('kit-share-media', 'share failed', { error: error instanceof Error ? error.message : String(error) })
     return 'failed'

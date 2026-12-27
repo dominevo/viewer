@@ -46,6 +46,20 @@ describe('readAppRuleSources', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
+  it('passes on who a kind is for and its full explanation; a hub that sends neither changes nothing', () => {
+    const [kind] = calendarsSource.kinds
+    const read = (more: object) => present(readAppRuleSources({ sources: [{ ...calendarsSource, kinds: [{ ...kind, ...more }] }], targetOptions: [] })).sources[0]
+    expect(read({ audience: 'admin', help: 'In full' })?.kinds[0]).toEqual({ ...kind, audience: 'admin', help: 'In full' })
+    expect(read({ audience: 'everyone' })?.kinds[0]).toMatchObject({ audience: 'everyone' })
+    const older = read({})
+    expect(older).toMatchObject({ status: 'ok', skippedHere: 0 })
+    expect(older?.kinds[0]).toEqual(kind)
+    expect(older?.kinds[0]).toMatchObject({ audience: undefined, help: undefined })
+    // Outside the contract, like every other word this app does not know.
+    expect(read({ audience: 'nobody' })?.kinds).toEqual([])
+    expect(read({ help: 3 })?.kinds).toEqual([])
+  })
+
   it('keeps targets that could not be read as null, never as an empty list', () => {
     expect(readAppRuleSources(fixture.listSourcesTargetsUnread)).toMatchObject({ targetOptions: null })
     expect(readAppRuleSources({ sources: [] })).toMatchObject({ targetOptions: null })

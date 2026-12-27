@@ -6,10 +6,10 @@
  *   • Data        — export the settings, clear the cache, reset.
  */
 import React, { useState } from 'react'
-import { Platform, Share } from 'react-native'
+import { Share } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bug, Download, RefreshCw, RotateCcw, ScrollText, Trash2, Zap } from '../../lib/icons.js'
+import { Bug, Download, RefreshCw, RotateCcw, ScrollText, Trash2 } from '../../lib/icons.js'
 import { Section } from '../../components/ui/Section.js'
 import { Row } from '../../components/ui/Row.js'
 import { ToggleRow } from '../../components/ui/ToggleRow.js'
@@ -21,6 +21,7 @@ import { useSettings } from '../../data/use-settings.js'
 import { clearAppCache } from '../../data/clear-cache.js'
 import { useUpdateTrack } from '../../app/update-track-native.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
+import { AppLoadingSection } from './AppLoadingSection.js'
 import { LogsModal } from './LogsModal.js'
 
 const HUB_UPDATE_SOURCE_KEY = {
@@ -34,8 +35,6 @@ export function DiagnosticsSection() {
   // A DEVICE setting — never part of the account settings.
   const debugMode = useDeviceSettingsStore((s) => s.settings.debugMode)
   const setDebugMode = useDeviceSettingsStore((s) => s.setDebugMode)
-  const readyLiveView = useDeviceSettingsStore((s) => s.settings.readyLiveView)
-  const setReadyLiveView = useDeviceSettingsStore((s) => s.setReadyLiveView)
   const { server } = useServer()
   const [logsOpen, setLogsOpen] = useState(false)
   const { track } = useUpdateTrack()
@@ -51,16 +50,6 @@ export function DiagnosticsSection() {
           value={debugMode}
           onValueChange={setDebugMode}
         />
-        {/* On trial, and the app only: a browser keeps its own page. */}
-        {Platform.OS === 'web' ? null : (
-          <ToggleRow
-            icon={Zap}
-            label={t('v2.settings.readyLiveView')}
-            description={t('v2.settings.readyLiveViewHint')}
-            value={readyLiveView}
-            onValueChange={setReadyLiveView}
-          />
-        )}
         {/* Read-only: where JS updates come from and what runs now (planning#821). */}
         {debugMode ? (
           <Row
@@ -75,6 +64,7 @@ export function DiagnosticsSection() {
         ) : null}
         <Row icon={ScrollText} label={t('v2.settings.viewLogs')} onPress={() => setLogsOpen(true)} last />
       </Section>
+      <AppLoadingSection />
       <LogsModal open={logsOpen} onClose={() => setLogsOpen(false)} />
     </>
   )

@@ -3,7 +3,7 @@
  * version and its state. A wide screen draws columns (component / installed / available / state) with
  * the row's actions at the end; a phone draws compact rows and puts the actions in a ⋯ sheet.
  *
- * `NativeVersionsList` feeds the viewer-bundle row from expo-updates; anywhere else (web, the desktop
+ * `NativeVersionsSection` feeds the Shell row (`viewer-bundle`) from expo-updates; anywhere else (web, the desktop
  * shell) `VersionsList` is given no bundle and shows the app row read-only: there is no viewer-OTA
  * channel to ask there.
  */
@@ -19,6 +19,7 @@ import { Button } from '../../components/ui/Button.js'
 import { ProgressStrip } from '../../components/ui/ProgressStrip.js'
 import { RowsMenu } from '../../components/ui/RowsMenu.js'
 import { Section } from '../../components/ui/Section.js'
+import { useRestartRefusal } from '../../activity/use-restart-for-update.js'
 import { reloadRuntimeForUpdate } from '../../lib/reload-runtime.js'
 import { Check, Download, HelpCircle, MoreHorizontal, Power, RefreshCw, TriangleAlert } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
@@ -47,6 +48,7 @@ const LOOKS: Readonly<Record<Exclude<RowState['kind'], 'none'>, StateLook>> = {
   restart: { tone: 'primary', key: 'v2.versions.state.restart', Icon: Power },
   available: { tone: 'info', key: 'v2.versions.state.available', Icon: Download },
   storeNewer: { tone: 'warning', key: 'v2.versions.state.storeNewer', Icon: Download },
+  needsAppUpdate: { tone: 'warning', key: 'v2.versions.needsUpdate', Icon: Download },
   failed: { tone: 'warning', key: 'v2.versions.state.failed', Icon: TriangleAlert },
   disabled: { tone: 'neutral', key: 'v2.versions.state.disabled', Icon: HelpCircle },
   unknown: { tone: 'neutral', key: 'v2.versions.state.unknown', Icon: HelpCircle },
@@ -79,7 +81,7 @@ function StateCell({ state }: { readonly state: RowState }): React.JSX.Element |
 
 export interface VersionsListProps {
   readonly rows: readonly VersionRowModel[]
-  /** A row's action: only the viewer-bundle row has any. */
+  /** A row's action: the Shell row's, or the restart of an app whose newer copy waits. */
   readonly onAction: (rowId: string, action: RowAction) => void
   readonly busyRow: string | null
   /** The catalog of hosted apps has not answered: say so under the rows, never an empty list. */
@@ -215,7 +217,7 @@ function Row({ row, wide, status, last, busy, onAction, onMenu }: RowProps): Rea
   )
 }
 
-/** The bundle row's state and actions, from expo-updates; `rows` is built with them. */
+/** The Shell row's state and actions, from expo-updates; `rows` is built with them. */
 export function useBundleControl(installed: string): {
   readonly state: BundleState
   readonly actions: readonly RowAction[]
@@ -226,6 +228,7 @@ export function useBundleControl(installed: string): {
   const status = Updates.useUpdates()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ActionOutcome | null>(null)
+  const refused = useRestartRefusal()
   const flagsState = bundleState({
     isEnabled: Updates.isEnabled,
     isChecking: status.isChecking,
@@ -239,6 +242,8 @@ export function useBundleControl(installed: string): {
   // An action that failed before expo-updates recorded an error (a restart that threw) is still told.
   const state: BundleState = (flagsState.kind === 'upToDate' || flagsState.kind === 'restart') && failure?.kind === 'failed' ? { kind: 'failed', reason: failure.reason } : flagsState
   const run = (action: RowAction): void => {
+    // Both end in a restart; the check does not.
+    if (action !== 'check' && refused()) return
     setFailure(null)
     if (action === 'restart') {
       void restartNow(CALLS).then(setFailure)

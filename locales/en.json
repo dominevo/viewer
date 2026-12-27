@@ -1003,7 +1003,11 @@
         "expired": "The pairing expired. Try again.",
         "unreachable": "The watch could not reach the hub.",
         "pairFailed": "Pairing failed."
-      }
+      },
+      "appLoading": "App loading",
+      "appLoadingValue": "Size {{size}} · read {{read}} ms · evaluation {{evaluation}} ms · first screen {{first}} ms",
+      "appLoadingFromHub": "downloaded",
+      "appLoadingFromPhone": "from the phone"
     },
     "nc": {
       "title": "Notifications",
@@ -3162,6 +3166,10 @@
     },
     "updates": {
       "install": "Restart now",
+      "waitTitle": "Not restarted yet",
+      "waitCall": "A call or intercom is in progress. Restart when it has ended.",
+      "waitDownload": "A file is being downloaded. Restart when it has finished.",
+      "waitJob": "An activity is still running and would be interrupted. Restart when it has finished.",
       "later": "Later",
       "whatsNewTitle": "What's new in {{version}}",
       "whatsNewHeading": "What's new",
@@ -4307,11 +4315,14 @@
       "snapshotSaved": "Snapshot saved — see Activity",
       "snapshotFailed": "The snapshot could not be taken.",
       "appUpdate": {
-        "title": "App update",
+        "itself": "Dominevo app",
+        "one": "{{name}} is ready",
+        "several_one": "{{count}} update is ready",
+        "several_other": "{{count}} updates are ready",
         "checking": "Checking for updates…",
         "downloading": "Downloading update",
         "downloadingPct": "Downloading update {{pct}}%",
-        "ready": "Downloaded — restart to apply",
+        "ready": "Applied at the next restart",
         "failed": "Update failed"
       },
       "state": {
@@ -4372,6 +4383,8 @@
       "openedInBrowser": "That link was opened in your browser.",
       "opening": "Opening {{name}}…",
       "openFailed": "Could not open {{name}}",
+      "notOpenedTitle": "{{name}} was not opened",
+      "notOpenedAtLaunch": "The last time it opened, {{name}} did not finish starting. You can open it yourself from the apps.",
       "pluginUpdateTitle": "Update the app to open {{name}}",
       "pluginUpdateBody": "{{name}} needs a newer version of this app than the one installed.",
       "pluginNetworkBody": "{{name}} could not be downloaded from the hub.",
@@ -5726,16 +5739,17 @@
       "fromHub": "hub",
       "unknown": "Unknown",
       "title": "Versions",
-      "shell": "App (native shell)",
-      "bundle": "Cameras bundle",
+      "bundle": "Shell",
       "viewer": "Cameras",
       "actions": "Actions for {{name}}",
       "sub": {
         "shell": "Installed from the store",
-        "bundle": "Delivered by the hub",
+        "bundle": "The app’s own code",
         "hostedApp": "Hosted app",
         "viewer": "This build",
-        "hostedViewer": "Hosted by the hub, a different version from this build"
+        "hostedViewer": "Hosted by the hub, a different version from this build",
+        "bundleBeta": "Beta updates",
+        "bundleStable": "Stable updates"
       },
       "column": {
         "component": "Component",
@@ -5759,7 +5773,10 @@
         "failed": "Update failed",
         "disabled": "Updates are off",
         "unknown": "Unknown"
-      }
+      },
+      "installedApp": "App installed",
+      "notDownloaded": "Not downloaded",
+      "included": "Included in the app"
     },
     "hubAddress": {
       "lanHttps": "LAN https",

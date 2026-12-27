@@ -104,6 +104,8 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'dominevo.activity.v1.', match: 'prefix', level: 'device', what: 'per-server activity list' },
   { key: 'dominevo.activity.hub-ack.v1.', match: 'prefix', level: 'device', what: 'per-server: the hub finished jobs already looked at' },
   { key: 'v2.cache.cameras.', match: 'prefix', level: 'device', what: 'camera list cache' },
+  { key: 'dominevo.v2.app-list', match: 'per-hub', level: 'device', what: 'the apps the hub last answered, and the user it answered (cleared with the person)' },
+  { key: 'dominevo.v2.app-builds', match: 'exact', level: 'device', what: 'which copy of each hub app is proven and which one opens at the next start' },
   { key: '@dominevo/v2/cache/', match: 'prefix', level: 'device', what: 'data cache' },
   { key: '@dominevo/v2/snapshot/', match: 'prefix', level: 'device', what: 'snapshot cache' },
 

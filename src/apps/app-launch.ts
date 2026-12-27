@@ -39,7 +39,7 @@ export function resolveApp(wanted: AppId, catalog: AppCatalog): AppId {
   return catalog.apps.some((info) => info.app.id === wanted) ? wanted : DEFAULT_APP
 }
 
-function wantedOf(preference: LaunchPreference, lastApp: AppId): AppId {
+export function wantedOf(preference: LaunchPreference, lastApp: AppId): AppId {
   return preference === 'last' ? lastApp : preference
 }
 

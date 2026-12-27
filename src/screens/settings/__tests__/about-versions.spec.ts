@@ -13,7 +13,9 @@ import { mountScreen } from '../../../testing/mount.js'
 import { HOST_API } from '../../../plugins/host-registry.js'
 import { AppInfoSheet } from '../../../apps/AppInfoSheet.js'
 import { useAppInfoStore } from '../../../apps/app-info-store.js'
+import { parseAppInfos } from '../../../apps/app-catalog.js'
 import { AboutSection } from '../AppSegment.js'
+import { WebVersionsSection } from '../VersionsSection.js'
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
@@ -32,11 +34,17 @@ beforeEach(() => useAppInfoStore.setState({ openAppId: null, loadedFrom: {} }))
 afterEach(cleanup)
 
 describe('Settings → About → Apps', () => {
-  it('shows a plugin by its short version and a web app by its addon version (unknown from an older hub)', async () => {
-    mountScreen(React.createElement(AboutSection), { hub: { 'apps.listApps': [PLUGIN, WEB] } })
-    const media = await screen.findByTestId('about-app-media')
-    expect(within(media).getByText('0.1.51')).toBeTruthy()
+  it('a browser shows a plugin by the short version the hub lists, a web app by its addon version (unknown from an older hub)', () => {
+    mountScreen(React.createElement(WebVersionsSection, { catalog: { status: 'answered', apps: parseAppInfos([PLUGIN, WEB]) ?? [] }, onOpenApp: vi.fn() }), { hub: {} })
+    expect(within(screen.getByTestId('about-app-media')).getByText('0.1.51')).toBeTruthy()
     expect(within(screen.getByTestId('about-app-docs')).getByText('Unknown')).toBeTruthy()
+  })
+
+  it('a phone names the copy it holds, so an app nothing was read of yet is not given the listed version', async () => {
+    mountScreen(React.createElement(AboutSection), { hub: { 'apps.listApps': [PLUGIN] } })
+    const media = await screen.findByTestId('about-app-media')
+    expect(within(media).queryByText('0.1.51')).toBeNull()
+    expect(within(media).getByText('Unknown')).toBeTruthy()
   })
 
   it('a catalog that has not answered says so, never an empty list', () => {

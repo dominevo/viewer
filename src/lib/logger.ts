@@ -99,6 +99,8 @@ const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
   // Native notification code (extensions, delegate) has no JS of its own; its redacted lines are fed here.
   'push-kit',
   'boot',
+  // What opening each hub app cost: size, read, evaluation, first render (planning#909). One line per app load.
+  'apps:load',
   'cold-query',
   'conn',
   'conn:lifecycle',

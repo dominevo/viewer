@@ -13,6 +13,7 @@ import { Platform } from 'react-native'
 import * as FileSystem from 'expo-file-system/legacy'
 
 import { log } from '../lib/logger.js'
+import { whileWorking } from '../lib/running-work.js'
 import { fileAddress } from './kit-share-file.js'
 
 /**
@@ -129,7 +130,7 @@ async function shareOnPhone(target: TemporaryShareTarget, options: KitShareTempo
   try {
     await FileSystem.makeDirectoryAsync(folder, { intermediates: true })
     if (isAborted(options.signal)) return 'cancelled'
-    const copy = await copyToPhone(target, fileAddress(folder, target.fileName), options)
+    const copy = await whileWorking('download', () => copyToPhone(target, fileAddress(folder, target.fileName), options))
     if (copy === null || isAborted(options.signal)) return 'cancelled'
     if (copy.status < 200 || copy.status >= 300) return 'failed'
     // iOS reads the type from the file name; a declared type that disagrees with it makes the module keep a renamed second copy.

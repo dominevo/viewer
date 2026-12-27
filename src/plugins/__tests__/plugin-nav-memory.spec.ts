@@ -86,7 +86,7 @@ function rootWith(children?: React.ReactNode) {
 }
 
 function open(opts: { initialPath?: string; version?: string; root?: () => React.JSX.Element } = {}) {
-  load.result = { status: 'ok', component: opts.root ?? rootWith() } as unknown as PluginLoad
+  load.result = { status: 'ok', component: opts.root ?? rootWith(), from: 'cache', build: opts.version ?? '1', cost: { bytes: 1, readMs: 0, evalMs: 0 } } as unknown as PluginLoad
   return mountScreen(
     React.createElement(PluginAppFrame, { info: infoV(opts.version ?? '1'), title: 'Media', ...(opts.initialPath === undefined ? {} : { initialPath: opts.initialPath }) }),
     { hub: {} },

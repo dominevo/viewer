@@ -8,6 +8,7 @@
  * a vertical swipe on the right half is the volume; the bottom row has speed, lock,
  * subtitle size and the next episode.
  */
+import { useRunningWork } from '../lib/running-work.js'
 import { useVideoAudioClaim } from '../live/use-video-audio-claim.js'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
@@ -329,6 +330,7 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
   }, [playUrl, ready, url])
   // Audible while loaded, not paused by the screen and not silenced by the player itself (a pause from the system,
   // the end, a failure).
+  useRunningWork('video')
   const claim = useVideoAudioClaim({ enabled: ready && playUrl !== null && !paused && !ended, sourceKey: playUrl ?? '' })
 
   return (

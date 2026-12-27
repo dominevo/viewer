@@ -15,7 +15,7 @@
  * order are per-grid (the grid builder).
  */
 import React from 'react'
-import { Text, View } from 'react-native'
+import { Platform, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { router } from 'expo-router'
 import { Box, Camera, History, Layers, List, Maximize2, PanelBottom, Volume2, Zap } from '../../lib/icons.js'
@@ -59,6 +59,8 @@ export function ViewingSegment() {
   // A DEVICE setting — never part of the account settings.
   const overlaySize = useDeviceSettingsStore((st) => st.settings.overlaySize)
   const setOverlaySize = useDeviceSettingsStore((st) => st.setOverlaySize)
+  const readyLiveView = useDeviceSettingsStore((st) => st.settings.readyLiveView)
+  const setReadyLiveView = useDeviceSettingsStore((st) => st.setReadyLiveView)
   const overlaySizeOptions: readonly SelectOption<OverlaySize>[] = OVERLAY_SIZES.map((size) => ({
     value: size,
     label: t(`v2.settings.overlaySize${size === 'small' ? 'Small' : size === 'medium' ? 'Medium' : 'Large'}`),
@@ -138,8 +140,19 @@ export function ViewingSegment() {
           description={t('v2.settings.reopenLastCameraHint')}
           value={settings.stream.reopenLastCamera}
           onValueChange={(v) => setStreamDefault('reopenLastCamera', v)}
-          last
+          last={Platform.OS === 'web'}
         />
+        {/* On trial, and the app only: a browser keeps its own page. This phone only (`device-settings-store`). */}
+        {Platform.OS === 'web' ? null : (
+          <ToggleRow
+            icon={Zap}
+            label={t('v2.settings.readyLiveView')}
+            description={t('v2.settings.readyLiveViewHint')}
+            value={readyLiveView}
+            onValueChange={setReadyLiveView}
+            last
+          />
+        )}
       </Section>
 
       <Section title={t('v2.settings.overlays')}>

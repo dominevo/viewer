@@ -28,6 +28,8 @@
  * `expired` state moves an item there, and such an item is dropped once the
  * operator has SEEN it that way.
  */
+import type { AppLabel } from '@dominevo/types'
+
 import type { ExportRecord, ExportState } from '../data/use-exports.js'
 
 /** How many items one server's list keeps; the oldest are pruned past it. */
@@ -112,8 +114,16 @@ export interface JobActivityItem extends ActivityBase {
 
 export type AppUpdateState = 'checking' | 'downloading' | 'ready' | 'failed'
 
+/** One thing a restart brings: an app of the hub, or (`label: null`) the app itself. */
+export interface ReadyUpdate {
+  readonly label: AppLabel | null
+  /** What the operator reads as its version; `null` when nothing says it. */
+  readonly version: string | null
+}
+
 /**
- * The app's own update (an OTA), as an Activity row. A fact about THIS launch
+ * What a restart will apply, as ONE Activity row: the app's own update (an OTA) and the newer copies of the
+ * hub's apps (planning#909). Checking, downloading and failing are the app's own only. A fact about THIS launch
  * of THIS device: never persisted, never read back as interrupted, and it
  * follows the operator across servers. One item at most, id `app-update`.
  */
@@ -122,9 +132,10 @@ export interface AppUpdateActivityItem extends ActivityBase {
   readonly state: AppUpdateState
   /** 0..1 while downloading; `null` where none is known (never `0`). */
   readonly progress: number | null
-  readonly version: string | null
+  /** What is ready, the app itself first; empty in every other state. */
+  readonly updates: readonly ReadyUpdate[]
   readonly error: string | null
-  /** "Later": hidden until the update changes state. */
+  /** "Later": hidden until the state changes or something else is ready. */
   readonly dismissed: boolean
 }
 
@@ -132,7 +143,7 @@ export interface AppUpdateActivityItem extends ActivityBase {
 export interface AppUpdateDraft {
   readonly state: AppUpdateState
   readonly progress: number | null
-  readonly version: string | null
+  readonly updates: readonly ReadyUpdate[]
   readonly error: string | null
 }
 
@@ -494,8 +505,8 @@ export function snapshotItemFrom(input: SnapshotItemInput): SnapshotActivityItem
 
 /**
  * Fold what the update source reports into the list: `null` removes the item.
- * A tick within the same state keeps its place and its "later"; a new state
- * is news again (visible, unseen).
+ * A tick within the same state keeps its place and its "later"; a new state, or
+ * something more that is ready, is news again (visible, unseen).
  */
 export function upsertAppUpdate(
   list: ActivityList,
@@ -505,7 +516,7 @@ export function upsertAppUpdate(
   const rest = list.filter((item) => item.kind !== 'app-update')
   if (draft === null) return rest.length === list.length ? list : rest
   const existing = list.find((item) => item.kind === 'app-update')
-  const same = existing?.kind === 'app-update' && existing.state === draft.state
+  const same = existing?.kind === 'app-update' && existing.state === draft.state && draft.updates.every((u) => existing.updates.some((held) => sameReady(held, u)))
   const next: AppUpdateActivityItem = {
     kind: 'app-update',
     id: APP_UPDATE_ID,
@@ -513,7 +524,7 @@ export function upsertAppUpdate(
     seen: same ? existing.seen : !isFinished({ ...BLANK_UPDATE, state: draft.state }),
     state: draft.state,
     progress: draft.progress,
-    version: draft.version,
+    updates: draft.updates,
     error: draft.error,
     dismissed: same ? existing.dismissed : false,
   }
@@ -528,16 +539,20 @@ const BLANK_UPDATE: AppUpdateActivityItem = {
   seen: true,
   state: 'checking',
   progress: null,
-  version: null,
+  updates: [],
   error: null,
   dismissed: false,
 }
 
-function sameUpdate(a: AppUpdateActivityItem, b: AppUpdateActivityItem): boolean {
-  return a.progress === b.progress && a.version === b.version && a.error === b.error
+function sameReady(a: ReadyUpdate, b: ReadyUpdate): boolean {
+  return a.label?.key === b.label?.key && a.label?.fallback === b.label?.fallback && a.version === b.version
 }
 
-/** "Later": hide the update row until it changes state. */
+function sameUpdate(a: AppUpdateActivityItem, b: AppUpdateActivityItem): boolean {
+  return a.progress === b.progress && a.error === b.error && a.updates.length === b.updates.length
+}
+
+/** "Later": hide the update row until its state changes or something else is ready. */
 export function dismissAppUpdate(list: ActivityList): ActivityList {
   const item = list.find((entry) => entry.kind === 'app-update')
   if (item === undefined || item.kind !== 'app-update' || item.dismissed) return list

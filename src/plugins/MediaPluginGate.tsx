@@ -8,15 +8,18 @@ import { View } from 'react-native'
 import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router'
 
 import { useAppStore } from '../apps/app-store.js'
+import { catalogToOpen } from '../apps/app-catalog.js'
 import { LAUNCH_COVER_MAX_MS } from '../apps/app-launch.js'
 import { VIEWER_HOME_ROUTE } from '../apps/native-route.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { mediaDeepLinkDecision } from './media-deep-link.js'
+import { MEDIA_APP_ID, mediaDeepLinkDecision } from './media-deep-link.js'
 
 export function MediaPluginGate({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-  const { catalog } = useAppCatalog()
+  const { catalog: listed } = useAppCatalog()
+  // The saved list opens the bundle at once; that Media is NOT a bundle, only the hub can say.
+  const catalog = catalogToOpen(listed, MEDIA_APP_ID)
   const pathname = usePathname()
   const { season } = useGlobalSearchParams<{ season?: string }>()
   const router = useRouter()

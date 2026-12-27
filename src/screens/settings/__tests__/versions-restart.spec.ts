@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 
+import { audioOwners } from '../../../live/audio-owners.js'
 import { mountScreen } from '../../../testing/mount.js'
 import { NativeVersionsSection } from '../VersionsSection.js'
 
@@ -45,5 +46,15 @@ describe('Restart to update', () => {
     await waitFor(() => expect(within(screen.getByTestId('about-app-viewer-bundle')).getByText('The runtime could not restart')).toBeTruthy())
     expect(reload).toHaveBeenCalledWith('about-versions')
     expect(row).toBeTruthy()
+  })
+
+  it('waits while a call is on, and says so', async () => {
+    const end = audioOwners.claim('call')
+    mountScreen(React.createElement(NativeVersionsSection, { catalog: { status: 'unknown' }, onOpenApp: vi.fn() }), { hub: {} })
+    fireEvent.click(screen.getByTestId('version-menu-viewer-bundle'))
+    fireEvent.click(screen.getByTestId('version-action-restart'))
+    await waitFor(() => expect(screen.getByText('Not restarted yet')).toBeTruthy())
+    expect(reload).not.toHaveBeenCalled()
+    end()
   })
 })

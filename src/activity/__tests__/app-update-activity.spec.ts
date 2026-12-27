@@ -70,7 +70,7 @@ describe('useUpdates state → the activity row', () => {
 
 describe('the row it makes', () => {
   it('is running while it downloads, with a percent, and has nothing to collect', () => {
-    const [item] = upsertAppUpdate([], { state: 'downloading', progress: 0.354, version: null, error: null }, 1)
+    const [item] = upsertAppUpdate([], { state: 'downloading', progress: 0.354, updates: [], error: null }, 1)
     expect(item).toBeDefined()
     if (item === undefined) return
     expect(rowState(item)).toBe('running')
@@ -79,7 +79,7 @@ describe('the row it makes', () => {
   })
 
   it('ready is not a downloadable file', () => {
-    const [item] = upsertAppUpdate([], { state: 'ready', progress: null, version: null, error: null }, 1)
+    const [item] = upsertAppUpdate([], { state: 'ready', progress: null, updates: [], error: null }, 1)
     if (item === undefined) throw new Error('no item')
     expect(rowState(item)).toBe('ready')
     expect(canCollect(item)).toBe(false)

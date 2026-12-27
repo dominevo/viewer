@@ -1,13 +1,15 @@
 /**
  * plugin-cache — where a downloaded plugin source is kept between launches, keyed by
- * `addonId@version:asset`. A version bump is a new key, so nothing is ever invalidated: old keys are
- * simply never asked for again.
+ * `hub|addon|asset@build`. A new build is a new key, so nothing is ever invalidated. Which copy opens and which
+ * go is decided above it: `held-builds.ts` on a phone, `plugin-loader.ts` in a browser.
  *
  * Native: a file under the document directory. Web: memory, backed by the Cache API where the
  * browser has one. A cache that fails is a miss, never an error (the loader treats it so).
  */
 import * as FileSystem from 'expo-file-system/legacy'
 import { Platform } from 'react-native'
+
+import { log } from '../lib/logger.js'
 
 export interface PluginCache {
   get(key: string): Promise<string | null>
@@ -32,6 +34,7 @@ export function createMemoryPluginCache(): PluginCache {
 }
 
 const DIR_NAME = 'plugins/'
+const PART = '.part'
 
 /** A key as a file name: no separators, and no collision between two different keys (`$` is always escaped by `encodeURIComponent`). */
 export function cacheFileName(key: string): string {
@@ -48,22 +51,43 @@ export function keyOfCacheFile(name: string): string | null {
   }
 }
 
-function createFilePluginCache(root: string): PluginCache {
+export function createFilePluginCache(root: string): PluginCache {
   const dir = `${root}${DIR_NAME}`
   const pathOf = (key: string): string => `${dir}${cacheFileName(key)}`
+  // What a process that died half way through a write left behind. Once, before the first write of this run.
+  let swept: Promise<void> | null = null
+  const sweep = async (): Promise<void> => {
+    try {
+      if (!(await FileSystem.getInfoAsync(dir)).exists) return
+      for (const name of await FileSystem.readDirectoryAsync(dir)) if (name.endsWith(PART)) await FileSystem.deleteAsync(`${dir}${name}`, { idempotent: true })
+    } catch (e) {
+      log.warn('plugin', 'unfinished copies could not be removed', { error: e instanceof Error ? e.message : String(e) })
+    }
+  }
   return {
     get: async (key) => {
       const info = await FileSystem.getInfoAsync(pathOf(key))
       return info.exists ? FileSystem.readAsStringAsync(pathOf(key)) : null
     },
     set: async (key, source) => {
+      await (swept ??= sweep())
       await FileSystem.makeDirectoryAsync(dir, { intermediates: true })
-      await FileSystem.writeAsStringAsync(pathOf(key), source)
+      // Written aside and moved: a phone that dies half way must not leave half a bundle under a good name.
+      const part = `${pathOf(key)}${PART}`
+      try {
+        await FileSystem.writeAsStringAsync(part, source)
+        await FileSystem.deleteAsync(pathOf(key), { idempotent: true })
+        await FileSystem.moveAsync({ from: part, to: pathOf(key) })
+      } catch (e) {
+        await FileSystem.deleteAsync(part, { idempotent: true }).catch(() => undefined)
+        throw e
+      }
     },
     remove: async (key) => {
       await FileSystem.deleteAsync(pathOf(key), { idempotent: true })
     },
     keys: async () => {
+      await (swept ??= sweep())
       const info = await FileSystem.getInfoAsync(dir)
       if (!info.exists) return []
       return (await FileSystem.readDirectoryAsync(dir)).map(keyOfCacheFile).filter((k): k is string => k !== null)

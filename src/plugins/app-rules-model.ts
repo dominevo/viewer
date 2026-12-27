@@ -17,7 +17,12 @@ export type RuleConfig = Readonly<Record<string, unknown>>
 export interface AppRuleKind {
   readonly kindId: string
   readonly label: string
+  /** A few words: a list shows them under the label. */
   readonly description?: string
+  /** What the kind does in full, for the form, which then leaves `description` out. */
+  readonly help?: string
+  /** Who may have rules of this kind; absent: everyone. Only to be shown: the app that owns the rules refuses. Not `level`. */
+  readonly audience?: 'everyone' | 'admin'
   readonly icon: string
   /** `admin`: a house rule, which belongs to nobody. */
   readonly level: 'personal' | 'admin'
@@ -190,9 +195,10 @@ function isForm(value: unknown): value is Raw {
 
 function readKind(raw: unknown): AppRuleKind | null {
   if (!isRecord(raw)) return null
-  const { kindId, label, description, icon, level, houseRules, cardinality, feature, form, defaults, deviceFields, targetFields, canTest, canCreate } = raw
-  if (!isId(kindId) || !isId(label) || !isMaybeText(description) || !isId(icon) || !isMaybeId(feature)) return null
+  const { kindId, label, description, help, audience, icon, level, houseRules, cardinality, feature, form, defaults, deviceFields, targetFields, canTest, canCreate } = raw
+  if (!isId(kindId) || !isId(label) || !isMaybeText(description) || !isMaybeText(help) || !isId(icon) || !isMaybeId(feature)) return null
   if (level !== 'personal' && level !== 'admin') return null
+  if (audience !== undefined && audience !== 'everyone' && audience !== 'admin') return null
   if (houseRules !== undefined && houseRules !== 'admin' && houseRules !== 'readable') return null
   if (cardinality !== 'many' && cardinality !== 'one-per-person') return null
   if (!isForm(form) || !isRecord(defaults) || !isFlag(canTest) || !isFlag(canCreate)) return null
@@ -200,7 +206,7 @@ function readKind(raw: unknown): AppRuleKind | null {
   // A misspelt name would leave a device or a target field unknown to the form: the contract calls such a kind unreadable.
   const known = new Set([...Object.keys(defaults), ...fieldKeysIn(form)])
   if (![...(deviceFields ?? []), ...(targetFields ?? [])].every((name) => known.has(name))) return null
-  return { kindId, label, description, icon, level, houseRules, cardinality, feature, form, defaults, deviceFields, targetFields, canTest, canCreate }
+  return { kindId, label, description, help, audience, icon, level, houseRules, cardinality, feature, form, defaults, deviceFields, targetFields, canTest, canCreate }
 }
 
 function readStatus(raw: unknown): AppRuleSourceStatus | null {

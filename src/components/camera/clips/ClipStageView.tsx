@@ -40,6 +40,7 @@
  * plays once and says why, and prev/next stepping that skips rows the provider
  * refused.
  */
+import { useRunningWork } from '../../../lib/running-work.js'
 import { useVideoAudioClaim } from '../../../live/use-video-audio-claim.js'
 import React, { useCallback, useMemo } from 'react'
 // ui-check-ok: full-screen clip player; SheetModal is a layout change (pre-existing)
@@ -99,9 +100,12 @@ export function ClipStageView({
   // An absolute address in the answer is played as it is; the credential goes only where it belongs.
   const headers = useMemo<Record<string, string> | undefined>(() => hubRequestHeaders(url, token, serverUrl), [url, token, serverUrl])
 
+  // This view stays mounted with no clip: only a clip that is shown is work.
+  const showsClip = url !== null && stage.kind === 'clip'
+  useRunningWork('video', showsClip)
   // The clip plays from mount (`paused={false}`) and holds the audio until it pauses, ends (unless it loops) or fails.
   const claim = useVideoAudioClaim({
-    enabled: url !== null && stage.kind === 'clip',
+    enabled: showsClip,
     sourceKey: url ?? '',
     looping: stage.kind === 'clip' && stage.loop,
   })

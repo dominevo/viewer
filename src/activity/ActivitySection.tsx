@@ -14,7 +14,7 @@ import { useViewportSize } from '../hooks/use-viewport-size.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { ActivityRow } from './ActivityRow.js'
-import { restartForUpdate } from './app-update-activity.js'
+import { useRestartForUpdate } from './use-restart-for-update.js'
 import { useActivityList } from './use-activity-list.js'
 
 export const ACTIVITY_SECTION_TEST_ID = 'shell-sheet-activity'
@@ -24,6 +24,7 @@ const MAX_HEIGHT_SHARE = 0.32
 
 export function ActivitySection(): React.JSX.Element | null {
   const { t } = useTranslation()
+  const restart = useRestartForUpdate()
   const { colors } = useTheme()
   const { height } = useViewportSize()
   const closeShellSheet = useAppStore((s) => s.closeShellSheet)
@@ -53,7 +54,7 @@ export function ActivitySection(): React.JSX.Element | null {
             onDownload={onDownload}
             onShare={onShare}
             onRemove={clearItem}
-            onRestart={restartForUpdate}
+            onRestart={restart}
             onOpenResult={onOpenResult}
           />
         ))}

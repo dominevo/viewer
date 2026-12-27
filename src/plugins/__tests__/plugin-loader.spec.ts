@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { createHeldBuilds } from '../held-builds.js'
 import { createMemoryPluginCache } from '../plugin-cache.js'
-import { evaluatePlugin, fetchPluginText, loadPlugin, pluginRefOf, type PluginLoaderDeps, type PluginRef } from '../plugin-loader.js'
+import { APP_DOWNLOAD_SILENCE_MS, downloadOnce, downloadLimitMs, evaluatePlugin, fetchPluginText, HELD_PATIENCE_MS, loadPlugin, pluginRefOf, type PluginLoaderDeps, type PluginRef } from '../plugin-loader.js'
 
 const GOOD = 'module.exports.default = function Root() { return null }; module.exports.hostApi = 1'
-const ref: PluginRef = { family: 'hub1|media|native.js', cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
+const ref: PluginRef = { family: 'hub1|media|native.js', build: '1.0.0', version: '1.0.0', sha256: null, bytes: null, identified: true, cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
 
 function deps(over: Partial<PluginLoaderDeps> = {}): PluginLoaderDeps {
   return {
@@ -13,9 +14,13 @@ function deps(over: Partial<PluginLoaderDeps> = {}): PluginLoaderDeps {
     require: (id: string) => {
       throw new Error(`module ${id} is not provided by this app (host API 1)`)
     },
+    confirm: async () => 'same',
     ...over,
   }
 }
+
+/** A download is stored behind the app's back, once the hub confirmed it. */
+const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('evaluatePlugin', () => {
   it('returns the default export as the root component', () => {
@@ -78,6 +83,7 @@ describe('loadPlugin', () => {
     expect(r.status).toBe('ok')
     if (r.status === 'ok') expect(r.from).toBe('network')
     expect(d.fetchText).toHaveBeenCalledTimes(1)
+    await settled()
     expect(await d.cache.get(ref.cacheKey)).toBe(GOOD)
   })
   it('serves a cache hit without a request', async () => {
@@ -122,6 +128,7 @@ describe('loadPlugin', () => {
     const r = await loadPlugin(ref, d)
     expect(r.status === 'ok' && r.from === 'network').toBe(true)
     expect(d.fetchText).toHaveBeenCalledTimes(1)
+    await settled()
     expect(await d.cache.get(ref.cacheKey)).toBe(GOOD)
   })
   it('a cache that throws is a miss, not a failure', async () => {
@@ -136,6 +143,66 @@ describe('loadPlugin', () => {
   })
 })
 
+describe('what a download is stored as', () => {
+  it('nothing, when the hub lists another build afterwards or cannot say: the bytes may be another build', async () => {
+    for (const verdict of ['changed', 'unknown'] as const) {
+      const d = deps({ confirm: async () => verdict })
+      expect((await loadPlugin(ref, d)).status).toBe('ok')
+      await settled()
+      expect(await d.cache.keys()).toEqual([])
+    }
+  })
+  it('does not hold the app back while the hub is asked', async () => {
+    const d = deps({ confirm: () => new Promise(() => undefined) })
+    expect((await loadPlugin(ref, d)).status).toBe('ok')
+  })
+  it('downloads a build once for two that ask at the same time', async () => {
+    const d = deps()
+    await Promise.all([loadPlugin(ref, d), loadPlugin(ref, d)])
+    expect(d.fetchText).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('on a phone: the copy held opens, whatever the hub lists', () => {
+  const versioned = (v: string): string => `module.exports.default = function Root() { return '${v}' }; module.exports.hostApi = 1`
+  function phone(over: Partial<PluginLoaderDeps> = {}) {
+    const d = deps(over)
+    const held = createHeldBuilds({ cache: d.cache, storage: { read: async () => null, write: async () => undefined } })
+    return { held, d: { ...d, held } }
+  }
+  const listed = (build: string, hostApi = 1): PluginRef => ({ ...ref, build, version: build, cacheKey: `${ref.family}@${build}`, hostApi })
+
+  it('without a request, even when the hub lists a newer one this app could not run', async () => {
+    const { held, d } = phone()
+    await held.store(ref.family, '1', versioned('1'))
+    for (const now of [listed('1'), listed('2'), listed('2', 34)]) {
+      expect(await loadPlugin(now, d)).toMatchObject({ status: 'ok', from: 'cache', build: '1' })
+    }
+    expect(d.fetchText).not.toHaveBeenCalled()
+  })
+  it('falls back to the previous copy when the new one does not evaluate', async () => {
+    const { held, d } = phone()
+    await held.store(ref.family, '1', versioned('1'))
+    await held.proved(ref.family, '1')
+    await held.store(ref.family, '2', 'throw new Error("bad")')
+    held.opened(ref.family, '2')
+    expect(await loadPlugin(listed('2'), d)).toMatchObject({ status: 'ok', from: 'cache', build: '1' })
+    expect(d.fetchText).not.toHaveBeenCalled()
+  })
+  it('downloads and keeps the listed build when there is none', async () => {
+    const { d } = phone()
+    expect(await loadPlugin(listed('2'), d)).toMatchObject({ status: 'ok', from: 'network', build: '2' })
+    await settled()
+    expect(await d.cache.keys()).toEqual([`${ref.family}@2`])
+  })
+  it('says what the load cost', async () => {
+    const { d } = phone()
+    const r = await loadPlugin(listed('2'), d)
+    expect(r.status === 'ok' && r.cost.bytes).toBe(GOOD.length)
+    expect(r.status === 'ok' && r.cost.evalMs).toBeGreaterThanOrEqual(0)
+  })
+})
+
 describe('eviction of older versions', () => {
   it('drops the other versions of the same hub+addon+asset, and only those', async () => {
     const d = deps()
@@ -144,6 +211,7 @@ describe('eviction of older versions', () => {
     await d.cache.set('hub1|other|native.js@0.9.0', GOOD)
     await d.cache.set('hub1|media|web.js@0.9.0', GOOD)
     await loadPlugin(ref, d)
+    await settled()
     expect([...(await d.cache.keys())].sort()).toEqual([
       'hub1|media|native.js@1.0.0',
       'hub1|media|web.js@0.9.0',
@@ -157,30 +225,175 @@ describe('fetchPluginText — a rebuilt bundle must not come from the HTTP cache
   const ok = { ok: true, status: 200, text: async () => GOOD }
   it('puts the version in the URL and bypasses the HTTP cache', async () => {
     const doFetch = vi.fn(async () => ok)
-    await fetchPluginText('https://hub/api/addon-assets/media/index.native.js', '1.2.3+b', { Authorization: 'Bearer t' }, doFetch)
+    await fetchPluginText('https://hub/api/addon-assets/media/index.native.js', { version: '1.2.3+b', sha256: null }, { Authorization: 'Bearer t' }, doFetch)
     expect(doFetch).toHaveBeenCalledWith('https://hub/api/addon-assets/media/index.native.js?v=1.2.3%2Bb', { cache: 'no-store', headers: { Authorization: 'Bearer t' } })
   })
   it('appends to an existing query', async () => {
     const doFetch = vi.fn(async () => ok)
-    await fetchPluginText('https://hub/a.js?x=1', '2', undefined, doFetch)
+    await fetchPluginText('https://hub/a.js?x=1', { version: '2', sha256: null }, undefined, doFetch)
     expect(doFetch).toHaveBeenCalledWith('https://hub/a.js?x=1&v=2', { cache: 'no-store' })
   })
+  it('says every piece that arrives, and gives the text whole, a character cut between two pieces included', async () => {
+    const bytes = new TextEncoder().encode('const a = "è"')
+    const cut = bytes.length - 2
+    const watch = { heard: vi.fn(), blind: vi.fn() }
+    const answer = async () => new Response(new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(bytes.slice(0, cut)); c.enqueue(bytes.slice(cut)); c.close() },
+    }))
+    expect(await fetchPluginText('https://hub/a.js', { version: '1', sha256: null }, undefined, answer, undefined, watch)).toBe('const a = "è"')
+    // The answer itself, and two pieces.
+    expect(watch.heard).toHaveBeenCalledTimes(3)
+    expect(watch.blind).not.toHaveBeenCalled()
+    await fetchPluginText('https://hub/a.js', { version: '1', sha256: null }, undefined, async () => ok, undefined, watch)
+    expect(watch.blind).toHaveBeenCalledTimes(1)
+  })
   it('throws on a non-2xx answer', async () => {
-    await expect(fetchPluginText('https://hub/a.js', '1', undefined, async () => ({ ok: false, status: 502, text: async () => '' }))).rejects.toThrow('HTTP 502')
+    await expect(fetchPluginText('https://hub/a.js', { version: '1', sha256: null }, undefined, async () => ({ ok: false, status: 502, text: async () => '' }))).rejects.toThrow('HTTP 502')
   })
 })
 
 describe('pluginRefOf', () => {
   const entry = { native: 'rn/native.js', web: 'rn/web.js', version: '3', hostApi: 1 }
   it('keys per hub, addon, asset and version, with the platform asset', () => {
-    const r = pluginRefOf({ hubId: 'h', addonId: 'media', entry, platform: 'ios', serverUrl: 'https://hub', token: null })
+    const r = pluginRefOf({ hubId: 'h', addonId: 'media', entry, assets: undefined, platform: 'ios', serverUrl: 'https://hub', token: null })
     expect(r.cacheKey).toBe('h|media|rn/native.js@3')
     expect(r.request.uri).toBe('https://hub/api/addon-assets/media/rn/native.js')
-    expect(pluginRefOf({ hubId: 'h', addonId: 'media', entry, platform: 'web', serverUrl: 'https://hub', token: null }).family).toBe('h|media|rn/web.js')
+    expect(pluginRefOf({ hubId: 'h', addonId: 'media', entry, assets: undefined, platform: 'web', serverUrl: 'https://hub', token: null }).family).toBe('h|media|rn/web.js')
   })
   it('two hubs never share a key', () => {
-    const a = pluginRefOf({ hubId: 'a', addonId: 'm', entry, platform: 'ios', serverUrl: 'https://x', token: null })
-    const b = pluginRefOf({ hubId: 'b', addonId: 'm', entry, platform: 'ios', serverUrl: 'https://x', token: null })
+    const a = pluginRefOf({ hubId: 'a', addonId: 'm', entry, assets: undefined, platform: 'ios', serverUrl: 'https://x', token: null })
+    const b = pluginRefOf({ hubId: 'b', addonId: 'm', entry, assets: undefined, platform: 'ios', serverUrl: 'https://x', token: null })
     expect(a.cacheKey).not.toBe(b.cacheKey)
+  })
+})
+
+describe('a download that stalls', () => {
+  const stalled = (): Promise<string> => new Promise(() => undefined)
+  it('is given up after a while, its request ended, and the next one is a new request', async () => {
+    vi.useFakeTimers()
+    try {
+      let signal: AbortSignal | undefined
+      const result = loadPlugin(ref, deps({ fetchText: (_uri, _headers, s) => { signal = s; return stalled() } }))
+      await vi.advanceTimersByTimeAsync(APP_DOWNLOAD_SILENCE_MS)
+      expect(await result).toMatchObject({ status: 'network' })
+      expect(signal?.aborted).toBe(true)
+      expect(await loadPlugin(ref, deps())).toMatchObject({ status: 'ok' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('is not one that is slow: it goes on for as long as bytes arrive, and ends when they stop', async () => {
+    vi.useFakeTimers()
+    try {
+      let arrives: () => void = () => undefined
+      let finish: (source: string) => void = () => undefined
+      const slow: PluginLoaderDeps['fetchText'] = (_uri, _headers, _signal, watch) => new Promise((resolve) => { arrives = watch.heard; finish = resolve })
+      const drip = async (): Promise<void> => {
+        for (let i = 0; i < 20; i += 1) {
+          await vi.advanceTimersByTimeAsync(APP_DOWNLOAD_SILENCE_MS - 1_000)
+          arrives()
+        }
+      }
+      const whole = loadPlugin(ref, deps({ fetchText: slow }))
+      await drip()
+      finish(GOOD)
+      expect(await whole).toMatchObject({ status: 'ok' })
+      const cut = loadPlugin(ref, deps({ fetchText: slow }))
+      await drip()
+      await vi.advanceTimersByTimeAsync(APP_DOWNLOAD_SILENCE_MS)
+      expect(await cut).toMatchObject({ status: 'network' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('that cannot say its progress gets the time its size needs', async () => {
+    vi.useFakeTimers()
+    try {
+      const big = { ...ref, bytes: 8_000_000 }
+      let settledAs: string | null = null
+      void loadPlugin(big, deps({ fetchText: (_uri, _headers, _signal, watch) => { watch.blind(); return stalled() } })).then((r) => { settledAs = r.status })
+      await vi.advanceTimersByTimeAsync(downloadLimitMs(big.bytes) - 1_000)
+      expect(settledAs).toBeNull()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(settledAs).toBe('network')
+      expect(downloadLimitMs(big.bytes)).toBeGreaterThan(downloadLimitMs(null))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('is replaced when a person asks again, and who waited for it gets the new one', async () => {
+    const waiting = downloadOnce(ref, stalled)
+    expect(await loadPlugin(ref, deps({ again: true }))).toMatchObject({ status: 'ok' })
+    expect(await waiting).toBe(GOOD)
+  })
+  it('does not hold the same build asked at another address', async () => {
+    void downloadOnce(ref, stalled).catch(() => undefined)
+    const other = { ...ref, request: { uri: 'https://other-route/n.js' } }
+    expect(await downloadOnce(other, async () => GOOD)).toBe(GOOD)
+    // Ends the stalled one, which would hold the later specs.
+    await downloadOnce(ref, async () => GOOD, true)
+  })
+})
+
+describe('when the copies on the phone failed', () => {
+  const phoneWith = async (build: string) => {
+    const cache = createMemoryPluginCache()
+    const held = createHeldBuilds({ cache, storage: { read: async () => null, write: async () => undefined } })
+    await held.store(ref.family, build, GOOD)
+    held.opened(ref.family, build)
+    await held.crashed(ref.family, build)
+    return { cache, held }
+  }
+  it('the listed build is downloaded when it is another one', async () => {
+    const d = deps(await phoneWith('0.9.0'))
+    expect(await loadPlugin(ref, d)).toMatchObject({ status: 'ok', from: 'network', build: '1.0.0' })
+  })
+  it('the failed copy is tried again, without a download, when it is the listed build, the hub is out of reach or cannot say its build', async () => {
+    const same = deps(await phoneWith('1.0.0'))
+    expect(await loadPlugin(ref, same)).toMatchObject({ status: 'ok', from: 'cache', build: '1.0.0' })
+    const unread = deps(await phoneWith('0.9.0'))
+    expect(await loadPlugin({ ...ref, identified: false }, unread)).toMatchObject({ status: 'ok', from: 'cache', build: '0.9.0' })
+    expect(same.fetchText).not.toHaveBeenCalled()
+    expect(unread.fetchText).not.toHaveBeenCalled()
+    const offline = deps({ ...(await phoneWith('0.9.0')), fetchText: async () => { throw new Error('offline') } })
+    expect(await loadPlugin(ref, offline)).toMatchObject({ status: 'ok', from: 'cache', build: '0.9.0' })
+  })
+  it('the failed copy is opened rather than an error, when the listed build cannot run here', async () => {
+    const newer = deps(await phoneWith('0.9.0'))
+    expect(await loadPlugin({ ...ref, hostApi: 9_999 }, newer)).toMatchObject({ status: 'ok', from: 'cache', build: '0.9.0' })
+    expect(newer.fetchText).not.toHaveBeenCalled()
+    for (const source of ['throw new Error("bad")', 'module.exports = { hostApi: 9999, default: function Root() {} }']) {
+      const d = deps({ ...(await phoneWith('0.9.0')), fetchText: async () => source })
+      expect(await loadPlugin(ref, d)).toMatchObject({ status: 'ok', from: 'cache', build: '0.9.0' })
+    }
+    // With nothing on the phone the reason is told.
+    const none = createMemoryPluginCache()
+    const empty = createHeldBuilds({ cache: none, storage: { read: async () => null, write: async () => undefined } })
+    expect(await loadPlugin({ ...ref, hostApi: 9_999 }, deps({ cache: none, held: empty }))).toMatchObject({ status: 'host-mismatch' })
+  })
+  it('a hub that hangs is not waited for long, and one that sends is', async () => {
+    vi.useFakeTimers()
+    try {
+      const hangs = loadPlugin(ref, deps({ ...(await phoneWith('0.9.0')), fetchText: () => new Promise(() => undefined) }))
+      await vi.advanceTimersByTimeAsync(HELD_PATIENCE_MS)
+      expect(await hangs).toMatchObject({ status: 'ok', from: 'cache', build: '0.9.0' })
+      // The request itself goes on until its own limit, for the background check.
+      await vi.advanceTimersByTimeAsync(APP_DOWNLOAD_SILENCE_MS)
+
+      const sends = loadPlugin(ref, deps({
+        ...(await phoneWith('0.9.0')),
+        fetchText: async (_uri, _headers, _signal, watch) => {
+          for (let i = 0; i < 5; i += 1) {
+            await new Promise((r) => setTimeout(r, HELD_PATIENCE_MS - 1_000))
+            watch.heard()
+          }
+          return GOOD
+        },
+      }))
+      await vi.advanceTimersByTimeAsync(HELD_PATIENCE_MS * 5)
+      expect(await sends).toMatchObject({ status: 'ok', from: 'network', build: '1.0.0' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
