@@ -48,6 +48,7 @@ import {
   readCachedWidgetDesigns,
   useWidgetDesignsStore,
 } from '../store/widget-designs-store.js'
+import { SYSTEM_WIDGETS_NAMESPACE, readCachedSystemWidgets, useSystemWidgetsStore } from '../store/system-widgets-store.js'
 
 /** The slice of a zustand store a section needs. */
 interface StoreLike<S> {
@@ -231,6 +232,17 @@ export function buildAccountSections(): readonly AccountSection[] {
       read: (s) => s.raw,
       apply: (v) => useWidgetDesignsStore.getState().applyAccount(v),
       readCached: (id) => readCachedWidgetDesigns(id),
+    }),
+    // Lossless like the one above, in the app's own namespace (`system-widgets-store.ts` says why).
+    section({
+      namespace: SYSTEM_WIDGETS_NAMESPACE,
+      name: 'designs',
+      store: useSystemWidgetsStore,
+      slice: (s) => s.raw,
+      scope: (s) => (s.hydrated ? s.serverId : null),
+      read: (s) => s.raw,
+      apply: (v) => useSystemWidgetsStore.getState().applyAccount(v),
+      readCached: (id) => readCachedSystemWidgets(id),
     }),
   ]
 }

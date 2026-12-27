@@ -36,6 +36,7 @@
  */
 import { WIDGETS_PREFERENCE_NAMESPACE } from '@dominevo/types/client'
 import { log } from '../lib/logger.js'
+import { SYSTEM_WIDGETS_NAMESPACE } from '../store/system-widgets-store.js'
 import {
   ACCOUNT_NAMESPACES,
   isAccountNamespace,
@@ -140,6 +141,7 @@ function emptyMeta(): Meta {
     'viewer.rows': EMPTY_META,
     'viewer.grids': EMPTY_META,
     [WIDGETS_PREFERENCE_NAMESPACE]: EMPTY_META,
+    [SYSTEM_WIDGETS_NAMESPACE]: EMPTY_META,
   }
 }
 

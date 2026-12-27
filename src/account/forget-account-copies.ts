@@ -19,6 +19,7 @@ import { CAMERA_PREFS_STORAGE_KEY, parseCameraPrefs, resetCameraPrefsEntry, useC
 import { useGridStore } from '../store/grid-store.js'
 import { scopedStorageKey, useServerScopeStore } from '../store/server-scope.js'
 import { WIDGET_DESIGNS_STORAGE_KEY, useWidgetDesignsStore } from '../store/widget-designs-store.js'
+import { SYSTEM_WIDGETS_NAMESPACE, SYSTEM_WIDGETS_STORAGE_KEY, useSystemWidgetsStore } from '../store/system-widgets-store.js'
 import type { AccountNamespace } from './account-settings-port.js'
 import { ACCOUNT_SYNC_META_KEY, parseAccountSyncMeta } from './account-settings-sync.js'
 import { useAccountSyncStore } from './account-sync-store.js'
@@ -77,6 +78,11 @@ async function forgetWidgetDesigns(serverId: string): Promise<void> {
   await AsyncStorage.removeItem(scopedStorageKey(WIDGET_DESIGNS_STORAGE_KEY, serverId))
 }
 
+async function forgetSystemWidgets(serverId: string): Promise<void> {
+  if (useSystemWidgetsStore.getState().serverId === serverId) useSystemWidgetsStore.setState({ raw: undefined })
+  await AsyncStorage.removeItem(scopedStorageKey(SYSTEM_WIDGETS_STORAGE_KEY, serverId))
+}
+
 /** A bookkeeping that says "never synced": the next sync takes what the hub has. */
 const NEVER_SYNCED = '{}'
 
@@ -118,4 +124,5 @@ export async function forgetAccountCopies(serverId: string, extent: ForgetExtent
     await resetWallSpans(serverId)
   }
   if (goes(WIDGETS_PREFERENCE_NAMESPACE)) await forgetWidgetDesigns(serverId)
+  if (goes(SYSTEM_WIDGETS_NAMESPACE)) await forgetSystemWidgets(serverId)
 }

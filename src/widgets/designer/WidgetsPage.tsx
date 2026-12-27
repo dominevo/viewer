@@ -19,6 +19,7 @@ import { LayoutGrid } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { useServerScopeStore } from '../../store/server-scope.js'
+import { useSystemWidgetsStore } from '../../store/system-widgets-store.js'
 import { useWidgetDesignsStore, WIDGET_DESIGNS_MAX } from '../../store/widget-designs-store.js'
 import { indexResolved } from '../../components/device-value-picker/device-value-picker-model.js'
 import { useResolvedDevices } from '../../components/device-value-picker/use-device-search.js'
@@ -29,6 +30,8 @@ import { LockCalendarPage } from '../lock-calendar/LockCalendarPage.js'
 import { LockCalendarSection } from '../lock-calendar/LockCalendarSection.js'
 import { CreateFlow } from './create/CreateFlow.js'
 import { WatchDesignsRow } from './WatchDesignsRow.js'
+import { SystemFlow } from '../system/SystemFlow.js'
+import { SYSTEM_ICONS, planSystemSave, systemCopyOf, systemDraftsOf, type SystemDraft } from '../system/system-widget.js'
 import { WIDGET_PLACES, type WidgetPlace } from './create-flow.js'
 import {
   copyOf,
@@ -41,7 +44,7 @@ import {
   newDraft,
   type WidgetDraft,
 } from './widget-draft.js'
-import { listReadyToWrite, planSave } from './widget-save.js'
+import { listReadyToWrite, planSave, type SaveResult } from './widget-save.js'
 
 interface Entry {
   readonly draft: WidgetDraft
@@ -56,6 +59,20 @@ function entriesOf(raw: unknown): readonly Entry[] {
   })
 }
 
+interface EditingSystem {
+  readonly draft: SystemDraft
+  readonly copy: boolean
+}
+
+/** The Save of a system widget: one entry of its own list, written once the hub's list is known. */
+function saveSystem(draft: SystemDraft): SaveResult {
+  const store = useSystemWidgetsStore.getState()
+  const plan = planSystemSave(store.raw, listReadyToWrite(store.raw, useAccountSyncStore.getState().status, useServerScopeStore.getState().serverId), draft)
+  if (plan.kind !== 'ok') return plan.kind
+  store.setDesigns(plan.list)
+  return 'saved'
+}
+
 interface Editing {
   readonly draft: WidgetDraft
   readonly existing: boolean
@@ -65,9 +82,11 @@ interface Editing {
 export function WidgetsPage(): React.JSX.Element {
   const { t } = useTranslation()
   const raw = useWidgetDesignsStore((s) => s.raw)
+  const systemRaw = useSystemWidgetsStore((s) => s.raw)
   const syncStatus = useAccountSyncStore((s) => s.status)
   const { colors } = useTheme()
   const [editing, setEditing] = useState<Editing | null>(null)
+  const [editingSystem, setEditingSystem] = useState<EditingSystem | null>(null)
   const [lockCalendarOpen, setLockCalendarOpen] = useState(false)
   const [gridPresetsOpen, setGridPresetsOpen] = useState(false)
   const hubKey = useServerScopeStore((s) => s.serverId)
@@ -76,13 +95,35 @@ export function WidgetsPage(): React.JSX.Element {
   const offline = !ready && syncStatus.state === 'error'
   const entries = entriesOf(raw)
   const refused = refusedOf(raw)
+  const systems = systemDraftsOf(systemRaw)
   // The limit counts what the page lists: a design it cannot draw is listed too, so it can be deleted.
-  const full = entries.length + refused.length >= WIDGET_DESIGNS_MAX
-  const listed = entries.length + refused.length
+  const listed = entries.length + refused.length + systems.length
+  const full = listed >= WIDGET_DESIGNS_MAX
+  const ids = [...designIdsOf(raw), ...designIdsOf(systemRaw)]
+  const names = [...entries.map((entry) => entry.draft.name), ...systems.map((draft) => draft.name)]
 
   if (lockCalendarOpen) return <LockCalendarPage onBack={() => setLockCalendarOpen(false)} />
 
   if (gridPresetsOpen) return <GridPresetsPage onBack={() => setGridPresetsOpen(false)} />
+
+  if (editingSystem !== null) {
+    const { draft, copy } = editingSystem
+    return (
+      <SystemFlow
+        key={draft.id}
+        initial={draft}
+        existing={!copy}
+        copy={copy}
+        {...(copy || full ? {} : { onDuplicate: () => setEditingSystem({ draft: systemCopyOf(draft, newDesignId(ids), names), copy: true }) })}
+        onSave={saveSystem}
+        onDelete={() => {
+          useSystemWidgetsStore.getState().setDesigns(listWithout(useSystemWidgetsStore.getState().raw, draft.id))
+          setEditingSystem(null)
+        }}
+        onClose={() => setEditingSystem(null)}
+      />
+    )
+  }
 
   if (editing !== null) {
     return (
@@ -91,7 +132,7 @@ export function WidgetsPage(): React.JSX.Element {
         initial={editing.draft}
         existing={editing.existing}
         copy={editing.copy === true}
-        {...(editing.existing && !full ? { onDuplicate: () => setEditing({ draft: copyOf(editing.draft, newDesignId(designIdsOf(raw)), entries.map((entry) => entry.draft.name)), existing: false, copy: true }) } : {})}
+        {...(editing.existing && !full ? { onDuplicate: () => setEditing({ draft: copyOf(editing.draft, newDesignId(ids), names), existing: false, copy: true }) } : {})}
         onSave={(draft) => {
           const store = useWidgetDesignsStore.getState()
           const plan = planSave(store.raw, listReadyToWrite(store.raw, useAccountSyncStore.getState().status, useServerScopeStore.getState().serverId), draft)
@@ -99,6 +140,7 @@ export function WidgetsPage(): React.JSX.Element {
           store.setDesigns(plan.list)
           return 'saved'
         }}
+        onSaveSystem={saveSystem}
         onDelete={() => {
           useWidgetDesignsStore.getState().setDesigns(listWithout(useWidgetDesignsStore.getState().raw, editing.draft.id))
           setEditing(null)
@@ -108,7 +150,7 @@ export function WidgetsPage(): React.JSX.Element {
     )
   }
 
-  const create = (): void => setEditing({ draft: newDraft(newDesignId(designIdsOf(raw))), existing: false })
+  const create = (): void => setEditing({ draft: newDraft(newDesignId(ids)), existing: false })
 
   return (
     <KitScreenScroll contentContainerStyle={styles.content} testID="widgets-page">
@@ -130,9 +172,9 @@ export function WidgetsPage(): React.JSX.Element {
       ) : (
         <>
           {WIDGET_PLACES.map((place) => (
-            <PlaceSection key={place} place={place} entries={entries.filter((entry) => entry.draft.place === place)} onOpen={(draft) => setEditing({ draft, existing: true })} />
+            <PlaceSection key={place} place={place} entries={entries.filter((entry) => entry.draft.place === place)} onOpen={(draft) => setEditing({ draft, existing: true })} systems={systems.filter((draft) => draft.place === place)} onOpenSystem={(draft) => setEditingSystem({ draft, copy: false })} />
           ))}
-          {entries.some((entry) => entry.draft.place === 'watch') ? <WatchDesignsRow /> : null}
+          {entries.some((entry) => entry.draft.place === 'watch') || systems.some((draft) => draft.place === 'watch') ? <WatchDesignsRow /> : null}
           <RefusedSection refused={refused} />
           <View style={styles.create}>
             <Button label={t('v2.widgets.list.create')} onPress={create} disabled={full || !ready} testID="widgets-create" />
@@ -154,10 +196,14 @@ function PlaceSection({
   place,
   entries,
   onOpen,
+  systems,
+  onOpenSystem,
 }: {
   readonly place: WidgetPlace
   readonly entries: readonly Entry[]
   readonly onOpen: (draft: WidgetDraft) => void
+  readonly systems: readonly SystemDraft[]
+  readonly onOpenSystem: (draft: SystemDraft) => void
 }): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
@@ -167,7 +213,7 @@ function PlaceSection({
     undefined,
   )
   const { byId } = indexResolved(resolved.result)
-  if (entries.length === 0) return null
+  if (entries.length + systems.length === 0) return null
   return (
     <Section title={t(`v2.widgets.create.where.${place}.title`)} testID={`widgets-place-${place}`}>
       {entries.map(({ draft }, index) => (
@@ -183,7 +229,18 @@ function PlaceSection({
             />
           }
           onPress={() => onOpen(draft)}
-          last={index === entries.length - 1}
+          last={index === entries.length + systems.length - 1}
+          testID={`widget-row-${draft.id}`}
+        />
+      ))}
+      {systems.map((draft, index) => (
+        <Row
+          key={draft.id}
+          label={draft.name}
+          description={`${t(`v2.widgets.system.view.${draft.view}.title`)} · ${t(`v2.widgets.family.${draft.family}`)}`}
+          leading={<CatalogIcon iconKey={SYSTEM_ICONS[draft.view]} size={20} color={colors.foreground} />}
+          onPress={() => onOpenSystem(draft)}
+          last={index === systems.length - 1}
           testID={`widget-row-${draft.id}`}
         />
       ))}
