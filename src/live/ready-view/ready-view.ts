@@ -30,7 +30,8 @@
  * It is then a hidden page that plays, with nobody to stop it, so it ends in one of these ways:
  *
  *  - the page says the window is gone (`PIP_WINDOW_SCRIPT`), whichever video element it was in;
- *  - the page is asked every `READY_VIEW_WINDOW_CHECK_MS`, and two questions in a row without an answer end the page;
+ *  - the page is asked every `READY_VIEW_WINDOW_CHECK_MS`, and two questions in a row without an answer end the page
+ *    (not in the background, where it may be suspended: the count starts again on return);
  *  - another player opens, on this page or on one of its own, or something else in the app starts to sound. A new
  *    camera has always closed the window of the one before, and two must never be heard together.
  *
@@ -247,6 +248,7 @@ export class ReadyView {
     if (this.use === null && this.awayTooLong()) this.unload()
     this.backgroundAtMs = null
     this.backgroundTimer = stop(this.backgroundTimer)
+    if (this.use?.kind === 'window') this.watchWindow()
     this.schedule()
   }
 
@@ -336,14 +338,22 @@ export class ReadyView {
     log.info(READY_VIEW_SCOPE, 'the page stays with its camera: picture in picture is open', { tags: { deviceId } })
     this.use = { kind: 'window', deviceId }
     this.publish({ shown: false, windowSound: !muted })
+    this.watchWindow()
+  }
+
+  private watchWindow(): void {
+    this.windowTimer = stop(this.windowTimer)
     this.unanswered = 0
     this.checkWindow()
   }
 
   private checkWindow(): void {
     // One question without an answer may be the app coming back from a pause; two are a page that is gone.
-    if (this.unanswered >= 2) return this.replace('silent')
-    this.unanswered += 1
+    // In the background the page may be suspended with its window open, so there no answer says nothing.
+    if (this.backgroundAtMs === null) {
+      if (this.unanswered >= 2) return this.replace('silent')
+      this.unanswered += 1
+    }
     this.surface?.injectJavaScript(PIP_WINDOW_SCRIPT)
     this.windowTimer = setTimeout(() => this.checkWindow(), READY_VIEW_WINDOW_CHECK_MS)
   }

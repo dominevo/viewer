@@ -379,6 +379,29 @@ describe('picture in picture', () => {
     expect([mounted(), view.getSnapshot().windowSound]).toEqual([false, false])
   })
 
+  it('in the background a page may be suspended: no answer there does not end it, and the count starts again after', () => {
+    windowLeft()
+    vi.advanceTimersByTime(READY_VIEW_WINDOW_CHECK_MS)
+    view.background()
+    vi.advanceTimersByTime(READY_VIEW_WINDOW_CHECK_MS * 10)
+    expect([mounted(), view.getSnapshot().windowSound]).toEqual([true, true])
+    view.foreground()
+    vi.advanceTimersByTime(READY_VIEW_WINDOW_CHECK_MS * 2 - 1)
+    expect(mounted()).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(mounted()).toBe(false)
+  })
+
+  it('a window that closes in the background is still noticed', () => {
+    windowLeft()
+    view.background()
+    const asked = checks()
+    vi.advanceTimersByTime(READY_VIEW_WINDOW_CHECK_MS)
+    expect(checks()).toBe(asked + 1)
+    view.hear(inWindow(false))
+    expect([kinds().at(-1), view.getSnapshot().windowSound]).toEqual(['giveBackCamera', false])
+  })
+
   it('the next camera takes the page, and the window closes', () => {
     windowLeft()
     const next = taken(2)
