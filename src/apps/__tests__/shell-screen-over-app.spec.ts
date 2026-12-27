@@ -25,6 +25,7 @@ const catalog: AppCatalog = {
     decl('net-tools', { kind: 'web', path: '/net-tools/', auth: 'session-cookie' }),
   ]) ?? [],
 }
+vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ server: null, sessionToken: null }) }))
 vi.mock('../../data/use-apps.js', () => ({ useAppCatalog: () => ({ catalog }) }))
 
 const { useShellActions, useActiveWebApp } = await import('../use-shell.js')

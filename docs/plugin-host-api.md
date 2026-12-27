@@ -53,7 +53,7 @@ useNotice(): (o: { title; message?; dismissLabel? }) => void   // one OK button
 ScreenToolbar(props: { title?; subtitle?; onBack?: () => void; actions?: readonly KitHeaderAction[] })   // the section toolbar at the top of the plugin's content
 useT(): (key: string, fallback: string, vars?: Record<string, string | number>) => string   // `vars` (API 24) fill {{name}} slots; a `count` picks the plural form
 useHostBack(handler: () => boolean): void                    // optional: answers a Back forwarded to the host; true = went back inside the plugin, false = leave the app
-useNonRestorableRoute(): void                                 // optional: call from a screen that must not reopen by itself; when the app is reopened after an app switch that route is left out (a screen that mounts a `react-native-video` Video is marked automatically)
+useNonRestorableRoute(): void                                 // optional: call from a screen that must not reopen by itself; when the app is reopened, also after a restart, that route is left out (a screen that mounts a `react-native-video` Video is marked automatically; one that mounts it only after a read should call this itself, first thing). See "Where the person was"
 GlassSurface(props)  Section(props)  ToggleRow(props)  SelectRow(props)   // the viewer's own props
 DataList<Row>(props: DataListProps<Row>)                       // compact list over a headless table model (see below)
 DataListRow(props: DataListRowProps)                          // the row to render inside it
@@ -66,6 +66,18 @@ useKitMediaOrigin(): { origin: string | null; ready: boolean; reportFailure(): v
 kitOrientation: { unlock(): Promise<void>; lockPortrait(): Promise<void> }   // guarded: no-ops on web
 logger: { debug | info | warn | error }(scope: string, message: string, data?: unknown)
 ```
+
+### Where the person was
+
+The host writes the navigation state of the `NavigationContainer` it hands the plugin to this device, per hub, person and app, and the app
+starts from it after an app switch, a restart and an update of the app. What an app has to know:
+
+- Params must be plain JSON. A route given anything else (a function, a class instance), or a param that reads as a credential, is left out
+  of what is written, and the person comes back to the screen below it.
+- A route that called `useNonRestorableRoute()` is left out, and the host remembers its NAME for as long as that version of the app runs:
+  no route of that name is written. A route that comes back all the same, because the app was ended before the screen said it, is closed
+  as soon as it does, before a `Video` in it is rendered, unless the person has touched the app by then.
+- An app opened by a link starts on the link, not on the memory.
 
 ### Shell bar and section toolbar (API 3)
 
@@ -104,7 +116,7 @@ AppSections(props: {
   initial?: string
   settings?: { schema?: { addonId: string; cap: string; sectionIds?: string[] }; render?: () => ReactElement }
   onChange?: (id: string) => void
-  stateKey?: string          // where the active section is kept between mounts; default 'app'
+  stateKey?: string          // names a place of the app within one run of its bundle; default 'app'
 })
 useAppSectionsHidden(hidden: boolean): void          // a pushed screen hides the selector while mounted
 useAppSectionsSettingsAction(): KitHeaderAction | null   // one-section and six-section apps: Settings as a toolbar action
@@ -119,8 +131,10 @@ production. The Settings entry is appended and drawn by the kit ONLY when the ap
 no bar, and six sections fill it (the bar never holds more than six entries; five before host API 32); Settings is then the toolbar action
 `useAppSectionsSettingsAction()` returns, and opens as a pushed screen whose Back returns to the section it was opened from. A pushed screen (editor, detail) calls `useAppSectionsHidden(true)` and answers
 the host Back itself with `useHostBack`: handlers run most recent first, so Back pops the pushed screen before it leaves
-the app. The active section is kept per `stateKey` in memory for the life of the host process (a remount or a deep link returns to
-it); it is lost on app restart and never written to disk.
+the app. The app reopens on the section the person left, on this device and per hub and person, also after a restart: that section is the
+app's, not one `stateKey`'s. Within one run of the bundle a `stateKey` the app has not used yet asks for `initial`, and one it used returns to what it showed;
+an app opened by a link opens on `initial`, so the section the link names wins. `onChange` is called when the section shown is a restored one and not `initial`.
+A stored section the app does not offer falls back to `initial`; if it is offered within 5 seconds (it depended on what the hub answers) it is shown then.
 
 `ScreenToolbar` (API 4): without any `overflow: true` action the toolbar behaves as before (declared order, actions
 fitted to the width, the rest behind `⋯`). When an action sets `overflow: true`, the standard rule applies: at most two
@@ -912,7 +926,7 @@ It fills its parent, which needs a height. It draws no title and no close button
 
 API 32 adds no module id: the bar of `AppSections` holds six entries, Settings included, where it held five (planning#1518). The one new name is additive; **check the export exists (`typeof kit.useAppSectionsSettingsPlacement === 'function'`).**
 
-**Where Settings is.** With two to five sections, Settings is an entry at the end of the bar when the user has something in it. With six sections the bar is full, and Settings is the toolbar action, exactly as with five sections on an older host. An app that hands over five sections and `settings` gets the entry by itself on this host, whatever `hostApi` it declares: `useAppSectionsSettingsAction()` then answers `null`. As an entry, Settings is a section like the others: the bar stays, its toolbar has the title and no Back, and it is remembered per `stateKey`.
+**Where Settings is.** With two to five sections, Settings is an entry at the end of the bar when the user has something in it. With six sections the bar is full, and Settings is the toolbar action, exactly as with five sections on an older host. An app that hands over five sections and `settings` gets the entry by itself on this host, whatever `hostApi` it declares: `useAppSectionsSettingsAction()` then answers `null`. As an entry, Settings is a section like the others: the bar stays, its toolbar has the title and no Back, and it is remembered like them.
 
 **`useAppSectionsSettingsPlacement(): 'entry' | 'action' | 'none'`** says which case the app is in, so it never counts sections. Call it inside `AppSections`, as the action hook.
 

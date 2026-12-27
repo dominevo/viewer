@@ -15,6 +15,8 @@ export interface AppFrameProps {
   readonly onAppMessage?: (data: unknown) => void
   /** The page finished loading: the moment to say `hello`. */
   readonly onFrameLoad?: () => void
+  /** The page itself did not load (native only; a browser does not tell the page around an iframe). */
+  readonly onFrameFailed?: () => void
 }
 
 /** What the frame does with a navigation request. */

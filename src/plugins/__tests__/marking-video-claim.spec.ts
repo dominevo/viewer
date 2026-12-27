@@ -19,7 +19,7 @@ vi.mock('react-native-video', () => ({
     return null
   },
 }))
-vi.mock('../remembering-navigation.js', () => ({ useNonRestorableRoute: () => undefined }))
+vi.mock('../remembering-navigation.js', () => ({ useClosedWhenRestored: () => false }))
 
 import { audioOwners } from '../../live/audio-owners.js'
 import { MarkingVideo } from '../marking-video.js'

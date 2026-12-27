@@ -128,6 +128,15 @@ describe('the launch reopens the camera the operator was watching', () => {
     setRemembered(5)
     await launch()
     expect(routerCalls()).toEqual([{ kind: 'push', target: '/camera/5' }])
+    expect(useLastCameraStore.getState().launch).toBe('reopened')
+  })
+
+  it('says so when it opens none: the section the Viewer was left on waits for it', async () => {
+    useLastCameraStore.setState({ launch: 'pending' })
+    setReopenSetting(false)
+    setRemembered(5)
+    await launch()
+    expect(useLastCameraStore.getState().launch).toBe('none')
   })
 
   it('pushes — so the back arrow still lands on the camera list', async () => {

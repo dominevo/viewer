@@ -47,6 +47,8 @@ interface LastCameraState {
   /** True once storage has been read. Before that, `startupDeviceId` means
    *  nothing and the launch decision must wait rather than conclude. */
   readonly hydrated: boolean
+  /** What the launch did with it. `pending` until it is decided: whatever else the launch restores waits for it. */
+  readonly launch: 'pending' | 'reopened' | 'none'
   /** What is on disk right now. Internal — the dedupe for `note()`. */
   readonly current: number | null
   /** The hub `current` belongs to (`server-scope.ts`): a camera id is per hub. */
@@ -77,6 +79,7 @@ function persist(serverId: string | null, deviceId: number | null): void {
 
 export const useLastCameraStore = create<LastCameraState>((set, get) => ({
   startupDeviceId: null,
+  launch: 'pending',
   hydrated: false,
   current: null,
   serverId: null,

@@ -13,6 +13,11 @@ function harness(planKind: 'webview-handoff' | 'iframe', target: ReturnType<type
   return {
     sent,
     reset: nav.reset,
+    link: (path: string) => {
+      nav.linkSent(path)
+      sent.push(path)
+    },
+    at: nav.moved,
     ready: (entryPath: string | null = null, reportedPath = '/') => {
       const path = nav.onReady({ planKind, target, entryPath, reportedPath })
       if (path !== null) sent.push(path)
@@ -100,6 +105,57 @@ describe('a session-cookie page after a handoff (planning#954)', () => {
   it('the app-driven page switch is gone', async () => {
     const mod: Record<string, unknown> = await import('../ready-navigation.js')
     expect(mod['createPageLoadSwitch']).toBeUndefined()
+  })
+})
+
+describe('a link into a page that says ready twice (planning#1685)', () => {
+  for (const plan of ['iframe', 'webview-handoff'] as const) {
+    it(`${plan}: the second ready, still on the first page, is sent to the link again`, () => {
+      const h = harness(plan, web)
+      h.ready('/devices', '/system/addons')
+      h.ready(null, '/system/addons')
+      h.ready(null, '/devices')
+      expect(h.sent).toEqual(['/devices', '/devices'])
+    })
+
+    it(`${plan}: so is a link that came between the two`, () => {
+      const h = harness(plan, web)
+      h.ready(null, '/system/addons')
+      h.link('/devices')
+      h.ready(null, '/system/addons')
+      expect(h.sent).toEqual(['/devices', '/devices'])
+    })
+
+    it(`${plan}: a link that arrived is over, and a later ready elsewhere moves nobody`, () => {
+      const h = harness(plan, web)
+      h.ready(null, '/system/addons')
+      h.link('/old')
+      h.at('/system/addons')
+      h.at('/new')
+      h.ready(null, '/home')
+      expect(h.sent).toEqual(['/old'])
+    })
+  }
+
+  it('the parent of the page it was on, and another tab of it, are links not reached yet', () => {
+    const h = harness('iframe', web)
+    h.ready('/devices', '/devices/7')
+    h.ready(null, '/devices/7')
+    h.reset()
+    h.ready('/devices/7?tab=b', '/devices/7')
+    h.ready(null, '/devices/7')
+    expect(h.sent).toEqual(['/devices', '/devices', '/devices/7?tab=b', '/devices/7?tab=b'])
+  })
+
+  it('stops after MAX_ATTEMPTS, and a reload starts without it', () => {
+    const h = harness('iframe', web)
+    h.ready('/devices', '/')
+    for (let i = 0; i < 10; i++) h.ready(null, '/')
+    expect(h.sent).toHaveLength(MAX_ATTEMPTS)
+    h.ready('/devices', '/')
+    h.reset()
+    h.ready(null, '/')
+    expect(h.sent).toHaveLength(MAX_ATTEMPTS + 1)
   })
 })
 

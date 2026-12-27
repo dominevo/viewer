@@ -137,18 +137,3 @@ export function toggleHidden(owners: readonly string[], owner: string, hidden: b
   if (hidden) return owners.includes(owner) ? owners : [...owners, owner]
   return owners.filter((o) => o !== owner)
 }
-
-/** The active section per app, kept for as long as the host process lives (a remount and a deep link return to it). */
-const restored = new Map<string, string>()
-
-export function restoreActiveSection(stateKey: string): string | undefined {
-  return restored.get(stateKey)
-}
-
-export function rememberActiveSection(stateKey: string, id: string): void {
-  restored.set(stateKey, id)
-}
-
-export function forgetActiveSections(): void {
-  restored.clear()
-}

@@ -81,6 +81,7 @@ export function ReopenLastCameraBridge(): null {
   useEffect(() => {
     if (decided.current || decision.action === 'wait') return
     decided.current = true
+    useLastCameraStore.setState({ launch: decision.action === 'reopen' ? 'reopened' : 'none' })
     // `boot` always ships (`lib/logger.ts`), so "why did it not reopen" has an
     // answer in a normal build. A launch that silently did nothing is the
     // hardest kind of report to act on.

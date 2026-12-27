@@ -32,7 +32,7 @@ vi.mock('../../data/use-thumb-auth.js', () => ({ useThumbAuth: () => ({ serverUr
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
 vi.mock('../../app/ServerProvider.js', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
-  useServer: () => ({ token: 't', server: { id: 'hub-1' } }),
+  useServer: () => ({ token: 't', sessionToken: 't', server: { id: 'hub-1' } }),
 }))
 
 

@@ -1,104 +1,120 @@
 /**
  * RememberingNavigationContainer — the `NavigationContainer` a plugin gets from the host. It behaves
  * as the real one, plus: inside a frame that provides a memory scope it records the navigation state
- * (`plugin-nav-memory.ts`) and, when the frame was opened without a deep link, starts from it.
+ * (`apps/place-memory.ts`) and, when the frame was opened without a deep link, starts from it.
  * A stored state the navigator cannot render is dropped and the plugin starts from its own state.
  * The router itself already ignores routes whose name the navigator does not declare.
+ * A restored screen that turns out to be one that plays is closed before it does (`useNonRestorableRoute`).
  */
-import React, { createContext, forwardRef, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import React, { createContext, forwardRef, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { NavigationContainer, NavigationRouteContext } from '@react-navigation/native'
 
 import { log } from '../lib/logger.js'
-import { forgetNavState, markNonRestorable, recalledNavState, rememberNavState, toStoredState } from './plugin-nav-memory.js'
+import type { NavMemory } from '../apps/place-memory.js'
+import { routesOf, toStoredState } from './plugin-nav-memory.js'
+import { RestoreGuard, useProvedOpening } from './restore-guard.js'
 
 export interface PluginNavMemoryScope {
-  readonly key: string
+  readonly memory: NavMemory
   /** False when the frame was opened on a specific path (a deep link): that path wins over the memory. */
   readonly restore: boolean
+  /** True once the person has touched the app in this load. */
+  readonly acted: { readonly current: boolean }
 }
 
 /** `null`: nothing to key the memory on yet (no hub), so nothing is recorded or restored. */
 export const PluginNavMemoryContext = createContext<PluginNavMemoryScope | null>(null)
 
+/** What a restored container answers to the screens in it. */
+interface Restored {
+  /** The screen of this route came back by itself, and the person has not touched the app since. */
+  readonly byItself: (routeKey: string, routeName: string) => boolean
+  /** Start again on what is left of the memory. */
+  readonly reopen: () => void
+}
+
+const RestoredContext = createContext<Restored | null>(null)
+
 /**
- * Call from a screen that must not come back by itself (one that starts playing on mount): the route
- * it renders in is left out when the app is reopened, and the operator lands on the screen below it.
+ * The route the caller renders in must not come back by itself: it is left out when the app is reopened. When it HAS
+ * come back (the app was ended before the screen could say so: a player mounts its video only once the hub answered)
+ * the app starts again on the screen below it, and the answer is true: nothing may play meanwhile.
  */
-export function useNonRestorableRoute(): void {
+export function useClosedWhenRestored(): boolean {
   const scope = useContext(PluginNavMemoryContext)
+  const restored = useContext(RestoredContext)
   const route = useContext(NavigationRouteContext)
-  const scopeKey = scope?.key
+  const memory = scope?.memory
   const routeKey = route?.key
+  const routeName = route?.name
+  // Judged when the screen says it: what plays later in it was asked for.
+  const [closed] = useState(() => routeKey !== undefined && routeName !== undefined && restored?.byItself(routeKey, routeName) === true)
   useEffect(() => {
-    if (scopeKey !== undefined && routeKey !== undefined) markNonRestorable(scopeKey, routeKey)
-  }, [scopeKey, routeKey])
+    if (memory === undefined || routeKey === undefined || routeName === undefined) return
+    memory.markNonRestorable(routeKey, routeName)
+    if (closed) restored?.reopen()
+    // Once per screen: `restored` is another object after the reopening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memory, routeKey, routeName, closed])
+  return closed
+}
+
+/** Call from a screen that must not come back by itself (one that starts playing on mount). */
+export function useNonRestorableRoute(): void {
+  useClosedWhenRestored()
 }
 
 type ContainerProps = React.ComponentProps<typeof NavigationContainer>
 type ContainerRef = React.ComponentRef<typeof NavigationContainer>
-
-interface GuardProps {
-  readonly restored: boolean
-  readonly onRestoreFailed: (error: Error) => void
-  readonly children: ReactNode
-}
-
-/** A render failure under a RESTORED state drops the memory and asks for a fresh start; any other one is the plugin's. */
-class RestoreGuard extends React.Component<GuardProps, { error: Error | null }> {
-  override state: { error: Error | null } = { error: null }
-
-  static getDerivedStateFromError(error: Error): { error: Error } {
-    return { error }
-  }
-
-  override componentDidCatch(error: Error): void {
-    if (!this.props.restored) return
-    this.props.onRestoreFailed(error)
-    this.setState({ error: null })
-  }
-
-  override render(): ReactNode {
-    const { error } = this.state
-    if (error === null) return this.props.children
-    if (!this.props.restored) throw error
-    return null
-  }
-}
 
 export const RememberingNavigationContainer = forwardRef<ContainerRef, ContainerProps>(function RememberingNavigationContainer(props, ref) {
   const scope = useContext(PluginNavMemoryContext)
   const { initialState, onStateChange } = props
   // Read at mount only, like the plugin's own initial state.
   const mount = useRef({ scope, initialState })
-  const [failed, setFailed] = useState(false)
-  const [recalled] = useState(() => (scope?.restore === true ? recalledNavState(scope.key) : undefined))
-  const restored = recalled !== undefined && !failed
-  const start: ContainerProps['initialState'] = restored ? recalled : initialState
+  // `run` is the key of the container: a new one starts on a new state.
+  const [start, setStart] = useState(() => ({ run: 0, recalled: scope?.restore === true ? scope.memory.recall() : undefined }))
+  const restored = start.recalled !== undefined
 
   useEffect(() => {
     const { scope: first, initialState: plugin } = mount.current
     if (first === null || first.restore) return
     // A deep link replaces whatever was remembered, so a round trip returns to it.
-    rememberNavState(first.key, plugin === undefined ? undefined : toStoredState(plugin))
+    first.memory.remember(plugin === undefined ? undefined : toStoredState(plugin))
   }, [])
 
+  const [openedOn] = useState(() => scope?.memory)
+  useProvedOpening(openedOn, restored)
+
   const record: ContainerProps['onStateChange'] = (state) => {
-    if (scope !== null && state !== undefined) rememberNavState(scope.key, toStoredState(state))
+    if (scope !== null && state !== undefined) scope.memory.remember(toStoredState(state))
     onStateChange?.(state)
   }
   const dropMemory = (error: Error): void => {
     // A silent reset would read as "the app forgot where I was"; say why the memory was dropped.
     log.warn('plugin', 'remembered navigation state failed to render; dropped, starting fresh', {
-      key: scope?.key ?? null,
       error: error.message,
     })
-    if (scope !== null) forgetNavState(scope.key)
-    setFailed(true)
+    scope?.memory.forget()
+    setStart((prev) => ({ run: prev.run + 1, recalled: undefined }))
   }
+  const inside = useMemo<Restored>(() => {
+    const routes = start.recalled === undefined ? [] : routesOf(start.recalled)
+    return {
+      // A route a link opened was stored without a key, and the router made one up: its name is what is left to tell it by.
+      byItself: (routeKey, routeName) => scope?.acted.current === false && routes.some(({ key, name }) => (key === undefined ? name === routeName : key === routeKey)),
+      reopen: () => {
+        log.info('plugin', 'a remembered screen plays by itself; opening on the one below it')
+        setStart((prev) => ({ run: prev.run + 1, recalled: scope?.memory.recall() }))
+      },
+    }
+  }, [scope, start.recalled])
 
   return (
     <RestoreGuard restored={restored} onRestoreFailed={dropMemory}>
-      <NavigationContainer {...props} ref={ref} initialState={start} onStateChange={record} />
+      <RestoredContext.Provider value={inside}>
+        <NavigationContainer {...props} key={start.run} ref={ref} initialState={start.recalled ?? initialState} onStateChange={record} />
+      </RestoredContext.Provider>
     </RestoreGuard>
   )
 })

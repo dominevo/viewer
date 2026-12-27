@@ -21,7 +21,7 @@ import { bridgeChannel } from './bridge-channel.js'
 import { frameController } from './frame-controller.js'
 import { useFrameShown } from './use-frame-shown.js'
 
-export function AppFrame({ uri, appId, injectedBefore, reloadKey, testID, onUnhandled, onAppMessage, onFrameLoad }: AppFrameProps): React.JSX.Element {
+export function AppFrame({ uri, appId, injectedBefore, reloadKey, testID, onUnhandled, onAppMessage, onFrameLoad, onFrameFailed }: AppFrameProps): React.JSX.Element {
   const { colors } = useTheme()
   const ref = useRef<React.ComponentRef<typeof WebView>>(null)
   const canGoBack = useRef(false)
@@ -102,7 +102,14 @@ export function AppFrame({ uri, appId, injectedBefore, reloadKey, testID, onUnha
           onFrameLoad?.()
         }}
         onFileDownload={({ nativeEvent }) => external(nativeEvent.downloadUrl, 'download')}
-        onError={(e) => log.warn('apps', 'app frame failed to load', { appId, description: e.nativeEvent.description })}
+        onError={(e) => {
+          log.warn('apps', 'app frame failed to load', { appId, description: e.nativeEvent.description })
+          onFrameFailed?.()
+        }}
+        onHttpError={(e) => {
+          log.warn('apps', 'app frame page refused', { appId, path: pathOnly(e.nativeEvent.url), status: e.nativeEvent.statusCode })
+          onFrameFailed?.()
+        }}
       />
     </View>
   )

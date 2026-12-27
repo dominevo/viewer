@@ -1,14 +1,15 @@
 /**
  * MarkingVideo — the `react-native-video` a plugin gets from the host. A screen that mounts a video
- * is a screen that plays, so its route is marked non-restorable (`useNonRestorableRoute`): coming
- * back to the app never restarts playback, and no plugin has to say so. It also holds the app's audio
+ * is a screen that plays, so its route is marked non-restorable (`useClosedWhenRestored`): coming
+ * back to the app never restarts playback, and no plugin has to say so. A video in a screen that came back by itself is
+ * not rendered at all: the app goes to the screen below it. It also holds the app's audio
  * claim while the video is audible (playing, not muted), so the speech engine never talks over it.
  */
 import React, { forwardRef } from 'react'
 import Video, { type ReactVideoProps, type VideoRef } from 'react-native-video'
 
 import { useVideoAudioClaim } from '../live/use-video-audio-claim.js'
-import { useNonRestorableRoute } from './remembering-navigation.js'
+import { useClosedWhenRestored } from './remembering-navigation.js'
 
 /** Identity of what is loaded, so an ended or failed source does not stay "over" once another one is loaded. */
 function sourceKey(source: ReactVideoProps['source']): string {
@@ -17,13 +18,14 @@ function sourceKey(source: ReactVideoProps['source']): string {
 }
 
 export const MarkingVideo = forwardRef<VideoRef, ReactVideoProps>(function MarkingVideo(props, ref) {
-  useNonRestorableRoute()
+  const closed = useClosedWhenRestored()
   const { paused, muted, volume, repeat, source, onEnd, onError, onPlaybackStateChanged } = props
   const claim = useVideoAudioClaim({
-    enabled: paused !== true && muted !== true && volume !== 0,
+    enabled: !closed && paused !== true && muted !== true && volume !== 0,
     sourceKey: sourceKey(source),
     looping: repeat === true,
   })
+  if (closed) return null
   return (
     <Video
       {...props}

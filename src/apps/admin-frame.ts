@@ -85,11 +85,13 @@ function isHubPath(path: string): boolean {
 
 /**
  * The hub path the desktop view shows once the handoff landed. The view has no bridge to navigate with,
- * so everything the page must open is decided here: a deep link a search result asked for, else the
- * entry's own landing, else the entry's path when it is not the admin root (the handoff lands there).
+ * so everything the page must open is decided here: a deep link a search result asked for, else the page
+ * the person left, else the entry's own landing, else the entry's path when it is not the admin root (the
+ * handoff lands there).
  */
-export function desktopLoadAfter(target: FrameTarget, entryPath: string | null): string | null {
+export function desktopLoadAfter(target: FrameTarget, entryPath: string | null, remembered: string | null = null): string | null {
   if (entryPath !== null && isHubPath(entryPath)) return entryPath
+  if (remembered !== null && isHubPath(remembered)) return remembered
   const own = target.openAfterHandoff ?? target.loadAfterHandoff ?? (target.path !== '/' ? target.path : null)
   return own !== null && isHubPath(own) ? own : null
 }
@@ -139,10 +141,11 @@ export function isSameOriginNext(raw: string): boolean {
 
 /**
  * The handoff to mint for a frame. A `session-cookie` web app on a WebView names its page as `next`: the
- * landing signs in and navigates there itself, so the app never swaps the page after `ready`.
+ * landing signs in and navigates there itself, so the app never swaps the page after `ready`. So does the page
+ * the person left (`remembered`): the frame opens on it without showing Home first.
  */
-export function handoffRequestFor(planKind: AdminFramePlan['kind'], target: FrameTarget | null): HandoffRequest {
-  const next = target?.loadAfterHandoff ?? null
+export function handoffRequestFor(planKind: AdminFramePlan['kind'], target: FrameTarget | null, remembered: string | null = null): HandoffRequest {
+  const next = remembered ?? target?.loadAfterHandoff ?? null
   if (planKind !== 'webview-handoff' || next === null || !isSameOriginNext(next)) return { destination: HANDOFF_LANDING }
   return { destination: HANDOFF_LANDING, next }
 }
