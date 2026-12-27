@@ -101,12 +101,28 @@ export function parseViewerFeatures(raw: unknown): readonly ViewerFeatureId[] {
   }
   return out
 }
+
+/**
+ * The ids of a wire list this build does not gate on: features newer than the app. Its own surfaces never read them; a
+ * plugin app, which comes from the hub and may be newer than this build, asks for them by name ({@link holdsFeatureId}).
+ */
+export function parseOtherFeatures(raw: unknown): readonly string[] {
+  if (!Array.isArray(raw)) return []
+  const ids = raw.filter((entry): entry is string => typeof entry === 'string' && !entry.startsWith('app:'))
+  return [...new Set(ids)].filter((id) => !isViewerFeatureId(id) && legacyFeatureId(id) === null)
+}
+
 /** The two fields of the session the feature answer is read from. */
 export interface FeatureSessionInput {
   /** `auth.me.isAdmin`, present on every hub. */
   readonly isAdmin: boolean
   /** The parsed scope; `null` on a hub that sends none. */
-  readonly scope: { readonly role: SessionRole; readonly features: readonly ViewerFeatureId[] } | null
+  readonly scope: {
+    readonly role: SessionRole
+    readonly features: readonly ViewerFeatureId[]
+    /** {@link parseOtherFeatures}. */
+    readonly otherFeatures?: readonly string[]
+  } | null
 }
 
 /**
@@ -124,4 +140,12 @@ export function grantedFeatures(session: FeatureSessionInput | null | undefined)
 
 export function holdsFeature(granted: readonly ViewerFeatureId[], feature: ViewerFeatureId): boolean {
   return granted.includes(feature)
+}
+
+/** Whether the session holds a feature named by a plugin app, known to this build or not. An admin holds every one. */
+export function holdsFeatureId(session: FeatureSessionInput | null | undefined, feature: string): boolean {
+  if (session === null || session === undefined) return false
+  if (session.isAdmin || session.scope?.role === 'admin') return true
+  if (isViewerFeatureId(feature)) return grantedFeatures(session).includes(feature)
+  return session.scope !== null && roleCarriesFeatures(session.scope.role) && (session.scope.otherFeatures ?? []).includes(feature)
 }
