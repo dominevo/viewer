@@ -59,7 +59,7 @@ import { ncNotConnectedError } from './nc-errors.js'
 import { useAdminVerdict } from './use-me.js'
 import { ncClientForTrpc } from './use-notification-center.js'
 
-const ALARM_STATUS_KEY = ['v2', 'nc', 'alarm-status'] as const
+export const ALARM_STATUS_KEY = ['v2', 'nc', 'alarm-status'] as const
 const ALARM_CONFIG_KEY = ['v2', 'nc', 'alarm-config'] as const
 // The prefix every alarm key shares (`v2` = the app's query-key namespace, so a
 // namespace-wide invalidation reaches it). The sensors key is a PREFIX: the

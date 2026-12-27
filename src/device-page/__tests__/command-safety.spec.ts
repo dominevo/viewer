@@ -158,8 +158,9 @@ describe('the rule', () => {
 
   it('no other file of the page has a sender of its own', () => {
     const dir = join(process.cwd(), 'src/device-page')
-    const senders = readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && /useHeroCaller\(|useCapMutator\(|capMutate/.test(readFileSync(join(dir, f), 'utf8')))
-    // Consumables have one command, "mark as replaced", with a question of its own.
-    expect(senders.sort()).toEqual(['use-consumables.ts', 'use-page-commands.ts'])
+    const senders = readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && /useHeroCaller\(|useCapMutator\(|useAlarmCommands\(|capMutate/.test(readFileSync(join(dir, f), 'utf8')))
+    // Consumables have one command, "mark as replaced", with a question of its own. An alarm shares its row's sender
+    // and asks through the page (`alarm-page.spec.ts`).
+    expect(senders.sort()).toEqual(['AlarmBlock.tsx', 'use-consumables.ts', 'use-page-commands.ts'])
   })
 })

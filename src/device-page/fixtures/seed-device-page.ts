@@ -4,11 +4,14 @@ import type { QueryClient } from '@tanstack/react-query'
 import type { HeroModel } from '@dominevo/types'
 
 import type { PowerSourceStatus } from '../../data/power-source.js'
+import type { NcAlarmLive, NcAlarmStatus } from '../../data/nc-alarm.js'
+import { ALARM_STATUS_KEY } from '../../data/use-nc-alarm.js'
 import { powerSourceKey } from '../../data/use-power-source.js'
 import { DEVICE_PAST_ROOT } from '../history/past-keys.js'
 import { lastDays, windowBefore, windowOf } from '../history/charts/chart-window.js'
 import { parseHistory, parseSeries } from '../history/charts/series.js'
 import { readKey } from '../history/charts/use-charts.js'
+import { statedAlarm } from '../alarm-part.js'
 import { parseOperations } from '../history/operation-parse.js'
 import { parseRuns } from '../history/run-model.js'
 import type { ConsumableDetail } from '../use-consumables.js'
@@ -24,6 +27,20 @@ const details = (now: number): Readonly<Record<string, ConsumableDetail>> => ({
   brush: { key: 'brush', status: 'ok', resettable: true, lastResetAt: null, remaining: { kind: 'duration', value: 190 * 3600 } },
 })
 
+/** An armed sample is the hub's own panel, leaving one device out and ignoring another; any other sample is not. */
+function alarmStatus(model: HeroModel, now: number): NcAlarmStatus {
+  if (statedAlarm(model)?.activity !== 'armed') return { deviceId: null, live: null }
+  const live: NcAlarmLive = {
+    state: 'armed_away',
+    targetMode: 'away',
+    availableModes: ['home', 'away'],
+    openings: [],
+    exclusions: [{ deviceId: 71, name: 'Sample window', phase: 'open' }],
+    bypassedInputs: [{ ruleId: 'r-1', ruleName: 'Sample rule', deviceId: 72, name: 'Sample door', since: now, dropped: 2 }],
+  }
+  return { deviceId: model.deviceId, live }
+}
+
 export function seedDevicePage(client: QueryClient, model: HeroModel, now: number): void {
   const id = model.deviceId
   client.setQueryData(['v2', 'hero', 'model', String(id), true], model)
@@ -31,6 +48,7 @@ export function seedDevicePage(client: QueryClient, model: HeroModel, now: numbe
     const power: PowerSourceStatus = { linked: true, switchName: 'Sample plug', switchOn: model.powerSupply.on, switchOnline: true, switchSettable: true, restartInProgress: false }
     client.setQueryData(powerSourceKey(id), power)
   }
+  if (statedAlarm(model) !== undefined) client.setQueryData(ALARM_STATUS_KEY, alarmStatus(model, now))
   if (model.timedRun !== null) client.setQueryData(['v2', 'cap-status', 'timedRun', id], { activeUntil: null, quickRun: model.timedRun.quickRun })
   if (model.consumables !== null) {
     const known = details(now)

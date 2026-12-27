@@ -38,6 +38,8 @@ export interface PageCommands {
   readonly set: (control: ValueControl, value: string | number) => Promise<void>
   /** Whether a command this sender does not send itself (the timer's) may go: asks where it has to. */
   readonly allow: (label: string, call: CommandedCall) => Promise<boolean>
+  /** Reads the device again, after a command this sender did not send itself. */
+  readonly refresh: () => Promise<void>
 }
 
 interface ConfirmKeys {
@@ -204,5 +206,5 @@ export function usePageCommands({ model, name, reading = null, active }: PageCom
   )
 
   const shown = useMemo(() => withSentValues(model, sent), [model, sent])
-  return { runningId, failed: error !== null && lastId !== null ? { id: lastId, reason: error } : null, shown, run, set, allow }
+  return { runningId, failed: error !== null && lastId !== null ? { id: lastId, reason: error } : null, shown, run, set, allow, refresh }
 }

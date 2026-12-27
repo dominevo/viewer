@@ -1,6 +1,2324 @@
 {
  "now": 1800000000000,
  "samples": {
+  "alarm": {
+   "deviceId": 9240,
+   "type": "alarm-panel",
+   "role": null,
+   "name": "Sample alarm",
+   "state": "off",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "alarm",
+    "state": "disarmed"
+   },
+   "look": {
+    "icon": "shield-off",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "alarm",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "mode",
+      "label": {
+       "en": "Mode",
+       "it": "Modalità"
+      },
+      "value": {
+       "en": "Disarmed",
+       "it": "Disinserito"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Disarmed",
+    "it": "Disinserito"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "alarm",
+     "icon": "shield-off",
+     "status": {
+      "en": "Disarmed · 40 min ago",
+      "it": "Disinserito · 40 min fa"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "alarm.arm.home",
+        "label": {
+         "en": "Arm home",
+         "it": "Inserisci in casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "home"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "alarm.arm.away",
+        "label": {
+         "en": "Arm away",
+         "it": "Inserisci fuori casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "away"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "alarm.arm.night",
+        "label": {
+         "en": "Arm night",
+         "it": "Inserisci notte"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "night"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "alarm.arm.vacation",
+        "label": {
+         "en": "Arm vacation",
+         "it": "Inserisci vacanza"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "vacation"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "alarm.arm.custom_bypass",
+        "label": {
+         "en": "Arm with bypass",
+         "it": "Inserisci con esclusioni"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "custom_bypass"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "alarm": {
+     "activity": "disarmed",
+     "since": 1799997600000,
+     "codeRequired": false,
+     "modes": [
+      {
+       "current": true,
+       "label": {
+        "en": "Disarmed",
+        "it": "Disinserito"
+       },
+       "action": {
+        "id": "alarm.disarm",
+        "label": {
+         "en": "Disarm",
+         "it": "Disinserisci"
+        },
+        "icon": "shield-off",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "disarm",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "press"
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Home",
+        "it": "In casa"
+       },
+       "action": {
+        "id": "alarm.arm.home",
+        "label": {
+         "en": "Arm: Home",
+         "it": "Inserisci: In casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "home"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Away",
+        "it": "Fuori casa"
+       },
+       "action": {
+        "id": "alarm.arm.away",
+        "label": {
+         "en": "Arm: Away",
+         "it": "Inserisci: Fuori casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "away"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Night",
+        "it": "Notte"
+       },
+       "action": {
+        "id": "alarm.arm.night",
+        "label": {
+         "en": "Arm: Night",
+         "it": "Inserisci: Notte"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "night"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Vacation",
+        "it": "Vacanza"
+       },
+       "action": {
+        "id": "alarm.arm.vacation",
+        "label": {
+         "en": "Arm: Vacation",
+         "it": "Inserisci: Vacanza"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "vacation"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Custom",
+        "it": "Personalizzata"
+       },
+       "action": {
+        "id": "alarm.arm.custom_bypass",
+        "label": {
+         "en": "Arm: Custom",
+         "it": "Inserisci: Personalizzata"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "custom_bypass"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "facts",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "alarm",
+     "cap": "alarm-panel"
+    }
+   ]
+  },
+  "alarmArmed": {
+   "deviceId": 9241,
+   "type": "alarm-panel",
+   "role": null,
+   "name": "Sample alarm",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "alarm",
+    "state": "armed_away"
+   },
+   "look": {
+    "icon": "shield-check",
+    "tone": "success",
+    "background": "glow",
+    "animation": "none"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "alarm",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "mode",
+      "label": {
+       "en": "Mode",
+       "it": "Modalità"
+      },
+      "value": {
+       "en": "Armed away",
+       "it": "Inserito fuori casa"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Armed away",
+    "it": "Inserito fuori casa"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "alarm",
+     "icon": "shield-check",
+     "status": {
+      "en": "Armed away · 40 min ago",
+      "it": "Inserito fuori casa · 40 min fa"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "alarm.disarm",
+        "label": {
+         "en": "Disarm",
+         "it": "Disinserisci"
+        },
+        "icon": "shield-off",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "disarm",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "alarm": {
+     "activity": "armed",
+     "since": 1799997600000,
+     "codeRequired": false,
+     "modes": [
+      {
+       "current": false,
+       "label": {
+        "en": "Disarmed",
+        "it": "Disinserito"
+       },
+       "action": {
+        "id": "alarm.disarm",
+        "label": {
+         "en": "Disarm",
+         "it": "Disinserisci"
+        },
+        "icon": "shield-off",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "disarm",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "press"
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Home",
+        "it": "In casa"
+       },
+       "action": {
+        "id": "alarm.arm.home",
+        "label": {
+         "en": "Arm: Home",
+         "it": "Inserisci: In casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "home"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": true,
+       "label": {
+        "en": "Away",
+        "it": "Fuori casa"
+       },
+       "action": {
+        "id": "alarm.arm.away",
+        "label": {
+         "en": "Arm: Away",
+         "it": "Inserisci: Fuori casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "away"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Night",
+        "it": "Notte"
+       },
+       "action": {
+        "id": "alarm.arm.night",
+        "label": {
+         "en": "Arm: Night",
+         "it": "Inserisci: Notte"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "night"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Vacation",
+        "it": "Vacanza"
+       },
+       "action": {
+        "id": "alarm.arm.vacation",
+        "label": {
+         "en": "Arm: Vacation",
+         "it": "Inserisci: Vacanza"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "vacation"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Custom",
+        "it": "Personalizzata"
+       },
+       "action": {
+        "id": "alarm.arm.custom_bypass",
+        "label": {
+         "en": "Arm: Custom",
+         "it": "Inserisci: Personalizzata"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "custom_bypass"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "facts",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "alarm",
+     "cap": "alarm-panel"
+    }
+   ]
+  },
+  "alarmArming": {
+   "deviceId": 9242,
+   "type": "alarm-panel",
+   "role": null,
+   "name": "Sample alarm",
+   "state": "standby",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "alarm",
+    "state": "arming"
+   },
+   "look": {
+    "icon": "shield",
+    "tone": "warning",
+    "background": "plain",
+    "animation": "pulse"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "pulse"
+   },
+   "scene": {
+    "id": "alarm",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "mode",
+      "label": {
+       "en": "Mode",
+       "it": "Modalità"
+      },
+      "value": {
+       "en": "Arming",
+       "it": "Inserimento"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Arming",
+    "it": "Inserimento"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "alarm",
+     "icon": "shield-check",
+     "status": {
+      "en": "Arming · 40 min ago",
+      "it": "Inserimento · 40 min fa"
+     },
+     "controls": []
+    }
+   ],
+   "page": {
+    "alarm": {
+     "activity": "arming",
+     "since": 1799997600000,
+     "codeRequired": false,
+     "modes": [
+      {
+       "current": false,
+       "label": {
+        "en": "Disarmed",
+        "it": "Disinserito"
+       },
+       "action": {
+        "id": "alarm.disarm",
+        "label": {
+         "en": "Disarm",
+         "it": "Disinserisci"
+        },
+        "icon": "shield-off",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "disarm",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "press"
+       }
+      },
+      {
+       "current": true,
+       "label": {
+        "en": "Home",
+        "it": "In casa"
+       },
+       "action": {
+        "id": "alarm.arm.home",
+        "label": {
+         "en": "Arm: Home",
+         "it": "Inserisci: In casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "home"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Away",
+        "it": "Fuori casa"
+       },
+       "action": {
+        "id": "alarm.arm.away",
+        "label": {
+         "en": "Arm: Away",
+         "it": "Inserisci: Fuori casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "away"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Night",
+        "it": "Notte"
+       },
+       "action": {
+        "id": "alarm.arm.night",
+        "label": {
+         "en": "Arm: Night",
+         "it": "Inserisci: Notte"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "night"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Vacation",
+        "it": "Vacanza"
+       },
+       "action": {
+        "id": "alarm.arm.vacation",
+        "label": {
+         "en": "Arm: Vacation",
+         "it": "Inserisci: Vacanza"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "vacation"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Custom",
+        "it": "Personalizzata"
+       },
+       "action": {
+        "id": "alarm.arm.custom_bypass",
+        "label": {
+         "en": "Arm: Custom",
+         "it": "Inserisci: Personalizzata"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "custom_bypass"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "facts",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "alarm",
+     "cap": "alarm-panel"
+    }
+   ]
+  },
+  "alarmTriggered": {
+   "deviceId": 9243,
+   "type": "alarm-panel",
+   "role": null,
+   "name": "Sample alarm",
+   "state": "alert",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "alarm",
+    "state": "triggered"
+   },
+   "look": {
+    "icon": "shield-alert",
+    "tone": "danger",
+    "background": "alert-wash",
+    "animation": "pulse"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "alert-wash",
+    "animation": "pulse"
+   },
+   "scene": {
+    "id": "alarm",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "danger"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "mode",
+      "label": {
+       "en": "Mode",
+       "it": "Modalità"
+      },
+      "value": {
+       "en": "Triggered",
+       "it": "Allarme in corso"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Triggered",
+    "it": "Allarme in corso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "alarm",
+     "icon": "shield-alert",
+     "status": {
+      "en": "Triggered · 40 min ago",
+      "it": "Allarme in corso · 40 min fa"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "alarm.disarm",
+        "label": {
+         "en": "Disarm",
+         "it": "Disinserisci"
+        },
+        "icon": "shield-off",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "disarm",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "alarm": {
+     "activity": "triggered",
+     "since": 1799997600000,
+     "codeRequired": false,
+     "modes": [
+      {
+       "current": false,
+       "label": {
+        "en": "Disarmed",
+        "it": "Disinserito"
+       },
+       "action": {
+        "id": "alarm.disarm",
+        "label": {
+         "en": "Disarm",
+         "it": "Disinserisci"
+        },
+        "icon": "shield-off",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "disarm",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "press"
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Home",
+        "it": "In casa"
+       },
+       "action": {
+        "id": "alarm.arm.home",
+        "label": {
+         "en": "Arm: Home",
+         "it": "Inserisci: In casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "home"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": true,
+       "label": {
+        "en": "Away",
+        "it": "Fuori casa"
+       },
+       "action": {
+        "id": "alarm.arm.away",
+        "label": {
+         "en": "Arm: Away",
+         "it": "Inserisci: Fuori casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "away"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Night",
+        "it": "Notte"
+       },
+       "action": {
+        "id": "alarm.arm.night",
+        "label": {
+         "en": "Arm: Night",
+         "it": "Inserisci: Notte"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "night"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Vacation",
+        "it": "Vacanza"
+       },
+       "action": {
+        "id": "alarm.arm.vacation",
+        "label": {
+         "en": "Arm: Vacation",
+         "it": "Inserisci: Vacanza"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "vacation"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Custom",
+        "it": "Personalizzata"
+       },
+       "action": {
+        "id": "alarm.arm.custom_bypass",
+        "label": {
+         "en": "Arm: Custom",
+         "it": "Inserisci: Personalizzata"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "custom_bypass"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "facts",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "alarm",
+     "cap": "alarm-panel"
+    }
+   ]
+  },
+  "alarmCode": {
+   "deviceId": 9244,
+   "type": "alarm-panel",
+   "role": null,
+   "name": "Sample alarm",
+   "state": "off",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "alarm",
+    "state": "disarmed"
+   },
+   "look": {
+    "icon": "shield-off",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "alarm",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "mode",
+      "label": {
+       "en": "Mode",
+       "it": "Modalità"
+      },
+      "value": {
+       "en": "Disarmed",
+       "it": "Disinserito"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Disarmed",
+    "it": "Disinserito"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "alarm",
+     "icon": "shield-off",
+     "status": {
+      "en": "Disarmed · 40 min ago",
+      "it": "Disinserito · 40 min fa"
+     },
+     "controls": []
+    }
+   ],
+   "page": {
+    "alarm": {
+     "activity": "disarmed",
+     "since": 1799997600000,
+     "codeRequired": true,
+     "modes": [
+      {
+       "current": true,
+       "label": {
+        "en": "Disarmed",
+        "it": "Disinserito"
+       },
+       "action": {
+        "id": "alarm.disarm",
+        "label": {
+         "en": "Disarm",
+         "it": "Disinserisci"
+        },
+        "icon": "shield-off",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "disarm",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "press"
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Home",
+        "it": "In casa"
+       },
+       "action": {
+        "id": "alarm.arm.home",
+        "label": {
+         "en": "Arm: Home",
+         "it": "Inserisci: In casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "home"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Away",
+        "it": "Fuori casa"
+       },
+       "action": {
+        "id": "alarm.arm.away",
+        "label": {
+         "en": "Arm: Away",
+         "it": "Inserisci: Fuori casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "away"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "facts",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "alarm",
+     "cap": "alarm-panel"
+    }
+   ]
+  },
+  "alarmArmedCode": {
+   "deviceId": 9245,
+   "type": "alarm-panel",
+   "role": null,
+   "name": "Sample alarm",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "alarm",
+    "state": "armed_home"
+   },
+   "look": {
+    "icon": "shield-check",
+    "tone": "success",
+    "background": "glow",
+    "animation": "none"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "alarm",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "mode",
+      "label": {
+       "en": "Mode",
+       "it": "Modalità"
+      },
+      "value": {
+       "en": "Armed home",
+       "it": "Inserito in casa"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Armed home",
+    "it": "Inserito in casa"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "alarm",
+     "icon": "shield-check",
+     "status": {
+      "en": "Armed home · 40 min ago",
+      "it": "Inserito in casa · 40 min fa"
+     },
+     "controls": []
+    }
+   ],
+   "page": {
+    "alarm": {
+     "activity": "armed",
+     "since": 1799997600000,
+     "codeRequired": true,
+     "modes": [
+      {
+       "current": false,
+       "label": {
+        "en": "Disarmed",
+        "it": "Disinserito"
+       },
+       "action": {
+        "id": "alarm.disarm",
+        "label": {
+         "en": "Disarm",
+         "it": "Disinserisci"
+        },
+        "icon": "shield-off",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "disarm",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "press"
+       }
+      },
+      {
+       "current": true,
+       "label": {
+        "en": "Home",
+        "it": "In casa"
+       },
+       "action": {
+        "id": "alarm.arm.home",
+        "label": {
+         "en": "Arm: Home",
+         "it": "Inserisci: In casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "home"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Away",
+        "it": "Fuori casa"
+       },
+       "action": {
+        "id": "alarm.arm.away",
+        "label": {
+         "en": "Arm: Away",
+         "it": "Inserisci: Fuori casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "away"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "facts",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "alarm",
+     "cap": "alarm-panel"
+    }
+   ]
+  },
+  "alarmUnknown": {
+   "deviceId": 9246,
+   "type": "alarm-panel",
+   "role": null,
+   "name": "Sample alarm",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "shield-check",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "alarm",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "alarm",
+     "icon": "shield-check",
+     "status": {
+      "en": "—",
+      "it": "—"
+     },
+     "controls": []
+    }
+   ],
+   "page": {
+    "alarm": {
+     "activity": "unknown",
+     "since": null,
+     "codeRequired": null,
+     "modes": [
+      {
+       "current": false,
+       "label": {
+        "en": "Disarmed",
+        "it": "Disinserito"
+       },
+       "action": {
+        "id": "alarm.disarm",
+        "label": {
+         "en": "Disarm",
+         "it": "Disinserisci"
+        },
+        "icon": "shield-off",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "disarm",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "press"
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Home",
+        "it": "In casa"
+       },
+       "action": {
+        "id": "alarm.arm.home",
+        "label": {
+         "en": "Arm: Home",
+         "it": "Inserisci: In casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "home"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Away",
+        "it": "Fuori casa"
+       },
+       "action": {
+        "id": "alarm.arm.away",
+        "label": {
+         "en": "Arm: Away",
+         "it": "Inserisci: Fuori casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "away"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Night",
+        "it": "Notte"
+       },
+       "action": {
+        "id": "alarm.arm.night",
+        "label": {
+         "en": "Arm: Night",
+         "it": "Inserisci: Notte"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "night"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "alarm",
+     "cap": "alarm-panel"
+    }
+   ]
+  },
+  "alarmOffline": {
+   "deviceId": 9247,
+   "type": "alarm-panel",
+   "role": null,
+   "name": "Sample alarm",
+   "state": "offline",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "alarm",
+    "state": "armed_home"
+   },
+   "look": {
+    "icon": "wifi-off",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "alarm",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "mode",
+      "label": {
+       "en": "Mode",
+       "it": "Modalità"
+      },
+      "value": {
+       "en": "Armed home",
+       "it": "Inserito in casa"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Offline",
+    "it": "Non raggiungibile"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "alarm",
+     "icon": "shield-check",
+     "status": {
+      "en": "Armed home · 40 min ago",
+      "it": "Inserito in casa · 40 min fa"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "alarm.disarm",
+        "label": {
+         "en": "Disarm",
+         "it": "Disinserisci"
+        },
+        "icon": "shield-off",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "disarm",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "alarm": {
+     "activity": "armed",
+     "since": 1799997600000,
+     "codeRequired": false,
+     "modes": [
+      {
+       "current": false,
+       "label": {
+        "en": "Disarmed",
+        "it": "Disinserito"
+       },
+       "action": {
+        "id": "alarm.disarm",
+        "label": {
+         "en": "Disarm",
+         "it": "Disinserisci"
+        },
+        "icon": "shield-off",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "disarm",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "press"
+       }
+      },
+      {
+       "current": true,
+       "label": {
+        "en": "Home",
+        "it": "In casa"
+       },
+       "action": {
+        "id": "alarm.arm.home",
+        "label": {
+         "en": "Arm: Home",
+         "it": "Inserisci: In casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "home"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Away",
+        "it": "Fuori casa"
+       },
+       "action": {
+        "id": "alarm.arm.away",
+        "label": {
+         "en": "Arm: Away",
+         "it": "Inserisci: Fuori casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "away"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Night",
+        "it": "Notte"
+       },
+       "action": {
+        "id": "alarm.arm.night",
+        "label": {
+         "en": "Arm: Night",
+         "it": "Inserisci: Notte"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "night"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Vacation",
+        "it": "Vacanza"
+       },
+       "action": {
+        "id": "alarm.arm.vacation",
+        "label": {
+         "en": "Arm: Vacation",
+         "it": "Inserisci: Vacanza"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "vacation"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Custom",
+        "it": "Personalizzata"
+       },
+       "action": {
+        "id": "alarm.arm.custom_bypass",
+        "label": {
+         "en": "Arm: Custom",
+         "it": "Inserisci: Personalizzata"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "custom_bypass"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "facts",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "alarm",
+     "cap": "alarm-panel"
+    }
+   ]
+  },
+  "alarmGated": {
+   "deviceId": 9248,
+   "type": "alarm-panel",
+   "role": null,
+   "name": "Sample alarm",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "alarm",
+    "state": "armed_home"
+   },
+   "look": {
+    "icon": "shield-check",
+    "tone": "success",
+    "background": "glow",
+    "animation": "none"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "alarm",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "mode",
+      "label": {
+       "en": "Mode",
+       "it": "Modalità"
+      },
+      "value": {
+       "en": "Armed home",
+       "it": "Inserito in casa"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Armed home",
+    "it": "Inserito in casa"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "alarm",
+     "icon": "shield-check",
+     "status": {
+      "en": "Armed home · 40 min ago",
+      "it": "Inserito in casa · 40 min fa"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "alarm.disarm",
+        "label": {
+         "en": "Disarm",
+         "it": "Disinserisci"
+        },
+        "icon": "shield-off",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "disarm",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "alarm": {
+     "activity": "armed",
+     "since": 1799997600000,
+     "codeRequired": false,
+     "modes": [
+      {
+       "current": false,
+       "label": {
+        "en": "Disarmed",
+        "it": "Disinserito"
+       },
+       "action": {
+        "id": "alarm.disarm",
+        "label": {
+         "en": "Disarm",
+         "it": "Disinserisci"
+        },
+        "icon": "shield-off",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "disarm",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "press"
+       }
+      },
+      {
+       "current": true,
+       "label": {
+        "en": "Home",
+        "it": "In casa"
+       },
+       "action": {
+        "id": "alarm.arm.home",
+        "label": {
+         "en": "Arm: Home",
+         "it": "Inserisci: In casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "home"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Away",
+        "it": "Fuori casa"
+       },
+       "action": {
+        "id": "alarm.arm.away",
+        "label": {
+         "en": "Arm: Away",
+         "it": "Inserisci: Fuori casa"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "away"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Night",
+        "it": "Notte"
+       },
+       "action": {
+        "id": "alarm.arm.night",
+        "label": {
+         "en": "Arm: Night",
+         "it": "Inserisci: Notte"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "night"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Vacation",
+        "it": "Vacanza"
+       },
+       "action": {
+        "id": "alarm.arm.vacation",
+        "label": {
+         "en": "Arm: Vacation",
+         "it": "Inserisci: Vacanza"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "vacation"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "current": false,
+       "label": {
+        "en": "Custom",
+        "it": "Personalizzata"
+       },
+       "action": {
+        "id": "alarm.arm.custom_bypass",
+        "label": {
+         "en": "Arm: Custom",
+         "it": "Inserisci: Personalizzata"
+        },
+        "icon": "shield-check",
+        "call": {
+         "cap": "alarm-panel",
+         "method": "arm",
+         "args": {
+          "mode": "custom_bypass"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   },
+   "gated": [
+    "page.alarm",
+    "alarm"
+   ],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "facts",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "alarm-panel"
+    },
+    {
+     "partId": "alarm",
+     "cap": "alarm-panel"
+    }
+   ]
+  },
   "media": {
    "deviceId": 9220,
    "type": "media-player",
@@ -27691,6 +30009,96 @@
     "kind": "boolean",
     "unit": null,
     "displayName": "isMuted",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9240": [
+   {
+    "key": "cap:alarm-panel.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9241": [
+   {
+    "key": "cap:alarm-panel.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9242": [
+   {
+    "key": "cap:alarm-panel.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9243": [
+   {
+    "key": "cap:alarm-panel.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9244": [
+   {
+    "key": "cap:alarm-panel.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9245": [
+   {
+    "key": "cap:alarm-panel.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9246": [
+   {
+    "key": "cap:alarm-panel.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9247": [
+   {
+    "key": "cap:alarm-panel.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9248": [
+   {
+    "key": "cap:alarm-panel.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
     "source": "cap",
     "values": null
    }

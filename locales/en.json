@@ -6376,6 +6376,9 @@
         "source": "Source",
         "repeatAll": "All",
         "repeatOne": "One"
+      },
+      "alarm": {
+        "code": "Panel code"
       }
     }
   },

@@ -7,7 +7,7 @@ import type { HeroAction, HeroCall, HeroControl, HeroModel, HeroRow, HeroText } 
 import { inCycle, statedAppliance, type ApplianceProgram } from './appliance-part.js'
 import { statedClimate } from './climate-part.js'
 import { statedMedia, type MediaPart } from './media-part.js'
-import { APPLIANCE_ROWS, MEDIA_ROWS, partKind } from './native-page.js'
+import { ALARM_ROW, APPLIANCE_ROWS, MEDIA_ROWS, partKind } from './native-page.js'
 import { statedControl, statedLight, statedLock, statedSavedPresets, type Reading } from './page-parts.js'
 import { DEFAULT_UNITS, type UnitPreference } from '../account/use-unit-preference.js'
 
@@ -221,6 +221,8 @@ export function withPageParts(model: HeroModel, word: Word, units: UnitPreferenc
       return applianceModel(model, text)
     case 'media':
       return mediaModel(model, text)
+    case 'alarm':
+      return { ...model, rows: model.rows.filter((row) => row.id !== ALARM_ROW) }
     default:
       return model
   }

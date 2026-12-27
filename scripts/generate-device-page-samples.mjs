@@ -150,7 +150,19 @@ const STILL = { currentMedia: null, position: null, duration: null, positionUpda
 const media = (deviceId, status, more = {}) =>
   sample(deviceId, 'media-player', 'Sample speaker', { caps: ['media-player'], features: MEDIA_FEATURES, slices: status === null ? {} : { 'media-player': { ...PLAYS, ...status } }, ...more })
 
+const alarm = (deviceId, status, more = {}) =>
+  sample(deviceId, 'alarm-panel', 'Sample alarm', { caps: ['alarm-panel'], slices: status === null ? {} : { 'alarm-panel': { state: 'disarmed', targetMode: null, availableModes: ['home', 'away', 'night', 'vacation', 'custom_bypass'], codeRequired: false, lastChangedAt: ago, ...status } }, ...more })
+
 const samples = {
+  alarm: alarm(9240, {}),
+  alarmArmed: alarm(9241, { state: 'armed_away' }),
+  alarmArming: alarm(9242, { state: 'arming', targetMode: 'home' }),
+  alarmTriggered: alarm(9243, { state: 'triggered', targetMode: 'away' }),
+  alarmCode: alarm(9244, { codeRequired: true, availableModes: ['home', 'away'] }),
+  alarmArmedCode: alarm(9245, { state: 'armed_home', codeRequired: true, availableModes: ['home', 'away'] }),
+  alarmUnknown: alarm(9246, null),
+  alarmOffline: alarm(9247, { state: 'armed_home' }, { online: false }),
+  alarmGated: alarm(9248, { state: 'armed_home' }, READ_ONLY),
   media: media(9220, {}),
   mediaPaused: media(9221, { state: 'paused' }),
   mediaOff: media(9222, { state: 'off', ...STILL }),

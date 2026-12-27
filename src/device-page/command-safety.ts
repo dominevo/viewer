@@ -46,6 +46,8 @@ export function commandRule(device: CommandedDevice, call: CommandedCall): Comma
   if (cap === 'vacuum-control' && method === 'stop') return 'ask'
   // The cycle is lost: it starts again from the beginning.
   if (cap === 'dishwasher' && method === 'stop') return 'ask'
+  // Whatever leaves the house unwatched, or arms it with an opening left out, asks; arming alone does not.
+  if (cap === 'alarm-panel') return method === 'arm' ? 'run' : 'ask'
   // Cuts the power of whatever is plugged in.
   if (cap === 'switch' && method === 'powerCycle') return 'ask'
   // Locking is the one command of a lock that lets nobody in.

@@ -13,6 +13,7 @@ import { heroText, type HeroLocale } from '../hero/hero-view.js'
 import { levelText, optionLabel, withUnit } from './adjust-model.js'
 import { statedAppliance, type AppliancePart } from './appliance-part.js'
 import { statedClimate, type ClimatePart } from './climate-part.js'
+import { statedAlarm, type AlarmPart } from './alarm-part.js'
 import { statedMedia, type MediaPart } from './media-part.js'
 import { commandRule } from './command-safety.js'
 import { partKind, ROW_LABEL_KEYS, type PartKind } from './native-page.js'
@@ -119,6 +120,8 @@ export interface PageView {
   readonly siren: SirenView | null
   readonly climate: ClimateView | null
   readonly seek: SeekView | null
+  /** `null` also for a person who may not command it. */
+  readonly alarm: AlarmPart | null
   readonly values: readonly ValueRow[]
 }
 
@@ -141,12 +144,14 @@ const MEASURE_LABEL_KEYS: Readonly<Record<string, string>> = {
 const KIND_SAYS: Readonly<Partial<Record<PartKind, readonly string[]>>> = {
   lock: ['lock.state', 'since'],
   fan: ['fan.oscillation'],
+  alarm: ['mode', 'since'],
 }
 /** The facts of the hub's status line that such a page says in full further down, or beside the headline. */
 const KIND_SAYS_FACTS: Readonly<Partial<Record<PartKind, readonly string[]>>> = {
   light: ['level', 'reading'],
   fan: ['speed', 'temperature', 'humidity'],
   control: ['since'],
+  alarm: ['since'],
   media: ['source', 'volume', 'progress'],
 }
 /** A lamp and a fan are on or off by their switch, whatever else they report: a fan that is off still has a speed. */
@@ -327,7 +332,7 @@ function headlineSinceOf(model: HeroModel, lead: HeroMeasurement | null): PageVi
     return at === null ? null : { at, kind: 'changed' }
   }
   if (lead === null) {
-    const at = partKind(model) === 'appliance' ? (appliancePartOf(model)?.since ?? null) : partKind(model) === 'media' ? (mediaPartOf(model)?.since ?? null) : statedSince(model)
+    const at = partKind(model) === 'appliance' ? (appliancePartOf(model)?.since ?? null) : partKind(model) === 'media' ? (mediaPartOf(model)?.since ?? null) : partKind(model) === 'alarm' ? (statedAlarm(model)?.since ?? null) : statedSince(model)
     return at === null ? null : { at, kind: 'changed' }
   }
   return lead.since === null ? null : { at: lead.since, kind: lead.sinceKind }
@@ -514,6 +519,7 @@ export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords =
     axes,
     siren: sirenOf(model),
     climate: climateOf(model, rows),
+    alarm: kind === 'alarm' && !model.gated.includes('page.alarm') ? (statedAlarm(model) ?? null) : null,
     seek: model.state === 'offline' ? null : seekOf(model, rows),
     values: [...doorValue(model, word), ...valveValue(model), ...applianceValues(model, rows), ...mediaValues(model, rows, locale), ...valuesOf(model, rows, lead, [headline, subline], locale)],
   }
