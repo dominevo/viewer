@@ -57,6 +57,15 @@ export interface RecordedChannelLike {
 }
 
 /** Where the pointer was asked to go while the channel negotiated. */
+export interface HeldClip {
+  readonly kind: 'clip'
+  readonly deviceId: number
+  readonly clipId: string
+  readonly provider: string
+  readonly offsetMs: number
+  readonly profile?: string
+}
+
 export type HeldIntent =
   | {
       readonly kind: 'play'
@@ -64,14 +73,7 @@ export type HeldIntent =
       readonly epochMs: number
       readonly profile: string
     }
-  | {
-      readonly kind: 'clip'
-      readonly deviceId: number
-      readonly clipId: string
-      readonly provider: string
-      readonly offsetMs: number
-      readonly profile?: string
-    }
+  | HeldClip
 
 /**
  * A recorded pointer move asked for while the channel was still NEGOTIATING —
@@ -389,6 +391,8 @@ export class RecordedTrackSession {
    * exists so the decision is made ONCE, here, for every pointer verb.
    */
   private clipId: string | null = null
+  /** The clip this connection asked the hub for and that nothing has replaced: neither another ask nor the hub's error. */
+  private askedClip: HeldClip | null = null
   private readonly onMessage = (ev: { data: unknown }): void => {
     if (this.disposed) return
     if (typeof ev.data !== 'string') return
@@ -507,6 +511,7 @@ export class RecordedTrackSession {
     }
     if (msg.t === 'state' && isRecordedTrackState(msg.state)) {
       this.lastState = msg.state
+      if (msg.state === 'error') this.askedClip = null
       if (msg.state === 'live') this.stopStatsSampler()
       if (msg.state === 'playing' || msg.state === 'paused') {
         this.maybeArmPlaybackUpgrade()
@@ -810,6 +815,7 @@ export class RecordedTrackSession {
     // The recorder takes the pointer back — the server's `leaveClip` is on
     // this same message, so the mirror moves with it.
     this.clipId = null
+    this.askedClip = null
     // A reconnect is in flight (the app came back to the foreground, the
     // network changed): this connection's channel is still negotiating. The
     // position is HELD for its open edge — refusing it here reported a dead
@@ -860,15 +866,15 @@ export class RecordedTrackSession {
     // newest intent is where the pointer goes. The page's own retry slot
     // (`pendingClipRef`) asserted AFTER the session's flush, so an older clip
     // overwrote a newer position.
+    const clip: HeldClip = {
+      kind: 'clip',
+      deviceId,
+      clipId,
+      provider,
+      offsetMs,
+      ...(profile === undefined ? {} : { profile }),
+    }
     if (this.negotiating()) {
-      const clip: HeldIntent = {
-        kind: 'clip',
-        deviceId,
-        clipId,
-        provider,
-        offsetMs,
-        ...(profile === undefined ? {} : { profile }),
-      }
       this.hold({ intent: clip, rate: this.held?.rate ?? null })
       return true
     }
@@ -887,8 +893,23 @@ export class RecordedTrackSession {
     })
     // Mirror only what reached the wire: a refused send leaves the pointer
     // where it was, on the server and here.
-    if (sent) this.clipId = clipId
+    if (sent) {
+      this.clipId = clipId
+      this.askedClip = clip
+    }
     return sent
+  }
+
+  /** This connection has the clip already: asked for, or held for the open edge. Where in the file is not compared. */
+  hasClip(deviceId: number, clipId: string, provider: string, profile?: string): boolean {
+    const clip = this.held?.intent?.kind === 'clip' ? this.held.intent : this.askedClip
+    return (
+      clip !== null &&
+      clip.deviceId === deviceId &&
+      clip.clipId === clipId &&
+      clip.provider === provider &&
+      clip.profile === profile
+    )
   }
 
   /**
@@ -1041,6 +1062,7 @@ export class RecordedTrackSession {
       this.deps.onLog?.('scrub:push-golive', { clipId: this.clipId })
       // One dispatch leaves the clip and forgets it (D570), server and mirror.
       this.clipId = null
+      this.askedClip = null
       this.stopStatsSampler()
     }
     this.end()

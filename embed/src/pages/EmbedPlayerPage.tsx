@@ -153,6 +153,9 @@ declare global {
         provider: string,
         offsetMs: number,
         profile?: string,
+        // The host makes sure of the clip it holds, which is not a tap: said to the hub only if this connection has
+        // not said it. The host cannot know: the page opens on its clip by itself, before or after the picture plays.
+        onlyIfMissing?: boolean,
       ) => void
       seek: (epochMs: number, stepId?: string) => void
       // `dragId` names the scrub gesture this call belongs to (optional — see
@@ -792,7 +795,7 @@ function EmbedPlayer({
           current.playRecorded(devId, epochMs, profile),
         )
       },
-      playClip: (devId, clipId, provider, offsetMs, profile) => {
+      playClip: (devId, clipId, provider, offsetMs, profile, onlyIfMissing) => {
         // Every outcome of this call is reported, including the two that used
         // to be silent. A clip that does not play is the operator's report of
         // 2026-09-21, and the app could not tell whether the command had even
@@ -824,6 +827,15 @@ function EmbedPlayer({
           msg: 'playClip arrived',
           data: { deviceId: devId, clipId: clipId.slice(0, 120), provider, offsetMs, profile: profile ?? null },
         })
+        if (onlyIfMissing === true && session()?.hasClip(devId, clipId, provider, profile) === true) {
+          emitHost({
+            type: 'log',
+            scope: 'clip:play',
+            msg: 'playClip not repeated: this connection has the clip',
+            data: { deviceId: devId, clipId: clipId.slice(0, 120) },
+          })
+          return
+        }
         const sent = withSession('playClip', (current) =>
           current.playClip(devId, clipId, provider, offsetMs, profile),
         )

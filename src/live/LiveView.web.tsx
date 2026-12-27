@@ -375,7 +375,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       // in the `{type:'embed-command', command}` envelope the embed accepts.
       playRecorded: (epochMs: number, profile: string): void =>
         postCommand(playbackCommandToMessage({ kind: 'playRecorded', deviceId, epochMs, profile })),
-      playClip: (clipId: string, provider: string, offsetMs: number, profile?: string): void =>
+      playClip: (clipId: string, provider: string, offsetMs: number, profile?: string, onlyIfMissing = false): void =>
         postCommand(
           playbackCommandToMessage({
             kind: 'playClip',
@@ -384,6 +384,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
             provider,
             offsetMs,
             ...(profile === undefined ? {} : { profile }),
+            ...(onlyIfMissing ? { onlyIfMissing } : {}),
           }),
         ),
       seek: (epochMs: number, stepId?: string): void =>

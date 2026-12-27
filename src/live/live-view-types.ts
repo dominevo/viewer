@@ -224,8 +224,11 @@ export interface LiveViewHandle {
    * `profile` only when the operator's row picked one: a stored file has no
    * broker session to resolve an adaptive tier against, so absent means the
    * provider's own default rather than a tier this side invented.
+   *
+   * `onlyIfMissing`: not a person's tap but this side making sure. The page, which may have been opened on this very
+   * clip, says it to the hub only if the connection it has now has not heard it (planning#1368).
    */
-  playClip(clipId: string, provider: string, offsetMs: number, profile?: string): void
+  playClip(clipId: string, provider: string, offsetMs: number, profile?: string, onlyIfMissing?: boolean): void
   /** Seek recorded playback to `epochMs`. `stepId` names the ±jog press that
    *  caused it (`lib/step-trace.ts`) so the page logs under that id. */
   seek(epochMs: number, stepId?: string): void

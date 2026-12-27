@@ -12,6 +12,7 @@ import {
   host,
   HUB,
   installBrowser,
+  newestPeer,
   openPage,
   playing,
   removeBrowser,
@@ -90,5 +91,93 @@ describe('a page opened on a clip', () => {
     const sent = moves(await playing())
     expect(sent.filter((m) => JSON.stringify(m).includes('file-1'))).toEqual([])
     if (expected.t === 'playClip') expect(sent).toMatchObject([expected])
+  })
+
+  describe('the host repeats the clip, "if it is not there"', () => {
+    const repeat = (clipId = 'file-1'): void => act(() => page().playClip(7, clipId, 'recorder', 0, 'mid', true))
+    /** The connection is up and its picture plays; the control channel is still opening. */
+    const connected = async (): Promise<FakeChannel> => {
+      await settle()
+      const peer = newestPeer()
+      await act(async () => peer.connect())
+      const [channel] = peer.channels
+      if (channel === undefined) throw new Error('no control channel')
+      return channel
+    }
+    const opens = async (channel: FakeChannel): Promise<void> => {
+      act(() => channel.open())
+      await settle()
+    }
+    const clipIds = (channel: FakeChannel): unknown[] => moves(channel).map((m) => Reflect.get(Object(m), 'clipId'))
+
+    it('after the channel opened: said once', async () => {
+      await openPage(onClip(7))
+      const channel = await playing()
+      repeat()
+      expect(clipIds(channel)).toEqual(['file-1'])
+    })
+
+    it('before the channel opened: said once', async () => {
+      await openPage(onClip(7))
+      const channel = await connected()
+      repeat()
+      await opens(channel)
+      expect(clipIds(channel)).toEqual(['file-1'])
+    })
+
+    it('before the channel opened, and moved inside the clip since: the place is kept', async () => {
+      await openPage(onClip(7))
+      const channel = await connected()
+      act(() => page().seek(12_000))
+      repeat()
+      await opens(channel)
+      expect(moves(channel)).toMatchObject([{ t: 'playClip', clipId: 'file-1', offsetMs: 12_000 }])
+    })
+
+    it('the channel never opened: said once, on the next one', async () => {
+      await openPage(onClip(7))
+      const lost = await connected()
+      act(() => page().reconnect())
+      const channel = await connected()
+      expect(channel).not.toBe(lost)
+      await opens(channel)
+      repeat()
+      expect([clipIds(lost), clipIds(channel)]).toEqual([[], ['file-1']])
+    })
+
+    it('a new channel has not heard it: said once there', async () => {
+      await openPage(onClip(7))
+      await playing()
+      act(() => page().reconnect())
+      const channel = await playing()
+      expect(clipIds(channel)).toEqual([])
+      repeat()
+      repeat()
+      expect(clipIds(channel)).toEqual(['file-1'])
+    })
+
+    it('the hub could not open it: said again', async () => {
+      await openPage(onClip(7))
+      const channel = await playing()
+      act(() => channel.hubSays({ t: 'state', state: 'error' }))
+      repeat()
+      expect(clipIds(channel)).toEqual(['file-1', 'file-1'])
+    })
+
+    it('another clip, or a page that went live since: said', async () => {
+      await openPage(onClip(7))
+      const channel = await playing()
+      repeat('file-2')
+      act(() => page().goLive())
+      repeat('file-2')
+      expect(clipIds(channel)).toEqual(['file-1', 'file-2', 'file-2'])
+    })
+
+    it('a tap on the same clip starts it again', async () => {
+      await openPage(onClip(7))
+      const channel = await playing()
+      act(() => page().playClip(7, 'file-1', 'recorder', 0, 'mid'))
+      expect(clipIds(channel)).toEqual(['file-1', 'file-1'])
+    })
   })
 })

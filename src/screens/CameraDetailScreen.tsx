@@ -848,7 +848,13 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // prop they reach.
   const clipStagePorts = useMemo<ClipStagePorts>(
     () => ({
-      playClip: (clipId: string, provider: string, offsetMs: number, profile?: string): boolean => {
+      playClip: (
+        clipId: string,
+        provider: string,
+        offsetMs: number,
+        profile?: string,
+        onlyIfMissing?: boolean,
+      ): boolean => {
         // The second silent hop: `liveRef` is null whenever the player is not
         // mounted — a battery camera held, a screen still warming — and `?.`
         // dropped the command with nothing to read.
@@ -876,7 +882,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
           setEmbedInitialClip({ clipId, provider, ...(profile === undefined ? {} : { profile }) })
           return false
         }
-        player.playClip(clipId, provider, offsetMs, profile)
+        player.playClip(clipId, provider, offsetMs, profile, onlyIfMissing)
         return true
       },
       // Written by whoever SENT, which is the whole point: this record had one
@@ -1022,7 +1028,9 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     // The hook re-sends exactly what it sent the first time — the FILE id, the
     // provider and the profile. The stage knows which clip the operator
     // picked; only the hook knows what was dispatched for it.
-    clipStage.replay()
+    // "Only if missing": a page opened on this clip has said it to the hub itself, before or after this moment, and a
+    // second one makes the hub start the file again.
+    clipStage.ensure()
   }, [clipHoldingFrame, playerStatus.state, clipStage])
   /** The held clip's own start, for every label around the picture. */
   const clipEpochOnFrame = clipStartOnFrame(frameClips, clipStage.stage)

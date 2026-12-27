@@ -38,6 +38,15 @@ describe('playbackCommandToScript', () => {
     ).not.toHaveProperty('profile')
   })
 
+  it('says "only if it is not there" on BOTH serialisations, with and without a profile', () => {
+    const repeated = {
+      kind: 'playClip', deviceId: 7, clipId: 'c', provider: 'p', offsetMs: 0, onlyIfMissing: true,
+    } as const
+    expect(playbackCommandToScript(repeated)).toContain('playClip(7,"c","p",0,undefined,true)')
+    expect(playbackCommandToScript({ ...repeated, profile: 'mid' })).toContain('playClip(7,"c","p",0,"mid",true)')
+    expect(playbackCommandToMessage(repeated)).toMatchObject({ onlyIfMissing: true })
+  })
+
   it('QUOTES the clip id, which carries colons and base64 padding', () => {
     // A real one: `native:reolink:onboard:0:L21udC9zZGEv…`. Unquoted it is a
     // syntax error in the injected script and the tap dies silently.

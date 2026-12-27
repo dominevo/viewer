@@ -799,12 +799,12 @@ go();})(); true;`
       },
       playRecorded: (epochMs: number, profile: string): void =>
         inject({ kind: 'playRecorded', deviceId, epochMs, profile }),
-      playClip: (clipId: string, provider: string, offsetMs: number, profile?: string): void => {
+      playClip: (clipId: string, provider: string, offsetMs: number, profile?: string, onlyIfMissing = false): void => {
         // The last app-side hop before the page. The embed reports its own
         // side (`clip:play`); this line is what tells the two apart when the
         // command is injected and nothing answers — which is the case the
         // operator has been hitting.
-        log.info('clips', 'open: inject', { deviceId, clipId, provider, offsetMs, profile: profile ?? null })
+        log.info('clips', 'open: inject', { deviceId, clipId, provider, offsetMs, profile: profile ?? null, onlyIfMissing })
         inject({
           kind: 'playClip',
           deviceId,
@@ -812,6 +812,7 @@ go();})(); true;`
           provider,
           offsetMs,
           ...(profile === undefined ? {} : { profile }),
+          ...(onlyIfMissing ? { onlyIfMissing } : {}),
         })
       },
       seek: (epochMs: number, stepId?: string): void =>

@@ -99,7 +99,7 @@ describe('CameraDetailScreen runs the re-assertion', () => {
     // Not `clipStagePorts.playClip(...)` with arguments rebuilt at the call
     // site: the file id is not the row's clipId for a twin, and a second place
     // deciding the provider is what D554 exists to prevent.
-    expect(src).toContain('clipStage.replay()')
+    expect(src).toContain('clipStage.ensure()')
   })
 
   it('records a send from the PORT, so the tap is not re-sent by the effect', () => {
