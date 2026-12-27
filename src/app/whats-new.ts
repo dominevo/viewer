@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.241',
+    date: '2026-12-27',
+    notes: {
+      en: [
+        'The phone’s location permission alone decides when the position is sent: with "Always", also with the app closed.',
+        'Settings, This device: one row says what the phone allows and opens its settings.',
+        'If you had turned the position off here, the app asks you once before sending it.',
+      ],
+      it: [
+        'Quando inviare la posizione lo decide solo il permesso del telefono: con «Sempre», anche ad app chiusa.',
+        'Impostazioni, Questo dispositivo: una riga dice cosa consente il telefono e apre le sue impostazioni.',
+        'Se qui avevi spento la posizione, l’app te lo chiede una volta prima di inviarla.',
+      ],
+    },
+  },
+  {
     version: '0.1.240',
     date: '2026-12-27',
     notes: {
