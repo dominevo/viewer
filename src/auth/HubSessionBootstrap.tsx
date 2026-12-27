@@ -26,6 +26,8 @@ import { useTheme } from '../theme/theme-provider.js'
 import { log } from '../lib/logger.js'
 import { isAdminFrame } from '../shell/admin-frame.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
+import { hubCookieUsable } from './browser-sign-out.js'
+import type { HubAuthOutcome } from './hub-auth-wire.js'
 import {
   buildHubLoginUrl,
   exchangeHubSession,
@@ -175,7 +177,10 @@ export function HubSessionBootstrap({ fallback }: HubSessionBootstrapProps) {
     let cancelled = false
     void (async () => {
       const origin = window.location.origin
-      const outcome = await exchangeHubSession(origin)
+      // The cookie of a session that was signed out never signs in again (`browser-sign-out.ts`).
+      const outcome: HubAuthOutcome = (await hubCookieUsable(origin))
+        ? await exchangeHubSession(origin)
+        : { status: 'error', message: 'The cookie of a signed-out session is not cleared yet' } // i18n-ok: never shown
       if (cancelled) return
       if (outcome.status === 'ok') {
         setBounced(false)

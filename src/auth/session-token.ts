@@ -83,6 +83,11 @@ export function usernameOf(token: string): string | null {
   return textClaimOf(token, 'username')
 }
 
+/** The hub session a token belongs to, the same through every renewal; `null` when it names none. */
+export function sessionIdOf(token: string): string | null {
+  return textClaimOf(token, 'sid')
+}
+
 /** Are both tokens PROVEN to be the same user's? A token that names nobody proves nothing. */
 export function isSameTokenUser(a: string | null, b: string): boolean {
   const user = a === null ? null : userIdOf(a)

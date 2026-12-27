@@ -5,7 +5,9 @@
  * The viewer writes the admin's access-token key only when the origin holds
  * none, and remembers WHICH token it wrote. Sign-out removes the key only
  * while it still holds that token: a session the admin UI signed in on its
- * own (or refreshed since) belongs to the admin and is left alone.
+ * own (or refreshed since) belongs to the admin and is left alone. An EXPLICIT
+ * sign-out of the hub that serves the page ends that one too
+ * (`auth/browser-sign-out.ts`).
  */
 import { ADMIN_ACCESS_TOKEN_KEY } from './device-embed-url.js'
 
