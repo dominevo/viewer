@@ -27,6 +27,7 @@ import { useAppStore } from './app-store.js'
 import { effectiveAppId, isOnRoute, isShellScreenPath, launchRestoreRoute } from './native-route.js'
 import { applyServerChange } from './server-transition.js'
 import { ServerSwitchLoader } from './ServerSwitchLoader.js'
+import { usePlaceKeeper } from './use-place-session.js'
 
 export function AppHost(): React.JSX.Element {
   const { colors } = useTheme()
@@ -52,6 +53,9 @@ export function AppHost(): React.JSX.Element {
   const active = useAppStore((s) => s.active)
   const carried = useAppStore((s) => s.carried)
   const lastAppByServer = useAppStore((s) => s.lastAppByServer)
+
+  // Where the person was in each app is read now, before the launch has picked the app that needs it.
+  usePlaceKeeper()
 
   // Idempotent: `prefs-warmup` already started it before the first render.
   useEffect(() => {

@@ -1,0 +1,272 @@
+// i18n-ok-file: diagnostic messages for the log, never shown
+/**
+ * place-memory — where a person was in each app, kept on this device across an app switch, a server switch, a
+ * restart and an app update (planning#1685). The rules are `place-model.ts`; this file holds the copies.
+ *
+ * One document per hub, stamped with the person it belongs to (as `data/app-list-cache.ts`): somebody else's is never
+ * read, and {@link PlaceMemory.forget} removes it with the rest of his data. A session is one sign-in to one hub, and
+ * every read and write goes through it, so a screen still mounted from the session before cannot write into the next.
+ * A token that names nobody keeps its places in memory only.
+ */
+import AsyncStorage from '@react-native-async-storage/async-storage'
+
+import { userIdOf } from '../auth/session-token.js'
+import type { KvStore } from '../connection/server-store.js'
+import { log } from '../lib/logger.js'
+import { pruneRoutes, type StoredState } from '../plugins/plugin-nav-memory.js'
+import { scopedStorageKey } from '../store/server-scope.js'
+import { boundPlaces, MAX_FAILED_OPENINGS, MAX_PLAYING_NAMES, NO_PLACES, parsePlaces, serializePlaces, storableNavState, type FramePlaceEntry, type NavPlaceEntry, type PlacesDoc } from './place-model.js'
+
+export const APP_PLACES_STORAGE_KEY = 'dominevo.v2.app-places'
+/** How long a move waits for the next one before it is written. */
+export const PLACES_WRITE_DELAY_MS = 400
+/** The longest an app waits for the stored places: past it, it opens at its start. */
+export const PLACES_READ_WAIT_MS = 500
+
+/** The remembered page of one framed app. */
+export interface FrameMemory {
+  /** The page to open on; `null` when there is none, or when opening on it kept failing (it is dropped then). */
+  readonly recall: () => string | null
+  readonly remember: (path: string) => void
+  readonly forget: () => void
+  /** The app is being opened on the remembered page: counted, and on disk at once, until {@link opened}. */
+  readonly opening: () => void
+  /** It works, or the person left before it could tell. */
+  readonly opened: () => void
+}
+
+/** The remembered navigation state of one native app. */
+export interface NavMemory {
+  readonly recall: () => StoredState | undefined
+  readonly remember: (state: StoredState | undefined) => void
+  /** The route must not come back by itself. */
+  readonly markNonRestorable: (routeKey: string, routeName: string) => void
+  readonly forget: () => void
+  readonly opening: () => void
+  readonly opened: () => void
+}
+
+export interface PlaceSession {
+  /** Resolves once the stored places are read, or after {@link PLACES_READ_WAIT_MS}. Never rejects. */
+  readonly ready: () => Promise<void>
+  readonly frame: (appId: string) => FrameMemory
+  readonly nav: (addonId: string, appId: string) => NavMemory
+}
+
+interface LiveNav {
+  readonly state: StoredState | undefined
+  readonly marked: ReadonlySet<string>
+}
+
+interface Held extends PlaceSession {
+  readonly serverId: string
+  readonly flush: () => Promise<void>
+  /** Nothing is read from or written by this session any more. */
+  readonly close: () => void
+}
+
+export interface PlaceMemory {
+  /** The session of `token` on `serverId`; the same one for the same pair. `null` when nobody is signed in. */
+  readonly session: (serverId: string | null, token: string | null) => PlaceSession | null
+  /** Write what still waits: the app may be ended after this. */
+  readonly flush: () => Promise<void>
+  /** The person who used `serverId` here has left it. */
+  readonly forget: (serverId: string) => Promise<void>
+}
+
+const without = <T>(entries: Readonly<Record<string, T>>, key: string): Readonly<Record<string, T>> =>
+  Object.fromEntries(Object.entries(entries).filter(([at]) => at !== key))
+
+const reason = (e: unknown): { readonly error: string } => ({ error: e instanceof Error ? e.message : String(e) })
+
+export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): PlaceMemory {
+  const sessions = new Map<string, Held>()
+  /** One line of storage work per hub: a removal is never overtaken by a write that started before it. */
+  const lines = new Map<string, Promise<unknown>>()
+
+  function inLine<T>(serverId: string, work: () => Promise<T>): Promise<T> {
+    const run = (lines.get(serverId) ?? Promise.resolve()).then(work, work)
+    lines.set(serverId, run.catch(() => undefined))
+    return run
+  }
+
+  function open(serverId: string, userId: string | null): Held {
+    const key = scopedStorageKey(APP_PLACES_STORAGE_KEY, serverId)
+    let doc: PlacesDoc = NO_PLACES
+    let closed = false
+    let loaded = userId === null
+    let dirty = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // Moved or dropped before the read landed: what is on disk for them is older.
+    const touched = new Set<string>()
+    const live = new Map<string, LiveNav>()
+
+    const write = async (): Promise<void> => {
+      clearTimeout(timer)
+      timer = undefined
+      if (!dirty || !loaded || closed || userId === null) return
+      dirty = false
+      const text = serializePlaces(doc, userId)
+      try {
+        await inLine(serverId, async () => {
+          if (!closed) await kv.setItem(key, text)
+        })
+      } catch (e) {
+        log.warn('apps', 'where the person was could not be saved', reason(e))
+      }
+    }
+
+    const read = async (user: string): Promise<void> => {
+      let stored: PlacesDoc = NO_PLACES
+      try {
+        stored = parsePlaces(await inLine(serverId, () => kv.getItem(key)), user)
+      } catch (e) {
+        log.warn('apps', 'where the person was could not be read', reason(e))
+      }
+      if (closed) return
+      const older = <T>(kind: string, entries: Readonly<Record<string, T>>): Readonly<Record<string, T>> =>
+        Object.fromEntries(Object.entries(entries).filter(([at]) => !touched.has(`${kind}:${at}`)))
+      doc = { frames: { ...older('frame', stored.frames), ...doc.frames }, navs: { ...older('nav', stored.navs), ...doc.navs } }
+      loaded = true
+      if (dirty) void write()
+    }
+    const reading = userId === null ? Promise.resolve() : read(userId)
+
+    const change = (next: PlacesDoc, at: string, soon: boolean): void => {
+      if (closed) return
+      doc = next
+      if (!loaded) touched.add(at)
+      dirty = true
+      if (soon) void write()
+      else timer ??= setTimeout(() => void write(), PLACES_WRITE_DELAY_MS)
+    }
+
+    const frame = (appId: string): FrameMemory => {
+      const at = `frame:${appId}`
+      const held = (): FramePlaceEntry | undefined => (closed ? undefined : doc.frames[appId])
+      const put = (entry: FramePlaceEntry, soon: boolean): void => change({ ...doc, frames: boundPlaces({ ...doc.frames, [appId]: entry }) }, at, soon)
+      const forget = (): void => {
+        if (!loaded || held() !== undefined) change({ ...doc, frames: without(doc.frames, appId) }, at, true)
+      }
+      const tried = (tries: number): void => {
+        const entry = held()
+        if (entry !== undefined && entry.tries !== tries) put({ ...entry, tries }, true)
+      }
+      return {
+        recall: () => {
+          const entry = held()
+          if (entry === undefined) return null
+          if (entry.tries < MAX_FAILED_OPENINGS) return entry.path
+          log.warn('apps', 'the remembered page did not open; starting at the root', { appId, tries: entry.tries })
+          forget()
+          return null
+        },
+        remember: (path) => {
+          const entry = held()
+          if (entry?.path !== path || entry.tries !== 0) put({ path, tries: 0, at: now() }, false)
+        },
+        forget,
+        opening: () => tried((held()?.tries ?? 0) + 1),
+        opened: () => tried(0),
+      }
+    }
+
+    const nav = (addonId: string, appId: string): NavMemory => {
+      const id = `${addonId}|${appId}`
+      const at = `nav:${id}`
+      const held = (): NavPlaceEntry | undefined => (closed ? undefined : doc.navs[id])
+      const put = (entry: NavPlaceEntry, soon: boolean): void => change({ ...doc, navs: boundPlaces({ ...doc.navs, [id]: entry }) }, at, soon)
+      /** The disk copy follows the live one: without the routes that said no, by key and by the names learnt so far. */
+      const keep = (next: LiveNav, playing: readonly string[], soon: boolean): void => {
+        if (closed) return
+        live.set(id, next)
+        const allowed = next.state === undefined ? undefined : pruneRoutes(next.state, next.marked)
+        put({ state: allowed === undefined ? undefined : storableNavState(allowed, new Set(playing)), playing, tries: 0, at: now() }, soon)
+      }
+      const forget = (): void => {
+        if (!closed) keep({ state: undefined, marked: new Set() }, held()?.playing ?? [], true)
+      }
+      const tried = (tries: number): void => {
+        const entry = held()
+        if (entry !== undefined && entry.tries !== tries) put({ ...entry, tries }, true)
+      }
+      return {
+        recall: () => {
+          const entry = held()
+          if (entry === undefined) return undefined
+          if (entry.tries >= MAX_FAILED_OPENINGS) {
+            log.warn('plugin', 'the remembered place did not open; starting fresh', { appId, tries: entry.tries })
+            forget()
+            return undefined
+          }
+          const here = live.get(id)
+          if (here === undefined) return entry.state
+          return here.state === undefined ? undefined : pruneRoutes(here.state, here.marked)
+        },
+        remember: (state) => keep({ state, marked: live.get(id)?.marked ?? new Set() }, held()?.playing ?? [], false),
+        markNonRestorable: (routeKey, routeName) => {
+          const here = live.get(id)
+          const playing = held()?.playing ?? []
+          const names = playing.includes(routeName) ? playing : [...playing, routeName].slice(-MAX_PLAYING_NAMES)
+          // At once: the app may be ended while this route plays.
+          keep({ state: here === undefined ? held()?.state : here.state, marked: new Set([...(here?.marked ?? []), routeKey]) }, names, true)
+        },
+        forget,
+        opening: () => tried((held()?.tries ?? 0) + 1),
+        opened: () => tried(0),
+      }
+    }
+
+    return {
+      serverId,
+      ready: () => {
+        if (loaded) return Promise.resolve()
+        let wait: ReturnType<typeof setTimeout> | undefined
+        const late = new Promise<void>((resolve) => {
+          wait = setTimeout(resolve, PLACES_READ_WAIT_MS)
+        })
+        return Promise.race([reading, late]).finally(() => clearTimeout(wait))
+      },
+      frame,
+      nav,
+      flush: write,
+      close: () => {
+        closed = true
+        clearTimeout(timer)
+        live.clear()
+        doc = NO_PLACES
+      },
+    }
+  }
+
+  const on = (serverId: string): readonly Held[] => [...sessions.values()].filter((held) => held.serverId === serverId)
+
+  return {
+    session: (serverId, token) => {
+      if (serverId === null || token === null) return null
+      const id = JSON.stringify([serverId, token])
+      const known = sessions.get(id)
+      if (known !== undefined) return known
+      // A new sign-in on this hub: the one before writes its last move and is over.
+      for (const older of on(serverId)) {
+        void older.flush().finally(older.close)
+      }
+      const opened = open(serverId, userIdOf(token))
+      sessions.set(id, opened)
+      return opened
+    },
+    flush: async () => {
+      await Promise.all([...sessions.values()].map((held) => held.flush()))
+    },
+    forget: async (serverId) => {
+      for (const held of on(serverId)) held.close()
+      await inLine(serverId, () => kv.removeItem(scopedStorageKey(APP_PLACES_STORAGE_KEY, serverId)))
+    },
+  }
+}
+
+export const placeMemory: PlaceMemory = createPlaceMemory({
+  getItem: (key) => AsyncStorage.getItem(key),
+  setItem: (key, value) => AsyncStorage.setItem(key, value),
+  removeItem: (key) => AsyncStorage.removeItem(key),
+})

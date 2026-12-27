@@ -15,6 +15,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { useAppStore } from '../apps/app-store.js'
+import { usePlaceSession } from '../apps/use-place-session.js'
 import { useAppOnScreen } from '../apps/use-app-on-screen.js'
 import { useServer } from '../app/ServerProvider.js'
 import type { AppInfo, RnPluginEntry } from '../apps/app-catalog.js'
@@ -38,7 +39,6 @@ import { NO_FRAME_LAUNCH, nextFrameLaunch } from '../apps/app-launch-link.js'
 import { hostRequire } from './host-modules.js'
 import { pluginCache } from './plugin-cache.js'
 import { PluginNavMemoryContext } from './remembering-navigation.js'
-import { pluginNavKey } from './plugin-nav-memory.js'
 import { fetchPluginText } from './plugin-download.js'
 import { loadPlugin, type PluginLoad, type PluginLoaderDeps } from './plugin-loader.js'
 import { pluginRefOf } from './plugin-ref.js'
@@ -89,6 +89,11 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
   const connected = connection === 'connected'
   const hubId = server?.id ?? null
   const entry = info.app.entry
+  const places = usePlaceSession()
+  const placesRef = useRef(places)
+  useEffect(() => {
+    placesRef.current = places
+  }, [places])
   const [state, setState] = useState<State>({ status: 'loading' })
   // The app of this load crashed while rendering.
   const [broken, setBroken] = useState(false)
@@ -168,7 +173,12 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
         }),
       ...(onPhone ? { held: phoneBuilds() } : {}),
     }
-    void loadPlugin(target, deps).then((result) => {
+    const loading = loadPlugin(target, deps).then(async (result) => {
+      // The app reads where the person was once, when it mounts: a short read, usually over long before the bundle is.
+      await placesRef.current?.ready()
+      return result
+    })
+    void loading.then((result) => {
       if (!alive) {
         if (result.status === 'ok' && result.ticket !== undefined) void phoneBuilds().closed(target.family, result.ticket)
         return
@@ -206,13 +216,10 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     setAttempt((n) => n + 1)
   }, [onPhone, notLoaded, listedKey])
 
-  // The version that runs, which on a phone may not be the one the hub lists.
-  const runningVersion = state.status === 'ok' ? state.build : entry.version
-
-  // Without a hub there is nothing to key the memory on: nothing is recorded or restored.
+  // Nobody signed in: nothing is recorded or restored. The version is no part of it: an update keeps the place.
   const navMemory = useMemo(
-    () => (hubId === null ? null : { key: pluginNavKey(hubId, info.addonId, info.app.id, runningVersion), restore: initialPath === '/' }),
-    [hubId, info.addonId, info.app.id, runningVersion, initialPath],
+    () => (places === null ? null : { memory: places.nav(info.addonId, info.app.id), restore: initialPath === '/' }),
+    [places, info.addonId, info.app.id, initialPath],
   )
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])

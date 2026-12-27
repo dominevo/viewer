@@ -8,15 +8,19 @@
  * `MAX_ATTEMPTS`. A `web` entry and an iframe (the browser session is shared, the
  * URL already names the page) never need it. A path a search result asked for
  * belongs to the app itself and is more specific than the page root, so it wins
- * and spends the page navigation.
+ * and spends the page navigation. The page the person left (planning#1685) takes the place of the page root:
+ * the handoff already named it, so the navigate is only for a hub that landed the frame somewhere else.
  */
 import type { AdminFramePlan, FrameTarget } from './admin-frame.js'
+import { isSamePage } from './place-model.js'
 
 export interface ReadyInput {
   readonly planKind: AdminFramePlan['kind'] | null
   readonly target: FrameTarget | null
   /** The path a search result asked for, still unspent. */
   readonly entryPath: string | null
+  /** The page the person left, while the frame has not reported it. */
+  readonly remembered?: string | null
   /** The path the page reported with `ready`. */
   readonly reportedPath: string
 }
@@ -46,10 +50,10 @@ export function createReadyNavigator(): ReadyNavigator {
       arrived = false
       asked = null
     },
-    onReady: ({ planKind, target, entryPath, reportedPath }) => {
-      const wanted = planKind === 'webview-handoff' ? (target?.openAfterHandoff ?? null) : null
+    onReady: ({ planKind, target, entryPath, reportedPath, remembered = null }) => {
+      const wanted = planKind === 'webview-handoff' ? (remembered ?? target?.openAfterHandoff ?? null) : null
       if (wanted === null) return entryPath
-      if (isAt(reportedPath, asked ?? wanted)) arrived = true
+      if (asked === null && remembered !== null ? isSamePage(reportedPath, remembered) : isAt(reportedPath, asked ?? wanted)) arrived = true
       if (entryPath !== null) asked = entryPath
       if (arrived && entryPath === null) return null
       if (entryPath === null && attempts >= MAX_ATTEMPTS) return null

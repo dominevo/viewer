@@ -12,14 +12,16 @@ import React from 'react'
 import { mountScreen } from '../../testing/mount.js'
 import { useAppStore } from '../../apps/app-store.js'
 import type { PluginLoad } from '../plugin-loader.js'
-import { forgetAllNavState, markNonRestorable, pluginNavKey, pruneRoutes, recalledNavState, rememberNavState } from '../plugin-nav-memory.js'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { placeMemory } from '../../apps/place-memory.js'
+import { pruneRoutes } from '../plugin-nav-memory.js'
 
 interface ContainerProps {
   initialState?: unknown
   onStateChange?: (s: unknown) => void
   children?: React.ReactNode
 }
-const nav = vi.hoisted(() => ({ props: [] as ContainerProps[], hubId: 'hub-1' as string | null }))
+const nav = vi.hoisted(() => ({ props: [] as ContainerProps[], hubId: 'hub-1' as string | null, token: 'session-1' }))
 const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad }))
 
 vi.mock('../plugin-ref.js', () => ({ pluginRefOf: () => ({}) }))
@@ -48,7 +50,7 @@ vi.mock('../../data/use-thumb-auth.js', () => ({ useThumbAuth: () => ({ serverUr
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
 vi.mock('../../app/ServerProvider.js', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
-  useServer: () => ({ token: 't', server: nav.hubId === null ? null : { id: nav.hubId } }),
+  useServer: () => ({ token: 't', sessionToken: nav.token, server: nav.hubId === null ? null : { id: nav.hubId } }),
 }))
 
 import { PluginAppFrame } from '../PluginAppFrame.js'
@@ -61,7 +63,12 @@ const infoV = (version: string) =>
     addonId: 'addon-media',
     app: { id: 'media', label: { key: 'apps.media', fallback: 'Media' }, entry: { kind: 'rn-plugin', version } },
   }) as never
-const KEY = pluginNavKey('hub-1', 'addon-media', 'media', '1')
+/** The memory the frame uses: this sign-in, this hub, this app. */
+function memory(hubId = 'hub-1', token = nav.token) {
+  const session = placeMemory.session(hubId, token)
+  if (session === null) throw new Error('nobody is signed in')
+  return session.nav('addon-media', 'media')
+}
 
 const HOME = { routes: [{ name: 'Browse' }] }
 const SEARCH = { index: 1, routes: [{ name: 'Browse' }, { name: 'Search' }] }
@@ -93,10 +100,15 @@ function open(opts: { initialPath?: string; version?: string; root?: () => React
 }
 const lastProps = () => nav.props.at(-1)
 
-beforeEach(() => {
+let signIns = 1
+beforeEach(async () => {
   nav.props.length = 0
   nav.hubId = 'hub-1'
-  forgetAllNavState()
+  // Each test is a new sign-in on a clean phone.
+  await placeMemory.forget('hub-1')
+  await AsyncStorage.clear()
+  signIns += 1
+  nav.token = `session-${String(signIns)}`
   useAppStore.setState({ active: { appId: 'media' }, lastApp: 'media', lastAppByServer: {}, serverId: null, carried: null, failedApp: null })
 })
 afterEach(cleanup)
@@ -125,7 +137,7 @@ describe('plugin navigation survives an app switch', () => {
   })
 
   it('an explicit entry path (a deep link) wins over the memory, and a later round trip returns to it', async () => {
-    rememberNavState(KEY, SEARCH)
+    memory().remember(SEARCH)
     const view = open({ initialPath: '/series/7' })
     await waitFor(() => expect(nav.props.length).toBeGreaterThan(0))
     expect(lastProps()?.initialState).toEqual(HOME)
@@ -136,8 +148,8 @@ describe('plugin navigation survives an app switch', () => {
     expect(lastProps()?.initialState).toMatchObject({ routes: HOME.routes })
   })
 
-  it('a new plugin version never reads the routes an older one stored', async () => {
-    expect(await roundTrip(SEARCH, { version: '1' }, { version: '2' })).toEqual(HOME)
+  it('an update of the app keeps the place', async () => {
+    expect(await roundTrip(SEARCH, { version: '1' }, { version: '2' })).toEqual(SEARCH)
   })
 
   it('records and restores nothing without a memory scope (no hub yet)', () => {
@@ -147,23 +159,28 @@ describe('plugin navigation survives an app switch', () => {
     nav.props.length = 0
     render(React.createElement(rootWith()))
     expect(lastProps()?.initialState).toEqual(HOME)
-    expect(recalledNavState(pluginNavKey('', 'addon-media', 'media', '1'))).toBeUndefined()
+    expect(memory().recall()).toBeUndefined()
   })
 
-  it('a hub switch and a sign-out forget everything', async () => {
+  it('a hub switch keeps the place on the hub that was left and shows nothing of it on the other', async () => {
     expect(await roundTrip(SEARCH)).toEqual(SEARCH)
     useAppStore.getState().switchServer('hub-2')
-    expect(recalledNavState(KEY)).toBeUndefined()
-    rememberNavState(KEY, SEARCH)
-    useAppStore.getState().resetSession()
-    expect(recalledNavState(KEY)).toBeUndefined()
+    expect(memory('hub-2').recall()).toBeUndefined()
+    expect(memory('hub-1').recall()).toEqual(SEARCH)
+  })
+
+  it('the end of the session leaves nothing to the next sign-in', async () => {
+    expect(await roundTrip(SEARCH)).toEqual(SEARCH)
+    await placeMemory.forget('hub-1')
+    expect(memory().recall()).toBeUndefined()
+    expect(memory('hub-1', 'next-person').recall()).toBeUndefined()
   })
 
   it('falls back to the plugin state when the stored one cannot be rendered', async () => {
-    rememberNavState(KEY, { routes: [{ name: 'Browse' }, { name: 'Unknown' }] })
+    memory().remember({ routes: [{ name: 'Browse' }, { name: 'Unknown' }] })
     open()
     await waitFor(() => expect(lastProps()?.initialState).toEqual(HOME))
-    expect(recalledNavState(KEY)).toBeUndefined()
+    expect(memory().recall()).toBeUndefined()
   })
 })
 
@@ -206,8 +223,8 @@ describe('pruneRoutes', () => {
 
   it('everything removed leaves no state; the memory then recalls nothing', () => {
     expect(pruneRoutes({ routes: [{ name: 'P', key: 'x' }] }, marked)).toBeUndefined()
-    rememberNavState('k', { routes: [{ name: 'P', key: 'x' }] })
-    markNonRestorable('k', 'x')
-    expect(recalledNavState('k')).toBeUndefined()
+    memory().remember({ routes: [{ name: 'P', key: 'x' }] })
+    memory().markNonRestorable('x', 'P')
+    expect(memory().recall()).toBeUndefined()
   })
 })

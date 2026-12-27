@@ -1,7 +1,7 @@
 /**
  * RememberingNavigationContainer — the `NavigationContainer` a plugin gets from the host. It behaves
  * as the real one, plus: inside a frame that provides a memory scope it records the navigation state
- * (`plugin-nav-memory.ts`) and, when the frame was opened without a deep link, starts from it.
+ * (`apps/place-memory.ts`) and, when the frame was opened without a deep link, starts from it.
  * A stored state the navigator cannot render is dropped and the plugin starts from its own state.
  * The router itself already ignores routes whose name the navigator does not declare.
  */
@@ -9,13 +9,17 @@ import React, { createContext, forwardRef, useContext, useEffect, useRef, useSta
 import { NavigationContainer, NavigationRouteContext } from '@react-navigation/native'
 
 import { log } from '../lib/logger.js'
-import { forgetNavState, markNonRestorable, recalledNavState, rememberNavState, toStoredState } from './plugin-nav-memory.js'
+import type { NavMemory } from '../apps/place-memory.js'
+import { toStoredState } from './plugin-nav-memory.js'
 
 export interface PluginNavMemoryScope {
-  readonly key: string
+  readonly memory: NavMemory
   /** False when the frame was opened on a specific path (a deep link): that path wins over the memory. */
   readonly restore: boolean
 }
+
+/** How long a restored app must stay up to count as working on the place it was restored to. */
+export const RESTORED_HEALTHY_AFTER_MS = 5_000
 
 /** `null`: nothing to key the memory on yet (no hub), so nothing is recorded or restored. */
 export const PluginNavMemoryContext = createContext<PluginNavMemoryScope | null>(null)
@@ -27,11 +31,12 @@ export const PluginNavMemoryContext = createContext<PluginNavMemoryScope | null>
 export function useNonRestorableRoute(): void {
   const scope = useContext(PluginNavMemoryContext)
   const route = useContext(NavigationRouteContext)
-  const scopeKey = scope?.key
+  const memory = scope?.memory
   const routeKey = route?.key
+  const routeName = route?.name
   useEffect(() => {
-    if (scopeKey !== undefined && routeKey !== undefined) markNonRestorable(scopeKey, routeKey)
-  }, [scopeKey, routeKey])
+    if (memory !== undefined && routeKey !== undefined && routeName !== undefined) memory.markNonRestorable(routeKey, routeName)
+  }, [memory, routeKey, routeName])
 }
 
 type ContainerProps = React.ComponentProps<typeof NavigationContainer>
@@ -71,7 +76,7 @@ export const RememberingNavigationContainer = forwardRef<ContainerRef, Container
   // Read at mount only, like the plugin's own initial state.
   const mount = useRef({ scope, initialState })
   const [failed, setFailed] = useState(false)
-  const [recalled] = useState(() => (scope?.restore === true ? recalledNavState(scope.key) : undefined))
+  const [recalled] = useState(() => (scope?.restore === true ? scope.memory.recall() : undefined))
   const restored = recalled !== undefined && !failed
   const start: ContainerProps['initialState'] = restored ? recalled : initialState
 
@@ -79,20 +84,31 @@ export const RememberingNavigationContainer = forwardRef<ContainerRef, Container
     const { scope: first, initialState: plugin } = mount.current
     if (first === null || first.restore) return
     // A deep link replaces whatever was remembered, so a round trip returns to it.
-    rememberNavState(first.key, plugin === undefined ? undefined : toStoredState(plugin))
+    first.memory.remember(plugin === undefined ? undefined : toStoredState(plugin))
   }, [])
 
+  // An opening that takes the whole app down is seen by the next one: it is counted until this one has held.
+  useEffect(() => {
+    const memory = mount.current.scope?.memory
+    if (memory === undefined || !restored) return undefined
+    memory.opening()
+    const timer = setTimeout(memory.opened, RESTORED_HEALTHY_AFTER_MS)
+    return () => {
+      clearTimeout(timer)
+      memory.opened()
+    }
+  }, [restored])
+
   const record: ContainerProps['onStateChange'] = (state) => {
-    if (scope !== null && state !== undefined) rememberNavState(scope.key, toStoredState(state))
+    if (scope !== null && state !== undefined) scope.memory.remember(toStoredState(state))
     onStateChange?.(state)
   }
   const dropMemory = (error: Error): void => {
     // A silent reset would read as "the app forgot where I was"; say why the memory was dropped.
     log.warn('plugin', 'remembered navigation state failed to render; dropped, starting fresh', {
-      key: scope?.key ?? null,
       error: error.message,
     })
-    if (scope !== null) forgetNavState(scope.key)
+    scope?.memory.forget()
     setFailed(true)
   }
 

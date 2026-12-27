@@ -6,7 +6,6 @@
  * this install's habits, not the account), written under one key. What is on
  * screen right now lives in memory only.
  */
-import { forgetAllNavState } from '../plugins/plugin-nav-memory.js'
 import { create } from 'zustand'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { framedAppAfterIncomingLink, opensViewerRoute } from './incoming-link.js'
@@ -219,7 +218,6 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   setServerId: (serverId) => set({ serverId }),
   setFailedApp: (failedApp) => set({ failedApp }),
   switchServer: (toServerId) => {
-    forgetAllNavState()
     const { serverId, active, lastApp, launchPreference, lastAppByServer, failedApp } = get()
     const shown = active.appId === failedApp ? null : active.appId
     const byServer = serverId === null ? lastAppByServer : { ...lastAppByServer, [serverId]: shown }
@@ -255,7 +253,6 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   setFramePath: (framePath) => set({ framePath }),
   clearEntryPath: () => set({ entryPath: null }),
   resetSession: () => {
-    forgetAllNavState()
     // A link replayed after sign-in is the launch's answer: the Viewer, not the last framed app.
     const replayed = get().replayedLink !== null
     set({

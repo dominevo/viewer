@@ -12,6 +12,7 @@ import { forgetAccountCopies, type ForgetExtent } from '../account/forget-accoun
 import { useActivityStore } from '../activity/activity-instance.js'
 import { forgetClipStills } from '../clips/clip-still-memory.js'
 import { useRecentDevicesStore } from '../components/device-value-picker/recent-devices-store.js'
+import { placeMemory } from '../apps/place-memory.js'
 import { forgetAppList } from '../data/app-list-cache.js'
 import { forgetCameraListCache } from '../data/camera-list-cache.js'
 import { forgetCameraOrderBoot } from '../data/camera-order-boot.js'
@@ -75,6 +76,7 @@ export async function forgetPersonData(server: PersonServer, extent: ForgetExten
   // Last: a screen still mounted may write it until its session is replaced.
   await attempt('camera list', () => forgetCameraListCache(server.serverUrl))
   await attempt('app list', () => forgetAppList(server.id))
+  await attempt('places in the apps', () => placeMemory.forget(server.id))
   return copiesGone
 }
 

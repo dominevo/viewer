@@ -10,7 +10,7 @@
  * The shell and the page talk over the `app-bridge` envelope (`bridge-host.ts`):
  * the shell says `hello` when the page loads (and again when it says `ready`, so
  * an app that mounted late still hears it), replays the path a deep link
- * asked for, and forwards navigation. An unknown or malformed
+ * asked for or the one the person left (`frame-place.ts`), and forwards navigation. An unknown or malformed
  * message is ignored. The app draws its own navigation; the shell draws only its strip
  * (phone, native tablet) or nothing (a desktop web window, where the rail is the shell).
  */
@@ -48,6 +48,9 @@ import { BRIDGE_FORWARDER_SCRIPT } from './app-frame-types.js'
 import { useAppStore } from './app-store.js'
 import { log } from '../lib/logger.js'
 import { createReadyNavigator, landingNavigatesItself } from './ready-navigation.js'
+import { createFramePlace } from './frame-place.js'
+import { pathnameOf } from './place-model.js'
+import { usePlaceSession } from './use-place-session.js'
 import { bridgeChannel } from './bridge-channel.js'
 import { frameController } from './frame-controller.js'
 import { helloMessage, interpretAppMessage, navigateMessage, themeMessage } from './bridge-host.js'
@@ -62,7 +65,14 @@ export interface EmbeddedAppProps {
 
 type Loaded =
   | { readonly status: 'minting' }
-  | { readonly status: 'ready'; readonly uri: string; readonly base: string; readonly local: boolean }
+  | {
+      readonly status: 'ready'
+      readonly uri: string
+      readonly base: string
+      readonly local: boolean
+      /** The page the person left, which this load opens on. */
+      readonly remembered: string | null
+    }
   | { readonly status: 'failed' }
 
 function pageOrigin(): string | null {
@@ -84,6 +94,12 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
   const appId = info.app.id
   const generation = useRef(0)
   const readyNavigator = useRef(createReadyNavigator()).current
+  const places = usePlaceSession()
+  const mount = entry?.path ?? '/'
+  const place = useMemo(() => createFramePlace(places?.frame(appId) ?? null, mount), [places, appId, mount])
+  useEffect(() => () => place.leave(), [place])
+  /** The page of this load answered: a link that comes now has to be sent to it. */
+  const answered = useRef(false)
 
   const frameInput = useCallback(
     (base: string): Parameters<typeof planAdminFrame>[0] => ({
@@ -103,12 +119,21 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
     async (base: string, local: boolean): Promise<void> => {
       const mine = ++generation.current
       readyNavigator.reset()
+      answered.current = false
       setLoaded({ status: 'minting' })
-      const framePlan = planAdminFrame(frameInput(base))
+      await places?.ready()
+      if (mine !== generation.current) return
+      const remembered = place.begin(useAppStore.getState().entryPath)
+      const input = frameInput(base)
+      const framePlan = planAdminFrame(remembered === null ? input : { ...input, path: remembered })
+      const show = (uri: string): void => {
+        place.started()
+        setLoaded({ status: 'ready', uri, base, local, remembered })
+      }
       log.info('apps', 'embedded app load', { appId, planKind: framePlan.kind })
       // A WebView and the desktop shell's view both carry no browser session: the handoff signs them in.
       if (framePlan.kind !== 'webview-handoff' && framePlan.kind !== 'desktop-view') {
-        setLoaded({ status: 'ready', uri: framePlan.kind === 'iframe' ? framePlan.src : framePlan.href, base, local })
+        show(framePlan.kind === 'iframe' ? framePlan.src : framePlan.href)
         return
       }
       try {
@@ -117,17 +142,17 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
         const client: unknown = system.trpcClient
         if (!isCapClient(client)) throw new Error('not connected')
         // untyped: `auth` is a core router, not a cap — no generated definition to type it against.
-        const raw = await capMutateOrThrowUntyped(client, 'auth', 'createBrowserHandoff', handoffRequestFor(framePlan.kind, entry))
+        const raw = await capMutateOrThrowUntyped(client, 'auth', 'createBrowserHandoff', handoffRequestFor(framePlan.kind, entry, remembered))
         const path = parseHandoffPath(raw)
         if (path === null) throw new Error('no handoff path')
         log.info('apps', 'embedded app handoff minted', { appId, minted: true })
-        if (mine === generation.current) setLoaded({ status: 'ready', uri: handoffUrl(base, path), base, local })
+        if (mine === generation.current) show(handoffUrl(base, path))
       } catch (e) {
         log.info('apps', 'embedded app handoff failed', { appId, minted: false, error: e instanceof Error ? e.message : String(e) })
         if (mine === generation.current) setLoaded({ status: 'failed' })
       }
     },
-    [controller, frameInput, readyNavigator, appId, entry],
+    [controller, frameInput, readyNavigator, appId, entry, places, place],
   )
 
   // First load, once the race has named a base. A later route change does NOT reload.
@@ -163,7 +188,8 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
     (data: unknown): void => {
       const event = interpretAppMessage(data)
       if (event === null) return
-      log.info('apps', 'embedded app message', { appId, kind: event.kind, ...('path' in event ? { path: event.path } : {}) })
+      // Without the query: it may hold what the person typed, or a code.
+      log.info('apps', 'embedded app message', { appId, kind: event.kind, ...('path' in event && event.path !== undefined ? { path: pathnameOf(event.path) } : {}) })
       const store = useAppStore.getState()
       switch (event.kind) {
         case 'ready': {
@@ -172,6 +198,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
             log.info('apps', 'embedded app ready', { appId, planKind: plan?.kind ?? null, auth: entry?.auth ?? null, navigates: false })
             frameController.markLoaded()
             store.clearEntryPath()
+            place.report(event.path)
             break
           }
           hello()
@@ -179,8 +206,12 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
             planKind: plan?.kind ?? null,
             target: entry,
             entryPath: store.entryPath,
+            remembered: place.pending(),
             reportedPath: event.path,
           })
+          place.report(event.path)
+          if (store.entryPath !== null) place.sentTo(store.entryPath)
+          answered.current = true
           if (wanted !== null) {
             bridgeChannel.send(navigateMessage(wanted))
             store.clearEntryPath()
@@ -192,6 +223,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
         case 'path':
           // The page announces its current path right after `ready`; only a different one is a move.
           if (store.framePath !== null && event.path !== store.framePath) frameController.markNavigated()
+          place.report(event.path)
           store.setFramePath(event.path)
           break
         case 'invalidate':
@@ -202,8 +234,24 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
           break
       }
     },
-    [hello, refetchApps, plan, entry, readyNavigator, appId],
+    [hello, refetchApps, plan, entry, readyNavigator, appId, place],
   )
+
+  // A link to this app while its page is already up: no `ready` is coming to carry it.
+  const launchSeq = useAppStore((state) => state.launchSeq)
+  const planKind = plan?.kind ?? null
+  useEffect(() => {
+    const store = useAppStore.getState()
+    if (store.entryPath === null || !answered.current) return
+    if (planKind === 'desktop-view') {
+      // The desktop's view cannot be navigated: it is opened again, on the link.
+      reloadRef.current()
+      return
+    }
+    place.sentTo(store.entryPath)
+    bridgeChannel.send(navigateMessage(store.entryPath))
+    store.clearEntryPath()
+  }, [launchSeq, planKind, place])
 
   // The shell frame draws the strip above this app; what only this host knows goes to it.
   usePublishWebStrip({
@@ -257,11 +305,13 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
             <DesktopAppView
               key={reloadKey}
               api={desktopApi}
-              request={{ hubOrigin: new URL(loaded.base).origin, handoffUrl: loaded.uri, loadAfter: desktopLoadAfter(entry, deepLinkPath) }}
+              request={{ hubOrigin: new URL(loaded.base).origin, handoffUrl: loaded.uri, loadAfter: desktopLoadAfter(entry, deepLinkPath, loaded.remembered) }}
               title={title}
               onRetry={reload}
               onLoaded={() => {
                 frameController.markLoaded()
+                answered.current = true
+                place.landed()
                 // The deep link is spent: the view opened on it.
                 useAppStore.getState().clearEntryPath()
               }}
@@ -275,6 +325,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
             injectedBefore={FRAME_SCRIPT}
             onAppMessage={onAppMessage}
             onFrameLoad={hello}
+            onFrameFailed={place.failed}
             onUnhandled={(what) => setNote(t(what === 'download' ? 'v2.apps.downloadInBrowser' : 'v2.apps.openedInBrowser'))}
             testID="embedded-frame"
           />

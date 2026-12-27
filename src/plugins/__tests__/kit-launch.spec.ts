@@ -24,7 +24,7 @@ vi.mock('../host-modules.js', () => ({ hostRequire: () => () => null }))
 vi.mock('../../data/use-thumb-auth.js', () => ({ useThumbAuth: () => ({ serverUrl: 'http://hub' }) }))
 vi.mock('../../app/ServerProvider.js', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
-  useServer: () => ({ token: 't', server: { id: 'hub-1' } }),
+  useServer: () => ({ token: 't', sessionToken: 't', server: { id: 'hub-1' } }),
 }))
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
 
