@@ -13,7 +13,7 @@ import { Text } from 'react-native'
 import { ThemeProvider } from '../../theme/theme-provider.js'
 import '../../app/i18n.js'
 import { setTestViewport } from '../../testing/viewport-control.js'
-import { forgetActiveSections } from '../app-sections-model.js'
+import { createSectionScope, SectionScopeContext, type SectionScope } from '../app-sections-scope.js'
 import { registerHostBack, runHostBack } from '../host-back.js'
 import { KitFrameContext } from '../kit-frame.js'
 
@@ -32,11 +32,14 @@ import { AppSections, useAppSectionsHidden, useAppSectionsSettingsAction, useApp
 
 const text = (s: string): React.ReactElement => React.createElement(Text, null, s)
 const sec = (id: string): KitAppSection => ({ id, label: id.toUpperCase(), icon: 'film', render: () => text(`body-${id}`) })
-const sections = (props: React.ComponentProps<typeof AppSections>) => render(React.createElement(ThemeProvider, null, React.createElement(AppSections, props)))
+let scope: SectionScope
+const tree = (props: React.ComponentProps<typeof AppSections>): React.ReactElement =>
+  React.createElement(ThemeProvider, null, React.createElement(SectionScopeContext.Provider, { value: scope }, React.createElement(AppSections, props)))
+const sections = (props: React.ComponentProps<typeof AppSections>) => render(tree(props))
 
 beforeEach(() => {
   admin = false
-  forgetActiveSections()
+  scope = createSectionScope(null, true)
   setTestViewport({ width: 390, height: 844 })
 })
 afterEach(cleanup)
@@ -151,7 +154,7 @@ describe('AppSections with five sections and Settings (host API 32)', () => {
   it('tells an app where its Settings is: an entry, the toolbar action, or nowhere', () => {
     const says = (count: number, s?: KitAppSettings): string | null => {
       cleanup()
-      forgetActiveSections()
+      scope = createSectionScope(null, true)
       sections({ sections: some(count), ...(s === undefined ? {} : { settings: s }) })
       return screen.getByTestId('says-a').textContent
     }

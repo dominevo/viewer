@@ -2,7 +2,7 @@
  * AppSections — the section selector of an addon app (host API 4, planning#960 §2.2). The app
  * lists 1..6 sections (4 before host API 26, 5 before 32); the kit draws the viewer's own bottom bar (the same `BottomNavCapsule` as `BottomNavBar`) always at the bottom (width-capped on a large window, no side list), appends a Settings entry
  * only when the app has something to show for this user and the bar has room (never more than six entries: with six sections, as with one, Settings is the toolbar action and a pushed screen), hides the selector while a pushed screen
- * is mounted (`useAppSectionsHidden`) and keeps the active section in memory per `stateKey` so a remount returns to it (lost on app restart; never written to disk).
+ * is mounted (`useAppSectionsHidden`) and reopens on the section the person left, also after a restart (`app-sections-scope.ts`).
  */
 import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
@@ -25,10 +25,8 @@ import {
   SETTINGS_SECTION_ID,
   checkSections,
   chromeFor,
-  rememberActiveSection,
   remembersSection,
   resolveActive,
-  restoreActiveSection,
   settingsBackTarget,
   settingsEntryVisible,
   settingsPlacement,
@@ -37,11 +35,16 @@ import {
   type SectionDecl,
   type SettingsPlacement,
 } from './app-sections-model.js'
+import { SectionScopeContext } from './app-sections-scope.js'
 import { registerHostBack } from './host-back.js'
 import { useFrameVisible } from './kit-frame.js'
 import { kitIconFor, type KitHeaderAction, type KitIconName } from './kit-shell.js'
 import { SettingsSchemaForm } from './kit-settings-form.js'
 import { ScreenToolbar } from './kit-toolbar.js'
+import { RestoreGuard, useProvedOpening } from './restore-guard.js'
+
+/** How long after the app opened a remembered section may still take the screen: what an app offers can depend on what the hub answers. */
+export const SECTION_AWAITED_MS = 5_000
 
 const isDev = (): boolean => typeof __DEV__ !== 'undefined' && __DEV__
 
@@ -70,7 +73,7 @@ export interface AppSectionsProps {
   readonly initial?: string
   readonly settings?: KitAppSettings
   readonly onChange?: (id: string) => void
-  /** Where the active section is kept between mounts; default `app`. Give each app its own when several are open. */
+  /** Names a place of the app within one run; default `app`. A new key asks for `initial`, one used before returns to what it showed. The first one opens where the person left the app. */
   readonly stateKey?: string
   /**
    * Host API 9: a node that stays mounted whichever section is active (a terminal, a player, a session
@@ -88,6 +91,16 @@ interface SectionsContextValue {
   readonly setHidden: (owner: string, hidden: boolean) => void
   readonly settingsAction: KitHeaderAction | null
   readonly placement: KitAppSettingsPlacement
+}
+
+/** What the bar shows under one `stateKey`. */
+interface SectionPlace {
+  readonly key: string
+  readonly active: string
+  /** The remembered section, while the app does not offer it (yet). */
+  readonly awaited: string | undefined
+  /** `active` is the remembered section and the person has not picked one since. */
+  readonly restored: boolean
 }
 
 const SectionsContext = createContext<SectionsContextValue | null>(null)
@@ -136,13 +149,28 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
   )
   // An app whose Settings is a toolbar action reaches it from there, so Settings is a destination there too.
   const destinations = settingsVisible ? [...kept.map((s) => s.id), SETTINGS_SECTION_ID] : kept.map((s) => s.id)
-  const [active, setActive] = useState(() => resolveActive({ restored: restoreActiveSection(stateKey), initial, entries: destinations.map((id) => ({ id })) }))
+  const scope = useContext(SectionScopeContext)
+  const fallback = resolveActive({ restored: undefined, initial, entries: destinations.map((id) => ({ id })) })
+  const openOn = (): SectionPlace => {
+    const recalled = scope?.recall(stateKey)
+    const restored = recalled !== undefined && destinations.includes(recalled)
+    return { key: stateKey, active: restored ? recalled : fallback, awaited: restored ? undefined : recalled, restored }
+  }
+  const [held, setPlace] = useState(openOn)
+  // Settled while rendering, so no other section is drawn in between: a new key, or the awaited section has come.
+  let place = held
+  if (held.key !== stateKey) place = openOn()
+  else if (held.awaited !== undefined && destinations.includes(held.awaited)) place = { key: stateKey, active: held.awaited, awaited: undefined, restored: true }
+  if (place !== held) setPlace(place)
+  const { active, awaited, restored } = place
+  const setActive = useCallback((id: string): void => setPlace((prev) => ({ key: prev.key, active: id, awaited: undefined, restored: false })), [])
+  const memory = scope?.memory ?? undefined
   // The section a pushed Settings was opened from: where its Back returns.
   const [returnTo, setReturnTo] = useState<string | undefined>(undefined)
   const backTarget = settingsBackTarget({ returnTo, initial, sections: kept })
   // A Settings pushed over the bar that stops having content (the user is no longer an admin) closes like its Back.
   const closedUnderneath = active === SETTINGS_SECTION_ID && !settingsVisible && settingsPushedOverBar(kept.length) ? backTarget : undefined
-  const current = destinations.includes(active) ? active : (closedUnderneath ?? resolveActive({ restored: undefined, initial, entries: destinations.map((id) => ({ id })) }))
+  const current = destinations.includes(active) ? active : (closedUnderneath ?? fallback)
   const latestOnChange = useRef(onChange)
   useEffect(() => {
     latestOnChange.current = onChange
@@ -152,7 +180,31 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
     if (closedUnderneath === undefined) return
     setActive(closedUnderneath)
     latestOnChange.current?.(closedUnderneath)
-  }, [closedUnderneath])
+  }, [closedUnderneath, setActive])
+
+  useEffect(() => {
+    if (awaited === undefined) return undefined
+    const timer = setTimeout(() => setPlace((prev) => ({ ...prev, awaited: undefined })), SECTION_AWAITED_MS)
+    return () => clearTimeout(timer)
+  }, [awaited])
+  // An app that keeps the section itself still believes it is on `initial`.
+  const told = restored && active !== fallback ? active : undefined
+  useEffect(() => {
+    if (told !== undefined) latestOnChange.current?.(told)
+  }, [stateKey, told])
+  useProvedOpening(memory, restored)
+  const keepable = remembersSection({ ...placementInput, id: current })
+  useEffect(() => {
+    if (scope === null || !keepable) return
+    const requested = scope.isRequest(stateKey)
+    scope.shown(stateKey, awaited ?? current)
+    if (requested) scope.memory?.remember(current)
+  }, [scope, stateKey, awaited, current, keepable])
+  const dropRestored = (error: Error): void => {
+    log.warn('plugin', 'the remembered section failed to render; dropped, starting on the default', { section: active, error: error.message })
+    memory?.forget()
+    setActive(fallback)
+  }
 
   const select = useCallback(
     (id: string): void => {
@@ -160,10 +212,10 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
       hapticTap()
       if (id === SETTINGS_SECTION_ID) setReturnTo(current)
       setActive(id)
-      if (remembersSection({ ...placementInput, id })) rememberActiveSection(stateKey, id)
+      if (remembersSection({ ...placementInput, id })) memory?.remember(id)
       onChange?.(id)
     },
-    [current, onChange, stateKey, placementInput],
+    [current, onChange, memory, placementInput, setActive],
   )
 
   const [hiddenOwners, setHiddenOwners] = useState<readonly string[]>([])
@@ -209,7 +261,11 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
     <SectionsContext.Provider value={ctx}>
       <View style={[styles.root, { backgroundColor: colors.background }]} testID="app-sections">
         <BottomNavInsetProvider inset={footprint}>
-          <View style={styles.content}>{body}</View>
+          <View style={styles.content}>
+            <RestoreGuard restored={restored} onRestoreFailed={dropRestored}>
+              {body}
+            </RestoreGuard>
+          </View>
           {persistent === undefined || persistent === null ? null : (
             <View style={styles.persistent} pointerEvents="box-none" testID="app-sections-persistent">
               {persistent}

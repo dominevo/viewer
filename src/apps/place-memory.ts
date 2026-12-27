@@ -15,7 +15,7 @@ import type { KvStore } from '../connection/server-store.js'
 import { log } from '../lib/logger.js'
 import { pruneRoutes, type StoredState } from '../plugins/plugin-nav-memory.js'
 import { scopedStorageKey } from '../store/server-scope.js'
-import { boundPlaces, MAX_FAILED_OPENINGS, MAX_PLAYING_NAMES, NO_PLACES, parsePlaces, serializePlaces, storableNavState, type FramePlaceEntry, type NavPlaceEntry, type PlacesDoc } from './place-model.js'
+import { boundPlaces, isSectionId, MAX_FAILED_OPENINGS, MAX_PLAYING_NAMES, NO_PLACES, parsePlaces, serializePlaces, storableNavState, type NavPlaceEntry, type PlacesDoc, type TextPlaceEntry } from './place-model.js'
 
 export const APP_PLACES_STORAGE_KEY = 'dominevo.v2.app-places'
 /** How long a move waits for the next one before it is written. */
@@ -23,27 +23,34 @@ export const PLACES_WRITE_DELAY_MS = 400
 /** The longest an app waits for the stored places: past it, it opens at its start. */
 export const PLACES_READ_WAIT_MS = 500
 
-/** The remembered page of one framed app. */
-export interface FrameMemory {
-  /** The page to open on; `null` when there is none, or when opening on it kept failing (it is dropped then). */
-  readonly recall: () => string | null
-  readonly remember: (path: string) => void
-  readonly forget: () => void
-  /** The app is being opened on the remembered page: counted, and on disk at once, until {@link opened}. */
+/** How an opening on a remembered place went. */
+export interface PlaceOpening {
+  /** The app is being opened on the remembered place: counted, and on disk at once, until {@link opened}. */
   readonly opening: () => void
   /** It works, or the person left before it could tell. */
   readonly opened: () => void
 }
 
+/** A remembered place that is one text. */
+interface TextMemory extends PlaceOpening {
+  /** The place to open on; `null` when there is none, or when opening on it kept failing (it is dropped then). */
+  readonly recall: () => string | null
+  readonly remember: (path: string) => void
+  readonly forget: () => void
+}
+
+/** The remembered page of one framed app. */
+export type FrameMemory = TextMemory
+/** The remembered section of one native app that has a section bar (`plugins/app-sections-scope.ts`). */
+export type SectionMemory = TextMemory
+
 /** The remembered navigation state of one native app. */
-export interface NavMemory {
+export interface NavMemory extends PlaceOpening {
   readonly recall: () => StoredState | undefined
   readonly remember: (state: StoredState | undefined) => void
   /** The route must not come back by itself. */
   readonly markNonRestorable: (routeKey: string, routeName: string) => void
   readonly forget: () => void
-  readonly opening: () => void
-  readonly opened: () => void
 }
 
 export interface PlaceSession {
@@ -51,6 +58,7 @@ export interface PlaceSession {
   readonly ready: () => Promise<void>
   readonly frame: (appId: string) => FrameMemory
   readonly nav: (addonId: string, appId: string) => NavMemory
+  readonly section: (addonId: string, appId: string) => SectionMemory
 }
 
 interface LiveNav {
@@ -126,7 +134,11 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
       if (closed) return
       const older = <T>(kind: string, entries: Readonly<Record<string, T>>): Readonly<Record<string, T>> =>
         Object.fromEntries(Object.entries(entries).filter(([at]) => !touched.has(`${kind}:${at}`)))
-      doc = { frames: { ...older('frame', stored.frames), ...doc.frames }, navs: { ...older('nav', stored.navs), ...doc.navs } }
+      doc = {
+        frames: { ...older('frames', stored.frames), ...doc.frames },
+        navs: { ...older('navs', stored.navs), ...doc.navs },
+        sections: { ...older('sections', stored.sections), ...doc.sections },
+      }
       loaded = true
       if (dirty) void write()
     }
@@ -141,12 +153,12 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
       else timer ??= setTimeout(() => void write(), PLACES_WRITE_DELAY_MS)
     }
 
-    const frame = (appId: string): FrameMemory => {
-      const at = `frame:${appId}`
-      const held = (): FramePlaceEntry | undefined => (closed ? undefined : doc.frames[appId])
-      const put = (entry: FramePlaceEntry, soon: boolean): void => change({ ...doc, frames: boundPlaces({ ...doc.frames, [appId]: entry }) }, at, soon)
+    const text = (kind: 'frames' | 'sections', id: string): TextMemory => {
+      const at = `${kind}:${id}`
+      const held = (): TextPlaceEntry | undefined => (closed ? undefined : doc[kind][id])
+      const put = (entry: TextPlaceEntry, soon: boolean): void => change({ ...doc, [kind]: boundPlaces({ ...doc[kind], [id]: entry }) }, at, soon)
       const forget = (): void => {
-        if (!loaded || held() !== undefined) change({ ...doc, frames: without(doc.frames, appId) }, at, true)
+        if (!loaded || held() !== undefined) change({ ...doc, [kind]: without(doc[kind], id) }, at, true)
       }
       const tried = (tries: number): void => {
         const entry = held()
@@ -157,11 +169,12 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
           const entry = held()
           if (entry === undefined) return null
           if (entry.tries < MAX_FAILED_OPENINGS) return entry.path
-          log.warn('apps', 'the remembered page did not open; starting at the root', { appId, tries: entry.tries })
+          log.warn('apps', 'the remembered place did not open; starting at the root', { kind, app: id, tries: entry.tries })
           forget()
           return null
         },
         remember: (path) => {
+          if (kind === 'sections' && !isSectionId(path)) return
           const entry = held()
           if (entry?.path !== path || entry.tries !== 0) put({ path, tries: 0, at: now() }, false)
         },
@@ -173,7 +186,7 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
 
     const nav = (addonId: string, appId: string): NavMemory => {
       const id = `${addonId}|${appId}`
-      const at = `nav:${id}`
+      const at = `navs:${id}`
       const held = (): NavPlaceEntry | undefined => (closed ? undefined : doc.navs[id])
       const put = (entry: NavPlaceEntry, soon: boolean): void => change({ ...doc, navs: boundPlaces({ ...doc.navs, [id]: entry }) }, at, soon)
       /** The disk copy follows the live one: without the routes that said no, by key and by the names learnt so far. */
@@ -227,8 +240,9 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
         })
         return Promise.race([reading, late]).finally(() => clearTimeout(wait))
       },
-      frame,
+      frame: (appId) => text('frames', appId),
       nav,
+      section: (addonId, appId) => text('sections', `${addonId}|${appId}`),
       flush: write,
       close: () => {
         closed = true

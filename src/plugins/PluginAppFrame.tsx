@@ -38,6 +38,7 @@ import { KitLaunchContext } from './kit-launch.js'
 import { NO_FRAME_LAUNCH, nextFrameLaunch } from '../apps/app-launch-link.js'
 import { hostRequire } from './host-modules.js'
 import { pluginCache } from './plugin-cache.js'
+import { createSectionScope, SectionScopeContext } from './app-sections-scope.js'
 import { PluginNavMemoryContext } from './remembering-navigation.js'
 import { fetchPluginText } from './plugin-download.js'
 import { loadPlugin, type PluginLoad, type PluginLoaderDeps } from './plugin-loader.js'
@@ -222,6 +223,13 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     [places, info.addonId, info.app.id, initialPath],
   )
 
+  // One per run of the bundle, which starts its section keys over, and per launch: the same link opened twice asks twice.
+  const sectionScope = useMemo(
+    () => createSectionScope(places?.section(info.addonId, info.app.id) ?? null, initialPath === '/'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [places, info.addonId, info.app.id, initialPath, state, launchSeq],
+  )
+
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
   // The strip or the bar already spends the top inset: the plugin sees none, the other edges unchanged.
   // Under an overlay bar or immersive nothing spent it, so the plugin sees the real one.
@@ -322,7 +330,9 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
       <SafeAreaInsetsContext.Provider value={pluginInsets}>
         <View style={styles.fill}>
           <PluginNavMemoryContext.Provider value={navMemory}>
+          <SectionScopeContext.Provider value={sectionScope}>
           <Body state={state} title={title} appId={info.app.id} initialPath={initialPath} onRetry={retry} onLeave={leave} onCrash={onCrash} onFirstRender={onFirstRender} t={t} />
+          </SectionScopeContext.Provider>
           </PluginNavMemoryContext.Provider>
         </View>
       </SafeAreaInsetsContext.Provider>

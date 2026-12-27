@@ -6,7 +6,7 @@
  * the plugin records every state change and starts from the stored state on the next mount.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import React from 'react'
 
 import { mountScreen } from '../../testing/mount.js'
@@ -24,6 +24,7 @@ interface ContainerProps {
 const nav = vi.hoisted(() => ({ props: [] as ContainerProps[], hubId: 'hub-1' as string | null, token: 'session-1' }))
 const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad }))
 
+vi.mock('../../data/use-me.js', () => ({ useIsAdmin: () => false }))
 vi.mock('../plugin-ref.js', () => ({ pluginRefOf: () => ({}) }))
 vi.mock('../plugin-loader.js', () => ({
   loadPlugin: async () => load.result,
@@ -55,6 +56,7 @@ vi.mock('../../app/ServerProvider.js', async (orig) => ({
 
 import { PluginAppFrame } from '../PluginAppFrame.js'
 import { NavigationRouteContext } from '@react-navigation/native'
+import { AppSections } from '../AppSections.js'
 import { MarkingVideo } from '../marking-video.js'
 import { RememberingNavigationContainer, useNonRestorableRoute } from '../remembering-navigation.js'
 
@@ -226,5 +228,21 @@ describe('pruneRoutes', () => {
     memory().remember({ routes: [{ name: 'P', key: 'x' }] })
     memory().markNonRestorable('x', 'P')
     expect(memory().recall()).toBeUndefined()
+  })
+})
+
+describe('the section of an app without a navigation container', () => {
+  const Root = (): React.JSX.Element =>
+    React.createElement(AppSections, { sections: ['devices', 'rooms'].map((id) => ({ id, label: id, icon: 'film' as const, render: () => React.createElement('p', { 'data-testid': `body-${id}` }) })) })
+
+  it('comes back after a round trip, and gives way to a link', async () => {
+    const first = open({ root: Root })
+    fireEvent.click(await first.findByTestId('app-section-rooms'))
+    first.unmount()
+    const back = open({ root: Root })
+    expect(await back.findByTestId('body-rooms')).toBeTruthy()
+    back.unmount()
+    const linked = open({ root: Root, initialPath: '/?section=devices' })
+    expect(await linked.findByTestId('body-devices')).toBeTruthy()
   })
 })

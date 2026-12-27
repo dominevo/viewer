@@ -85,6 +85,34 @@ describe('places survive a restart', () => {
   })
 })
 
+describe('the section an app was left on', () => {
+  it('comes back in a new run, one per app, and goes with the person', async () => {
+    const first = phone()
+    const before = await signedIn(first)
+    before.section('addon', 'notifications').remember('rules')
+    before.section('addon', 'other').remember('rooms')
+    await first.flush()
+    const next = phone()
+    const after = await signedIn(next)
+    expect(after.section('addon', 'notifications').recall()).toBe('rules')
+    expect(after.section('addon', 'other').recall()).toBe('rooms')
+    expect((await signedIn(phone(), B)).section('addon', 'notifications').recall()).toBeNull()
+    await next.forget('hub')
+    expect(disk.size).toBe(0)
+  })
+
+  it('a name that cannot be a section id is not kept, and a damaged one is not read', async () => {
+    const section = (await signedIn(phone())).section('addon', 'app')
+    section.remember('')
+    section.remember('x'.repeat(200))
+    expect(section.recall()).toBeNull()
+    disk.set(KEY, JSON.stringify({ userId: 'person-a', sections: { 'addon|app': { path: 7 }, 'addon|two': { path: 'rooms', tries: 0, at: 1 } } }))
+    const read = await signedIn(phone())
+    expect(read.section('addon', 'app').recall()).toBeNull()
+    expect(read.section('addon', 'two').recall()).toBe('rooms')
+  })
+})
+
 describe('whose places they are', () => {
   it('person B never gets the page of person A, also when nothing cleared it', async () => {
     const memory = phone()
@@ -181,15 +209,16 @@ describe('a route that plays by itself', () => {
 })
 
 describe('a place that does not open', () => {
-  it.each(['frame', 'nav'] as const)('two openings in a row that end badly drop it (%s)', async (kind) => {
+  it.each(['frame', 'nav', 'section'] as const)('two openings in a row that end badly drop it (%s)', async (kind) => {
     const placeOf = async () => {
       const session = await signedIn(phone())
-      return kind === 'frame' ? session.frame('admin') : session.nav('addon', 'media')
+      return kind === 'frame' ? session.frame('admin') : session[kind]('addon', 'media')
     }
     const first = phone()
     const session = await signedIn(first)
     session.frame('admin').remember('/broken')
     session.nav('addon', 'media').remember(MOVIE)
+    session.section('addon', 'media').remember('broken')
     await first.flush()
     // Each run dies while opening.
     for (let run = 0; run < 2; run += 1) {

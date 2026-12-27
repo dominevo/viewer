@@ -19,6 +19,8 @@ export const MAX_NAV_STATE_LENGTH = 16_000
 /** Route names remembered as "starts playing by itself", per app. */
 export const MAX_PLAYING_NAMES = 20
 const MAX_DEPTH = 8
+/** The longest section id written. */
+const MAX_SECTION_ID_LENGTH = 64
 
 // ── Framed apps ──────────────────────────────────────────────────────────────────────────────────
 
@@ -180,6 +182,11 @@ export function parseNavState(raw: unknown, depth = MAX_DEPTH): StoredState | un
   return { ...(index === undefined ? {} : { index }), routes }
 }
 
+/** Whether a text may be kept as the id of a section. */
+export function isSectionId(id: string): boolean {
+  return id !== '' && id.length <= MAX_SECTION_ID_LENGTH
+}
+
 // ── The document ─────────────────────────────────────────────────────────────────────────────────
 
 interface PlaceUse {
@@ -189,7 +196,8 @@ interface PlaceUse {
   readonly at: number
 }
 
-export interface FramePlaceEntry extends PlaceUse {
+/** A place that is one text: the hub path of a framed app, or the id of a native app's section. */
+export interface TextPlaceEntry extends PlaceUse {
   readonly path: string
 }
 
@@ -200,11 +208,12 @@ export interface NavPlaceEntry extends PlaceUse {
 }
 
 export interface PlacesDoc {
-  readonly frames: Readonly<Record<string, FramePlaceEntry>>
+  readonly frames: Readonly<Record<string, TextPlaceEntry>>
   readonly navs: Readonly<Record<string, NavPlaceEntry>>
+  readonly sections: Readonly<Record<string, TextPlaceEntry>>
 }
 
-export const NO_PLACES: PlacesDoc = Object.freeze({ frames: Object.freeze({}), navs: Object.freeze({}) })
+export const NO_PLACES: PlacesDoc = Object.freeze({ frames: Object.freeze({}), navs: Object.freeze({}), sections: Object.freeze({}) })
 
 /** The newest {@link MAX_PLACES} entries. */
 export function boundPlaces<T extends PlaceUse>(places: Readonly<Record<string, T>>): Readonly<Record<string, T>> {
@@ -236,7 +245,8 @@ export function parsePlaces(raw: string | null, userId: string): PlacesDoc {
   }
   if (!isRecord(data) || data.userId !== userId) return NO_PLACES
   return {
-    frames: parseEntries<FramePlaceEntry>(data.frames, (entry, use) => (typeof entry.path === 'string' && isSameOriginNext(entry.path) ? { ...use, path: entry.path } : null)),
+    frames: parseEntries<TextPlaceEntry>(data.frames, (entry, use) => (typeof entry.path === 'string' && isSameOriginNext(entry.path) ? { ...use, path: entry.path } : null)),
+    sections: parseEntries<TextPlaceEntry>(data.sections, (entry, use) => (typeof entry.path === 'string' && isSectionId(entry.path) ? { ...use, path: entry.path } : null)),
     navs: parseEntries<NavPlaceEntry>(data.navs, (entry, use) => {
       const playing = Array.isArray(entry.playing) ? entry.playing.filter((name): name is string => typeof name === 'string').slice(-MAX_PLAYING_NAMES) : []
       const state = parseNavState(entry.state)
@@ -246,5 +256,5 @@ export function parsePlaces(raw: string | null, userId: string): PlacesDoc {
 }
 
 export function serializePlaces(doc: PlacesDoc, userId: string): string {
-  return JSON.stringify({ userId, frames: doc.frames, navs: doc.navs })
+  return JSON.stringify({ userId, frames: doc.frames, navs: doc.navs, sections: doc.sections })
 }

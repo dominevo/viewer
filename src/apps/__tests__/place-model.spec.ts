@@ -83,18 +83,18 @@ describe('what is read back', () => {
   })
 
   it.each(['', '{', 'null', '[]', '{"userId":"a","frames":3,"navs":[1]}', '{"userId":"a","frames":{"x":{"path":"//evil"}},"navs":{"y":{"state":{}}}}'])('a damaged document is an empty one: %s', (raw) => {
-    expect(parsePlaces(raw, 'a')).toEqual({ frames: {}, navs: {} })
+    expect(parsePlaces(raw, 'a')).toEqual({ frames: {}, navs: {}, sections: {} })
   })
 
   it('a document is read by the person who wrote it only', () => {
-    const doc = { frames: { admin: { path: '/devices', tries: 0, at: 1 } }, navs: {} }
+    const doc = { frames: { admin: { path: '/devices', tries: 0, at: 1 } }, navs: {}, sections: {} }
     expect(parsePlaces(serializePlaces(doc, 'a'), 'a')).toEqual(doc)
-    expect(parsePlaces(serializePlaces(doc, 'a'), 'b')).toEqual({ frames: {}, navs: {} })
+    expect(parsePlaces(serializePlaces(doc, 'a'), 'b')).toEqual({ frames: {}, navs: {}, sections: {} })
   })
 
   it('is bounded: the apps used longest ago go', () => {
     const frames = Object.fromEntries(Array.from({ length: MAX_PLACES + 5 }, (_, at) => [`app${String(at)}`, { path: '/x', tries: 0, at }]))
-    const read = parsePlaces(serializePlaces({ frames, navs: {} }, 'a'), 'a')
+    const read = parsePlaces(serializePlaces({ frames, navs: {}, sections: {} }, 'a'), 'a')
     expect(Object.keys(read.frames)).toHaveLength(MAX_PLACES)
     expect(read.frames.app0).toBeUndefined()
   })
