@@ -104,10 +104,15 @@ export async function registeredSlotHubKey(hubKey: string): Promise<string | nul
   return (await metaStore.load(hubKey))?.keySlot === 'legacy' ? null : hubKey
 }
 
-/** Somebody else signed in to the hub: the last answers its native widgets keep are the previous person's. */
+/**
+ * Somebody else signed in to the hub: the credential its native widgets read with and the last answers they keep are the
+ * previous person's. Both go; the next registration pass stores the new person's.
+ */
 export async function forgetWidgetAnswers(hubKey: string): Promise<void> {
   if (!(await lazyPushKitSink().isAvailable())) return
   const slot = await registeredSlotHubKey(hubKey)
+  // First, so a pass still running for the previous person does not store his credential after the purge.
+  await getCoordinator().personChanged(hubKey)
   await (await import('dominevo-push-kit')).purgeWidgetAnswers(slot)
 }
 

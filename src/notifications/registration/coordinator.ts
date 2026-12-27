@@ -195,6 +195,12 @@ export interface CoordinatorDeps {
 
 export interface RegistrationCoordinator {
   sync(): Promise<RegistrationState>
+  /**
+   * Another person signed in to the hub: its slot's credential is his predecessor's and is about to be deleted. The next pass
+   * asks for a new one whenever the last was asked for, and a pass still running keeps none. The registration itself stays:
+   * notifications go on arriving until that pass renews it.
+   */
+  personChanged(hubKey: string): Promise<void>
 }
 
 /** How many unauthorized answers a relay-only to-revoke entry gets before it is dropped. */
@@ -211,6 +217,12 @@ function refOf(meta: PushRegistrationRef): PushRegistrationRef {
   return { deviceId: meta.deviceId, relayDeviceId: meta.relayDeviceId, appAttestKeyId: meta.appAttestKeyId, attempts: meta.attempts }
 }
 
+/** The registration as if no credential had been asked for yet: the next pass asks. */
+function withoutAskTime(meta: RegistrationMeta): RegistrationMeta {
+  const { credentialAskedAt: _asked, ...rest } = meta
+  return rest
+}
+
 /** From before registrations were per hub, and made at a hub (not only at the relay): its owner is not known yet. */
 function isLegacyEntry(entry: RevokeEntry): boolean {
   return entry.hubKey === undefined && !entry.deviceId.startsWith(RELAY_ONLY_PREFIX)
@@ -222,6 +234,9 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
   let inFlight: { readonly hubKey: string | null; readonly promise: Promise<RegistrationState> } | null = null
 
   const flagUnsupportedSaid = new Set<string>()
+
+  /** The hubs whose person changed since their last registration began. */
+  const awaitsNewPerson = new Set<string>()
 
   /** A sync that was running when its hub was removed must write nothing for it: the removal already forgot that hub. */
   async function stillSaved(hubKey: string): Promise<boolean> {
@@ -369,7 +384,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const expiresAt = await deps.native.credentialExpiresAt(slotOf(hubKey, meta, perHub))
     if (expiresAt === undefined) return null
     const now = (deps.now ?? Date.now)()
-    const sinceAsked = now - (meta.credentialAskedAt ?? 0)
+    const sinceAsked = now - (awaitsNewPerson.has(hubKey) ? 0 : (meta.credentialAskedAt ?? 0))
     if (expiresAt === null || expiresAt === SLOT_REVOKED) {
       return sinceAsked >= CREDENTIAL_MISSING_RETRY_MS ? 'no extension credential in the slot' : null
     }
@@ -390,6 +405,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const slot = slotOf(hubKey, previous, perHub)
     const appVersion = deps.appVersion?.() ?? ''
     if (!(await stillSaved(hubKey))) return NOT_REGISTERED
+    awaitsNewPerson.delete(hubKey)
     let key: PushKeyMaterial
     try {
       key = await deps.native.ensureKey(slot, false)
@@ -462,6 +478,8 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
         // An older binary would read the token as a general API token: it never gets one.
         if ((await deps.native.credentialExpiresAt?.(slot)) === undefined) {
           deps.onInfo?.('extension credential not stored', 'binary cannot hold one')
+        } else if (awaitsNewPerson.has(hubKey)) {
+          deps.onInfo?.('extension credential not stored', 'another person signed in meanwhile')
         } else {
           await deps.native.write(slot, { apiEndpoint: minted.apiBaseUrl, accessToken: minted.token, expiresAt: minted.expiresAt })
           deps.onInfo?.('extension credential stored', `expires ${new Date(minted.expiresAt).toISOString()}`)
@@ -470,7 +488,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       if ((await deps.native.currentFingerprint(slot)) !== registration.keyFingerprint) {
         await deps.native.commitKey(slot, registration.keyFingerprint)
       }
-      await deps.meta.save(hubKey, next)
+      await deps.meta.save(hubKey, awaitsNewPerson.has(hubKey) ? withoutAskTime(next) : next)
     } catch (e: unknown) {
       deps.onError('registration could not be stored', e)
       await deps.native.clear(slot).catch(() => undefined)
@@ -736,6 +754,11 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       const hubKey = deps.hubKey()
       while (inFlight !== null && inFlight.hubKey !== hubKey) await inFlight.promise
       return inFlight !== null ? inFlight.promise : start(hubKey)
+    },
+    async personChanged(hubKey) {
+      awaitsNewPerson.add(hubKey)
+      const meta = await deps.meta.load(hubKey)
+      if (meta?.credentialAskedAt !== undefined) await deps.meta.save(hubKey, withoutAskTime(meta))
     },
   }
 }

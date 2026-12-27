@@ -179,8 +179,9 @@ export async function clearRegistration(hubKey: PushKeyHub | 'all'): Promise<voi
 }
 
 /**
- * Deletes the last answers the widgets keep for ONE server (`null`: the legacy slot): somebody else signed in to it. Its
- * credential and key stay. A binary without the system widgets does nothing.
+ * Somebody else signed in to ONE server (`null`: the legacy slot): deletes the credential its widgets read with and the last
+ * answers they keep, so they show their signed-out face until the next `writeRegistration`. The key stays, and notifications
+ * go on opening. A binary without the system widgets does nothing.
  */
 export async function purgeWidgetAnswers(hubKey: PushKeyHub): Promise<void> {
   await native?.purgeWidgetAnswers?.(supportsKeySlots ? slotOf(hubKey) : undefined)

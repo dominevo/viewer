@@ -1055,6 +1055,49 @@ describe('hub extension credential (planning#1285)', () => {
     expect(t.provider.registered).toHaveLength(2)
   })
 
+  describe('another person signed in to the hub', () => {
+    it('a new credential is asked for at once, not a day later, and the rest of the registration stays', async () => {
+      const t = credentialSetup()
+      t.provider.mintedCredential = minted(30)
+      await t.coordinator.sync()
+      const before = t.getMeta()
+      await t.coordinator.personChanged('hub-a')
+      t.credentials.delete('hub-a') // what the native purge does
+      expect(t.getMeta()).toEqual({ ...before, credentialAskedAt: undefined })
+      t.advance(1000)
+      await t.coordinator.sync()
+      expect(t.provider.registered.map((r) => r.extensionCredential)).toEqual(['missing', 'missing'])
+      expect(t.credentials.has('hub-a')).toBe(true)
+    })
+
+    it('a pass still running for the person before stores no credential, and the next one asks again', async () => {
+      const t = credentialSetup()
+      t.provider.mintedCredential = minted(30)
+      const register = t.provider.register.bind(t.provider)
+      t.provider.register = async (input) => {
+        const answer = await register(input)
+        await t.coordinator.personChanged('hub-a')
+        return answer
+      }
+      await t.coordinator.sync()
+      expect(t.written).toEqual([])
+      expect(t.credentials.has('hub-a')).toBe(false)
+      t.provider.register = register
+      await t.coordinator.sync()
+      expect(t.written).toHaveLength(1)
+    })
+
+    it('leaves another hub, and a hub with no registration, as they are', async () => {
+      const t = credentialSetup()
+      t.provider.mintedCredential = minted(30)
+      await t.coordinator.sync()
+      const before = t.getMeta()
+      await t.coordinator.personChanged('hub-b')
+      expect(t.getMeta()).toEqual(before)
+      expect(t.getMeta('hub-b')).toBeNull()
+    })
+  })
+
   it('a binary that cannot hold one never gets the token and is never asked about it', async () => {
     const onInfo = vi.fn()
     const t = credentialSetup({ onInfo })

@@ -209,11 +209,11 @@ public final class PushKitModule: Module {
       self.askAnswers?.flush()
     }
 
-    // Somebody else signed in to this server: what its widgets keep was answered to the person before. The credential stays.
+    // Somebody else signed in to this server: its widgets may neither read as the person before nor show what he was answered.
+    // The key stays, so notifications go on opening; the next `writeRegistration` brings the new person's credential.
     AsyncFunction("purgeWidgetAnswers") { (options: SlotOptions?) throws in
       let config = try Self.config()
-      guard let directory = SlotCaches.directory(appGroup: config.appGroup) else { throw WidgetDesignWriteError.noAppGroup.exception }
-      SlotCaches.purge(slot: Self.slot(options?.hubKey), directory: directory)
+      try RegistrationStore(config: config, slot: Self.slot(options?.hubKey)).forgetPerson()
       WidgetCenter.shared.reloadAllTimelines()
     }
 

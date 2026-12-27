@@ -1,9 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * The last answers the native widgets keep (planning#1667: the system summaries, an administrator's among them) go when
- * somebody else signs in to the hub, also over a live session, where nothing signs the first person out. Run through the
- * real `ServerProvider`; the same person keeps them.
+ * The credential the native widgets read with and the last answers they keep (planning#1667: the system summaries, an
+ * administrator's among them) go when somebody else signs in to the hub, also over a live session, where nothing signs the
+ * first person out. Run through the real `ServerProvider`; the same person, and one who only signs out, keep them.
  */
 import { act, cleanup } from '@testing-library/react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -11,6 +11,7 @@ import React, { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { mountScreen } from '../../testing/mount.js'
+import { removedHubDeps } from '../../notifications/registration/runtime.js'
 import { useServer, type ServerContextValue } from '../ServerProvider.js'
 
 const purge = vi.hoisted(() => vi.fn<(hubKey: string | null) => Promise<void>>())
@@ -63,6 +64,24 @@ describe('the native answers of the widgets', () => {
   it('stay when the same person signs in again', async () => {
     await signIn(tokenOf('user-a', 2))
     expect(purge).not.toHaveBeenCalled()
+  })
+
+  it('stay when the person only signs out', async () => {
+    await act(async () => {
+      await seen.server?.signOut()
+    })
+    expect(purge).not.toHaveBeenCalled()
+  })
+
+  it('the stored registration no longer holds the next request for a credential back', async () => {
+    const { meta } = removedHubDeps()
+    const held = { deviceId: '7', apnsToken: 'tok', keyFingerprint: 'fp' }
+    await meta.save(HUB.id, { ...held, credentialAskedAt: 1234 })
+    await meta.save('http://other.test', { ...held, credentialAskedAt: 1234 })
+    await signIn(tokenOf('user-b', 1))
+    expect((await meta.load(HUB.id))?.credentialAskedAt).toBeUndefined()
+    expect(await meta.load(HUB.id)).toMatchObject(held)
+    expect((await meta.load('http://other.test'))?.credentialAskedAt).toBe(1234)
   })
 
   it('hold nobody up when they cannot be deleted', async () => {

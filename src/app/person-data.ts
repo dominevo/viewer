@@ -45,8 +45,8 @@ async function attempt(what: string, step: () => Promise<void>): Promise<boolean
 export async function forgetPersonData(server: PersonServer, extent: ForgetExtent): Promise<boolean> {
   const copiesGone = await attempt('account copies', () => forgetAccountCopies(server.id, extent))
   await attempt('activity', () => useActivityStore.getState().forget(server.id))
-  // A person who only signed out keeps his registration, and the widgets that read with it.
-  if (extent === 'everything') await attempt('widget answers', () => forgetWidgetAnswers(server.id))
+  // A person who only signed out keeps his registration, and the widgets that read with its credential.
+  if (extent === 'everything') await attempt('widget credential and answers', () => forgetWidgetAnswers(server.id))
   forgetCameraOrderBoot(server.id)
   // Last: a screen still mounted may write it until its session is replaced.
   await attempt('camera list', () => forgetCameraListCache(server.serverUrl))
