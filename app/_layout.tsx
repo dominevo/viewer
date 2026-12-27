@@ -15,6 +15,8 @@ import "../src/connection/boot-stall-probe-start";
 // Side effect: decides the admin-frame mode from the URL before any route (or redirect that drops
 // the query) runs. See the module.
 import "../src/shell/admin-frame";
+// Side effect: notes a page opened at the cameras, before the index redirect makes every launch look like one.
+import "../src/apps/web-start";
 import { Stack } from "expo-router";
 import { installForegroundNotificationHandler } from "../src/notifications/foreground-handler";
 import { NotificationRouting } from "../src/notifications/NotificationRouting";

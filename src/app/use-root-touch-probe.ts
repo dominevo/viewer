@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect } from 'react'
 import { AppState } from 'react-native'
+import { noteTouch } from '../apps/launch-acts.js'
 import { log } from '../lib/logger.js'
 import { noteActive, sampleRootTouch } from '../live/pip-return-clock.js'
 
@@ -18,6 +19,7 @@ export function useRootTouchProbe(): () => boolean {
     return () => sub.remove()
   }, [])
   return useCallback((): boolean => {
+    noteTouch()
     const sample = sampleRootTouch(Date.now())
     if (sample !== null) log.info('live:pip', 'touch-reached-root', { sinceActiveMs: sample.sinceActiveMs })
     return false

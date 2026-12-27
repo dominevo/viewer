@@ -32,6 +32,7 @@ import React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import i18n from 'i18next'
 
+import { leaveViewerTrial } from '../apps/viewer-trial.js'
 import { describeThrown } from '../lib/crash-record.js'
 import { reportFatal } from '../lib/crash-reporter.js'
 
@@ -80,6 +81,7 @@ export class RootErrorBoundary extends React.Component<
   }
 
   private readonly retry = (): void => {
+    leaveViewerTrial()
     this.setState({ failed: false, detail: null })
   }
 

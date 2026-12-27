@@ -7,6 +7,7 @@
  */
 import { isStashableDeepLink } from '../navigation/pending-deep-link.js'
 import type { AppId } from './app-launch.js'
+import { noteCamerasAsked } from './launch-acts.js'
 
 /** The expo-router path of a system link (a full URL, a custom-scheme URL or a bare path). */
 export function incomingLinkPath(raw: string): string {
@@ -23,10 +24,14 @@ export const WIDGET_HOME_LINK_PATH = '/home'
 
 /**
  * The route a system link opens. A widget's `device/<id>` and `camera/<id>` are already the device and camera routes;
- * only `home` is no route of its own, and opens the cameras. Any other link is unchanged.
+ * only `home` is no route of its own, and opens the cameras. Any other link is unchanged. A link to the cameras is noted:
+ * the launch starts there too, and would otherwise move on to the section the person left (planning#1685).
  */
 export function systemLinkRoute(raw: string): string {
-  return incomingLinkPath(raw) === WIDGET_HOME_LINK_PATH ? '/cameras' : raw
+  const path = incomingLinkPath(raw)
+  const route = path === WIDGET_HOME_LINK_PATH ? '/cameras' : raw
+  if (route === '/cameras' || path.split('?', 1)[0] === '/cameras') noteCamerasAsked()
+  return route
 }
 
 export interface IncomingLinkInput {

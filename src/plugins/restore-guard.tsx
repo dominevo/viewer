@@ -38,21 +38,30 @@ export class RestoreGuard extends React.Component<GuardProps, { error: Error | n
   }
 }
 
+/** Calls `held` once the opening has stood for long enough, or the person left it (the app was alive then). Returns the stop. */
+export function watchOpening(held: () => void): () => void {
+  const timer = setTimeout(held, RESTORED_HEALTHY_AFTER_MS)
+  const states = AppState.addEventListener('change', (next) => {
+    if (next !== 'active') held()
+  })
+  return () => {
+    clearTimeout(timer)
+    states.remove()
+  }
+}
+
 /**
- * An opening that takes the whole app down is seen by the next one: it is counted until this one has held, or the
- * person left it (the app was alive then). A place that was not restored is not counted, and holding settles the count.
+ * An opening that takes the whole app down is seen by the next one: it is counted until this one has held. A place that
+ * was not restored is not counted, and holding settles the count. An unmount is the person going to another app: one
+ * that crashed is told apart by the boundary above it, which drops the place (`apps/place-trial.ts`).
  */
 export function useProvedOpening(memory: PlaceOpening | undefined, restored: boolean): void {
   useEffect(() => {
     if (memory === undefined) return undefined
     if (restored) memory.opening()
-    const timer = setTimeout(memory.opened, RESTORED_HEALTHY_AFTER_MS)
-    const states = AppState.addEventListener('change', (next) => {
-      if (next !== 'active') memory.opened()
-    })
+    const stop = watchOpening(memory.opened)
     return () => {
-      clearTimeout(timer)
-      states.remove()
+      stop()
       if (restored) memory.opened()
     }
   }, [memory, restored])

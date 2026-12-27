@@ -8,6 +8,7 @@
  */
 import { create } from 'zustand'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { noteLinkOpened } from './launch-acts.js'
 import { framedAppAfterIncomingLink, opensViewerRoute } from './incoming-link.js'
 import { log } from '../lib/logger.js'
 import {
@@ -202,6 +203,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   },
   applyIncomingLink: (path) => {
     if (!opensViewerRoute(path)) return
+    noteLinkOpened()
     const { launchSettled, active, open } = get()
     if (!launchSettled) get().settleLaunch(null)
     else if (framedAppAfterIncomingLink({ storeAppId: active.appId, path }) !== active.appId) open({ appId: null })
