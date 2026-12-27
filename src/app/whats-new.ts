@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.240',
+    date: '2026-12-27',
+    notes: {
+      en: [
+        '"Beta updates" now also chooses the version of each app. Settings and Activity mark the beta ones.',
+        'After an update, the apps already on the phone are kept, even when it is full.',
+        'If the app closes unexpectedly twice in a row with an app open, that app waits for you to open it.',
+      ],
+      it: [
+        '«Aggiornamenti beta» ora sceglie anche la versione di ogni app. Impostazioni e Attività segnano quelle beta.',
+        'Dopo un aggiornamento le app già sul telefono restano, anche quando lo spazio è finito.',
+        'Se l’app si chiude in modo imprevisto due volte di seguito con un’app aperta, quella aspetta che la apra tu.',
+      ],
+    },
+  },
+  {
     version: '0.1.239',
     date: '2026-12-27',
     notes: {
