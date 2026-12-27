@@ -196,9 +196,10 @@ export interface CoordinatorDeps {
 export interface RegistrationCoordinator {
   sync(): Promise<RegistrationState>
   /**
-   * Another person signed in to the hub: its slot's credential is his predecessor's and is about to be deleted. The next pass
-   * asks for a new one whenever the last was asked for, and a pass still running keeps none. The registration itself stays:
-   * notifications go on arriving until that pass renews it.
+   * Another person signed in to the hub: its slot's credential is his predecessor's and is about to be deleted. A pass that
+   * started before this call stores no credential, wherever it stands, and one that has not registered yet does not. The next
+   * `sync()` waits for it to end and runs a pass of its own, which asks for a new credential whenever the last was asked for.
+   * The registration itself stays: notifications go on arriving until that pass renews it.
    */
   personChanged(hubKey: string): Promise<void>
 }
@@ -231,12 +232,23 @@ function isLegacyEntry(entry: RevokeEntry): boolean {
 export function createRegistrationCoordinator(deps: CoordinatorDeps): RegistrationCoordinator {
   /** Read at the start of every run: whether the native binary keeps a key per hub. */
   let perHub = false
-  let inFlight: { readonly hubKey: string | null; readonly promise: Promise<RegistrationState> } | null = null
+  let inFlight: { readonly hubKey: string | null; readonly person: number; readonly promise: Promise<RegistrationState> } | null = null
 
   const flagUnsupportedSaid = new Set<string>()
 
-  /** The hubs whose person changed since their last registration began. */
-  const awaitsNewPerson = new Set<string>()
+  /** Per hub, how many times its person changed in this app run. A pass notes the number when it starts. */
+  const people = new Map<string, number>()
+  /** Per hub, the number the last stored registration was made under. */
+  const registeredFor = new Map<string, number>()
+
+  function personAt(hubKey: string | null): number {
+    return hubKey === null ? 0 : (people.get(hubKey) ?? 0)
+  }
+
+  /** The person changed and no registration was stored for the new one yet. */
+  function awaitsNewPerson(hubKey: string): boolean {
+    return personAt(hubKey) !== (registeredFor.get(hubKey) ?? 0)
+  }
 
   /** A sync that was running when its hub was removed must write nothing for it: the removal already forgot that hub. */
   async function stillSaved(hubKey: string): Promise<boolean> {
@@ -384,7 +396,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const expiresAt = await deps.native.credentialExpiresAt(slotOf(hubKey, meta, perHub))
     if (expiresAt === undefined) return null
     const now = (deps.now ?? Date.now)()
-    const sinceAsked = now - (awaitsNewPerson.has(hubKey) ? 0 : (meta.credentialAskedAt ?? 0))
+    const sinceAsked = now - (awaitsNewPerson(hubKey) ? 0 : (meta.credentialAskedAt ?? 0))
     if (expiresAt === null || expiresAt === SLOT_REVOKED) {
       return sinceAsked >= CREDENTIAL_MISSING_RETRY_MS ? 'no extension credential in the slot' : null
     }
@@ -396,16 +408,18 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     return sinceAsked >= CREDENTIAL_EXPIRING_RETRY_MS ? `extension credential expires ${new Date(expiresAt).toISOString()}` : null
   }
 
+  /** `person` is the hub's person when the pass started: once another one signed in, the pass is behind and keeps no credential. */
   async function register(
     provider: PushRegistrationProvider,
     hubKey: string,
     token: string,
     previous: RegistrationMeta | null,
+    person: number,
   ): Promise<RegistrationState> {
+    const isBehind = (): boolean => personAt(hubKey) !== person
     const slot = slotOf(hubKey, previous, perHub)
     const appVersion = deps.appVersion?.() ?? ''
     if (!(await stillSaved(hubKey))) return NOT_REGISTERED
-    awaitsNewPerson.delete(hubKey)
     let key: PushKeyMaterial
     try {
       key = await deps.native.ensureKey(slot, false)
@@ -416,6 +430,10 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     // The hub mints only when asked or when under half of the life is left: ask when the slot is empty or dead, and
     // never after a revoke (the device is gone there, the registration below re-creates it without a credential).
     const held = await deps.native.credentialExpiresAt?.(slot)
+    if (isBehind()) {
+      deps.onInfo?.('registration pass: not registering', 'another person signed in meanwhile')
+      return previous === null ? NOT_REGISTERED : { kind: 'registered', deviceId: previous.deviceId }
+    }
     const askForCredential =
       held !== undefined &&
       held !== SLOT_REVOKED &&
@@ -478,7 +496,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
         // An older binary would read the token as a general API token: it never gets one.
         if ((await deps.native.credentialExpiresAt?.(slot)) === undefined) {
           deps.onInfo?.('extension credential not stored', 'binary cannot hold one')
-        } else if (awaitsNewPerson.has(hubKey)) {
+        } else if (isBehind()) {
           deps.onInfo?.('extension credential not stored', 'another person signed in meanwhile')
         } else {
           await deps.native.write(slot, { apiEndpoint: minted.apiBaseUrl, accessToken: minted.token, expiresAt: minted.expiresAt })
@@ -488,7 +506,8 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       if ((await deps.native.currentFingerprint(slot)) !== registration.keyFingerprint) {
         await deps.native.commitKey(slot, registration.keyFingerprint)
       }
-      await deps.meta.save(hubKey, awaitsNewPerson.has(hubKey) ? withoutAskTime(next) : next)
+      await deps.meta.save(hubKey, isBehind() ? withoutAskTime(next) : next)
+      if (!isBehind()) registeredFor.set(hubKey, person)
     } catch (e: unknown) {
       deps.onError('registration could not be stored', e)
       await deps.native.clear(slot).catch(() => undefined)
@@ -652,9 +671,9 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     })
   }
 
-  async function run(hubKey: string | null): Promise<RegistrationState> {
+  async function run(hubKey: string | null, person: number): Promise<RegistrationState> {
     const used: { provider: PushRegistrationProvider | null } = { provider: null }
-    const state = await registerAndKeep(hubKey, used)
+    const state = await registerAndKeep(hubKey, person, used)
     if (state.kind === 'registered' && hubKey !== null && used.provider !== null) {
       await syncCallToken(used.provider, hubKey).catch((e: unknown) => deps.onError('call token sync failed', e))
       await syncWidgetToken(used.provider, hubKey).catch((e: unknown) => deps.onError('widget token sync failed', e))
@@ -664,7 +683,11 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     return state
   }
 
-  async function registerAndKeep(hubKey: string | null, used: { provider: PushRegistrationProvider | null }): Promise<RegistrationState> {
+  async function registerAndKeep(
+    hubKey: string | null,
+    person: number,
+    used: { provider: PushRegistrationProvider | null },
+  ): Promise<RegistrationState> {
     if (!(await deps.native.isAvailable())) {
       deps.onInfo?.('registration pass: nothing to do', 'native unavailable')
       return NOT_REGISTERED
@@ -698,7 +721,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const stored = await deps.meta.load(hubKey)
     if (stored === null) {
       deps.onInfo?.('registration pass: register', 'no stored registration')
-      return register(provider, hubKey, token, null)
+      return register(provider, hubKey, token, null, person)
     }
     const meta = await claimLegacySlot(hubKey, stored)
 
@@ -706,12 +729,12 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const version = deps.appVersion?.() ?? ''
     if (version !== '' && meta.appVersion !== version) {
       deps.onInfo?.('registration pass: register', `app version differs, stored ${meta.appVersion ?? 'none'}, running ${version}`)
-      return register(provider, hubKey, token, meta)
+      return register(provider, hubKey, token, meta, person)
     }
     const due = await credentialDue(hubKey, meta)
     if (due !== null) {
       deps.onInfo?.('registration pass: register', due)
-      return register(provider, hubKey, token, meta)
+      return register(provider, hubKey, token, meta, person)
     }
     deps.onInfo?.('registration pass: version current', `stored ${meta.appVersion ?? 'none'}, running ${version === '' ? 'unknown' : version}`)
 
@@ -720,7 +743,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       const updated = await provider.updateToken(refOf(meta), token)
       if (!updated.ok) {
         // The registration is gone at the other end: make a new one, and queue the old for good measure.
-        if (updated.reason === 'rejected') return register(provider, hubKey, token, meta)
+        if (updated.reason === 'rejected') return register(provider, hubKey, token, meta, person)
         return { kind: 'failed', reason: updated.reason }
       }
       current = { ...meta, apnsToken: token }
@@ -732,7 +755,8 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
   }
 
   function start(hubKey: string | null): Promise<RegistrationState> {
-    const promise: Promise<RegistrationState> = run(hubKey)
+    const person = personAt(hubKey)
+    const promise: Promise<RegistrationState> = run(hubKey, person)
       .catch((e: unknown): RegistrationState => {
         deps.onError('registration sync failed', e)
         return { kind: 'failed', reason: 'storage' }
@@ -744,19 +768,19 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       .finally(() => {
         if (inFlight?.promise === promise) inFlight = null
       })
-    inFlight = { hubKey, promise }
+    inFlight = { hubKey, person, promise }
     return promise
   }
 
   return {
     async sync() {
-      // Concurrent calls share one run, unless the hub changed meanwhile: a run's state belongs to the hub it started on.
+      // Concurrent calls share one run, unless the hub or its person changed meanwhile: a run belongs to those it started for.
       const hubKey = deps.hubKey()
-      while (inFlight !== null && inFlight.hubKey !== hubKey) await inFlight.promise
+      while (inFlight !== null && (inFlight.hubKey !== hubKey || inFlight.person !== personAt(hubKey))) await inFlight.promise
       return inFlight !== null ? inFlight.promise : start(hubKey)
     },
     async personChanged(hubKey) {
-      awaitsNewPerson.add(hubKey)
+      people.set(hubKey, personAt(hubKey) + 1)
       const meta = await deps.meta.load(hubKey)
       if (meta?.credentialAskedAt !== undefined) await deps.meta.save(hubKey, withoutAskTime(meta))
     },

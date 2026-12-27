@@ -1087,6 +1087,69 @@ describe('hub extension credential (planning#1285)', () => {
       expect(t.written).toHaveLength(1)
     })
 
+    /** The change lands while an earlier step of the pass is awaited, before anything is registered. */
+    it.each(['provider', 'token', 'legacy', 'drain'] as const)('while a pass awaits its %s: that pass stores nothing, and the next one asks at once', async (step) => {
+      let change: (() => Promise<void>) | null = null
+      const landing = async (at: string): Promise<void> => {
+        if (at !== step || change === null) return
+        const land = change
+        change = null
+        await land()
+      }
+      const provider = new FakeRegistrationProvider()
+      const t = credentialSetup({
+        resolveProvider: async () => {
+          await landing('provider')
+          return provider
+        },
+        readToken: async () => {
+          await landing('token')
+          return 'apns-1'
+        },
+      })
+      provider.mintedCredential = minted(30)
+      const confirm = provider.confirmOwnership.bind(provider)
+      provider.confirmOwnership = async (...args) => {
+        await landing('legacy')
+        return confirm(...args)
+      }
+      const unregister = provider.unregister.bind(provider)
+      provider.unregister = async (...args) => {
+        await landing('drain')
+        return unregister(...args)
+      }
+      if (step === 'legacy') t.seedLegacy({ deviceId: 'old', apnsToken: 'apns-1', keyFingerprint: 'fp-old' })
+      if (step === 'drain') t.seedQueue([{ deviceId: 'gone', hubKey: 'hub-a' }])
+      change = async () => {
+        await t.coordinator.personChanged('hub-a')
+        t.credentials.delete('hub-a')
+      }
+      await t.coordinator.sync()
+      expect(change).toBeNull()
+      expect(t.written).toEqual([])
+      await t.coordinator.sync()
+      expect(t.written).toHaveLength(1)
+    })
+
+    it('a pass asked for after the change does not share the one still running for the person before', async () => {
+      const t = credentialSetup()
+      t.provider.mintedCredential = minted(30)
+      const register = t.provider.register.bind(t.provider)
+      let next: Promise<RegistrationState> | null = null
+      t.provider.register = async (input) => {
+        const answer = await register(input)
+        if (next === null) {
+          await t.coordinator.personChanged('hub-a')
+          next = t.coordinator.sync()
+        }
+        return answer
+      }
+      await t.coordinator.sync()
+      await next
+      expect(t.written).toHaveLength(1)
+      expect(t.credentials.has('hub-a')).toBe(true)
+    })
+
     it('leaves another hub, and a hub with no registration, as they are', async () => {
       const t = credentialSetup()
       t.provider.mintedCredential = minted(30)

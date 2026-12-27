@@ -144,6 +144,19 @@ final class SlotCachesTests: XCTestCase {
     XCTAssertEqual(ApiCredentials.stored(from: slot)?.token, "next")
   }
 
+  /// The keychain refuses: the answers of the person before go all the same, and the app hears of it, so it tries again.
+  func testACredentialThatCannotBeDeletedStillTakesTheCachesAndIsReported() throws {
+    seed()
+    _ = try registration(mine)
+    let calendars = CalendarStore(directory: directory)
+    let read = CalendarCachedRange(events: [], updatedAt: Date(), truncated: false)
+    calendars.save(CalendarCacheFile(slot: mine.id).setting(read, for: "week"))
+    let refusing = RegistrationStore(config: config, store: RefusingSecretStore(), slot: mine, cacheDirectory: directory)
+    XCTAssertThrowsError(try refusing.forgetPerson())
+    for name in SlotCacheFiles.all { XCTAssertEqual(sections(name), [other.id], name) }
+    XCTAssertEqual(calendars.load(), CalendarCacheFile(slot: mine.id))
+  }
+
   /// A system widget between the two registrations: the signed-out face, never the person before.
   func testASystemWidgetSaysSignedOutUntilTheNextRegistration() async throws {
     let slot = try registration(mine)
@@ -420,3 +433,11 @@ final class SlotCachesTests: XCTestCase {
 
 /// The slot stamp is all the purge reads of the picker's file; the entries are not its business.
 private struct DevicePickerFileStub: Codable { let slot: String }
+
+/// A keychain that deletes nothing.
+private struct RefusingSecretStore: SecretStore {
+  struct Refused: Error {}
+  func read(service: String) throws -> Data? { nil }
+  func write(_ data: Data, service: String) throws {}
+  func remove(service: String) throws { throw Refused() }
+}

@@ -18,7 +18,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { isOtherTokenUser, isSameTokenUser, userIdOf } from '../auth/session-token.js'
 import { log } from '../lib/logger.js'
 import { scopedStorageKey } from '../store/server-scope.js'
-import { forgetPersonData, type PersonServer } from './person-data.js'
+import { forgetPersonData, retryWidgetAnswers, type PersonServer } from './person-data.js'
 import { forgetPersonalDevice } from './personal-device-handover.js'
 
 export const PERSON_LEFT_STORAGE_KEY = 'dominevo.v2.person-left'
@@ -113,13 +113,14 @@ export async function holdsUnsettledCopies(serverId: string, token: string): Pro
 
 /**
  * `token` is the session now signed in to `server`: his own data stays, anybody
- * else's goes. Answers whether it is another person than the one who left.
+ * else's goes. Answers whether it is another person than the one who left. What the
+ * widgets could not be made to forget earlier is tried again, whoever it is.
  */
 export async function settlePerson(server: PersonServer, token: string): Promise<boolean> {
   const left = await readPersonLeft(server.id)
-  if (left === null) return false
-  if ((await arrivalOf(server.id, null, token)) === 'same') {
-    await dropNote(server.id)
+  if (left === null || (await arrivalOf(server.id, null, token)) === 'same') {
+    if (left !== null) await dropNote(server.id)
+    await retryWidgetAnswers(server.id)
     return false
   }
   await forgetPerson(server)

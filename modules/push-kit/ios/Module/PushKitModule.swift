@@ -213,8 +213,9 @@ public final class PushKitModule: Module {
     // The key stays, so notifications go on opening; the next `writeRegistration` brings the new person's credential.
     AsyncFunction("purgeWidgetAnswers") { (options: SlotOptions?) throws in
       let config = try Self.config()
+      // Also after a failure: the answers are gone then too.
+      defer { WidgetCenter.shared.reloadAllTimelines() }
       try RegistrationStore(config: config, slot: Self.slot(options?.hubKey)).forgetPerson()
-      WidgetCenter.shared.reloadAllTimelines()
     }
 
     AsyncFunction("liveProgressSupported") { () -> Bool in

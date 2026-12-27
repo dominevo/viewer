@@ -39,6 +39,15 @@ const signIn = (token: string): Promise<void> =>
     await seen.server?.save(HUB, { token, refreshToken: `refresh-${token}` })
   })
 
+/** The app starts again on what is stored. */
+async function restart(): Promise<void> {
+  cleanup()
+  purge.mockClear()
+  seen.server = null
+  mountScreen(React.createElement(Probe))
+  await vi.waitFor(() => expect(seen.server?.loading).toBe(false))
+}
+
 beforeEach(async () => {
   await AsyncStorage.clear()
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })))
@@ -88,5 +97,27 @@ describe('the native answers of the widgets', () => {
     purge.mockRejectedValue(new Error('no container'))
     await signIn(tokenOf('user-b', 1))
     expect(seen.server?.token).toBe(tokenOf('user-b', 1))
+  })
+
+  it('that could not be deleted are deleted at the next start, once, and nothing of the new person goes with them', async () => {
+    purge.mockRejectedValue(new Error('keychain refused'))
+    await signIn(tokenOf('user-b', 1))
+    await restart()
+    expect(purge).toHaveBeenCalledTimes(1)
+    purge.mockReset().mockResolvedValue(undefined)
+    await restart()
+    expect(purge.mock.calls).toEqual([[HUB.id]])
+    expect(seen.server?.accountUnsettled).toBe(false)
+    purge.mockClear()
+    await restart()
+    expect(purge).not.toHaveBeenCalled()
+  })
+
+  it('that could not be deleted are deleted when the new person signs in again', async () => {
+    purge.mockRejectedValue(new Error('keychain refused'))
+    await signIn(tokenOf('user-b', 1))
+    purge.mockReset().mockResolvedValue(undefined)
+    await signIn(tokenOf('user-b', 2))
+    expect(purge.mock.calls).toEqual([[HUB.id]])
   })
 })

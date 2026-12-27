@@ -88,9 +88,15 @@ public struct RegistrationStore {
   /// Another person signed in to this server: the credential of the one before goes with everything the widgets kept of his
   /// answers, the calendar included. The slot reads as empty, so the app registers again; the keys stay. The credential goes
   /// first: a read that loaded it before the purge is refused by the purge's stamp, and none can load it after.
+  /// When the credential cannot be deleted, the answers go all the same and the error is thrown: the app tries again.
   public func forgetPerson() throws {
-    try clearCredential()
+    let credential = Swift.Result { try clearCredential() }
     purgeCaches()
+    purgeCalendar()
+    try credential.get()
+  }
+
+  private func purgeCalendar() {
     guard let directory = cacheDirectory ?? SlotCaches.directory(appGroup: config.appGroup) else { return }
     let calendars = CalendarStore(directory: directory)
     let kept = calendars.load()
