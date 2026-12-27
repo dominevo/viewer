@@ -7174,6 +7174,11 @@
           "waiting": "waiting",
           "failed": "failed"
         },
+        "storageWord": {
+          "low": "low",
+          "critical": "critical",
+          "full": "full"
+        },
         "minutes": "{{count}} min",
         "hours": "{{count}} h",
         "days": "{{count}} d",

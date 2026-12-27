@@ -51,21 +51,21 @@ final class SystemTruthTests: XCTestCase {
     let alarm = SystemRun("–", .role(.warning), strong: true)
     let tile = try storageTile(raw)
     XCTAssertEqual(tile.value, alarm)
-    XCTAssertEqual(tile.detail, "Recordings basso")
+    XCTAssertEqual(tile.detail, "Recordings al limite")
     XCTAssertEqual(circle(try face(.summary, raw, .storage, .accessoryCircular)), alarm)
-    XCTAssertEqual(rectangle(try face(.summary, raw, .storage, .accessoryRectangular)), ["Recordings basso"])
-    XCTAssertEqual(try corner(.summary, raw, .storage).label, "Spazio · Recordings basso")
+    XCTAssertEqual(rectangle(try face(.summary, raw, .storage, .accessoryRectangular)), ["Recordings al limite"])
+    XCTAssertEqual(try corner(.summary, raw, .storage).label, "Spazio · Recordings al limite")
     let fine: [String: Any] = ["state": "fine", "count": 0, "unread": 0, "worst": []]
     let only = ["batteries", "consumables", "offline", "nodesDown", "updates"].reduce(raw) { SystemFixture.with($0, $1, value: fine) }
-    XCTAssertEqual(rectangle(try face(.summary, only, .summary, .accessoryRectangular)), ["Spazio: Recordings basso"])
+    XCTAssertEqual(rectangle(try face(.summary, only, .summary, .accessoryRectangular)), ["Spazio: Recordings al limite"])
   }
 
   func testTheSpaceLeftIsNeverPutUnderAnotherStoragesName() throws {
     let raw = try storage([worst("Recordings", nil)], percent: 42)
     let tile = try storageTile(raw)
-    XCTAssertEqual(tile.detail, "Recordings basso")
+    XCTAssertEqual(tile.detail, "Recordings al limite")
     XCTAssertEqual(tile.value, SystemRun("42%", .role(.warning), strong: true))
-    XCTAssertEqual(rectangle(try face(.summary, raw, .storage, .accessoryRectangular)), ["Recordings basso"])
+    XCTAssertEqual(rectangle(try face(.summary, raw, .storage, .accessoryRectangular)), ["Recordings al limite"])
     // The second of the list is the one the figures belong to.
     XCTAssertEqual(try storageTile(storage([worst("Events", nil), worst("Recordings", 90)], percent: 90)).detail, "Recordings: ne restano 180 GB")
     XCTAssertEqual(try storageTile(storage(state: "fine", [], percent: 42)).detail, "Restano 180 GB")

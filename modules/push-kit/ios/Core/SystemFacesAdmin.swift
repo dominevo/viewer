@@ -23,10 +23,10 @@ extension SystemFaces {
     return SystemRun(value, (part.unread ?? 0) > 0 ? .muted : .role(.success), strong: true)
   }
 
-  /// "Recordings low": the first storage that asks for something, with its level or its word.
+  /// "Recordings low" (little space left): the first storage that asks for something, with its level or its word.
   func storageAlarm(_ part: SystemPart) -> String? {
     guard part.state == .attention, let worst = part.worst.first else { return nil }
-    return [worst.name, worst.level.map(words.level) ?? words.word(worst.word)].compactMap { $0 }.joined(separator: " ")
+    return [worst.name, worst.level.map(words.level) ?? words.storageWord(worst.word)].compactMap { $0 }.joined(separator: " ")
   }
 
   /// The space left, with the name of the storage it belongs to when the list of the worst holds it. While another storage raises

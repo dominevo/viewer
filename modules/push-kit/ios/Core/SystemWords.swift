@@ -42,6 +42,17 @@ public struct SystemWords: Sendable {
     }
   }
 
+  /// The word beside the name of a storage. It speaks of the space left there, and a name can be of any gender and number, so
+  /// the text never agrees with it.
+  func storageWord(_ word: SystemWord?) -> String? {
+    switch word {
+    case .low: return text("storageWord.low")
+    case .critical: return text("storageWord.critical")
+    case .full: return text("storageWord.full")
+    default: return self.word(word)
+    }
+  }
+
   // MARK: Numbers
 
   func number(_ value: Double, digits: Int = 0) -> String {
