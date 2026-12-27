@@ -242,6 +242,21 @@ const samples = {
   sirenSwitch: sample(9174, 'siren', 'Sample siren on a switch', { caps: ['switch', 'timed-run'], slices: { switch: power(false), 'timed-run': timer } }),
 }
 
+// The kinds the page reads from their own capability; what that answers is in `fixtures/status-answers.ts`.
+const { stationStatus, feederStatus, fountainStatus, cycleStatus, updateStatus, eventStatus } = await import('../src/device-page/fixtures/status-answers.ts')
+const REMOTE = { state: 'home', location: null, gps: null, lastChangedAt: ago }
+const status = {
+  station: sample(9180, 'weather-station', 'Sample station', { caps: ['weather-station'], slices: { 'weather-station': stationStatus(now) } }),
+  feeder: sample(9181, 'pet-feeder', 'Sample feeder', { caps: ['pet-feeder', 'consumables'], slices: { 'pet-feeder': feederStatus(now), consumables: { items: [{ key: 'filter', label: 'Desiccant', level: 70, status: 'ok', kind: 'wear', lastResetAt: null, resettable: true }], lastChangedAt: ago } } }),
+  feederDual: sample(9182, 'pet-feeder', 'Sample feeder with two hoppers', { caps: ['pet-feeder'], slices: { 'pet-feeder': { ...feederStatus(now), isDualHopper: true, food1: 70, food2: 12, lowFood: true, error: 'Outlet blocked' } } }),
+  feederFeeding: sample(9183, 'pet-feeder', 'Sample feeder at work', { caps: ['pet-feeder'], slices: { 'pet-feeder': { ...feederStatus(now), feeding: true } } }),
+  fountain: sample(9184, 'pet-fountain', 'Sample fountain', { caps: ['pet-fountain', 'pump-cycle'], slices: { 'pet-fountain': fountainStatus(now), 'pump-cycle': cycleStatus } }),
+  update: sample(9185, 'update', 'Sample firmware', { caps: ['update'], slices: { update: updateStatus } }),
+  events: sample(9186, 'event-emitter', 'Sample buttons', { caps: ['event-emitter'], slices: { 'event-emitter': eventStatus(now) } }),
+  presence: sample(9187, 'presence', 'Sample person', { caps: ['presence'], slices: { presence: REMOTE } }),
+  phone: sample(9188, 'personal-device', 'Sample phone', { role: 'phone', caps: ['battery'], slices: { battery: { level: 82, charging: 'none', sleeping: false, lastUpdated: ago } } }),
+}
+
 // The kinds the page drew before a hub sent its page parts.
 const lastRun = (lastError) => ({ enabled: true, isRunning: false, lastTriggeredAt: now - 2 * 3_600_000, lastError, lastChangedAt: ago })
 const garageOrBlind = (deviceId, role, name, state, position) =>
@@ -275,4 +290,4 @@ const earlier = {
 }
 
 const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/device-page/fixtures/hub-models.generated.json')
-writeFileSync(out, `${JSON.stringify({ now, samples, earlier, recorded: Object.fromEntries(recorded) }, null, 1)}\n`)
+writeFileSync(out, `${JSON.stringify({ now, samples, earlier, status, recorded: Object.fromEntries(recorded) }, null, 1)}\n`)

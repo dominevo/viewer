@@ -7,6 +7,8 @@
 import type { HeroModel } from '@dominevo/types'
 
 import { parseHeroModel } from '../../hero/hero-parse.js'
+import type { StatusAnswer } from '../kind-status.js'
+import { cycleStatus, eventStatus, feederStatus, fountainStatus, stationStatus, updateStatus } from './status-answers.js'
 import recorded from './hub-models.generated.json'
 
 const YEAR = 365 * 86_400_000
@@ -34,6 +36,27 @@ export const kindSamples = (): ReadonlyMap<string, HeroModel> => new Map(KIND_SA
 
 /** The kinds that need no page part; the specs of those build their own cases in `device-models.ts`. */
 export const earlierSamples = (): ReadonlyMap<string, HeroModel> => new Map(Object.entries(recorded.earlier).map(([name, raw]) => [name, read(name, raw)]))
+
+/** The kinds the page reads from their own capability, and a person and a phone with no position. */
+export const statusSamples = (): ReadonlyMap<string, HeroModel> => new Map(Object.entries(recorded.status).map(([name, raw]) => [name, read(name, raw)]))
+
+/** What the capabilities of one of them answer; `null` = it is not such a device. */
+export function sampleAnswer(model: HeroModel, now: number): StatusAnswer | null {
+  const feeder = feederStatus(now)
+  const status: Readonly<Record<number, StatusAnswer['status']>> = {
+    9180: { 'weather-station': stationStatus(now) },
+    9181: { 'pet-feeder': { ...feeder, supportsMarkRefilled: true, powerSource: 'mains', batteryPower: 88 } },
+    9182: { 'pet-feeder': { ...feeder, isDualHopper: true, food1: 70, food2: 12, lowFood: true, error: 'Outlet blocked' } },
+    9183: { 'pet-feeder': { ...feeder, feeding: true } },
+    9184: { 'pet-fountain': fountainStatus(now), 'pump-cycle': cycleStatus },
+    9185: { update: updateStatus },
+    9186: { 'event-emitter': eventStatus(now) },
+    9187: {},
+    9188: {},
+  }
+  const own = status[model.deviceId]
+  return own === undefined ? null : { status: own, methods: new Map(Object.keys(own).map((cap): [string, null] => [cap, null])) }
+}
 
 /** `deviceHistory.listSeries` for one of these devices, as the hub answers it. */
 export function recordedSeries(deviceId: number): readonly Readonly<Record<string, unknown>>[] {

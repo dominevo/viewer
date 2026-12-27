@@ -154,8 +154,9 @@ describe('callWithValue', () => {
 
 describe('how an adjustment is drawn', () => {
   it('a temperature in steps, any other level on a slider', () => {
-    expect(isStepped({ unit: '°' })).toBe(true)
-    expect(isStepped({ unit: '%' })).toBe(false)
+    expect(isStepped({ unit: '°', max: 30 })).toBe(true)
+    expect(isStepped({ unit: '%', max: 100 })).toBe(false)
+    expect(isStepped({ unit: '', max: Number.MAX_SAFE_INTEGER })).toBe(true)
   })
 
   it('an unreported level is a dash, and a number follows the language', () => {

@@ -122,8 +122,12 @@ export function useHeroCaller(deviceId: number): HeroCaller {
   const mutator = useCapMutator(deviceId)
   const queryClient = useQueryClient()
   const reread = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: HERO_QUERY_ROOT }),
-    [queryClient],
+    async () => {
+      // The page of some kinds is read from the device's own capability (`device-page/kind-status.ts`).
+      const page = queryClient.invalidateQueries({ queryKey: ['v2', 'cap-status', 'device-page', String(deviceId)] })
+      await Promise.all([queryClient.invalidateQueries({ queryKey: HERO_QUERY_ROOT }), page])
+    },
+    [deviceId, queryClient],
   )
   const runCall = useCallback(
     async (call: HeroCall): Promise<boolean> => {

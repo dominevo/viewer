@@ -6204,6 +6204,73 @@
       }
     },
     "devicePage": {
+      "status": {
+        "unread": "Non è stato possibile leggere i valori di questo dispositivo."
+      },
+      "station": {
+        "climate": "Temperatura e umidità",
+        "wind": "Vento",
+        "rain": "Pioggia",
+        "sun": "Sole",
+        "pressure": "Pressione"
+      },
+      "feeder": {
+        "fault": "Guasto",
+        "feeding": "Erogazione in corso",
+        "eating": "L'animale sta mangiando",
+        "low": "Cibo in esaurimento",
+        "ready": "Pronto",
+        "feed": "Eroga {{grams}} g",
+        "cancel": "Annulla erogazione",
+        "call": "Chiama l'animale",
+        "refilled": "Segna come rifornito",
+        "childLock": "Blocco bambini",
+        "light": "Spia luminosa",
+        "sound": "Suono di erogazione",
+        "food": "Cibo",
+        "bowl": "Nella ciotola",
+        "lastPortion": "Ultima porzione",
+        "portion": "Porzione",
+        "hopper": "Serbatoio",
+        "hopper1": "Serbatoio 1",
+        "hopper2": "Serbatoio 2",
+        "mains": "Rete elettrica",
+        "onBattery": "A batteria",
+        "backupBattery": "Batteria di riserva"
+      },
+      "fountain": {
+        "fault": "Guasto",
+        "empty": "Serbatoio vuoto",
+        "running": "Pompa in funzione",
+        "stopped": "Pompa spenta",
+        "low": "Acqua in esaurimento",
+        "water": "Acqua",
+        "volume": "Volume",
+        "pump": "Pompa",
+        "cycle": "Ciclo della pompa",
+        "run": "In funzione per",
+        "rest": "In pausa per"
+      },
+      "update": {
+        "installing": "Aggiornamento in corso",
+        "available": "Aggiornamento disponibile",
+        "current": "Aggiornato",
+        "versions": "Versioni",
+        "installed": "Installata",
+        "latest": "Disponibile",
+        "install": "Installa",
+        "step": {
+          "sending": "Invio dell'aggiornamento",
+          "ready": "Pronto per l'installazione",
+          "waiting": "In attesa di installazione",
+          "applying": "Installazione in corso"
+        }
+      },
+      "events": {
+        "none": "Ancora nessun evento",
+        "title": "Eventi",
+        "count": "Eventi dall'avvio"
+      },
       "on": "Acceso",
       "off": "Spento",
       "timerLeft": "Mancano {{time}}",

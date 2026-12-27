@@ -13,8 +13,9 @@ type Slider = Extract<HeroControl, { kind: 'slider' }>
 type Picker = Extract<HeroControl, { kind: 'picker' }>
 
 /** A temperature is set in steps; any other level is slid. */
-export function isStepped(control: Pick<Slider, 'unit'>): boolean {
-  return control.unit.startsWith('°')
+export function isStepped(control: Pick<Slider, 'unit' | 'max'>): boolean {
+  // A level whose top is not known has no track to be drawn on.
+  return control.unit.startsWith('°') || control.max === Number.MAX_SAFE_INTEGER
 }
 
 function decimalsOf(step: number): number {

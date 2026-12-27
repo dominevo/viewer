@@ -7,6 +7,7 @@
  */
 import type { DeviceRole, HeroModel, HeroRow } from '@dominevo/types'
 import { isHeroControl } from '../hero/hero-parse.js'
+import { STATUS_CAPS } from './kind-status.js'
 import { statedAppliance } from './appliance-part.js'
 import { statedClimate } from './climate-part.js'
 import { statedAlarm } from './alarm-part.js'
@@ -28,6 +29,14 @@ const NATIVE_TYPES: ReadonlySet<string> = new Set([
   'image',
   'sensor',
 ])
+
+/** A person or a phone: with a position, its map and its stays are on the web card alone (`DetailInputs.locates`). */
+const PERSONAL_TYPES: ReadonlySet<string> = new Set(['presence', 'personal-device'])
+export const mayLocate = (type: string): boolean => PERSONAL_TYPES.has(type)
+
+/** The kinds read from their own capability; the page builds these rows itself (`kind-view.ts`). */
+const isStatusKind = (type: string): boolean => Object.prototype.hasOwnProperty.call(STATUS_CAPS, type)
+const STATUS_ROWS: ReadonlySet<string> = new Set(['feeder', 'fountain', 'pump-cycle', 'update'])
 
 /** A plug-in heater is a switch by its controls and a heater by its role. */
 const HEATER = { type: 'switch', role: 'switch-heater' } as const
@@ -73,7 +82,7 @@ interface DeviceKind {
 }
 
 export function isNativeKind(kind: DeviceKind): boolean {
-  return NATIVE_TYPES.has(kind.type) || (kind.type === HEATER.type && kind.role === HEATER.role)
+  return NATIVE_TYPES.has(kind.type) || isStatusKind(kind.type) || PERSONAL_TYPES.has(kind.type) || (kind.type === HEATER.type && kind.role === HEATER.role)
 }
 
 function rowDrawable(row: HeroRow): boolean {
@@ -132,7 +141,7 @@ function isPartStated(model: HeroModel): boolean {
 
 export function nativePageCovers(model: HeroModel): boolean {
   const kind = partKind(model)
-  const saidByPart = (row: HeroRow): boolean => (kind === 'appliance' && APPLIANCE_ROWS.has(row.id)) || (kind === 'media' && MEDIA_ROWS.has(row.id)) || (kind === 'alarm' && row.id === ALARM_ROW)
+  const saidByPart = (row: HeroRow): boolean => (kind === 'appliance' && APPLIANCE_ROWS.has(row.id)) || (kind === 'media' && MEDIA_ROWS.has(row.id)) || (kind === 'alarm' && row.id === ALARM_ROW) || (isStatusKind(model.type) && STATUS_ROWS.has(row.id))
   return (isNativeKind(model) || isPartStated(model)) && model.rows.every((row) => saidByPart(row) || rowDrawable(row))
 }
 
@@ -144,15 +153,21 @@ export interface DetailInputs {
   readonly failed: boolean
   /** A hub is there, or is being reached: an answer can still come. */
   readonly reachable: boolean
+  /** For a person or a phone: whether it reports a position. `null` = that could not be read, `undefined` = not yet. */
+  readonly locates?: boolean | null
 }
 
 /** `pending` draws placeholders: neither look is claimed before the hub has said what the device is. */
 export type DetailKind = 'pending' | 'native' | 'web'
 
-export function detailKind({ knownType, model, failed, reachable }: DetailInputs): DetailKind {
-  if (model !== undefined) return model !== null && nativePageCovers(model) ? 'native' : 'web'
+export function detailKind({ knownType, model, failed, reachable, locates }: DetailInputs): DetailKind {
+  if (model !== undefined) {
+    if (model === null || !nativePageCovers(model)) return 'web'
+    if (!mayLocate(model.type) || locates === false) return 'native'
+    return locates === undefined && reachable ? 'pending' : 'web'
+  }
   // A type the page never draws needs no model: the card opens at once, as it did.
-  if (knownType !== null && !PART_TYPES.has(knownType) && !NATIVE_TYPES.has(knownType)) return 'web'
+  if (knownType !== null && !PART_TYPES.has(knownType) && !isNativeKind({ type: knownType, role: null })) return 'web'
   // The web card says itself that it cannot be read, with its own retry.
   return failed || !reachable ? 'web' : 'pending'
 }

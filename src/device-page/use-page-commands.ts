@@ -17,7 +17,7 @@ import { useConfirm, type ConfirmOptions } from '../components/ui/confirm.js'
 import { heroLocale, heroText } from '../hero/hero-view.js'
 import { useHeroCaller } from '../hero/use-hero.js'
 import { log } from '../lib/logger.js'
-import { commandRule, type CommandedCall } from './command-safety.js'
+import { commandRule, dispensesFood, type CommandedCall } from './command-safety.js'
 import { BAND_ID, type BandEnds } from './climate-part.js'
 import { callWithValue, type ValueControl } from './hero-args.js'
 import { asReported } from './page-compose.js'
@@ -27,6 +27,9 @@ import { isAwaited, reportedValue, switchedBy, withSentValues, type SentValue } 
 
 /** A motor or a cloud needs a few seconds to say where it is. */
 export const SENT_VALUE_WAIT_MS = 5_000
+
+/** Food was just dispensed: the feeder needs this long to say so, and until then nothing more is. */
+export const FEED_REST_MS = 10_000
 
 export interface PageCommands {
   /** The control whose command is running; the others wait. */
@@ -41,6 +44,8 @@ export interface PageCommands {
   readonly setBand: (label: string, call: HeroCall, ends: BandEnds) => Promise<void>
   /** Whether a command this sender does not send itself (the timer's) may go: asks where it has to. */
   readonly allow: (label: string, call: CommandedCall) => Promise<boolean>
+  /** Food was asked for or just dispensed: no more can be. */
+  readonly resting: boolean
   /** Reads the device again, after a command this sender did not send itself. */
   readonly refresh: () => Promise<void>
 }
@@ -88,6 +93,9 @@ export function usePageCommands({ model, name, reading = null, active }: PageCom
   const [lastId, setLastId] = useState<string | null>(null)
   const [sent, setSent] = useState<readonly SentValue[]>([])
   const busy = useRef(false)
+  // From the tap to the end of the rest, the question included.
+  const feeding = useRef(false)
+  const [resting, setResting] = useState(false)
   const latest = useRef(model)
   latest.current = model
 
@@ -126,6 +134,16 @@ export function usePageCommands({ model, name, reading = null, active }: PageCom
     [letGo, refresh],
   )
 
+  const rest = useCallback((): void => {
+    if (waits.current === null) return
+    setResting(true)
+    const wait = setTimeout(() => {
+      feeding.current = false
+      setResting(false)
+    }, FEED_REST_MS)
+    waits.current = new Set([...waits.current, wait])
+  }, [])
+
   /** `null` = nothing to ask. */
   const questionOf = useCallback(
     ({ label, call, confirm: own, asks = false, linked, yes }: Request): ConfirmOptions | 'never' | null => {
@@ -154,8 +172,8 @@ export function usePageCommands({ model, name, reading = null, active }: PageCom
   )
 
   const send = useCallback(
-    async (id: string, call: HeroCall, value: { readonly id: string; readonly value: SentValue['value']; readonly at: 'once' | 'after' } | null): Promise<void> => {
-      if (busy.current) return
+    async (id: string, call: HeroCall, value: { readonly id: string; readonly value: SentValue['value']; readonly at: 'once' | 'after' } | null): Promise<boolean> => {
+      if (busy.current) return false
       busy.current = true
       setRunningId(id)
       setLastId(id)
@@ -163,12 +181,13 @@ export function usePageCommands({ model, name, reading = null, active }: PageCom
       if (kept !== null && value?.at === 'once') hold(kept)
       try {
         const taken = await runCall(call)
-        if (kept === null) return
+        if (kept === null) return taken
         if (!taken) letGo(kept)
         else {
           if (value?.at === 'after') hold(kept)
           letGoLater(kept)
         }
+        return taken
       } finally {
         busy.current = false
         setRunningId(null)
@@ -180,14 +199,26 @@ export function usePageCommands({ model, name, reading = null, active }: PageCom
   const run = useCallback(
     async (id: string, action: HeroAction, linked = false): Promise<void> => {
       const label = heroText(action.label, locale)
-      const question = questionOf({ label, call: action.call, confirm: action.confirm, linked, yes: label })
-      if (question !== null && !(await ask(question))) return
-      fireControlHaptic('action')
-      const switched = switchedBy(latest.current, action.id)
-      // A button that turns on becomes the one that turns off: not under the spinner of the first.
-      await send(id, action.call, switched === null ? null : { ...switched, at: 'after' })
+      const press = async (): Promise<boolean> => {
+        const question = questionOf({ label, call: action.call, confirm: action.confirm, linked, yes: label })
+        if (question !== null && !(await ask(question))) return false
+        fireControlHaptic('action')
+        const switched = switchedBy(latest.current, action.id)
+        // A button that turns on becomes the one that turns off: not under the spinner of the first.
+        return send(id, action.call, switched === null ? null : { ...switched, at: 'after' })
+      }
+      if (!dispensesFood(action.call)) return void (await press())
+      if (feeding.current) return
+      feeding.current = true
+      let fed = false
+      try {
+        fed = await press()
+      } finally {
+        if (fed) rest()
+        else feeding.current = false
+      }
     },
-    [ask, locale, questionOf, send],
+    [ask, locale, questionOf, rest, send],
   )
 
   const set = useCallback(
@@ -219,5 +250,5 @@ export function usePageCommands({ model, name, reading = null, active }: PageCom
   )
 
   const shown = useMemo(() => withSentValues(model, sent), [model, sent])
-  return { runningId, failed: error !== null && lastId !== null ? { id: lastId, reason: error } : null, shown, run, set, setBand, allow, refresh }
+  return { runningId, failed: error !== null && lastId !== null ? { id: lastId, reason: error } : null, shown, resting, run, set, setBand, allow, refresh }
 }

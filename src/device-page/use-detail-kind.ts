@@ -4,7 +4,8 @@ import { useDeviceIdentity } from '../data/device-detail-status.js'
 import { useLevelClient } from '../device-levels/level-client.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
 import { useHeroModel } from '../hero/use-hero.js'
-import { detailKind, nativePageCovers, type DetailKind } from './native-page.js'
+import { useLocates } from './kind-status.js'
+import { detailKind, mayLocate, nativePageCovers, type DetailKind } from './native-page.js'
 
 export type DeviceDetailChoice =
   | { readonly kind: 'native'; readonly model: HeroModel }
@@ -15,7 +16,8 @@ export function useDetailKind(deviceId: number, active: boolean): DeviceDetailCh
   const query = useHeroModel(deviceId, useCanActuate(), active)
   const { connected, connecting } = useLevelClient()
   const model = query.data
-  const kind = detailKind({ knownType: identity?.type ?? null, model, failed: query.isError, reachable: connected || connecting })
+  const locates = useLocates(deviceId, active && model != null && mayLocate(model.type))
+  const kind = detailKind({ knownType: identity?.type ?? null, model, failed: query.isError, reachable: connected || connecting, locates })
   if (kind === 'native') return model != null && nativePageCovers(model) ? { kind, model } : { kind: 'pending' }
   return { kind }
 }

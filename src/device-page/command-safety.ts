@@ -25,6 +25,10 @@ export interface CommandedCall extends Pick<HeroCall, 'cap' | 'method'> {
   readonly args?: Readonly<Record<string, unknown>>
 }
 
+/** The one command of a feeder that puts food in the bowl. */
+export const FEED_ID = 'feeder.feed'
+export const dispensesFood = ({ cap, method }: Pick<CommandedCall, 'cap' | 'method'>): boolean => cap === 'pet-feeder' && method === 'feed'
+
 const isSiren = ({ type, role }: CommandedDevice): boolean => type === 'siren' || role === 'siren'
 
 function silences({ cap, method, args }: CommandedCall): boolean {
@@ -42,6 +46,10 @@ export function commandRule(device: CommandedDevice, call: CommandedCall): Comma
   const { cap, method } = call
   const role = device.role ?? null
   if (soundsSiren(device, call)) return 'ask'
+  // Food in the bowl cannot be taken back.
+  if (dispensesFood(call)) return 'ask'
+  // The device restarts, and is not to be cut off meanwhile.
+  if (cap === 'update' && method === 'installUpdate') return 'ask'
   // Ends the robot's task: it cannot be resumed from where it was.
   if (cap === 'vacuum-control' && method === 'stop') return 'ask'
   // The cycle is lost: it starts again from the beginning.

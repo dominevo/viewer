@@ -27967,6 +27967,1207 @@
    ]
   }
  },
+ "status": {
+  "station": {
+   "deviceId": 9180,
+   "type": "weather-station",
+   "role": null,
+   "name": "Sample station",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "cloud-sun",
+    "tone": "info",
+    "background": "sky",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "sky",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "weather",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "reading",
+     "icon": "thermometer",
+     "text": {
+      "en": "18.4°C",
+      "it": "18,4°C"
+     },
+     "tone": "primary"
+    },
+    {
+     "id": "reading",
+     "icon": "droplets",
+     "text": {
+      "en": "61%",
+      "it": "61%"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "reading",
+     "icon": "wind",
+     "text": {
+      "en": "3.2 m/s",
+      "it": "3,2 m/s"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "18.4°C",
+    "it": "18,4°C"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "weather-station"
+    },
+    {
+     "partId": "facts",
+     "cap": "weather-station"
+    }
+   ]
+  },
+  "feeder": {
+   "deviceId": 9181,
+   "type": "pet-feeder",
+   "role": null,
+   "name": "Sample feeder",
+   "state": "idle",
+   "stateAssumed": false,
+   "look": {
+    "icon": "bone",
+    "tone": "info",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "pet-feeder",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "last-run",
+     "icon": "clock",
+     "text": {
+      "en": "Last 20 g",
+      "it": "Ultimo 20 g"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "tank",
+      "label": {
+       "en": "Tank",
+       "it": "Serbatoio"
+      },
+      "value": {
+       "en": "64%",
+       "it": "64%"
+      }
+     },
+     {
+      "id": "last-portion",
+      "label": {
+       "en": "Last portion",
+       "it": "Ultima porzione"
+      },
+      "value": {
+       "en": "20 g",
+       "it": "20 g"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Ready",
+    "it": "Pronto"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Meals",
+    "it": "Pasti"
+   },
+   "consumables": {
+    "items": [
+     {
+      "key": "filter",
+      "label": "Desiccant",
+      "level": 70,
+      "needsAttention": false
+     }
+    ],
+    "attention": 0
+   },
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "feeder",
+     "icon": "bone",
+     "status": {
+      "en": "Ready",
+      "it": "Pronto"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "feeder.feed",
+        "label": {
+         "en": "Feed 20 g",
+         "it": "Eroga 20 g"
+        },
+        "icon": "bone",
+        "call": {
+         "cap": "pet-feeder",
+         "method": "feed",
+         "args": {
+          "grams": 20
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "feeder.call",
+        "label": {
+         "en": "Call pet",
+         "it": "Chiama"
+        },
+        "icon": "volume-2",
+        "call": {
+         "cap": "pet-feeder",
+         "method": "callPet",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "feeder.child-lock",
+       "label": {
+        "en": "Child lock",
+        "it": "Blocco bambini"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "feeder.child-lock.on",
+        "label": {
+         "en": "Lock",
+         "it": "Blocca"
+        },
+        "icon": "lock",
+        "call": {
+         "cap": "pet-feeder",
+         "method": "setChildLock",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "feeder.child-lock.off",
+        "label": {
+         "en": "Unlock",
+         "it": "Sblocca"
+        },
+        "icon": "lock-open",
+        "call": {
+         "cap": "pet-feeder",
+         "method": "setChildLock",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "consumables",
+     "cap": "consumables"
+    },
+    {
+     "partId": "state",
+     "cap": "pet-feeder"
+    },
+    {
+     "partId": "facts",
+     "cap": "pet-feeder"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "pet-feeder"
+    },
+    {
+     "partId": "feeder",
+     "cap": "pet-feeder"
+    }
+   ]
+  },
+  "feederDual": {
+   "deviceId": 9182,
+   "type": "pet-feeder",
+   "role": null,
+   "name": "Sample feeder with two hoppers",
+   "state": "alert",
+   "stateAssumed": false,
+   "look": {
+    "icon": "triangle-alert",
+    "tone": "danger",
+    "background": "alert-wash",
+    "animation": "pulse"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "alert-wash",
+    "animation": "pulse"
+   },
+   "scene": {
+    "id": "pet-feeder",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "level",
+     "icon": "bone",
+     "text": {
+      "en": "Food low",
+      "it": "Cibo in esaurimento"
+     },
+     "tone": "warning"
+    },
+    {
+     "id": "last-run",
+     "icon": "clock",
+     "text": {
+      "en": "Last 20 g",
+      "it": "Ultimo 20 g"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "tank",
+      "label": {
+       "en": "Tank",
+       "it": "Serbatoio"
+      },
+      "value": {
+       "en": "64%",
+       "it": "64%"
+      }
+     },
+     {
+      "id": "last-portion",
+      "label": {
+       "en": "Last portion",
+       "it": "Ultima porzione"
+      },
+      "value": {
+       "en": "20 g",
+       "it": "20 g"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Outlet blocked",
+    "it": "Outlet blocked"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Meals",
+    "it": "Pasti"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "feeder",
+     "icon": "bone",
+     "status": {
+      "en": "Outlet blocked",
+      "it": "Outlet blocked"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "feeder.feed",
+        "label": {
+         "en": "Feed",
+         "it": "Eroga"
+        },
+        "icon": "bone",
+        "call": {
+         "cap": "pet-feeder",
+         "method": "feed",
+         "args": {
+          "hopper1": 4,
+          "hopper2": 4
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "feeder.call",
+        "label": {
+         "en": "Call pet",
+         "it": "Chiama"
+        },
+        "icon": "volume-2",
+        "call": {
+         "cap": "pet-feeder",
+         "method": "callPet",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "feeder.child-lock",
+       "label": {
+        "en": "Child lock",
+        "it": "Blocco bambini"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "feeder.child-lock.on",
+        "label": {
+         "en": "Lock",
+         "it": "Blocca"
+        },
+        "icon": "lock",
+        "call": {
+         "cap": "pet-feeder",
+         "method": "setChildLock",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "feeder.child-lock.off",
+        "label": {
+         "en": "Unlock",
+         "it": "Sblocca"
+        },
+        "icon": "lock-open",
+        "call": {
+         "cap": "pet-feeder",
+         "method": "setChildLock",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "pet-feeder"
+    },
+    {
+     "partId": "facts",
+     "cap": "pet-feeder"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "pet-feeder"
+    },
+    {
+     "partId": "feeder",
+     "cap": "pet-feeder"
+    }
+   ]
+  },
+  "feederFeeding": {
+   "deviceId": 9183,
+   "type": "pet-feeder",
+   "role": null,
+   "name": "Sample feeder at work",
+   "state": "running",
+   "stateAssumed": false,
+   "look": {
+    "icon": "bone",
+    "tone": "primary",
+    "background": "plain",
+    "animation": "pulse"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "pulse"
+   },
+   "scene": {
+    "id": "pet-feeder",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "last-run",
+     "icon": "clock",
+     "text": {
+      "en": "Last 20 g",
+      "it": "Ultimo 20 g"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "tank",
+      "label": {
+       "en": "Tank",
+       "it": "Serbatoio"
+      },
+      "value": {
+       "en": "64%",
+       "it": "64%"
+      }
+     },
+     {
+      "id": "last-portion",
+      "label": {
+       "en": "Last portion",
+       "it": "Ultima porzione"
+      },
+      "value": {
+       "en": "20 g",
+       "it": "20 g"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Dispensing",
+    "it": "Eroga"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Meals",
+    "it": "Pasti"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "feeder",
+     "icon": "bone",
+     "status": {
+      "en": "Dispensing",
+      "it": "Eroga"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "feeder.cancel",
+        "label": {
+         "en": "Cancel",
+         "it": "Annulla"
+        },
+        "icon": "square",
+        "call": {
+         "cap": "pet-feeder",
+         "method": "cancelFeed",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "feeder.call",
+        "label": {
+         "en": "Call pet",
+         "it": "Chiama"
+        },
+        "icon": "volume-2",
+        "call": {
+         "cap": "pet-feeder",
+         "method": "callPet",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "feeder.child-lock",
+       "label": {
+        "en": "Child lock",
+        "it": "Blocco bambini"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "feeder.child-lock.on",
+        "label": {
+         "en": "Lock",
+         "it": "Blocca"
+        },
+        "icon": "lock",
+        "call": {
+         "cap": "pet-feeder",
+         "method": "setChildLock",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "feeder.child-lock.off",
+        "label": {
+         "en": "Unlock",
+         "it": "Sblocca"
+        },
+        "icon": "lock-open",
+        "call": {
+         "cap": "pet-feeder",
+         "method": "setChildLock",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "pet-feeder"
+    },
+    {
+     "partId": "facts",
+     "cap": "pet-feeder"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "pet-feeder"
+    },
+    {
+     "partId": "feeder",
+     "cap": "pet-feeder"
+    }
+   ]
+  },
+  "fountain": {
+   "deviceId": 9184,
+   "type": "pet-fountain",
+   "role": null,
+   "name": "Sample fountain",
+   "state": "running",
+   "stateAssumed": false,
+   "look": {
+    "icon": "droplets",
+    "tone": "primary",
+    "background": "water",
+    "animation": "wave"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "water",
+    "animation": "wave"
+   },
+   "scene": {
+    "id": "pet-fountain",
+    "mode": null,
+    "level": 0.72
+   },
+   "facts": [
+    {
+     "id": "level",
+     "icon": "droplets",
+     "text": {
+      "en": "Water 72%",
+      "it": "Acqua 72%"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "water",
+      "label": {
+       "en": "Water",
+       "it": "Acqua"
+      },
+      "value": {
+       "en": "72%",
+       "it": "72%"
+      }
+     },
+     {
+      "id": "water-volume",
+      "label": {
+       "en": "Volume",
+       "it": "Volume"
+      },
+      "value": {
+       "en": "1 ml",
+       "it": "1 ml"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Pump running",
+    "it": "Pompa attiva"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "fountain",
+     "icon": "droplets",
+     "status": {
+      "en": "Pump running",
+      "it": "Pompa attiva"
+     },
+     "controls": [
+      {
+       "kind": "toggle",
+       "id": "fountain.pump",
+       "label": {
+        "en": "Pump",
+        "it": "Pompa"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "fountain.pump.on",
+        "label": {
+         "en": "Pump on",
+         "it": "Accendi la pompa"
+        },
+        "icon": "droplets",
+        "call": {
+         "cap": "pet-fountain",
+         "method": "setPump",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "fountain.pump.off",
+        "label": {
+         "en": "Pump off",
+         "it": "Spegni la pompa"
+        },
+        "icon": "square",
+        "call": {
+         "cap": "pet-fountain",
+         "method": "setPump",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "pump-cycle",
+     "icon": "timer",
+     "status": {
+      "en": "—",
+      "it": "—"
+     },
+     "controls": [
+      {
+       "kind": "toggle",
+       "id": "pump-cycle.enabled",
+       "label": {
+        "en": "Pump cycle",
+        "it": "Ciclo pompa"
+       },
+       "on": null,
+       "turnOn": {
+        "id": "pump-cycle.on",
+        "label": {
+         "en": "Cycle the pump",
+         "it": "Attiva il ciclo"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "pump-cycle",
+         "method": "setEnabled",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "pump-cycle.off",
+        "label": {
+         "en": "Run continuously",
+         "it": "Sempre attiva"
+        },
+        "icon": "timer-off",
+        "call": {
+         "cap": "pump-cycle",
+         "method": "setEnabled",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "pet-fountain"
+    },
+    {
+     "partId": "facts",
+     "cap": "pet-fountain"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "pet-fountain"
+    },
+    {
+     "partId": "scene",
+     "cap": "pet-fountain"
+    },
+    {
+     "partId": "fountain",
+     "cap": "pet-fountain"
+    },
+    {
+     "partId": "pump-cycle",
+     "cap": "pump-cycle"
+    }
+   ]
+  },
+  "update": {
+   "deviceId": 9185,
+   "type": "update",
+   "role": null,
+   "name": "Sample firmware",
+   "state": "standby",
+   "stateAssumed": false,
+   "look": {
+    "icon": "download",
+    "tone": "warning",
+    "background": "plain",
+    "animation": "pulse"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "pulse"
+   },
+   "scene": {
+    "id": "update",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "reading",
+     "icon": "download",
+     "text": {
+      "en": "1.4.0 → 1.5.2",
+      "it": "1.4.0 → 1.5.2"
+     },
+     "tone": "warning"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Update available",
+    "it": "Aggiornamento disponibile"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "update",
+     "icon": "download",
+     "status": {
+      "en": "1.4.0 → 1.5.2",
+      "it": "1.4.0 → 1.5.2"
+     },
+     "controls": []
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "update"
+    },
+    {
+     "partId": "facts",
+     "cap": "update"
+    },
+    {
+     "partId": "update",
+     "cap": "update"
+    }
+   ]
+  },
+  "events": {
+   "deviceId": 9186,
+   "type": "event-emitter",
+   "role": null,
+   "name": "Sample buttons",
+   "state": "idle",
+   "stateAssumed": false,
+   "look": {
+    "icon": "radio-tower",
+    "tone": "info",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "event-stream",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "event",
+     "icon": "radio-tower",
+     "text": {
+      "en": "PRESS_SHORT · 5 min ago",
+      "it": "PRESS_SHORT · 5 min fa"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": [
+     {
+      "id": "events",
+      "label": {
+       "en": "Events",
+       "it": "Eventi"
+      },
+      "value": {
+       "en": "7",
+       "it": "7"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Listening",
+    "it": "In ascolto"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "event-emitter"
+    },
+    {
+     "partId": "facts",
+     "cap": "event-emitter"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "event-emitter"
+    }
+   ]
+  },
+  "presence": {
+   "deviceId": 9187,
+   "type": "presence",
+   "role": null,
+   "name": "Sample person",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "map-pin",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "presence",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Home",
+    "it": "A casa"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "presence"
+    },
+    {
+     "partId": "facts",
+     "cap": "presence"
+    }
+   ]
+  },
+  "phone": {
+   "deviceId": 9188,
+   "type": "personal-device",
+   "role": "phone",
+   "name": "Sample phone",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "phone",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 82%",
+      "it": "Batteria 82%"
+     },
+     "tone": "success"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 82,
+     "label": {
+      "en": "Battery 82%",
+      "it": "Batteria 82%"
+     }
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    }
+   ]
+  }
+ },
  "recorded": {
   "9101": [
    {
@@ -29475,450 +30676,464 @@
   ],
   "9180": [
    {
-    "key": "cap:climate-control.mode",
-    "kind": "enum",
-    "unit": null,
-    "displayName": "mode",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.currentTemp",
+    "key": "cap:weather-station.temperature",
     "kind": "gauge",
     "unit": "°C",
-    "displayName": "currentTemp",
+    "displayName": "temperature",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.currentHumidity",
+    "key": "cap:weather-station.humidity",
     "kind": "gauge",
     "unit": "%",
-    "displayName": "currentHumidity",
+    "displayName": "humidity",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.target",
+    "key": "cap:weather-station.pressure",
     "kind": "gauge",
-    "unit": "°C",
-    "displayName": "target",
+    "unit": "hPa",
+    "displayName": "pressure",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.targetHigh",
+    "key": "cap:weather-station.windSpeed",
     "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetHigh",
+    "unit": "m/s",
+    "displayName": "windSpeed",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.targetLow",
+    "key": "cap:weather-station.windGust",
+    "kind": "gauge",
+    "unit": "m/s",
+    "displayName": "windGust",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather-station.windBearing",
+    "kind": "gauge",
+    "unit": "°",
+    "displayName": "windBearing",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather-station.rainRate",
+    "kind": "gauge",
+    "unit": "mm/h",
+    "displayName": "rainRate",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather-station.rainDaily",
+    "kind": "gauge",
+    "unit": "mm",
+    "displayName": "rainDaily",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather-station.rainEvent",
+    "kind": "gauge",
+    "unit": "mm",
+    "displayName": "rainEvent",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather-station.uv",
+    "kind": "gauge",
+    "unit": "index",
+    "displayName": "uv",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather-station.solarRadiation",
+    "kind": "gauge",
+    "unit": "W/m²",
+    "displayName": "solarRadiation",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather-station.dewPoint",
     "kind": "gauge",
     "unit": "°C",
-    "displayName": "targetLow",
+    "displayName": "dewPoint",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather-station.feelsLike",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "feelsLike",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather-station.vpd",
+    "kind": "gauge",
+    "unit": "kPa",
+    "displayName": "vpd",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather-station.windGustMax",
+    "kind": "gauge",
+    "unit": "m/s",
+    "displayName": "windGustMax",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather-station.windBearingAvg",
+    "kind": "gauge",
+    "unit": "°",
+    "displayName": "windBearingAvg",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather-station.rain24h",
+    "kind": "gauge",
+    "unit": "mm",
+    "displayName": "rain24h",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather-station.rainWeekly",
+    "kind": "gauge",
+    "unit": "mm",
+    "displayName": "rainWeekly",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather-station.rainMonthly",
+    "kind": "gauge",
+    "unit": "mm",
+    "displayName": "rainMonthly",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:weather-station.rainYearly",
+    "kind": "gauge",
+    "unit": "mm",
+    "displayName": "rainYearly",
     "source": "cap",
     "values": null
    }
   ],
   "9181": [
    {
-    "key": "cap:climate-control.mode",
-    "kind": "enum",
+    "key": "cap:pet-feeder.lowFood",
+    "kind": "boolean",
     "unit": null,
-    "displayName": "mode",
+    "displayName": "lowFood",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.currentTemp",
+    "key": "cap:pet-feeder.feeding",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "feeding",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:pet-feeder.eating",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "eating",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:pet-feeder.foodLevel",
     "kind": "gauge",
-    "unit": "°C",
-    "displayName": "currentTemp",
+    "unit": null,
+    "displayName": "foodLevel",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.currentHumidity",
+    "key": "cap:pet-feeder.bowlFood",
+    "kind": "gauge",
+    "unit": null,
+    "displayName": "bowlFood",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:pet-feeder.food1",
+    "kind": "gauge",
+    "unit": null,
+    "displayName": "food1",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:pet-feeder.food2",
+    "kind": "gauge",
+    "unit": null,
+    "displayName": "food2",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:pet-feeder.batteryPower",
     "kind": "gauge",
     "unit": "%",
-    "displayName": "currentHumidity",
+    "displayName": "batteryPower",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.target",
+    "key": "cap:pet-feeder.desiccantLeftDays",
     "kind": "gauge",
-    "unit": "°C",
-    "displayName": "target",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.targetHigh",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetHigh",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.targetLow",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetLow",
+    "unit": "s",
+    "displayName": "desiccantLeftDays",
     "source": "cap",
     "values": null
    }
   ],
   "9182": [
    {
-    "key": "cap:climate-control.mode",
-    "kind": "enum",
+    "key": "cap:pet-feeder.lowFood",
+    "kind": "boolean",
     "unit": null,
-    "displayName": "mode",
+    "displayName": "lowFood",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.currentTemp",
+    "key": "cap:pet-feeder.feeding",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "feeding",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:pet-feeder.eating",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "eating",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:pet-feeder.foodLevel",
     "kind": "gauge",
-    "unit": "°C",
-    "displayName": "currentTemp",
+    "unit": null,
+    "displayName": "foodLevel",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.currentHumidity",
+    "key": "cap:pet-feeder.bowlFood",
+    "kind": "gauge",
+    "unit": null,
+    "displayName": "bowlFood",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:pet-feeder.food1",
+    "kind": "gauge",
+    "unit": null,
+    "displayName": "food1",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:pet-feeder.food2",
+    "kind": "gauge",
+    "unit": null,
+    "displayName": "food2",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:pet-feeder.batteryPower",
     "kind": "gauge",
     "unit": "%",
-    "displayName": "currentHumidity",
+    "displayName": "batteryPower",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.target",
+    "key": "cap:pet-feeder.desiccantLeftDays",
     "kind": "gauge",
-    "unit": "°C",
-    "displayName": "target",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.targetHigh",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetHigh",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.targetLow",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetLow",
+    "unit": "s",
+    "displayName": "desiccantLeftDays",
     "source": "cap",
     "values": null
    }
   ],
   "9183": [
    {
-    "key": "cap:climate-control.mode",
-    "kind": "enum",
+    "key": "cap:pet-feeder.lowFood",
+    "kind": "boolean",
     "unit": null,
-    "displayName": "mode",
+    "displayName": "lowFood",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.currentTemp",
+    "key": "cap:pet-feeder.feeding",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "feeding",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:pet-feeder.eating",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "eating",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:pet-feeder.foodLevel",
     "kind": "gauge",
-    "unit": "°C",
-    "displayName": "currentTemp",
+    "unit": null,
+    "displayName": "foodLevel",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.currentHumidity",
+    "key": "cap:pet-feeder.bowlFood",
+    "kind": "gauge",
+    "unit": null,
+    "displayName": "bowlFood",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:pet-feeder.food1",
+    "kind": "gauge",
+    "unit": null,
+    "displayName": "food1",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:pet-feeder.food2",
+    "kind": "gauge",
+    "unit": null,
+    "displayName": "food2",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:pet-feeder.batteryPower",
     "kind": "gauge",
     "unit": "%",
-    "displayName": "currentHumidity",
+    "displayName": "batteryPower",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.target",
+    "key": "cap:pet-feeder.desiccantLeftDays",
     "kind": "gauge",
-    "unit": "°C",
-    "displayName": "target",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.targetHigh",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetHigh",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.targetLow",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetLow",
+    "unit": "s",
+    "displayName": "desiccantLeftDays",
     "source": "cap",
     "values": null
    }
   ],
   "9184": [
    {
-    "key": "cap:climate-control.mode",
-    "kind": "enum",
+    "key": "cap:pet-fountain.empty",
+    "kind": "boolean",
     "unit": null,
-    "displayName": "mode",
+    "displayName": "empty",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.currentTemp",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "currentTemp",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.currentHumidity",
+    "key": "cap:pet-fountain.waterLevel",
     "kind": "gauge",
     "unit": "%",
-    "displayName": "currentHumidity",
+    "displayName": "waterLevel",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.target",
+    "key": "cap:pet-fountain.waterVolume",
     "kind": "gauge",
-    "unit": "°C",
-    "displayName": "target",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.targetHigh",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetHigh",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.targetLow",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetLow",
+    "unit": "L",
+    "displayName": "waterVolume",
     "source": "cap",
     "values": null
    }
   ],
-  "9185": [
-   {
-    "key": "cap:climate-control.mode",
-    "kind": "enum",
-    "unit": null,
-    "displayName": "mode",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.currentTemp",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "currentTemp",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.currentHumidity",
-    "kind": "gauge",
-    "unit": "%",
-    "displayName": "currentHumidity",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.target",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "target",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.targetHigh",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetHigh",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.targetLow",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetLow",
-    "source": "cap",
-    "values": null
-   }
-  ],
-  "9186": [
-   {
-    "key": "cap:climate-control.mode",
-    "kind": "enum",
-    "unit": null,
-    "displayName": "mode",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.currentTemp",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "currentTemp",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.currentHumidity",
-    "kind": "gauge",
-    "unit": "%",
-    "displayName": "currentHumidity",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.target",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "target",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.targetHigh",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetHigh",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.targetLow",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetLow",
-    "source": "cap",
-    "values": null
-   }
-  ],
+  "9185": [],
+  "9186": [],
   "9187": [
    {
-    "key": "cap:climate-control.mode",
+    "key": "cap:presence.state",
     "kind": "enum",
     "unit": null,
-    "displayName": "mode",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.currentTemp",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "currentTemp",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.currentHumidity",
-    "kind": "gauge",
-    "unit": "%",
-    "displayName": "currentHumidity",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.target",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "target",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.targetHigh",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetHigh",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.targetLow",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetLow",
+    "displayName": "state",
     "source": "cap",
     "values": null
    }
   ],
   "9188": [
    {
-    "key": "cap:climate-control.mode",
+    "key": "cap:battery.charging",
     "kind": "enum",
     "unit": null,
-    "displayName": "mode",
+    "displayName": "charging",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.currentTemp",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "currentTemp",
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.currentHumidity",
+    "key": "cap:battery.level",
     "kind": "gauge",
     "unit": "%",
-    "displayName": "currentHumidity",
+    "displayName": "level",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.target",
+    "key": "cap:battery.voltage",
     "kind": "gauge",
-    "unit": "°C",
-    "displayName": "target",
+    "unit": "V",
+    "displayName": "voltage",
     "source": "cap",
     "values": null
    },
    {
-    "key": "cap:climate-control.targetHigh",
+    "key": "cap:battery.temperatureC",
     "kind": "gauge",
     "unit": "°C",
-    "displayName": "targetHigh",
-    "source": "cap",
-    "values": null
-   },
-   {
-    "key": "cap:climate-control.targetLow",
-    "kind": "gauge",
-    "unit": "°C",
-    "displayName": "targetLow",
+    "displayName": "temperatureC",
     "source": "cap",
     "values": null
    }

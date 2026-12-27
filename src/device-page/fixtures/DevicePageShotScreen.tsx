@@ -14,12 +14,12 @@ import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { heatPump } from './device-models.js'
-import { earlierSamples, kindSamples } from './kind-models.js'
+import { earlierSamples, kindSamples, statusSamples } from './kind-models.js'
 import { seedDevicePage } from './seed-device-page.js'
 
 const noop = (): void => undefined
 
-const SAMPLES: ReadonlyMap<string, HeroModel> = new Map([...earlierSamples(), ['heatPump', heatPump], ...kindSamples()])
+const SAMPLES: ReadonlyMap<string, HeroModel> = new Map([...earlierSamples(), ['heatPump', heatPump], ...kindSamples(), ...statusSamples()])
 
 export interface DevicePageShotScreenProps {
   /** A name of the generated samples, or `heatPump`; any other name draws the page before the hub has answered. */
