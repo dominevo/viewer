@@ -64,7 +64,7 @@ function screenWith(toolbar: { title: string; back: boolean } | null, immersive 
 const moreSpy = vi.fn()
 
 function mount(toolbar: { title: string; back: boolean } | null, immersive = false): ReturnType<typeof mountScreen> {
-  load.result = { status: 'ok', component: screenWith(toolbar, immersive), from: 'network' }
+  load.result = { status: 'ok', component: screenWith(toolbar, immersive), from: 'network', build: '1', cost: { bytes: 1, readMs: 0, evalMs: 0 } }
   setTestPathname('/media')
   return mountScreen(React.createElement(ShellFrame, null, React.createElement(PluginAppFrame, { info, title: 'Media' })), { hub: {}, pathname: '/media' })
 }

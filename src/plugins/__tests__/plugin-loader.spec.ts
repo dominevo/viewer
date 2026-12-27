@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { createHeldBuilds } from '../held-builds.js'
 import { createMemoryPluginCache } from '../plugin-cache.js'
 import { evaluatePlugin, fetchPluginText, loadPlugin, pluginRefOf, type PluginLoaderDeps, type PluginRef } from '../plugin-loader.js'
 
 const GOOD = 'module.exports.default = function Root() { return null }; module.exports.hostApi = 1'
-const ref: PluginRef = { family: 'hub1|media|native.js', cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
+const ref: PluginRef = { family: 'hub1|media|native.js', build: '1.0.0', cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
 
 function deps(over: Partial<PluginLoaderDeps> = {}): PluginLoaderDeps {
   return {
@@ -13,9 +14,13 @@ function deps(over: Partial<PluginLoaderDeps> = {}): PluginLoaderDeps {
     require: (id: string) => {
       throw new Error(`module ${id} is not provided by this app (host API 1)`)
     },
+    confirm: async () => 'same',
     ...over,
   }
 }
+
+/** A download is stored behind the app's back, once the hub confirmed it. */
+const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('evaluatePlugin', () => {
   it('returns the default export as the root component', () => {
@@ -78,6 +83,7 @@ describe('loadPlugin', () => {
     expect(r.status).toBe('ok')
     if (r.status === 'ok') expect(r.from).toBe('network')
     expect(d.fetchText).toHaveBeenCalledTimes(1)
+    await settled()
     expect(await d.cache.get(ref.cacheKey)).toBe(GOOD)
   })
   it('serves a cache hit without a request', async () => {
@@ -122,6 +128,7 @@ describe('loadPlugin', () => {
     const r = await loadPlugin(ref, d)
     expect(r.status === 'ok' && r.from === 'network').toBe(true)
     expect(d.fetchText).toHaveBeenCalledTimes(1)
+    await settled()
     expect(await d.cache.get(ref.cacheKey)).toBe(GOOD)
   })
   it('a cache that throws is a miss, not a failure', async () => {
@@ -136,6 +143,66 @@ describe('loadPlugin', () => {
   })
 })
 
+describe('what a download is stored as', () => {
+  it('nothing, when the hub lists another build afterwards or cannot say: the bytes may be another build', async () => {
+    for (const verdict of ['changed', 'unknown'] as const) {
+      const d = deps({ confirm: async () => verdict })
+      expect((await loadPlugin(ref, d)).status).toBe('ok')
+      await settled()
+      expect(await d.cache.keys()).toEqual([])
+    }
+  })
+  it('does not hold the app back while the hub is asked', async () => {
+    const d = deps({ confirm: () => new Promise(() => undefined) })
+    expect((await loadPlugin(ref, d)).status).toBe('ok')
+  })
+  it('downloads a build once for two that ask at the same time', async () => {
+    const d = deps()
+    await Promise.all([loadPlugin(ref, d), loadPlugin(ref, d)])
+    expect(d.fetchText).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('on a phone: the copy held opens, whatever the hub lists', () => {
+  const versioned = (v: string): string => `module.exports.default = function Root() { return '${v}' }; module.exports.hostApi = 1`
+  function phone(over: Partial<PluginLoaderDeps> = {}) {
+    const d = deps(over)
+    const held = createHeldBuilds({ cache: d.cache, storage: { read: async () => null, write: async () => undefined } })
+    return { held, d: { ...d, held } }
+  }
+  const listed = (build: string, hostApi = 1): PluginRef => ({ ...ref, build, cacheKey: `${ref.family}@${build}`, hostApi })
+
+  it('without a request, even when the hub lists a newer one this app could not run', async () => {
+    const { held, d } = phone()
+    await held.store(ref.family, '1', versioned('1'))
+    for (const now of [listed('1'), listed('2'), listed('2', 34)]) {
+      expect(await loadPlugin(now, d)).toMatchObject({ status: 'ok', from: 'cache', build: '1' })
+    }
+    expect(d.fetchText).not.toHaveBeenCalled()
+  })
+  it('falls back to the previous copy when the new one does not evaluate', async () => {
+    const { held, d } = phone()
+    await held.store(ref.family, '1', versioned('1'))
+    await held.proved(ref.family, '1')
+    await held.store(ref.family, '2', 'throw new Error("bad")')
+    held.opened(ref.family, '2')
+    expect(await loadPlugin(listed('2'), d)).toMatchObject({ status: 'ok', from: 'cache', build: '1' })
+    expect(d.fetchText).not.toHaveBeenCalled()
+  })
+  it('downloads and keeps the listed build when there is none', async () => {
+    const { d } = phone()
+    expect(await loadPlugin(listed('2'), d)).toMatchObject({ status: 'ok', from: 'network', build: '2' })
+    await settled()
+    expect(await d.cache.keys()).toEqual([`${ref.family}@2`])
+  })
+  it('says what the load cost', async () => {
+    const { d } = phone()
+    const r = await loadPlugin(listed('2'), d)
+    expect(r.status === 'ok' && r.cost.bytes).toBe(GOOD.length)
+    expect(r.status === 'ok' && r.cost.evalMs).toBeGreaterThanOrEqual(0)
+  })
+})
+
 describe('eviction of older versions', () => {
   it('drops the other versions of the same hub+addon+asset, and only those', async () => {
     const d = deps()
@@ -144,6 +211,7 @@ describe('eviction of older versions', () => {
     await d.cache.set('hub1|other|native.js@0.9.0', GOOD)
     await d.cache.set('hub1|media|web.js@0.9.0', GOOD)
     await loadPlugin(ref, d)
+    await settled()
     expect([...(await d.cache.keys())].sort()).toEqual([
       'hub1|media|native.js@1.0.0',
       'hub1|media|web.js@0.9.0',

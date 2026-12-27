@@ -32,7 +32,7 @@ function Root(_p: PluginRootProps): null { useKitShellHeader({ title: 'Home', fo
 beforeEach(() => setTestViewport(IPHONE_PORTRAIT))
 afterEach(cleanup)
 describe('a deployed plugin declaring through useKitShellHeader', () => { it('is drawn IN the one shell bar, with no toolbar row under it', async () => {
-  load.result = { status: 'ok', component: Root, from: 'network' }
+  load.result = { status: 'ok', component: Root, from: 'network', build: '1', cost: { bytes: 1, readMs: 0, evalMs: 0 } }
   useAppStore.setState({ active: { appId: 'media' }, immersiveOwners: [] })
   setTestPathname('/media')
   const v = mountScreen(React.createElement(ShellFrame, null, React.createElement(PluginAppFrame, { info, title: 'Media' })), { hub: {}, pathname: '/media' })
@@ -46,7 +46,7 @@ describe('a deployed plugin declaring through useKitShellHeader', () => { it('is
 function Inner(_p: PluginRootProps): null { useKitShellHeader({ title: 'Settings', form: 'inner' }); return null }
 describe('an inner plugin page declaring through useKitShellHeader', () => {
   async function mountInner() {
-    load.result = { status: 'ok', component: Inner, from: 'network' }
+    load.result = { status: 'ok', component: Inner, from: 'network', build: '1', cost: { bytes: 1, readMs: 0, evalMs: 0 } }
     useAppStore.setState({ active: { appId: 'media' }, immersiveOwners: [] })
     setTestPathname('/media')
     const v = mountScreen(React.createElement(ShellFrame, null, React.createElement(PluginAppFrame, { info, title: 'Media' })), { hub: {}, pathname: '/media' })

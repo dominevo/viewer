@@ -66,7 +66,12 @@ export const VIEWER_WEB_MOUNT = '/viewer/dominevo'
 export type AppCatalog =
   | { readonly status: 'pending' }
   | { readonly status: 'unknown' }
-  | { readonly status: 'answered'; readonly apps: readonly AppInfo[] }
+  | {
+      readonly status: 'answered'
+      readonly apps: readonly AppInfo[]
+      /** The list is the one kept on the phone, not the hub's: where the hub's own answer stands (`app-list-cache.ts`). */
+      readonly saved?: 'pending' | 'unknown'
+    }
 
 export interface CatalogQueryResult {
   readonly status: 'pending' | 'error' | 'success'
@@ -79,6 +84,24 @@ export function catalogOf(result: CatalogQueryResult): AppCatalog {
   // A refetch that fails keeps the last ANSWERED list: a hiccup must not unmount the app on screen.
   const apps = Array.isArray(result.data) ? parseAppInfos(result.data) : null
   return apps === null ? { status: 'unknown' } : { status: 'answered', apps }
+}
+
+const HUB_PENDING: AppCatalog = { status: 'pending' }
+const HUB_UNKNOWN: AppCatalog = { status: 'unknown' }
+
+/**
+ * What the HUB said, the saved list left out. Every rule that concludes something from an app being ABSENT (leave the
+ * app on screen, drop a preference, fall back to a built-in page) reads this: the saved list proves presence only.
+ */
+export function hubAnswer(catalog: AppCatalog): AppCatalog {
+  if (catalog.status !== 'answered' || catalog.saved === undefined) return catalog
+  return catalog.saved === 'pending' ? HUB_PENDING : HUB_UNKNOWN
+}
+
+/** The catalog to decide on opening `appId`: the saved list when it holds that app as a bundle, else the hub's answer. */
+export function catalogToOpen(catalog: AppCatalog, appId: string | null): AppCatalog {
+  if (appId === null) return hubAnswer(catalog)
+  return findApp(catalog, appId)?.app.entry.kind === 'rn-plugin' ? catalog : hubAnswer(catalog)
 }
 
 function str(v: unknown): string | null {
@@ -293,7 +316,7 @@ function isIntercomApp({ app: { id, entry } }: AppInfo): boolean {
 export function filterAppsByDevice(catalog: AppCatalog, support: DeviceSupport): AppCatalog {
   if (catalog.status !== 'answered' || support.walkie) return catalog
   const apps = catalog.apps.filter((info) => !isIntercomApp(info))
-  return apps.length === catalog.apps.length ? catalog : { status: 'answered', apps }
+  return apps.length === catalog.apps.length ? catalog : { ...catalog, apps }
 }
 
 /** Drops the apps whose native route needs a feature the session does not hold. */
@@ -303,5 +326,5 @@ export function filterAppsByFeature(catalog: AppCatalog, granted: readonly Viewe
     const feature = gatingFeature(info.app.entry)
     return feature === null || granted.includes(feature)
   })
-  return apps.length === catalog.apps.length ? catalog : { status: 'answered', apps }
+  return apps.length === catalog.apps.length ? catalog : { ...catalog, apps }
 }

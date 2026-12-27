@@ -15,8 +15,8 @@ import { useConnection } from '../connection/ConnectionProvider.js'
 import { log } from '../lib/logger.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { findApp, nativeRouteOf } from './app-catalog.js'
-import { type AppId, DEFAULT_APP, LAUNCH_COVER_MAX_MS, launchCoversViewer, launchResolvable, offeredLaunchPreferences, resolveLaunchApp, resolveSwitchApp, switchResolvable } from './app-launch.js'
+import { catalogToOpen, findApp, hubAnswer, nativeRouteOf } from './app-catalog.js'
+import { type AppId, DEFAULT_APP, LAUNCH_COVER_MAX_MS, launchCoversViewer, launchResolvable, offeredLaunchPreferences, resolveLaunchApp, resolveSwitchApp, switchResolvable, wantedOf } from './app-launch.js'
 import { isAdminFrame } from '../shell/admin-frame.js'
 import { useAppStore } from './app-store.js'
 import { effectiveAppId, isOnRoute, isShellScreenPath, launchRestoreRoute } from './native-route.js'
@@ -32,7 +32,9 @@ export function AppHost(): React.JSX.Element {
   const wantedNative = useRef<AppId>(null)
   const restoreChecked = useRef(false)
   const pendingRoute = useRef<string | null>(null)
-  const { catalog } = useAppCatalog()
+  // `listed` may be the list kept on the phone; `catalog` is the hub's own answer, which alone can say an app is gone.
+  const { catalog: listed } = useAppCatalog()
+  const catalog = hubAnswer(listed)
   const { state: connection } = useConnection()
   const hydrated = useAppStore((s) => s.hydrated)
   const settled = useAppStore((s) => s.launchSettled)
@@ -63,24 +65,26 @@ export function AppHost(): React.JSX.Element {
   // the new server offers it, else that server's last app, else the launch default.
   useEffect(() => {
     if (!hydrated || settled) return
-    const fallback = resolveLaunchApp(preference, lastApp, catalog)
+    // An app whose bundle the phone holds opens from the saved list, without waiting for the hub (planning#909).
+    const known = catalogToOpen(listed, carried === null ? wantedOf(preference, lastApp) : carried.appId)
+    const fallback = resolveLaunchApp(preference, lastApp, known)
     // A native-route app is on screen by its ROUTE: the store holds only a framed app (or the Viewer).
     const settle = (launched: AppId): void => {
       // The admin UI frames the Viewer alone: whatever was used last or preferred, no other app (planning#1055).
       const app = isAdminFrame() ? null : launched
-      const entry = app === null ? undefined : findApp(catalog, app)?.app.entry
+      const entry = app === null ? undefined : findApp(known, app)?.app.entry
       const native = entry !== undefined && nativeRouteOf(entry) !== null
       wantedNative.current = native ? app : null
       useAppStore.getState().settleLaunch(native ? null : app)
     }
     if (carried === null) {
-      if (launchResolvable(preference, lastApp, catalog)) settle(fallback)
+      if (launchResolvable(preference, lastApp, known)) settle(fallback)
       return
     }
-    if (!switchResolvable(carried.appId, catalog)) return
+    if (!switchResolvable(carried.appId, known)) return
     const remembered = serverId === null ? undefined : lastAppByServer[serverId]
-    settle(resolveSwitchApp({ previous: carried.appId, remembered, catalog, fallback }))
-  }, [hydrated, settled, preference, lastApp, catalog, carried, serverId, lastAppByServer])
+    settle(resolveSwitchApp({ previous: carried.appId, remembered, catalog: known, fallback }))
+  }, [hydrated, settled, preference, lastApp, listed, carried, serverId, lastAppByServer])
 
   // A stored preference the hub no longer offers (a legacy bare id) goes back to "last used".
   // Note: a failed listApps at boot settles the launch to the Viewer for the session.

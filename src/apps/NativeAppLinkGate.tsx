@@ -13,6 +13,7 @@ import { useAppCatalog } from '../data/use-apps.js'
 import { log } from '../lib/logger.js'
 import { useActiveServerId } from '../store/server-scope.js'
 import { useTheme } from '../theme/theme-provider.js'
+import { catalogToOpen } from './app-catalog.js'
 import { LAUNCH_COVER_MAX_MS } from './app-launch.js'
 import { useAppStore } from './app-store.js'
 import { NATIVE_TARGET_PARAM } from './landing-target.js'
@@ -31,7 +32,9 @@ export function NativeAppLinkGate(props: NativeAppLinkGateProps): React.JSX.Elem
 }
 
 function HubNativeAppLinkGate({ appId, children }: NativeAppLinkGateProps): React.JSX.Element {
-  const { catalog } = useAppCatalog()
+  const { catalog: listed } = useAppCatalog()
+  // A link opens an app the saved list holds; that it is NOT there, only the hub can say.
+  const catalog = catalogToOpen(listed, appId)
   const params = useGlobalSearchParams<Record<string, string | string[]>>()
   const raw = params[NATIVE_TARGET_PARAM]
   const target = (Array.isArray(raw) ? raw[0] : raw) ?? null

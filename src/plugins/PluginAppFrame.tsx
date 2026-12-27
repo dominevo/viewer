@@ -5,7 +5,8 @@
  * HERE at the top of the frame (`plugin-chrome.ts` decides), and one that asks for the whole window
  * gets no bar. The frame downloads (or
  * reads from the cache) the bundle, evaluates it against the host registry and mounts its root
- * component in its own navigation tree. A bundle that fails never takes the app down: every outcome
+ * component in its own navigation tree. On a phone an app that is open is never replaced: a newer build waits for the
+ * next start (`held-builds.ts`). A bundle that fails never takes the app down: every outcome
  * has a screen here.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -38,7 +39,11 @@ import { hostRequire } from './host-modules.js'
 import { pluginCache } from './plugin-cache.js'
 import { PluginNavMemoryContext } from './remembering-navigation.js'
 import { pluginNavKey } from './plugin-nav-memory.js'
-import { fetchPluginText, loadPlugin, pluginRefOf, type PluginLoad } from './plugin-loader.js'
+import { fetchPluginText, loadPlugin, pluginRefOf, type PluginLoad, type PluginLoaderDeps } from './plugin-loader.js'
+import { phoneBuilds } from './phone-builds.js'
+import { confirmBuild } from './confirm-build.js'
+import { useAppLoadMeasures } from './app-load-measures.js'
+import { fetchAppInfos } from '../data/use-apps.js'
 
 export interface PluginAppFrameProps {
   readonly info: AppInfo & { readonly app: { readonly entry: RnPluginEntry } }
@@ -53,6 +58,9 @@ export interface PluginAppFrameProps {
 
 /** `unavailable`: there is nothing to load yet (no server address / hub id), so the frame must not wait forever. */
 type State = { readonly status: 'loading' } | { readonly status: 'unavailable' } | PluginLoad
+
+/** How long an app must stay up, on screen, after its first render to count as healthy (`HeldBuilds.proved`). */
+export const APP_HEALTHY_AFTER_MS = 5_000
 
 /** How the hub is reached: the address in use, the access token, and whether the connection is up. */
 interface FrameReach {
@@ -72,7 +80,8 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
   const { colors } = useTheme()
   const { serverUrl } = useThumbAuth()
   const { token, server } = useServer()
-  const connected = useConnection().state === 'connected'
+  const { controller, state: connection } = useConnection()
+  const connected = connection === 'connected'
   const hubId = server?.id ?? null
   const entry = info.app.entry
   const [state, setState] = useState<State>({ status: 'loading' })
@@ -86,7 +95,11 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
   // WHAT is loaded (hub, addon, asset, version, host API) is the load's identity. HOW it is fetched
   // (the route in use, the access token) is read when a load starts and never starts one: a renewed
   // token or another route to the same hub ran the bundle again and remounted the app (planning#1531).
-  const loadKey = ref === null ? null : `${ref.cacheKey}#${String(ref.hostApi)}`
+  const listedKey = ref === null ? null : `${ref.cacheKey}#${String(ref.hostApi)}`
+  // On a phone the build the hub lists is not part of it: an app on screen is never replaced because a newer one
+  // exists (planning#909). A browser has no copy waiting for a restart: it loads the listed build, as it always did.
+  const onPhone = Platform.OS !== 'web'
+  const loadKey = ref === null ? null : onPhone ? String(ref.family) : listedKey
   const latestRef = useRef(ref)
   useEffect(() => {
     latestRef.current = ref
@@ -94,15 +107,22 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
 
   // How the hub was reached when the last load STARTED: what a failed load is compared against.
   const reachRef = useRef<FrameReach>({ serverUrl, token, connected })
+  const controllerRef = useRef(controller)
   const startedWith = useRef<FrameReach | null>(null)
   // The next load is the frame's own new attempt, not one a person asked for.
   const recovering = useRef(false)
   useEffect(() => {
     reachRef.current = { serverUrl, token, connected }
-  }, [serverUrl, token, connected])
+    controllerRef.current = controller
+  }, [serverUrl, token, connected, controller])
 
   // What the previous load was, so a load that runs again can say why (`return-ledger.ts`).
   const loadedRef = useRef<FrameLoadIdentity | null>(null)
+  // The listed build the last load started under, and when it started.
+  const startedKey = useRef<string | null>(null)
+  const startedAt = useRef(0)
+  // The version of that build: only a browser loads again when it moves.
+  const listedVersion = onPhone ? null : entry.version
   useEffect(() => () => returnLedger.noteFrameGone(info.app.id), [info.app.id])
 
   useEffect(() => {
@@ -114,11 +134,20 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     let alive = true
     setState({ status: 'loading' })
     startedWith.current = reachRef.current
-    const identity: FrameLoadIdentity = { loadKey, version: entry.version, attempt }
+    startedKey.current = `${target.cacheKey}#${String(target.hostApi)}`
+    startedAt.current = performance.now()
+    const identity: FrameLoadIdentity = { loadKey, version: listedVersion ?? '', attempt }
     returnLedger.noteFrameLoad(info.app.id, frameLoadReason(loadedRef.current, identity, recovering.current ? 'recovery' : 'person'))
     recovering.current = false
     loadedRef.current = identity
-    void loadPlugin(target, { fetchText: (uri, headers) => fetchPluginText(uri, entry.version, headers, fetch), cache: pluginCache(), require: hostRequire() }).then((result) => {
+    const deps: PluginLoaderDeps = {
+      fetchText: (uri, headers) => fetchPluginText(uri, target.build, headers, fetch),
+      cache: pluginCache(),
+      require: hostRequire(),
+      confirm: ({ build }) => confirmBuild({ addonId: info.addonId, appId: info.app.id }, build, () => fetchAppInfos(controllerRef.current.getSystem()?.trpcClient)),
+      ...(onPhone ? { held: phoneBuilds() } : {}),
+    }
+    void loadPlugin(target, deps).then((result) => {
       if (!alive) return
       if (result.status !== 'ok') log.warn('plugin', `${info.app.id} did not load`, { status: result.status, ...('message' in result ? { error: result.message } : {}) })
       if (result.status === 'ok') useAppInfoStore.getState().publishLoadedFrom(info.app.id, loadedFromOf(result.from))
@@ -127,7 +156,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     return () => {
       alive = false
     }
-  }, [loadKey, entry.version, attempt, info.app.id])
+  }, [loadKey, listedVersion, attempt, info.addonId, info.app.id, onPhone])
 
   // A load that failed on the NETWORK starts once more when how it is fetched changes (a renewed
   // token, another address) or the connection returns: an app opened while the hub was out of reach,
@@ -143,10 +172,21 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     setAttempt((n) => n + 1)
   }, [failedOnNetwork, serverUrl, token, connected])
 
+  // An app that did not load has nothing to protect: when the hub lists another build, that one is tried.
+  const notLoaded = state.status === 'network' || state.status === 'eval-error' || state.status === 'host-mismatch'
+  useEffect(() => {
+    if (!onPhone || !notLoaded || listedKey === null || startedKey.current === null || startedKey.current === listedKey) return
+    recovering.current = true
+    setAttempt((n) => n + 1)
+  }, [onPhone, notLoaded, listedKey])
+
+  // The version that runs, which on a phone may not be the one the hub lists.
+  const runningVersion = state.status === 'ok' ? state.build : entry.version
+
   // Without a hub there is nothing to key the memory on: nothing is recorded or restored.
   const navMemory = useMemo(
-    () => (hubId === null ? null : { key: pluginNavKey(hubId, info.addonId, info.app.id, entry.version), restore: initialPath === '/' }),
-    [hubId, info.addonId, info.app.id, entry.version, initialPath],
+    () => (hubId === null ? null : { key: pluginNavKey(hubId, info.addonId, info.app.id, runningVersion), restore: initialPath === '/' }),
+    [hubId, info.addonId, info.app.id, runningVersion, initialPath],
   )
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
@@ -196,6 +236,20 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     useAppStore.getState().remember(null)
   }, [appId])
 
+  // The first render of a load is measured once (the callback is new only with a new load), and the copy that stays up is the one to fall back to.
+  const family = ref?.family ?? null
+  const onFirstRender = useCallback((): void => {
+    if (!onPhone || state.status !== 'ok' || crashed.current) return
+    useAppLoadMeasures.getState().record(appId, { ...state.cost, build: state.build, from: state.from, firstRenderMs: performance.now() - startedAt.current })
+  }, [onPhone, state, appId])
+  useEffect(() => {
+    if (!onPhone || state.status !== 'ok' || !visible || family === null) return undefined
+    const timer = setTimeout(() => {
+      if (!crashed.current) void phoneBuilds().proved(family, state.build)
+    }, APP_HEALTHY_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [onPhone, state, visible, family])
+
   const frame = useMemo(() => ({ appId: info.app.id, visible }), [info.app.id, visible])
   // The query this launch carries (`/apps/<id>?…`); a hidden frame keeps its params, a relaunch replaces them.
   const launch = useRef(NO_FRAME_LAUNCH)
@@ -209,7 +263,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
       <SafeAreaInsetsContext.Provider value={pluginInsets}>
         <View style={styles.fill}>
           <PluginNavMemoryContext.Provider value={navMemory}>
-          <Body state={state} title={title} appId={info.app.id} initialPath={initialPath} onRetry={retry} onLeave={leave} onCrash={onCrash} t={t} />
+          <Body state={state} title={title} appId={info.app.id} initialPath={initialPath} onRetry={retry} onLeave={leave} onCrash={onCrash} onFirstRender={onFirstRender} t={t} />
           </PluginNavMemoryContext.Provider>
         </View>
       </SafeAreaInsetsContext.Provider>
@@ -241,10 +295,11 @@ interface BodyProps {
   /** The way out of a failure: back to the Viewer. */
   readonly onLeave: () => void
   readonly onCrash: (error: Error) => void
+  readonly onFirstRender: () => void
   readonly t: (key: string, options?: Record<string, unknown>) => string
 }
 
-function Body({ state, title, appId, initialPath, onRetry, onLeave, onCrash, t }: BodyProps): React.JSX.Element {
+function Body({ state, title, appId, initialPath, onRetry, onLeave, onCrash, onFirstRender, t }: BodyProps): React.JSX.Element {
   const { colors } = useTheme()
   const leaveAction = { label: t('v2.apps.pluginLeave'), onPress: onLeave, testID: 'plugin-leave' }
   switch (state.status) {
@@ -273,11 +328,21 @@ function Body({ state, title, appId, initialPath, onRetry, onLeave, onCrash, t }
         >
           <NavigationIndependentTree>
             <Root appId={appId} initialPath={initialPath} />
+            <FirstRender onShown={onFirstRender} />
           </NavigationIndependentTree>
         </RenderErrorBoundary>
       )
     }
   }
+}
+
+/** Mounts in the same commit as the app's root: its effect runs once the first render is committed. */
+function FirstRender({ onShown }: { readonly onShown: () => void }): null {
+  useEffect(() => {
+    const frame = requestAnimationFrame(onShown)
+    return () => cancelAnimationFrame(frame)
+  }, [onShown])
+  return null
 }
 
 const styles = StyleSheet.create({ fill: { flex: 1 } })

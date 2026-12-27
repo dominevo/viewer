@@ -1,0 +1,20 @@
+/** The copies of the hub's apps on THIS phone: `held-builds.ts` over the plugin folder and AsyncStorage. */
+import AsyncStorage from '@react-native-async-storage/async-storage'
+
+import { createHeldBuilds, type HeldBuilds } from './held-builds.js'
+import { pluginCache } from './plugin-cache.js'
+
+export const APP_BUILDS_STORAGE_KEY = 'dominevo.v2.app-builds'
+
+let shared: HeldBuilds | null = null
+
+export function phoneBuilds(): HeldBuilds {
+  shared ??= createHeldBuilds({
+    cache: pluginCache(),
+    storage: {
+      read: () => AsyncStorage.getItem(APP_BUILDS_STORAGE_KEY),
+      write: (text) => AsyncStorage.setItem(APP_BUILDS_STORAGE_KEY, text),
+    },
+  })
+  return shared
+}

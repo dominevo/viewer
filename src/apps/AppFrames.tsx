@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { useServer } from '../app/ServerProvider.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { findApp, isWebApp } from './app-catalog.js'
+import { findApp, hubAnswer, isWebApp } from './app-catalog.js'
 import { useAppStore } from './app-store.js'
 import { useFrameShown } from './use-frame-shown.js'
 import { EmbeddedApp } from './EmbeddedApp.js'
@@ -49,9 +49,10 @@ export function AppFrames(): React.JSX.Element {
     ...(keptPlugin === null ? [] : [{ info: keptPlugin, kept: true }]),
     ...(plugin === null ? [] : [{ info: plugin, kept: false }]),
   ]
+  const hub = hubAnswer(catalog)
   useEffect(() => {
-    if (slot.kept !== null && catalog.status === 'answered' && keptPlugin === null && slot.kept !== activeId) releaseKept()
-  }, [slot.kept, catalog.status, keptPlugin, activeId, releaseKept])
+    if (slot.kept !== null && hub.status === 'answered' && keptPlugin === null && slot.kept !== activeId) releaseKept()
+  }, [slot.kept, hub.status, keptPlugin, activeId, releaseKept])
   const framed = plugin === null && isWebApp(info)
 
 

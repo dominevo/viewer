@@ -11,10 +11,12 @@ import { forgetAccountCopies, type ForgetExtent } from '../account/forget-accoun
 import { useActivityStore } from '../activity/activity-instance.js'
 import { forgetClipStills } from '../clips/clip-still-memory.js'
 import { useRecentDevicesStore } from '../components/device-value-picker/recent-devices-store.js'
+import { forgetAppList } from '../data/app-list-cache.js'
 import { forgetCameraListCache } from '../data/camera-list-cache.js'
 import { forgetCameraOrderBoot } from '../data/camera-order-boot.js'
 import { browserStorage, clearSeededSession } from '../device-embed/seeded-session.js'
 import { log } from '../lib/logger.js'
+import { useAppBuildsStore } from '../plugins/app-builds-store.js'
 import { useNcRuleDraftStore } from '../store/nc-rule-draft-store.js'
 import { useTrackFlagOverlayStore } from '../store/track-flag-overlay-store.js'
 import { useWorkspaceStore } from '../store/workspace-store.js'
@@ -45,6 +47,7 @@ export async function forgetPersonData(server: PersonServer, extent: ForgetExten
   forgetCameraOrderBoot(server.id)
   // Last: a screen still mounted may write it until its session is replaced.
   await attempt('camera list', () => forgetCameraListCache(server.serverUrl))
+  await attempt('app list', () => forgetAppList(server.id))
   return copiesGone
 }
 
@@ -55,6 +58,8 @@ export function forgetPersonMemory(): void {
   useRecentDevicesStore.setState({ byField: {} })
   useTrackFlagOverlayStore.setState({ patches: {} })
   forgetClipStills()
+  // Which apps have an update ready names apps the next person may not be offered.
+  useAppBuildsStore.getState().reset()
   // The framed device card's session is only seeded when none is there, so one
   // left behind would open the next person's frames as the previous person.
   try {

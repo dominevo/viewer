@@ -1,7 +1,7 @@
 /**
  * plugin-cache — where a downloaded plugin source is kept between launches, keyed by
- * `addonId@version:asset`. A version bump is a new key, so nothing is ever invalidated: old keys are
- * simply never asked for again.
+ * `hub|addon|asset@build`. A new build is a new key, so nothing is ever invalidated. Which copy opens and which
+ * go is decided above it: `held-builds.ts` on a phone, `plugin-loader.ts` in a browser.
  *
  * Native: a file under the document directory. Web: memory, backed by the Cache API where the
  * browser has one. A cache that fails is a miss, never an error (the loader treats it so).
@@ -58,7 +58,11 @@ function createFilePluginCache(root: string): PluginCache {
     },
     set: async (key, source) => {
       await FileSystem.makeDirectoryAsync(dir, { intermediates: true })
-      await FileSystem.writeAsStringAsync(pathOf(key), source)
+      // Written aside and moved: a phone that dies half way must not leave half a bundle under a good name.
+      const part = `${pathOf(key)}.part`
+      await FileSystem.writeAsStringAsync(part, source)
+      await FileSystem.deleteAsync(pathOf(key), { idempotent: true })
+      await FileSystem.moveAsync({ from: part, to: pathOf(key) })
     },
     remove: async (key) => {
       await FileSystem.deleteAsync(pathOf(key), { idempotent: true })
