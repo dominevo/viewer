@@ -4,6 +4,7 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 const { name, bundleIdentifier, scheme } = require("./config-shared");
 const { getWebMountPrefix } = require("./config-web-base.js");
 const { ALTERNATE_ICONS } = require("./config-alternate-icons.js");
+const { PERMISSION_TEXTS } = require("./config-permission-texts.js");
 
 
 // Web mount prefix: "/" = standalone (app at root); "<base>/dominevo/" under
@@ -18,20 +19,19 @@ const isProduction: boolean = process.env.APP_VARIANT === "production";
 // which serves apple-app-site-association and assetlinks.json for it.
 const LINK_HOST = "viewer.dominevo.app";
 
-// The microphone text covers every use of the microphone: two-way talk to cameras (WebView getUserMedia, the
-// walkie) and the speaking exercises of apps. It is passed to EVERY plugin that writes the key, because
-// `@config-plugins/react-native-webrtc` replaces the plist value with its generic text unless given its own.
-const MICROPHONE_USAGE =
-  "Dominevo uses the microphone for two-way talk to your cameras and for the speaking exercises in apps.";
-const CAMERA_USAGE = "Dominevo uses the camera to scan the QR code that links this device to your hub.";
-const SPEECH_RECOGNITION_USAGE =
-  "Dominevo uses speech recognition to understand what you say in the speaking exercises in apps.";
+// The permission texts, English as the base (config-permission-texts.js also holds the Italian ones). A text is passed
+// to EVERY plugin that writes its key: `@config-plugins/react-native-webrtc`, for one, replaces the plist value with
+// its generic text unless given its own.
+const USAGE: Record<string, string> = PERMISSION_TEXTS.en;
+const MICROPHONE_USAGE = USAGE.NSMicrophoneUsageDescription;
+const CAMERA_USAGE = USAGE.NSCameraUsageDescription;
+const SPEECH_RECOGNITION_USAGE = USAGE.NSSpeechRecognitionUsageDescription;
 
 // No screen asks for the photo library, but linked libraries (expo-image, expo-file-system, react-native-video)
 // reference its API, and Apple refuses a build without the read text (ITMS-90683, planning#1497). The add text
 // is needed by "Save Image" in the share sheet.
-const PHOTO_LIBRARY_USAGE = "Dominevo uses your photo library only for the photos and videos you choose yourself.";
-const PHOTO_LIBRARY_ADD_USAGE = "Dominevo saves a picture or a clip to your photos when you ask for it.";
+const PHOTO_LIBRARY_USAGE = USAGE.NSPhotoLibraryUsageDescription;
+const PHOTO_LIBRARY_ADD_USAGE = USAGE.NSPhotoLibraryAddUsageDescription;
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -53,6 +53,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   icon: "./assets/images/icon.png",
   scheme,
   userInterfaceStyle: "automatic",
+  // One InfoPlist.strings per language. Under `ios`, or Android would get them as string resources. English is listed
+  // too: with an Italian folder alone, iOS could pick Italian for a phone in English.
+  locales: { en: { ios: PERMISSION_TEXTS.en }, it: { ios: PERMISSION_TEXTS.it } },
   ios: {
     supportsTablet: true,
     bitcode: false,
@@ -82,8 +85,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       NSSpeechRecognitionUsageDescription: SPEECH_RECOGNITION_USAGE,
       NSPhotoLibraryUsageDescription: PHOTO_LIBRARY_USAGE,
       NSPhotoLibraryAddUsageDescription: PHOTO_LIBRARY_ADD_USAGE,
-      NSLocalNetworkUsageDescription:
-        "Dominevo uses the local network to find your hub and reach it on Wi-Fi without going through the internet.",
+      NSLocalNetworkUsageDescription: USAGE.NSLocalNetworkUsageDescription,
       // The hub advertises `_dominevo._tcp`; iOS answers a Bonjour browse only
       // for the types declared here.
       NSBonjourServices: ["_dominevo._tcp"],
@@ -183,7 +185,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Push Notifications capability enabled. No `remote-notification` background
     // mode: this step shows notifications only.
     "expo-notifications",
-    "expo-secure-store",
+    ["expo-secure-store", { faceIDPermission: USAGE.NSFaceIDUsageDescription }],
     // QR scanner for the device-enrollment code (D855); no microphone.
     [
       "expo-camera",
@@ -193,28 +195,26 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         recordAudioAndroid: false,
       },
     ],
-    // Personal-device reporting (planning#946). The setup asks "While using" only; "Always" is asked by the
-    // Settings switch "Position with the app closed" (planning#1120), which starts low-power movement updates and
-    // place regions. The iOS location background mode and the Android background permission stay declared for that
-    // switch; the app only reports the phone's own position to the user's own hub.
+    // Personal-device reporting (planning#946). The setup asks "While using" and then "Always"; the phone's own
+    // permission alone decides what is sent (planning#1317): "Always" also with the app closed, through low-power
+    // movement updates and place regions, which need the iOS location background mode and the Android background
+    // permission. The app only reports the phone's own position to the user's own hub.
     [
       "expo-location",
       {
         isIosBackgroundLocationEnabled: true,
         isAndroidBackgroundLocationEnabled: true,
         isAndroidForegroundServiceEnabled: false,
-        locationAlwaysAndWhenInUsePermission:
-          "Dominevo sends this phone's location to your own hub, even when the app is closed and while you move, so your places and automations know when you arrive or leave. It goes only to your hub.",
-        locationWhenInUsePermission:
-          "Dominevo sends this phone's location to your own hub while the app is open. It goes only to your hub.",
+        locationAlwaysAndWhenInUsePermission: USAGE.NSLocationAlwaysAndWhenInUseUsageDescription,
+        locationAlwaysPermission: USAGE.NSLocationAlwaysUsageDescription,
+        locationWhenInUsePermission: USAGE.NSLocationWhenInUseUsageDescription,
       },
     ],
     "expo-task-manager",
     [
       "expo-sensors",
       {
-        motionPermission:
-          "Dominevo can send your step count to your own hub if you turn it on. It goes only to your hub.",
+        motionPermission: USAGE.NSMotionUsageDescription,
       },
     ],
     "expo-sharing",
