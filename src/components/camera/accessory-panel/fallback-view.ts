@@ -7,7 +7,7 @@ import type { HeroRowModel } from '@dominevo/types'
 import { isNotReported } from '@dominevo/types/client'
 
 import type { RowView, StatePart } from '../../../device-levels/row-types.js'
-import { rowLit } from '../../../hero/device-tone.js'
+import { modelLit } from '../../../hero/device-tone.js'
 import { heroText, rowView, type HeroLocale } from '../../../hero/hero-view.js'
 
 export interface FallbackWords {
@@ -35,7 +35,7 @@ export function fallbackView(model: HeroRowModel, locale: HeroLocale, words: Fal
   return {
     iconKey: icon,
     tone: muted ? 'muted' : tone,
-    lit: rowLit(model.state),
+    lit: modelLit(model),
     value: null,
     // The state is never dropped; a fact goes first, the last one before the others.
     state: said.filter((text) => text !== '').map((text, index): StatePart => ({ text, priority: index, kind: 'text' })),

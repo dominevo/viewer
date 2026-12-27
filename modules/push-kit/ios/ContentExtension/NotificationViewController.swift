@@ -445,6 +445,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       != .ignoreNewer
     else {
       log.info("a newer notification of the thread was ignored", ["id": notification.request.identifier])
+      // The system may have put the newer one's list there; its category can be the one without buttons.
+      applyButtons()
       return
     }
     let content = notification.request.content

@@ -8,7 +8,7 @@
  */
 import type { HeroAction, HeroControl, HeroMeasurement, HeroModel, HeroOscillationAxis, HeroRow, HeroText } from '@dominevo/types'
 import { isNotReported } from '@dominevo/types/client'
-import { deviceTone, rowLit, type DeviceTone } from '../hero/device-tone.js'
+import { deviceTone, modelLit, type DeviceTone } from '../hero/device-tone.js'
 import { heroText, type HeroLocale } from '../hero/hero-view.js'
 import { levelText, optionLabel, withUnit } from './adjust-model.js'
 import { statedAppliance, type AppliancePart } from './appliance-part.js'
@@ -490,9 +490,7 @@ export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords =
   const adjustments = adjustmentsOf(rows, power, locale, kind === 'climate' ? TARGET_ID : kind === 'media' ? SEEK_ID : null)
   const swatches = swatchesOf(model)
   const axes = axesOf(model)
-  // A climate device that waits has its colour and is not lit: only the hub can say it (D1275).
-  const statedLit: unknown = kind === 'climate' ? Reflect.get(model, 'lit') : undefined
-  const lit = on === undefined ? (typeof statedLit === 'boolean' ? statedLit : rowLit(model.state)) : on === true
+  const lit = on === undefined || model.type === 'climate' ? modelLit(model) : on === true
   return {
     headline,
     headlineSince: headlineSinceOf(model, lead),

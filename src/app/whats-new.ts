@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.236',
+    date: '2026-12-27',
+    notes: {
+      en: [
+        'Notifications: system buttons no longer flash while one opens. After updating, open the Watch app once, then this app.',
+        'Lights, locks, plugs, fans, sirens and settings open on a new, faster page with their controls and charts.',
+        'Climate: the icon is solid while the device works and only coloured while it waits.',
+        'Watch: the lowest and highest values on a round widget are easier to read.',
+      ],
+      it: [
+        'Notifiche: niente più pulsanti di sistema durante l’apertura. Dopo l’aggiornamento apri una volta l’app sul Watch, poi questa.',
+        'Luci, serrature, prese, ventole, sirene e impostazioni si aprono su una nuova pagina più veloce, con comandi e grafici.',
+        'Clima: l’icona è piena mentre il dispositivo lavora e solo colorata mentre aspetta.',
+        'Watch: minimo e massimo di un widget rotondo si leggono meglio.',
+      ],
+    },
+  },
+  {
     version: '0.1.235',
     date: '2026-12-26',
     notes: {
