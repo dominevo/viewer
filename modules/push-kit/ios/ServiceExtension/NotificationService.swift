@@ -207,8 +207,9 @@ final class NotificationService: UNNotificationServiceExtension {
       content.userInfo[PushKitUserInfo.hub] = hubAccess.hub
       content.userInfo[PushKitUserInfo.capability] = hubAccess.key
     }
-    let groupsMutes = MuteGroup.groupsCategory(
-      userInfo: content.userInfo, watchDraws: WatchMuteFact(config: config)?.watchDraws() ?? false)
+    let watch = WatchMuteFact(config: config)
+    let groupsMutes = MuteGroup.groupsCategory(userInfo: content.userInfo, watchDraws: watch?.watchDraws() ?? false)
+    let buttonless = watch?.watchSetsButtons() ?? false
     let built = ActionCategoryBuilder.build(
       categoryId: config.categoryId, actions: payload.actions, hasToken: token != nil, hasHubAccess: hubAccess != nil,
       groupsMutes: groupsMutes)
@@ -218,28 +219,28 @@ final class NotificationService: UNNotificationServiceExtension {
     let scheme = Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? ""
     if let destination = payload.tapDestination(scheme: scheme) { content.userInfo[PushKitUserInfo.tapURL] = destination }
     if let icon = payload.openIcon { content.userInfo[PushKitUserInfo.openIcon] = icon }
-    let hasButtons = built.category != nil
     let center = UNUserNotificationCenter.current()
     let existing = await center.notificationCategories()
     let plan = CategoryRegistration.plan(
       built: built.category,
       neededWithoutButtons: ExtensionCategory.neededByPayload(payload, hasButtons: false),
-      mediaCategoryId: config.mediaCategoryId, existingIds: Set(existing.map(\.identifier)))
+      mediaCategoryId: config.mediaCategoryId, existingIds: Set(existing.map(\.identifier)), buttonless: buttonless)
     let chosen: String
     switch plan {
     case .skip: return
     case .reuseExisting(let id):
       chosen = id
-      log.info("category reused", ["chosen": id, "registered": existing.map(\.identifier).sorted().joined(separator: ",")])
+      log.info("category reused", ["chosen": id, "buttons": built.buttons.count, "registered": existing.map(\.identifier).sorted().joined(separator: ",")])
     case .register(let category):
       center.setNotificationCategories(CategoryMerge.merge(existing: existing, adding: category))
       chosen = category.identifier
       let registered = await center.notificationCategories().map(\.identifier).sorted()
       log.info("categories registered", ["chosen": chosen, "registered": registered.joined(separator: ","), "mutesGrouped": groupsMutes])
     }
+    // The records first: when the time runs out in between, a category without them would be a notification without buttons.
+    if built.category != nil { content.userInfo[PushKitUserInfo.buttons] = ActionCategoryBuilder.userInfoValue(for: built.buttons) }
     categoryId = chosen
     content.categoryIdentifier = chosen
-    if hasButtons { content.userInfo[PushKitUserInfo.buttons] = ActionCategoryBuilder.userInfoValue(for: built.buttons) }
   }
 
   private func commit(_ attachment: UNNotificationAttachment, to content: UNMutableNotificationContent) {

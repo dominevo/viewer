@@ -6,9 +6,8 @@ import WatchKit
 /// category keeps its own controller, `ProbeNotificationController`.
 final class LongLookController: WKUserNotificationHostingController<LongLookHost> {
   private let stage = LongLookStage()
-  /// The system's buttons as they came with the notification, and what was made of them.
-  private var given: [UNNotificationAction] = []
-  private var buttons: WatchLongLookButtons?
+  /// The system's buttons of this notification, and what was made of them.
+  private var list = WatchSystemList()
 
   override var body: LongLookHost {
     LongLookHost(stage: stage) { [weak self] in self?.performDismissAction() }
@@ -23,8 +22,8 @@ final class LongLookController: WKUserNotificationHostingController<LongLookHost
     // The service extension copied the hub's send time and lifetime into `userInfo`; a hub that sends neither leaves
     // the notification "not missed".
     let (delivery, missed) = LongLookModel.facts(of: snapshot)
-    let previous = buttons
-    let buttons = setButtons(snapshot, missed: missed)
+    let previous = list.buttons
+    let buttons = setButtons(snapshot, buttonless: notification.request.content.categoryIdentifier == LongLookCategories.media, missed: missed)
     if buttons.replaces(previous) { stage.startOver() }
     let rule = WatchAlarmSend.sender(userInfo: snapshot.userInfo)
     let send = WatchAlarmSend.sender(userInfo: snapshot.userInfo, rule: rule, delivered: snapshot.requestId)
@@ -44,19 +43,20 @@ final class LongLookController: WKUserNotificationHostingController<LongLookHost
   }
 
   /// Set once per delivery and not touched again: what the person opens in the body never changes the system's list.
-  private func setButtons(_ snapshot: LongLookSnapshot, missed: Bool) -> WatchLongLookButtons {
-    let found = notificationActions
+  private func setButtons(_ snapshot: LongLookSnapshot, buttonless: Bool, missed: Bool) -> WatchLongLookButtons {
     let hub = WatchAlarmSend.hub(of: snapshot.userInfo)
     // One that asks for the unlock leaves the system's list only if the watch is proven unlocked now, and is proven again at
     // the tap. One proof for the whole notification: it is waited for.
     lazy var isUnlocked = WatchLock.isProvenSilently()
-    let next = WatchLongLookButtons.plan(
-      given: found.map(\.identifier), previous: buttons, request: snapshot.requestId, userInfo: snapshot.userInfo, missed: missed,
-      alarm: { AlarmButtons.onWatch(userInfo: snapshot.userInfo, hub: hub, unlocked: { isUnlocked }) },
-      rules: { WatchNotificationOpen.rules(userInfo: snapshot.userInfo, hub: hub, unlocked: { isUnlocked }) })
-    if next.all == found.map(\.identifier) { given = found }
-    buttons = next
-    if next.shown != found.map(\.identifier) { notificationActions = given.filter { next.shown.contains($0.identifier) } }
+    func plan(given: [String], previous: WatchLongLookButtons?) -> WatchLongLookButtons {
+      WatchLongLookButtons.plan(
+        given: given, previous: previous, request: snapshot.requestId, userInfo: snapshot.userInfo, missed: missed,
+        alarm: { AlarmButtons.onWatch(userInfo: snapshot.userInfo, hub: hub, unlocked: { isUnlocked }) },
+        rules: { WatchNotificationOpen.rules(userInfo: snapshot.userInfo, hub: hub, unlocked: { isUnlocked }) })
+    }
+    let (next, actions) = list.received(
+      found: notificationActions, buttonless: buttonless, userInfo: snapshot.userInfo, plan: plan(given:previous:))
+    if let actions { notificationActions = actions }
     return next
   }
 

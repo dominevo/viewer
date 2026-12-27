@@ -55,7 +55,7 @@ public enum MuteGroup {
 
   /// The category's buttons: grouped as our view lists them, or plain. A duration that asks for an unlock keeps them all
   /// plain, the system is what asks for it.
-  static func categoryActions(for records: [ButtonRecord], grouped: Bool) -> [UNNotificationAction] {
+  public static func categoryActions(for records: [ButtonRecord], grouped: Bool) -> [UNNotificationAction] {
     let locked = records.contains { isDuration($0.action) && $0.action.authenticationRequired }
     let entries = grouped && !locked ? entries(for: records, choosing: false) : records.map(Entry.button)
     return entries.compactMap { action(for: $0, opensApp: true) }
