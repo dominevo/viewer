@@ -104,6 +104,13 @@ export async function registeredSlotHubKey(hubKey: string): Promise<string | nul
   return (await metaStore.load(hubKey))?.keySlot === 'legacy' ? null : hubKey
 }
 
+/** Somebody else signed in to the hub: the last answers its native widgets keep are the previous person's. */
+export async function forgetWidgetAnswers(hubKey: string): Promise<void> {
+  if (!(await lazyPushKitSink().isAvailable())) return
+  const slot = await registeredSlotHubKey(hubKey)
+  await (await import('dominevo-push-kit')).purgeWidgetAnswers(slot)
+}
+
 function parseRefs(parsed: unknown): RevokeEntry[] {
   if (!Array.isArray(parsed)) return []
   const refs: RevokeEntry[] = []

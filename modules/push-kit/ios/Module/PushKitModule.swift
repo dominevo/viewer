@@ -209,6 +209,14 @@ public final class PushKitModule: Module {
       self.askAnswers?.flush()
     }
 
+    // Somebody else signed in to this server: what its widgets keep was answered to the person before. The credential stays.
+    AsyncFunction("purgeWidgetAnswers") { (options: SlotOptions?) throws in
+      let config = try Self.config()
+      guard let directory = SlotCaches.directory(appGroup: config.appGroup) else { throw WidgetDesignWriteError.noAppGroup.exception }
+      SlotCaches.purge(slot: Self.slot(options?.hubKey), directory: directory)
+      WidgetCenter.shared.reloadAllTimelines()
+    }
+
     AsyncFunction("liveProgressSupported") { () -> Bool in
       if #available(iOS 18.0, *) { return true } else { return false }
     }

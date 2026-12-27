@@ -112,6 +112,8 @@ interface PushKitNative {
   /** Absent on a binary built before the hub extension credential existed. */
   readCredentialExpiry?(options?: { hubKey?: string }): Promise<number | null>
   clearRegistration(options?: { hubKey?: string; all?: boolean }): Promise<void>
+  /** Absent on a binary built before the system widgets existed. */
+  purgeWidgetAnswers?(options?: { hubKey?: string }): Promise<void>
   /** Absent on a binary built before the on-device key existed. */
   ensurePushKey?(options: { rotate: boolean; hubKey?: string }): Promise<PushPublicKey>
   commitPushKey?(fingerprint: string, options?: { hubKey?: string }): Promise<void>
@@ -174,6 +176,14 @@ export async function readCredentialExpiry(hubKey: PushKeyHub): Promise<number |
 export async function clearRegistration(hubKey: PushKeyHub | 'all'): Promise<void> {
   if (!supportsKeySlots) return native?.clearRegistration()
   await native?.clearRegistration(hubKey === 'all' ? { all: true } : slotOf(hubKey))
+}
+
+/**
+ * Deletes the last answers the widgets keep for ONE server (`null`: the legacy slot): somebody else signed in to it. Its
+ * credential and key stay. A binary without the system widgets does nothing.
+ */
+export async function purgeWidgetAnswers(hubKey: PushKeyHub): Promise<void> {
+  await native?.purgeWidgetAnswers?.(supportsKeySlots ? slotOf(hubKey) : undefined)
 }
 
 /** The last time an extension could not open a notification, or null. */
