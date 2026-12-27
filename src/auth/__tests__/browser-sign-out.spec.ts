@@ -90,6 +90,49 @@ describe('the cookie of a signed-out session', () => {
     expect(calls).toEqual([])
   })
 
+  it('is noted with the ids of the sessions, never with a token', async () => {
+    reachable = false
+    const [admin, leaving] = [jwt({ sid: 'noted-admin' }), jwt({ sid: 'noted-viewer' })]
+    storage.setItem(ADMIN_ACCESS_TOKEN_KEY, admin)
+    await signOutBrowser(leaving, 50)
+    const noted = storage.getItem(COOKIE_LEFT_STORAGE_KEY) ?? ''
+    expect(JSON.parse(noted)).toEqual(expect.arrayContaining(['noted-admin', 'noted-viewer']))
+    expect(noted).not.toContain(admin)
+    expect(noted).not.toContain(leaving)
+  })
+
+  it('is not taken for a later one when an admin page wrote the old session back meanwhile', async () => {
+    reachable = false
+    storage.setItem(ADMIN_ACCESS_TOKEN_KEY, jwt({ sid: 'gone' }))
+    await signOutBrowser(null, 50)
+    // The viewer page is closed: nothing hears the admin page write, and the next page starts anew.
+    vi.resetModules()
+    const next = await import('../browser-sign-out.js')
+    const renewed = jwt({ sid: 'gone', exp: 9 })
+    storage.setItem(ADMIN_ACCESS_TOKEN_KEY, renewed)
+    storage.setItem(ADMIN_REFRESH_TOKEN_KEY, 'renewed')
+    expect(await next.hubCookieUsable(ORIGIN)).toBe(false)
+    expect(storage.getItem(ADMIN_ACCESS_TOKEN_KEY)).toBeNull()
+    expect(storage.getItem(ADMIN_REFRESH_TOKEN_KEY)).toBeNull()
+
+    reachable = true
+    storage.setItem(ADMIN_ACCESS_TOKEN_KEY, renewed)
+    expect(await next.hubCookieUsable(ORIGIN)).toBe(true)
+    expect([...calls].sort()).toEqual([`auth.logout Bearer ${renewed}`, 'session'])
+    expect(storage.getItem(ADMIN_ACCESS_TOKEN_KEY)).toBeNull()
+    expect(storage.getItem(COOKIE_LEFT_STORAGE_KEY)).toBeNull()
+  })
+
+  it.each(['1', 'not json', '{"sid":"x"}', '[4]'])('counts as left when the note reads %s, with no session known', async (value) => {
+    storage.setItem(COOKIE_LEFT_STORAGE_KEY, value)
+    reachable = false
+    expect(await hubCookieUsable(ORIGIN)).toBe(false)
+    storage.setItem(COOKIE_LEFT_STORAGE_KEY, value)
+    storage.setItem(ADMIN_ACCESS_TOKEN_KEY, jwt({ sid: 'x' }))
+    expect(await hubCookieUsable(ORIGIN)).toBe(true)
+    expect(storage.getItem(ADMIN_ACCESS_TOKEN_KEY)).not.toBeNull()
+  })
+
   it('is used as before when nothing was signed out', async () => {
     expect(await hubCookieUsable(ORIGIN)).toBe(true)
     expect(calls).toEqual([])
@@ -101,6 +144,22 @@ it('blocked storage does not stop the sign-out', async () => {
     throw new Error('blocked')
   })
   await expect(signOutBrowser(null, 50)).resolves.toBeUndefined()
+  expect(calls).toEqual(['session'])
+  blocked.mockRestore()
+})
+
+it('blocked storage: the cookie left behind is remembered while the page lives', async () => {
+  const blocked = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+    throw new Error('blocked')
+  })
+  reachable = false
+  await signOutBrowser(null, 50)
+  expect(await hubCookieUsable(ORIGIN)).toBe(false)
+  reachable = true
+  expect(await hubCookieUsable(ORIGIN)).toBe(true)
+  expect(calls).toEqual(['session'])
+  // Cleared: nothing is left to try again.
+  expect(await hubCookieUsable(ORIGIN)).toBe(true)
   expect(calls).toEqual(['session'])
   blocked.mockRestore()
 })

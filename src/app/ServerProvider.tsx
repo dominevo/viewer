@@ -450,12 +450,14 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
     async (targetId: string) => {
       const wasActive = targetId === serverId
       const target = (await store.getServers()).find((s) => s.id === targetId)
+      // As the person sees it now: removing an entry he already signed out of ends no other session in this browser.
+      const signedIn = (await store.getToken(targetId)) !== null
       // Push and device at that hub, and its key slot on the phone, BEFORE the sign-out below ends the session the
       // revoke is authorised by (and a retry holds aside).
       if (wasActive) await flushAccountEdits()
       if (target !== undefined) await revokePushForRemovedHub(targetId)
       if (target !== undefined) await stopPositionReports(targetId)
-      if (target !== undefined) await endSessionOnHub(store, target, false, LOGOUT_WAIT_MS)
+      if (target !== undefined && signedIn) await signOutOnHub(store, target, false)
       // A removed hub leaves no live credential behind: revoke if reachable, forget either way.
       if (target !== undefined) await forgetDeviceForServer(store, target)
       // While the hub is still saved: an app that dies here must not keep reporting for a hub nobody sees any more.
@@ -940,11 +942,16 @@ async function endSessionOnHub(
  * serves this page, the browser's own session with it (`browser-sign-out.ts`).
  * Together, so a silent hub is waited for once. "Everywhere" ends the browser's
  * only after the hub agreed: until then the person stays signed in.
+ *
+ * The hub may be saved under another address than the page's (the public one,
+ * from a page opened on the LAN), so the addresses it announced count too.
  */
 async function signOutOnHub(store: ServerStore, server: ServerConfig, everywhere: boolean): Promise<LogoutOutcome> {
   const leaving = await store.getToken(server.id)
+  const servesPage =
+    Platform.OS === 'web' && endpointsToCandidates(await store.getEndpoints(server.id), server.serverUrl).some(servesThisPage)
   const browser = async (): Promise<void> => {
-    if (Platform.OS === 'web' && servesThisPage(server.serverUrl)) await signOutBrowser(leaving, LOGOUT_WAIT_MS)
+    if (servesPage) await signOutBrowser(leaving, LOGOUT_WAIT_MS)
   }
   if (!everywhere) return (await Promise.all([endSessionOnHub(store, server, false, LOGOUT_WAIT_MS), browser()]))[0]
   const ended = await endSessionOnHub(store, server, true, null)

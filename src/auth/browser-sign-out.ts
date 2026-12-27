@@ -15,18 +15,23 @@
  *   While this page lives, a pair of a session that was signed out is removed
  *   and ended again;
  * - the cookie, which only the hub can clear. A clear that did not get through
- *   is noted, and tried again before the cookie is next used to sign in.
+ *   is noted with the ids of the signed-out sessions, and tried again before
+ *   the cookie is next used to sign in. The ids outlive this page: a pair of one
+ *   of them found then was written back, and is no later sign-in.
  */
 import { ADMIN_ACCESS_TOKEN_KEY, ADMIN_REFRESH_TOKEN_KEY, ADMIN_TOKEN_EXPIRES_KEY } from '../device-embed/device-embed-url.js'
 import { browserStorage, type SessionStorageLike } from '../device-embed/seeded-session.js'
 import { log } from '../lib/logger.js'
 import { logoutFromHub, logoutWithin } from './hub-logout.js'
-import { clearHubSession } from './hub-session-exchange.js'
+import { CLEAR_HUB_SESSION_WAIT_MS, clearHubSession } from './hub-session-exchange.js'
 import { isOtherTokenUser, sessionIdOf } from './session-token.js'
 
 /** The admin UI's last page (`addon-admin-ui/src/lib/last-location.ts`): the next person must not land on it. */
 export const ADMIN_LAST_PATH_KEY = 'dominevo:last-path'
-/** Set while the hub has not confirmed that the cookie of a signed-out session is cleared. */
+/**
+ * Set while the hub has not confirmed that the cookie of a signed-out session is
+ * cleared: the ids of the signed-out sessions, as a JSON list. Never a token.
+ */
 export const COOKIE_LEFT_STORAGE_KEY = 'dominevo.v2.hub-cookie-left'
 
 interface AdminSession {
@@ -90,27 +95,62 @@ function onStorage(event: StorageEvent): void {
   void clearCookie(origin)
 }
 
-function keepSignedOut(tokens: readonly string[]): void {
-  for (const token of tokens) {
-    const sessionId = sessionIdOf(token)
-    if (sessionId !== null) signedOut.add(sessionId)
-  }
+function keepSignedOut(sessionIds: readonly string[]): void {
+  for (const sessionId of sessionIds) signedOut.add(sessionId)
   // The same listener: adding it again changes nothing.
   window.addEventListener('storage', onStorage)
 }
 
-async function clearCookie(origin: string): Promise<void> {
+/** The note of a storage that could not take it (blocked, or full): kept for the life of the page. */
+let unsavedNote: readonly string[] | null = null
+
+/** A note that cannot be read still says that a cookie was left; it only names no session. */
+function parseNote(raw: string): readonly string[] {
+  try {
+    const value: unknown = JSON.parse(raw)
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** The signed-out sessions whose cookie the hub has not cleared; `null` when no cookie was left. */
+function readCookieLeft(): readonly string[] | null {
+  const raw = withStorage((storage) => storage.getItem(COOKIE_LEFT_STORAGE_KEY))
+  if (raw === null) return unsavedNote
+  return [...parseNote(raw), ...(unsavedNote ?? [])]
+}
+
+function noteCookieLeft(): void {
+  const sessionIds = [...new Set([...(readCookieLeft() ?? []), ...signedOut])]
+  const saved = withStorage((storage) => {
+    storage.setItem(COOKIE_LEFT_STORAGE_KEY, JSON.stringify(sessionIds))
+    return true
+  })
+  unsavedNote = saved === true ? null : sessionIds
+}
+
+function forgetCookieLeft(): void {
+  unsavedNote = null
+  withStorage((storage) => storage.removeItem(COOKIE_LEFT_STORAGE_KEY))
+}
+
+/** Whether the hub cleared the cookie. */
+async function clearCookie(origin: string): Promise<boolean> {
   // Noted first: the page may be closed during the wait.
-  withStorage((storage) => storage.setItem(COOKIE_LEFT_STORAGE_KEY, '1'))
-  if (await clearHubSession(origin)) withStorage((storage) => storage.removeItem(COOKIE_LEFT_STORAGE_KEY))
+  noteCookieLeft()
+  const cleared = await clearHubSession(origin)
+  if (cleared) forgetCookieLeft()
   else log.warn('server-store', 'The hub did not clear the session cookie; tried again before it is next used')
+  return cleared
 }
 
 /** End the browser's own session with the hub that serves this page. Never throws, and takes at most `waitMs`. */
 export async function signOutBrowser(leavingToken: string | null, waitMs: number): Promise<void> {
   const { origin } = window.location
   const admin = withStorage(takeAdminSession)
-  keepSignedOut([admin?.token, leavingToken].filter((token) => typeof token === 'string'))
+  const sessionIds = [admin?.token, leavingToken].map((token) => (typeof token === 'string' ? sessionIdOf(token) : null))
+  keepSignedOut(sessionIds.filter((id) => id !== null))
   await Promise.all([clearCookie(origin), admin === null ? null : endAdminSession(origin, admin, leavingToken, waitMs)])
 }
 
@@ -127,16 +167,28 @@ async function endAdminSession(origin: string, admin: AdminSession, leavingToken
 /**
  * Whether the hub's cookie may be used to sign in. Not while a sign-out could
  * not clear it: that is tried again first. An admin session in the storage was
- * signed in after that sign-out, and the cookie is that session's.
+ * signed in after that sign-out, and the cookie is that session's, unless it is
+ * one of those signed out: an admin page left open wrote it back after the
+ * viewer's was gone. That one is removed and ended here.
  */
 export async function hubCookieUsable(origin: string): Promise<boolean> {
-  const left = withStorage((storage) => {
-    if (storage.getItem(COOKIE_LEFT_STORAGE_KEY) === null) return false
-    if (storage.getItem(ADMIN_ACCESS_TOKEN_KEY) === null) return true
-    storage.removeItem(COOKIE_LEFT_STORAGE_KEY)
-    return false
-  })
-  if (left !== true) return true
-  await clearCookie(origin)
-  return withStorage((storage) => storage.getItem(COOKIE_LEFT_STORAGE_KEY)) === null
+  const left = readCookieLeft()
+  if (left === null) return true
+  // Listened for from here on too: the admin page may still be open.
+  keepSignedOut(left)
+  const token = withStorage((storage) => storage.getItem(ADMIN_ACCESS_TOKEN_KEY))
+  if (token === null) return clearCookie(origin)
+  const sessionId = sessionIdOf(token)
+  if (sessionId === null || !signedOut.has(sessionId)) {
+    forgetCookieLeft()
+    return true
+  }
+  log.warn('server-store', 'A signed-out admin session was found written back; removed again')
+  const back = withStorage(takeAdminSession)
+  // Both are waited for: the page may leave for the hub's login right after, which would cut them short.
+  const [cleared] = await Promise.all([
+    clearCookie(origin),
+    back === null ? null : endAdminSession(origin, back, null, CLEAR_HUB_SESSION_WAIT_MS),
+  ])
+  return cleared
 }
