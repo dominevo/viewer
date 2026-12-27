@@ -98,3 +98,22 @@ it('repeats the clip the page was opened on as "if it is not there", and a tap a
   await player('playing')
   expect(clipsSaid().slice(2)).toEqual(['1,"file-1","recorder",0,undefined,true'])
 })
+
+it('a new page opens on the clip asked for last', async () => {
+  await tap('file-1')
+  await player('playing')
+  await tap('file-2')
+  expect(clipsSaid().at(-1)).toBe('1,"file-2","recorder",0')
+  expect(seen.opensOn).toEqual({ deviceId: 1, clipId: 'file-2' })
+})
+
+it('another camera is never asked for the clip of the one before', async () => {
+  await tap('file-1')
+  await player('playing')
+  const before = clipsSaid().length
+  await act(async () => goTo(2))
+  expect(seen.opensOn).toEqual({ deviceId: 2, clipId: null })
+  await player('connecting', 2)
+  await player('playing', 2)
+  expect(clipsSaid().slice(before)).toEqual([])
+})

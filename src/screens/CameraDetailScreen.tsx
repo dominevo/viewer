@@ -882,6 +882,12 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
           setEmbedInitialClip({ clipId, provider, ...(profile === undefined ? {} : { profile }) })
           return false
         }
+        // A page built again opens on the clip asked for last, never on the one before it.
+        setEmbedInitialClip((seed) =>
+          seed === undefined || (seed.clipId === clipId && seed.provider === provider && seed.profile === profile)
+            ? seed
+            : { clipId, provider, ...(profile === undefined ? {} : { profile }) },
+        )
         player.playClip(clipId, provider, offsetMs, profile, onlyIfMissing)
         return true
       },
@@ -1735,6 +1741,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     // What the player is told to open at. Re-seeded, never merely cleared, or
     // a swap while scrubbing would open the new camera live.
     setEmbedInitialSeek(carriedMs)
+    // A clip is a file of the camera being left.
+    closeClipStage()
 
     // Transport. A rate or a pause chosen for the old camera is not a
     // preference about the new one, and `recPaused` left true would open the
