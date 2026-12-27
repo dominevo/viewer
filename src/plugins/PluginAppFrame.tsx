@@ -2,12 +2,10 @@
  * PluginAppFrame — runs an `rn-plugin` app inside the shell. A plugin that declares nothing wears the
  * same strip a framed app gets (drawn by the shell frame) and fills everything below it; one that
  * declares a header through the kit (`kit-shell.ts`) gets the normal shell top bar instead, drawn
- * HERE at the top of the frame (`plugin-chrome.ts` decides), and one that asks for the whole window
- * gets no bar. The frame downloads (or
- * reads from the cache) the bundle, evaluates it against the host registry and mounts its root
- * component in its own navigation tree. On a phone an app that is open is never replaced: a newer build waits for the
- * next start (`held-builds.ts`). A bundle that fails never takes the app down: every outcome
- * has a screen here.
+ * HERE at the top of the frame (`plugin-chrome.ts` decides), and one that asks for the whole window gets no bar. The frame
+ * downloads (or reads from the cache) the bundle, evaluates it against the host registry and mounts its root component in
+ * its own navigation tree. On a phone an app that is open is never replaced: a newer build waits for the next start
+ * (`held-builds.ts`). A bundle that fails never takes the app down: every outcome has a screen here.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Platform, StyleSheet, View } from 'react-native'
@@ -17,6 +15,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { useAppStore } from '../apps/app-store.js'
+import { useAppOnScreen } from '../apps/use-app-on-screen.js'
 import { useServer } from '../app/ServerProvider.js'
 import type { AppInfo, RnPluginEntry } from '../apps/app-catalog.js'
 import { frameController } from '../apps/frame-controller.js'
@@ -256,6 +255,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     }
   }, [failed, state.status, appId, visible])
   const family = ref?.family ?? null
+  useAppOnScreen(onPhone && visible && state.status === 'ok' && !broken ? family : null)
   const onCrash = useCallback((error: Error) => {
     log.error('plugin', `${appId} crashed while rendering`, { error: error.message })
     setBroken(true)

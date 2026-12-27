@@ -15,7 +15,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ExitMarkerRecorder, type ExitMarkerPort } from '../exit-marker.js'
 import { parseExitMarker, classifyPreviousExit, isCrashExit } from '../crash-record.js'
 import type { LogEntry } from '../logger.js'
-import type { AppStateLike } from '../crash-reporter.js'
+import type { AppStateLike, PreviousEnding } from '../crash-reporter.js'
 
 /** Let the recorder's fire-and-forget AsyncStorage write settle. */
 const flushMicrotasks = (): Promise<void> => new Promise<void>((r) => setTimeout(r, 0))
@@ -52,7 +52,7 @@ interface LoadedReporter {
     appState: AppStateLike,
     recorder: ExitMarkerRecorder,
   ) => () => void
-  readonly endedBadly: () => Promise<boolean>
+  readonly previousEnding: () => Promise<PreviousEnding | null>
   readonly crashLines: () => readonly LogEntry[]
 }
 
@@ -63,7 +63,7 @@ async function load(): Promise<LoadedReporter> {
     installCrashReporter: reporter.installCrashReporter,
     reportPreviousExit: reporter.reportPreviousExit,
     bindExitMarkerToAppState: reporter.bindExitMarkerToAppState,
-    endedBadly: reporter.endedBadly,
+    previousEnding: reporter.previousEnding,
     crashLines: () => logger.useLogStore.getState().entries.filter((e) => e.scope === 'crash'),
   }
 }
@@ -134,21 +134,21 @@ describe('installCrashReporter', () => {
   })
 })
 
-describe('endedBadly', () => {
+describe('previousEnding', () => {
   it('answers for the PREVIOUS run, also to one who asks while the marker is still being read', async () => {
     for (const [kind, bad] of [['js-fatal', true], ['running', true], ['backgrounded', false], ['ota-reload', false]] as const) {
       vi.resetModules()
       const storage = fakeStorage(JSON.stringify({ kind, at: 1 }))
-      const { reportPreviousExit, endedBadly } = await load()
+      const { reportPreviousExit, previousEnding } = await load()
       const reported = reportPreviousExit(new ExitMarkerRecorder(storage.port))
-      expect(await endedBadly(), kind).toBe(bad)
+      expect(await previousEnding(), kind).toEqual({ at: 1, bad })
       await reported
-      expect(await endedBadly(), kind).toBe(bad)
+      expect(await previousEnding(), kind).toEqual({ at: 1, bad })
     }
   })
-  it('a first launch did not', async () => {
-    const { endedBadly } = await load()
-    expect(await endedBadly()).toBe(false)
+  it('nothing is known at a first launch', async () => {
+    const { previousEnding } = await load()
+    expect(await previousEnding()).toBeNull()
   })
 })
 

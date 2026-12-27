@@ -4386,7 +4386,7 @@
       "openFailed": "Impossibile aprire {{name}}",
       "notOpenedTitle": "{{name}} non è stata aperta",
       "notOpenedAtLaunch": "All'ultima apertura {{name}} non ha finito di avviarsi. Puoi aprirla tu dalle app.",
-      "notOpenedAfterCrash": "L'app si è chiusa da sola mentre {{name}} era aperta. Puoi aprirla tu dalle app.",
+      "notOpenedAfterEndings": "L'app si è chiusa in modo imprevisto due volte di seguito. Puoi aprire {{name}} tu dalle app.",
       "pluginUpdateTitle": "Aggiorna l'app per aprire {{name}}",
       "pluginUpdateBody": "{{name}} richiede una versione più recente di questa app.",
       "pluginNetworkBody": "Impossibile scaricare {{name}} dall'hub.",

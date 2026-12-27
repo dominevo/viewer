@@ -13,13 +13,13 @@ import { useTranslation } from 'react-i18next'
 
 import { useServer } from '../app/ServerProvider.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { endedBadly } from '../lib/crash-reporter.js'
 import { log } from '../lib/logger.js'
 import { useNotice } from '../components/ui/confirm.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { phoneBuilds } from '../plugins/phone-builds.js'
 import { pluginRefOf } from '../plugins/plugin-ref.js'
 import { useTheme } from '../theme/theme-provider.js'
+import { appEndings } from './app-endings.js'
 import { catalogToOpen, findApp, hubAnswer, nativeRouteOf } from './app-catalog.js'
 import { type AppId, DEFAULT_APP, LAUNCH_COVER_MAX_MS, launchCoversViewer, launchResolvable, offeredLaunchPreferences, resolveLaunchApp, resolveSwitchApp, switchResolvable, wantedOf } from './app-launch.js'
 import { isAdminFrame } from '../shell/admin-frame.js'
@@ -39,6 +39,8 @@ export function AppHost(): React.JSX.Element {
   const wantedNative = useRef<AppId>(null)
   const restoreChecked = useRef(false)
   const pendingRoute = useRef<string | null>(null)
+  /** The Viewer stands in for an app that did not open by itself: the opens counted then. Until a person opens something it is not "used last". */
+  const asideAt = useRef<number | null>(null)
   // `listed` may be the list kept on the phone; `catalog` is the hub's own answer, which alone can say an app is gone.
   const { catalog: listed } = useAppCatalog()
   const catalog = hubAnswer(listed)
@@ -54,6 +56,11 @@ export function AppHost(): React.JSX.Element {
   // Idempotent: `prefs-warmup` already started it before the first render.
   useEffect(() => {
     void useAppStore.getState().hydrate()
+  }, [])
+
+  // Every run looks at how the last one ended, whatever opens in it.
+  useEffect(() => {
+    if (Platform.OS !== 'web') void appEndings().begin()
   }, [])
 
   // Another server is another session: leave the embedded app, resolve afresh.
@@ -87,7 +94,7 @@ export function AppHost(): React.JSX.Element {
     }
     // On a phone an app whose last opening never finished does not open by itself: it may have taken the whole app with
     // it, and opening it again at every start would lock the person out (`held-builds.ts`). Nor does one that was on
-    // screen when the previous run went down, however long it had been up. The Viewer opens instead.
+    // screen at two bad endings in a row (`app-endings.ts`). The Viewer opens instead, which does not make it the app used last.
     const settle = (launched: AppId): void => {
       const info = launched === null ? null : findApp(known, launched)
       if (Platform.OS === 'web' || info === null || info.app.entry.kind !== 'rn-plugin' || isAdminFrame() || serverId === null) {
@@ -100,16 +107,19 @@ export function AppHost(): React.JSX.Element {
       void held.rehome(formerly, family)
         .then(async () => {
           if (!(await held.mayOpenByItself(family, identified ? build : null))) return 'unfinished'
-          // It had come up, and then the whole app went down with it on screen. A change of server is no launch.
-          return carried === null && launched === lastApp && (await endedBadly()) ? 'crashed' : null
+          // A change of server is no launch.
+          return carried === null && (await appEndings().tooMany(family)) ? 'endings' : null
         })
-        .then((why) => {
+        .then(async (why) => ({ why, tell: why !== null && (await appEndings().toTell(family)) }))
+        .then(({ why, tell }) => {
           if (!current || useAppStore.getState().launchSettled) return
+          if (why !== null) asideAt.current = useAppStore.getState().launchSeq
           open(why === null ? launched : DEFAULT_APP)
           if (why === null) return
           log.warn('apps', 'an app was not opened at launch', { app: launched, family, why })
+          if (!tell) return
           const name = t(label.key, { defaultValue: label.fallback })
-          notice({ title: t('v2.apps.notOpenedTitle', { name }), message: t(why === 'crashed' ? 'v2.apps.notOpenedAfterCrash' : 'v2.apps.notOpenedAtLaunch', { name }) })
+          notice({ title: t('v2.apps.notOpenedTitle', { name }), message: t(why === 'endings' ? 'v2.apps.notOpenedAfterEndings' : 'v2.apps.notOpenedAtLaunch', { name }) })
         })
     }
     const cancel = (): void => {
@@ -163,7 +173,11 @@ export function AppHost(): React.JSX.Element {
       if (!isOnRoute(pathname, pendingRoute.current)) return
       pendingRoute.current = null
     }
-    useAppStore.getState().remember(effectiveAppId(catalog, null, pathname))
+    const { launchSeq, remember } = useAppStore.getState()
+    const used = effectiveAppId(catalog, null, pathname)
+    if (used === null && asideAt.current === launchSeq) return
+    asideAt.current = null
+    remember(used)
   }, [hydrated, settled, catalog, pathname, activeId])
 
   const covered = launchCoversViewer({ hydrated, settled, preference, lastApp, connection })

@@ -18,6 +18,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { resetStubConnection, setStubConnection } from '../../testing/connection-stub.js'
 import { mountScreen } from '../../testing/mount.js'
+import { setTestPathname } from '../../testing/native-stubs/expo-router.js'
 import { setTestPlatform } from '../../testing/platform-control.js'
 import { readAppList, forgetAppList } from '../../data/app-list-cache.js'
 import { useAppCatalog } from '../../data/use-apps.js'
@@ -29,6 +30,8 @@ import { readyAppUpdates, useAppBuildsStore } from '../../plugins/app-builds-sto
 import { APP_LOAD_SCOPE, useAppLoadMeasures } from '../../plugins/app-load-measures.js'
 import { APP_HEALTHY_AFTER_MS } from '../../plugins/PluginAppFrame.js'
 import { emitAppState, setTestAppState } from '../../testing/app-state-control.js'
+import type { PreviousEnding } from '../../lib/crash-reporter.js'
+import { createAppEndings, GOOD_AFTER_MS, type AppEndings } from '../app-endings.js'
 import { useAppStore } from '../app-store.js'
 import { buildShellApps } from '../shell-model.js'
 import { catalogToOpen, hubAnswer, parseAppInfos, type AppCatalog } from '../app-catalog.js'
@@ -48,8 +51,8 @@ vi.mock('../../plugins/host-modules.js', async () => {
   return { hostRequire: () => (name: string) => (name === 'react' ? react : null) }
 })
 vi.mock('../../plugins/sha256.js', () => ({ sha256Hex: async (text: string) => createHash('sha256').update(text).digest('hex') }))
-const previous = vi.hoisted(() => ({ crashed: false }))
-vi.mock('../../lib/crash-reporter.js', async (orig) => ({ ...(await orig<typeof import('../../lib/crash-reporter.js')>()), endedBadly: async () => previous.crashed }))
+const previous = vi.hoisted(() => ({ ending: null as PreviousEnding | null, doc: null as string | null, endings: null as AppEndings | null }))
+vi.mock('../app-endings.js', async (orig) => ({ ...(await orig<typeof import('../app-endings.js')>()), appEndings: () => previous.endings }))
 const phone = vi.hoisted(() => ({ held: null as HeldBuilds | null, files: null as PluginCache | null }))
 vi.mock('../../plugins/plugin-cache.js', async (orig) => ({ ...(await orig<typeof import('../../plugins/plugin-cache.js')>()), pluginCache: () => phone.files }))
 vi.mock('../../plugins/phone-builds.js', () => ({ phoneBuilds: () => phone.held }))
@@ -101,6 +104,8 @@ async function start(responses: Record<string, unknown> = HUB): Promise<RenderRe
   const run = { alive: true }
   end.now = () => { run.alive = false }
   phone.held = createHeldBuilds({ cache, storage: { read: async () => index, write: async (text) => { if (run.alive) index = text } } })
+  const ended = previous.ending
+  previous.endings = createAppEndings({ read: async () => previous.doc, write: async (text) => { if (run.alive) previous.doc = text }, previous: async () => ended })
   useAppBuildsStore.getState().reset()
   useAppStore.setState({ hydrated: true, launchSettled: false, launchPreference: 'last', lastApp: 'p1', active: { appId: null }, carried: null, entryPath: null })
   const view = mountScreen(React.createElement(Tree), { hub: responses })
@@ -128,7 +133,8 @@ beforeEach(async () => {
   await AsyncStorage.clear()
   cache = createMemoryPluginCache()
   index = null
-  previous.crashed = false
+  previous.ending = null
+  previous.doc = null
   Object.assign(hub, { version: '1', stamp: null, listed: true, serve: bundle, fetches: 0 })
   session.token = tokenOf('u1')
   resetStubConnection()
@@ -312,16 +318,48 @@ describe('an app that takes the whole process with it at start', () => {
     expect(shown(view)).toBe('1')
   })
 
-  it('nor when it had been up for long: the previous run crashed with it on screen; the person opens it by hand', async () => {
-    await start()
+  const TOLD = 'The app closed unexpectedly twice in a row. You can open p1 yourself from the apps.'
+  /** The run ends with the app on screen, which had been up for long enough to prove its copy. */
+  const wentDown = async (): Promise<void> => {
     await pass(APP_HEALTHY_AFTER_MS + 100)
-    previous.crashed = true
-    const view = await start()
-    expect(shown(view)).toBeNull()
-    expect(useAppStore.getState().active.appId).toBeNull()
-    expect(view.getByText('The app closed by itself while p1 was open. You can open it yourself from the apps.')).toBeTruthy()
+    end.now()
+    previous.ending = { at: (previous.ending?.at ?? 0) + 1, bad: true }
+  }
+  it('one bad ending of the whole app does not stop it; two in a row do, told once, and the Viewer is not the app used last', async () => {
+    await start()
+    await wentDown()
+    expect(shown(await start())).toBe('1')
+    await wentDown()
+    const third = await start()
+    expect(shown(third)).toBeNull()
+    expect(third.getByText(TOLD)).toBeTruthy()
+    await pass(1_000)
+    expect(useAppStore.getState().lastApp).toBe('p1')
+    end.now()
+    previous.ending = { at: 9, bad: false }
+    const fourth = await start()
+    expect(shown(fourth)).toBeNull()
+    expect(fourth.queryByText(TOLD)).toBeNull()
+    // Opened by hand and still there after a while: it opens by itself again.
     await openApp()
-    expect(shown(view)).toBe('1')
+    expect(shown(fourth)).toBe('1')
+    await pass(GOOD_AFTER_MS + 100)
+    await wentDown()
+    expect(shown(await start())).toBe('1')
+  })
+  it('a page of the shell over the app is what was on screen', async () => {
+    const goTo = async (path: string): Promise<void> => {
+      setTestPathname(path)
+      act(() => bump.run())
+      await pass(100)
+    }
+    for (let run = 0; run < 2; run += 1) {
+      expect(shown(await start())).toBe('1')
+      await goTo('/general-settings')
+      await wentDown()
+      setTestPathname('/cameras')
+    }
+    expect(shown(await start())).toBe('1')
   })
 
   it('a person who leaves the app while it opens condemns nothing', async () => {
