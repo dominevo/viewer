@@ -62,3 +62,5 @@ Asset urls are relative (`assets/<key>`), resolved against the manifest URL.
 ## Tracks: beta and stable (planning#1209)
 
 Each install sends its track to the hub (only on the hub path: with no usable hub EAS answers, and the Update row and the switch are hidden) as the `expo-channel-name` header, `beta` or `stable` (anything else a hub reads as stable). The track is the user's "Beta updates" switch in Settings → About & updates (off by default), else the build's `extra.updatesTrack`, else stable (`src/app/update-track.ts`). An OTA release lands on beta; `npm run release:ota:promote` dispatches `viewer-pin.yml` with `promote=true` to copy beta to stable byte for byte. It takes no tag, and runs only on the operator's OK.
+
+The same switch chooses the build of every app the hub serves (planning#909, `src/apps/build-choice.ts`): with it on, the newer of an app's stable build and its `beta`; with it off a beta is not shown, fetched or mentioned. A build this binary cannot run (`hostApi`, `nativeModules`) or that does not work on this phone steps aside for the other track. A change of build applies when the app next starts, never to an open app.

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Platform } from 'react-native'
 
+import type { UpdateTrack } from '../app/update-track.js'
 import { useServer } from '../app/ServerProvider.js'
 import type { AppInfo } from '../apps/app-catalog.js'
 import { log } from '../lib/logger.js'
@@ -15,6 +16,8 @@ export interface PhoneBuild extends HeldBuild {
   readonly phase: AppBuildPhase
   /** The copy that runs is the build the hub's list names. */
   readonly listed: boolean
+  /** The track of the copy that runs, or of the build to come when there is none. */
+  readonly track: UpdateTrack
 }
 
 const NONE: Readonly<Record<string, PhoneBuild>> = {}
@@ -32,10 +35,13 @@ export function usePhoneBuilds(apps: readonly AppInfo[]): Readonly<Record<string
     const read = async (): Promise<void> => {
       const entries: [string, PhoneBuild][] = []
       for (const { addonId, app, assets } of pluginApps(apps)) {
-        const { family, formerly, build, identified } = pluginRefOf({ hubId, addonId, appId: app.id, entry: app.entry, assets, platform: Platform.OS, serverUrl: '', token: null })
+        const { family, formerly, build, identified, beta } = pluginRefOf({ hubId, addonId, appId: app.id, entry: app.entry, assets, platform: Platform.OS, serverUrl: '', token: null })
         await phoneBuilds().rehome(formerly, family)
         const held = await phoneBuilds().inspect(family)
-        entries.push([app.id, { ...held, listed: identified && held.running === build, phase: reported[family]?.phase ?? 'idle' }])
+        const listed = identified && held.running === build
+        // A copy fetched as beta and promoted since is stable: the list knows before the copy does.
+        const isBeta = listed || held.running === null ? beta : held.runningBeta === true
+        entries.push([app.id, { ...held, listed, track: isBeta ? 'beta' : 'stable', phase: reported[family]?.phase ?? 'idle' }])
       }
       if (alive) setBuilds(Object.fromEntries(entries))
     }

@@ -33,8 +33,8 @@ vi.mock('../../../app/ServerProvider.js', async (orig) => {
   const m = await orig<typeof import('../../../app/ServerProvider.js')>()
   return { ...m, useServer: () => ({ ...m.useServer(), server: { id: 'h', serverUrl: 'http://hub.test:8080' } as never }) }
 })
-const phone = vi.hoisted(() => ({ held: {} as Record<string, Pick<HeldBuild, 'running' | 'next'>> }))
-vi.mock('../../../plugins/phone-builds.js', () => ({ phoneBuilds: () => ({ rehome: async () => undefined, inspect: async (family: string) => { const { running, next } = phone.held[family] ?? { running: null, next: null }; return { running, next, runningVersion: running, nextVersion: next } } }) }))
+const phone = vi.hoisted(() => ({ held: {} as Record<string, Pick<HeldBuild, 'running' | 'next' | 'runningBeta'>> }))
+vi.mock('../../../plugins/phone-builds.js', () => ({ phoneBuilds: () => ({ rehome: async () => undefined, inspect: async (family: string) => { const { running, next, runningBeta } = phone.held[family] ?? { running: null, next: null }; return { running, next, ...(runningBeta === true ? { runningBeta } : {}), runningVersion: running, nextVersion: next } } }) }))
 
 const entryOf = (id: string, entry: Record<string, unknown>): unknown => ({ addonId: `addon-${id}`, app: { id, label: { key: `none.${id}`, fallback: id }, icon: { kind: 'glyph', name: 'layers' }, entry, reach: { kind: 'hub' }, adminOnly: false, nav: [], settings: null } })
 const plugin = (id: string, version: string): unknown => entryOf(id, { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi: 1, version })
@@ -76,6 +76,20 @@ describe('the rows', () => {
     fireEvent.click(screen.getByTestId('version-action-restart'))
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
   })
+  it('each app names its track: that of the copy that runs, not of the one the hub lists', async () => {
+    const catalog = (track: 'beta' | 'stable'): AppCatalog => ({ status: 'answered', apps: apps.map((info) => (info.app.entry.kind === 'rn-plugin' ? { ...info, app: { ...info.app, entry: { ...info.app.entry, track } } } : info)) })
+    // Calendar still runs a beta, Media runs what the hub lists as stable now: it was promoted.
+    phone.held = { 'h|addon-Calendar|app:Calendar': { running: '0.2.3+a', next: null, runningBeta: true }, 'h|addon-Media|app:Media': { running: '1.1.0+a', next: null, runningBeta: true } }
+    mount(catalog('stable'))
+    await waitFor(() => expect(within(row('Calendar')).getByText('Beta · Hosted app')).toBeTruthy())
+    expect(within(row('Media')).getByText('Stable · Hosted app')).toBeTruthy()
+    cleanup()
+    // Nothing on the phone yet: the track of what will come.
+    phone.held = { 'h|addon-Media|app:Media': { running: '1.0.0+a', next: null } }
+    mount(catalog('beta'))
+    await waitFor(() => expect(within(row('Calendar')).getByText('Beta · Hosted app')).toBeTruthy())
+    expect(within(row('Media')).getByText('Stable · Hosted app')).toBeTruthy()
+  })
   it('the saved list claims no app is up to date', async () => {
     mount({ status: 'answered', apps, saved: 'pending' })
     await waitFor(() => expect(within(row('Media')).getByText('1.1.0')).toBeTruthy())
@@ -84,7 +98,7 @@ describe('the rows', () => {
 })
 
 describe('phoneAppRowModel', () => {
-  const copy = (running: string | null, phase: AppBuildPhase, listed = false): PhoneBuild => ({ running, runningVersion: running, next: null, nextVersion: null, phase, listed })
+  const copy = (running: string | null, phase: AppBuildPhase, listed = false): PhoneBuild => ({ running, runningVersion: running, next: null, nextVersion: null, phase, listed, track: 'stable' })
   const of = (over: Partial<PhoneAppRowInput>) => phoneAppRowModel({ id: 'a', label: 'A', sub: '', onOpen: () => undefined, phone: copy('1.0.0+aaaaaaaaaa', 'idle', over.listed === undefined), listed: '1.0.0+aaaaaaaaaa', needsAppUpdate: false, notDownloaded: 'none', ...over })
   it('a phone whose only copy does not open says so, whatever the hub lists', () => {
     const phone: PhoneBuild = { ...copy('1.0.0+a', 'idle', true), broken: true }

@@ -5751,7 +5751,9 @@
         "viewer": "This build",
         "hostedViewer": "Hosted by the hub, a different version from this build",
         "bundleBeta": "Beta updates",
-        "bundleStable": "Stable updates"
+        "bundleStable": "Stable updates",
+        "hostedAppBeta": "Beta · Hosted app",
+        "hostedAppStable": "Stable · Hosted app"
       },
       "column": {
         "component": "Component",

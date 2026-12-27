@@ -5751,7 +5751,9 @@
         "viewer": "Questa versione",
         "hostedViewer": "Ospitata dall'hub, versione diversa da questa build",
         "bundleBeta": "Aggiornamenti beta",
-        "bundleStable": "Aggiornamenti stabili"
+        "bundleStable": "Aggiornamenti stabili",
+        "hostedAppBeta": "Beta · App ospitata",
+        "hostedAppStable": "Stabile · App ospitata"
       },
       "column": {
         "component": "Componente",

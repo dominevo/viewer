@@ -63,9 +63,11 @@ function usePhoneAppRows(catalog: AppCatalog, onOpenApp: (appId: string) => void
     const { app } = info
     const row = { id: app.id, label: t(app.label.key, { defaultValue: app.label.fallback }), sub: t('v2.versions.sub.hostedApp'), onOpen: () => onOpenApp(app.id) }
     if (app.entry.kind === 'rn-plugin') {
+      const phone = builds[app.id] ?? null
       return phoneAppRowModel({
         ...row,
-        phone: builds[app.id] ?? null,
+        ...(phone === null ? {} : { sub: t(phone.track === 'beta' ? 'v2.versions.sub.hostedAppBeta' : 'v2.versions.sub.hostedAppStable') }),
+        phone,
         listed: hubSaid && listedBuildOf(app.entry, info.assets, Platform.OS).identified ? (app.entry.needsApp?.version ?? app.entry.version) : null,
         needsAppUpdate: appCompat(app.entry, HOST_API) === 'needs-app-update',
         notDownloaded: t('v2.versions.notDownloaded'),
