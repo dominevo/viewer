@@ -59,7 +59,7 @@ private enum Sample {
       "offline": part("attention", 3, [["name": "Garden socket", "word": "offline", "since": ms - 3 * 24 * 60 * minute]]),
       "nodesDown": part("attention", 1, [["name": "Garage node", "word": "offline", "since": ms - 40 * minute]]),
       "updates": part("attention", 2, [["name": "Hub", "version": "0.1.230", "word": "waiting"], ["name": "Cameras", "word": "waiting"]]),
-      "storage": part("attention", 1, [["name": "Recordings", "word": "low"]]).merging(["class": "a", "usedPercent": 91, "freeBytes": 193_273_528_320]) { $1 },
+      "storage": part("attention", 1, [low("Recordings", 91)]).merging(["class": "a", "usedPercent": 91, "freeBytes": 193_273_528_320]) { $1 },
     ])
   }
 
@@ -80,6 +80,30 @@ private enum Sample {
       "nodes": ["state": "read", "total": rows.count, "online": rows.count - 1, "complete": true, "rows": rows] as [String: Any],
       "analysis": ["framesPerSecond": 14, "camerasAnalysed": 9, "camerasTotal": 10, "unread": 0], "hottest": ["celsius": 61, "nodeName": "Hub"] as [String: Any],
     ])
+  }
+
+  /// Only the storage has something to say.
+  static func storage(_ state: String, _ worst: [[String: Any]], percent: Any, unread: Int = 0) -> [String: Any] {
+    let quiet = Dictionary(uniqueKeysWithValues: ["batteries", "consumables", "offline", "nodesDown", "updates"].map { ($0, part("fine", 0) as Any) })
+    let figures: [String: Any] = ["class": "a", "usedPercent": percent, "freeBytes": percent is NSNull ? NSNull() : 193_273_528_320]
+    return stamped(quiet.merging(["storage": part(state, worst.count, worst, unread: unread).merging(figures) { $1 }]) { $1 })
+  }
+
+  static func allOn(busy: Bool) -> [String: Any] {
+    let rows: [[String: Any]] = [("Hub", busy), ("Office node", false)].map {
+      ["name": $0.0, "online": true, "cpuPercent": 30, "cpuState": "fine", "memoryPercent": $0.1 ? 88 : 40, "memoryState": $0.1 ? "attention" : "fine"]
+    }
+    return stamped(["nodes": ["state": "read", "total": 2, "online": 2, "complete": true, "rows": rows] as [String: Any]])
+  }
+
+  static func halfRead() -> [String: Any] {
+    let classes: [[String: Any]] = [
+      ["class": "a", "name": "Alta qualità", "state": "fine", "usedPercent": 62, "usedBytes": 1.1 * tera, "totalBytes": 1.8 * tera, "unread": 1],
+      ["class": "b", "name": "Events", "state": "unknown", "unread": 2],
+    ]
+    return recordings(10).merging([
+      "storage": ["state": "read", "classes": classes, "class": "a", "usedPercent": 62, "freeBytes": 193_273_528_320, "estimatedDays": 14] as [String: Any]
+    ]) { $1 }
   }
 
   private static let giga: Double = 1_073_741_824
@@ -221,6 +245,31 @@ struct SystemWidgetRenderTests {
       ], "states")
   }
 
+  /// What is wrong or was not read is told beside the figures (planning#1667 review).
+  @Test func truth() throws {
+    let blindAlarm = Sample.storage("attention", [["name": "Recordings", "word": "low"]], percent: NSNull())
+    let partly = Sample.storage("fine", [], percent: 62, unread: 2)
+    let noSpace = Sample.recordings(10).merging(["storage": ["state": "unread"]]) { $1 }
+    try write(
+      [
+        (face(.summary, blindAlarm, .summary, .small), .small), (face(.summary, blindAlarm, .summary, .large), .large), (face(.summary, partly, .summary, .large), .large),
+      ], "truth-storage")
+    try write(
+      [
+        (face(.recordings, noSpace, .recordings, .small), .small), (face(.recordings, noSpace, .recordings, .medium), .medium),
+        (face(.recordings, noSpace, .recordings, .large), .large), (face(.recordings, Sample.halfRead(), .recordings, .small), .small),
+        (face(.recordings, Sample.halfRead(), .recordings, .medium), .medium), (face(.recordings, Sample.halfRead(), .recordings, .large), .large),
+      ], "truth-recordings")
+    let old: TimeInterval = 26 * 3600
+    let circles = try [face(.summary, blindAlarm, .storage, .accessoryCircular), face(.summary, partly, .storage, .accessoryCircular)]
+    let boxes = try [
+      face(.cluster, Sample.allOn(busy: true), .cluster, .accessoryRectangular), face(.cluster, Sample.allOn(busy: false), .cluster, .accessoryRectangular),
+      face(.recordings, noSpace, .recordings, .accessoryRectangular), face(.attention, Sample.attention(unread: 2), .batteries, .accessoryRectangular, after: old),
+      face(.attention, Sample.attention(unread: 2), .batteries, .accessoryRectangular, after: 7200), face(.summary, partly, .summary, .accessoryRectangular, after: old),
+    ]
+    try accessorySheet(line: face(.summary, blindAlarm, .storage, .accessoryInline), circles: circles, boxes: boxes, "truth-accessories")
+  }
+
   /// The smallest phone: 148 pt squares.
   @Test func theSmallestPhone() throws {
     let raw = Sample.attention(unread: 2)
@@ -251,7 +300,10 @@ struct SystemWidgetRenderTests {
       face(.attention, Sample.attention(), .batteries, .accessoryRectangular), face(.summary, Sample.summary(), .summary, .accessoryRectangular),
       face(.cluster, Sample.cluster(), .cluster, .accessoryRectangular, after: 7200),
     ]
-    let line = try face(.summary, Sample.summary(), .summary, .accessoryInline)
+    try accessorySheet(line: face(.summary, Sample.summary(), .summary, .accessoryInline), circles: circles, boxes: boxes, "accessories")
+  }
+
+  private func accessorySheet(line: SystemFace, circles: [SystemFace], boxes: [SystemFace], _ name: String) throws {
     let sheet = VStack(alignment: .leading, spacing: 14) {
       SystemWidgetView(face: line, size: .accessoryInline)
       HStack { ForEach(circles.indices, id: \.self) { SystemWidgetView(face: circles[$0], size: .accessoryCircular).frame(width: 72, height: 72).background(.white.opacity(0.14), in: Circle()) } }
@@ -260,6 +312,6 @@ struct SystemWidgetRenderTests {
       }
     }
     .padding(20).background(Color(white: 0.2)).foregroundStyle(.white).environment(\.colorScheme, .dark).environment(\.widgetRenderingMode, .vibrant)
-    try writePNG(sheet, to: out("accessories"))
+    try writePNG(sheet, to: out(name))
   }
 }

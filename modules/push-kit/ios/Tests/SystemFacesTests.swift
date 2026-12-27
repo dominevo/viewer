@@ -274,7 +274,7 @@ final class SystemFacesTests: XCTestCase {
   func testUnreadStorageHasNoSpace() throws {
     let raw = try SystemFixture.with(SystemFixture.cameras(10), "storage", value: ["state": "unread"])
     let small = try face(.recordings, raw, .recordings, .small)
-    XCTAssertNil(small.footer)
+    XCTAssertEqual(small.footer?.note, "spazio non letto")
     XCTAssertFalse(String(describing: small).contains("GB"))
   }
 

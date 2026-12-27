@@ -13,11 +13,31 @@ extension SystemFaces {
     return joined([context.old, unknown > 0 ? words.counted("unknown", unknown) : nil, unread(missing)]) ?? fallback
   }
 
-  private func figure(_ part: SystemPart, _ kind: SystemPartKind) -> SystemRun {
+  /// An alarm keeps its ink with no figure to paint; nothing wrong is green only when everything was read.
+  func figure(_ part: SystemPart, _ kind: SystemPartKind) -> SystemRun {
     let value = kind == .storage ? part.usedPercent.map { words.percent($0) } : part.count.map(String.init)
-    guard part.state != .unknown, let value else { return SystemRun(SystemWords.dash, .muted, strong: true) }
+    guard part.state != .unknown, let value else {
+      return SystemRun(SystemWords.dash, part.state == .attention ? .role(kind.role) : .muted, strong: true)
+    }
     if part.state == .attention { return SystemRun(value, .role(kind.role), strong: true) }
     return SystemRun(value, (part.unread ?? 0) > 0 ? .muted : .role(.success), strong: true)
+  }
+
+  /// "Recordings low": the first storage that asks for something, with its level or its word.
+  func storageAlarm(_ part: SystemPart) -> String? {
+    guard part.state == .attention, let worst = part.worst.first else { return nil }
+    return [worst.name, worst.level.map(words.level) ?? words.word(worst.word)].compactMap { $0 }.joined(separator: " ")
+  }
+
+  /// The space left, with the name of the storage it belongs to when the list of the worst holds it. While another storage raises
+  /// the alarm that one is named instead: the space left would read as its own.
+  func storageLeft(_ part: SystemPart) -> String? {
+    guard let free = part.freeBytes else { return storageAlarm(part) }
+    if let used = part.usedPercent, part.storageClass != nil,
+      let owner = part.worst.first(where: { $0.level.map { $0.unit == "%" && $0.value.rounded() == used.rounded() } ?? false }) {
+      return words.text("leftIn", ["name": owner.name, "size": words.bytes(free)])
+    }
+    return storageAlarm(part) ?? words.text("leftLine", ["size": words.bytes(free)])
   }
 
   /// "Cellar door 4%, Window sensor 9%", "Garden plug for 3 d", "Hub 0.1.230".
@@ -25,11 +45,7 @@ extension SystemFaces {
     let missing = unread(part.unread)
     if part.state == .unknown { return joined([words.text("notReadShort"), missing]) ?? "" }
     if kind == .storage {
-      let left = part.freeBytes.map { free -> String in
-        let size = words.bytes(free)
-        return part.worst.first.map { words.text("leftIn", ["name": $0.name, "size": size]) } ?? words.text("leftLine", ["size": size])
-      }
-      return joined([left, missing]) ?? words.text("notReadShort")
+      return joined([storageLeft(part), missing]) ?? words.text("notReadShort")
     }
     if part.worst.isEmpty { return joined([part.state == .fine && missing == nil ? words.text("allWell") : nil, missing]) ?? "" }
     let named = part.worst.map { worst -> String in
@@ -69,7 +85,7 @@ extension SystemFaces {
     nodes.online < nodes.total ? .role(.danger) : nodes.complete ? .role(.success) : .muted
   }
 
-  private func downFor(_ node: SystemNode, _ checkedAt: Date) -> String {
+  func downFor(_ node: SystemNode, _ checkedAt: Date) -> String {
     node.downSince.map { words.text("offFor", ["time": words.duration(from: $0, to: checkedAt)]) } ?? words.text("off")
   }
 
@@ -172,7 +188,7 @@ extension SystemFaces {
   func recordings(_ answer: SystemRecordings, _ context: SystemContext) -> SystemFace {
     let old = context.old != nil
     let storage = answer.storage.value
-    let spaceBar = storage.map { bar($0.usedPercent, $0.state.ink) }
+    let spaceBar = storage.map { bar($0.usedPercent, storageInk($0.state, unread: $0.fullest?.unread)) }
     guard case .read(let cameras) = answer.cameras else {
       return SystemFace(
         header: header(.recordings, note: context.isSmall ? nil : context.old, total: SystemRun(SystemWords.dash, .muted, strong: true)),
@@ -183,26 +199,38 @@ extension SystemFaces {
       let figure = SystemFigure(
         value: SystemRun(String(cameras.recording), camerasInk(cameras), strong: true), total: "/\(cameras.total)",
         caption: words.text("camerasRecord"), detail: [joined([waiting, camerasUnread(cameras)])].compactMap { $0 }.map { SystemRun($0) }, bar: spaceBar ?? bar(nil, .muted))
-      let left = storage?.freeBytes.map { words.text("leftLine", ["size": words.bytes($0)]) }
-      return SystemFace(header: header(.recordings), body: .figure(figure), footer: footer(joined([context.old, left]), nil), old: old)
+      return SystemFace(
+        header: header(.recordings), body: .figure(figure), footer: footer(joined([context.old, space(answer.storage, "leftLine")]), nil), old: old)
     }
     let plan = SystemPlan.cameras(cameras.rows.count, context.size)
     let pages = pages(plan, rows: cameras.rows.count, offset: context.offset)
     let lines = slice(cameras.rows, plan, pages).map { line($0, checkedAt: context.checkedAt, roomy: plan.roomy) }
     let cut = cut(cameras.rows.count, of: cameras.total)
     let on = words.text("camerasRecordOf", ["count": String(cameras.recording), "total": String(cameras.total)])
-    let left = storage?.freeBytes.map { words.text("left", ["size": words.bytes($0)]) }
     let few = cameras.rows.count <= 10
     let storages = context.isLarge && few ? (storage?.classes ?? []).map(storageLine) : []
     let pace = storage?.estimatedDays.map { words.text("pace", ["count": words.number($0)]) }
     return SystemFace(
       header: header(.recordings, note: joined([context.old, camerasUnread(cameras), on])),
       body: .cameras(SystemLines(lines: lines, plan: plan), bar: !context.isLarge && few ? spaceBar : nil, storages: storages),
-      footer: footer(joined([cut, storages.isEmpty ? left : pace]), pages), old: old)
+      footer: footer(joined([cut, storages.isEmpty ? space(answer.storage, "left") : pace]), pages), old: old)
+  }
+
+  /// The space left (`key`: the words for it) and how much was not read. A storage that was not read at all says so.
+  func space(_ storage: SystemRead<SystemStorage>, _ key: String) -> String? {
+    guard case .read(let storage) = storage else { return words.text("spaceUnread") }
+    return joined([storage.freeBytes.map { words.text(key, ["size": words.bytes($0)]) }, unread(storage.unread)])
+  }
+
+  private func storageInk(_ state: SystemState, unread: Int?) -> DrawInk {
+    state == .fine && (unread ?? 0) > 0 ? .muted : state.ink
   }
 
   private func storageLine(_ storage: SystemStorageClass) -> SystemStorageLine {
-    SystemStorageLine(
-      name: storage.name, value: words.used(storage.usedBytes, of: storage.totalBytes), bar: bar(storage.usedPercent, storage.state.ink))
+    let missing = unread(storage.unread)
+    let used = storage.usedBytes == nil && missing != nil ? nil : words.used(storage.usedBytes, of: storage.totalBytes)
+    return SystemStorageLine(
+      name: storage.name, value: joined([used, missing]) ?? SystemWords.dash,
+      bar: bar(storage.usedPercent, storageInk(storage.state, unread: storage.unread)))
   }
 }

@@ -262,6 +262,8 @@ public struct SystemPart: Equatable, Sendable, Decodable {
   public let count: Int?
   public let unread: Int?
   public let worst: [SystemWorst]
+  /// Storage only: the class `usedPercent` and `freeBytes` belong to, the fullest one. Not always the first of `worst`.
+  public let storageClass: String?
   public let usedPercent: Double?
   public let freeBytes: Double?
 
@@ -273,11 +275,12 @@ public struct SystemPart: Equatable, Sendable, Decodable {
     count = nil
     unread = nil
     worst = []
+    storageClass = nil
     usedPercent = nil
     freeBytes = nil
   }
 
-  private enum Key: String, CodingKey { case state, count, unread, worst, usedPercent, freeBytes }
+  private enum Key: String, CodingKey { case state, count, unread, worst, storageClass = "class", usedPercent, freeBytes }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: Key.self)
@@ -285,6 +288,7 @@ public struct SystemPart: Equatable, Sendable, Decodable {
     count = container.optionalToken(.count)
     unread = container.optionalToken(.unread)
     worst = container.lossyList(.worst)
+    storageClass = container.optionalToken(.storageClass)
     usedPercent = container.optionalToken(.usedPercent)
     freeBytes = container.optionalToken(.freeBytes)
   }
@@ -473,8 +477,10 @@ public struct SystemStorageClass: Equatable, Sendable, Decodable {
   public let usedPercent: Double?
   public let usedBytes: Double?
   public let totalBytes: Double?
+  /// How many of its storages could not be read: the figures are without them.
+  public let unread: Int?
 
-  private enum Key: String, CodingKey { case name, state, usedPercent, usedBytes, totalBytes }
+  private enum Key: String, CodingKey { case name, state, usedPercent, usedBytes, totalBytes, unread }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: Key.self)
@@ -483,6 +489,7 @@ public struct SystemStorageClass: Equatable, Sendable, Decodable {
     usedPercent = container.optionalToken(.usedPercent)
     usedBytes = container.optionalToken(.usedBytes)
     totalBytes = container.optionalToken(.totalBytes)
+    unread = container.optionalToken(.unread)
   }
 }
 
@@ -491,13 +498,23 @@ public struct SystemStorage: Equatable, Sendable, Decodable {
   public let usedPercent: Double?
   public let freeBytes: Double?
   public let estimatedDays: Double?
-  /// The state of the class the figures belong to.
-  public let state: SystemState
+  /// The class the figures belong to.
+  public let fullest: SystemStorageClass?
+  public var state: SystemState { fullest?.state ?? .unknown }
+  /// Not read in any of the classes.
+  public var unread: Int { classes.compactMap(\.unread).reduce(0, +) }
 
   private enum Key: String, CodingKey { case classes, `class`, usedPercent, freeBytes, estimatedDays }
   private struct Tagged: Decodable {
     let `class`: String
-    let state: SystemState
+    let value: SystemStorageClass
+
+    private enum Key: String, CodingKey { case `class` }
+
+    init(from decoder: Decoder) throws {
+      `class` = try decoder.container(keyedBy: Key.self).decode(String.self, forKey: .class)
+      value = try SystemStorageClass(from: decoder)
+    }
   }
 
   public init(from decoder: Decoder) throws {
@@ -508,7 +525,7 @@ public struct SystemStorage: Equatable, Sendable, Decodable {
     estimatedDays = container.optionalToken(.estimatedDays)
     let named: String? = container.optionalToken(.class)
     let tagged: [Tagged] = container.lossyList(.classes)
-    state = tagged.first { $0.class == named }?.state ?? .unknown
+    fullest = tagged.first { $0.class == named }?.value
   }
 }
 

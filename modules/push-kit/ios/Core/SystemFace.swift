@@ -141,4 +141,13 @@ public struct SystemFace: Equatable, Sendable {
   public let footer: SystemFooter?
   /// The numbers are of an old answer.
   public let old: Bool
+  /// What a circle or a corner has no room to write of its figure (not everything was read, which storage is full): a screen
+  /// reader says it, and the corner writes it along the bezel.
+  public var aside: String? = nil
+
+  /// What a screen reader says for a circle after its name.
+  public var spokenValue: String {
+    guard case .circle(_, let value) = body else { return "" }
+    return [value.text, aside, header.note].compactMap { $0 }.joined(separator: ", ")
+  }
 }

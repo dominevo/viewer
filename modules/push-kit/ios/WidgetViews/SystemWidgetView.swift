@@ -502,7 +502,7 @@ struct SystemCircleView: View {
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(face.header.title)
-    .accessibilityValue([value.text, face.header.note].compactMap { $0 }.joined(separator: ", "))
+    .accessibilityValue(face.spokenValue)
   }
 }
 

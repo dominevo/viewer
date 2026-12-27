@@ -4992,7 +4992,9 @@
         },
         "refused": {
           "title": "Needs re-creating",
-          "note": "Made before widgets had a place. Delete it and create it again."
+          "note": "Made before widgets had a place. Delete it and create it again.",
+          "anyTitle": "Cannot be shown",
+          "systemNote": "This version of the app cannot show it. Update the app, or delete it."
         },
         "leftOut_one": "{{count}} value was left out: this shape has no room for it.",
         "leftOut_other": "{{count}} values were left out: this shape has no room for them.",
@@ -5199,7 +5201,7 @@
             "detail": "The cameras that record and the space left"
           },
           "storage": {
-            "title": "Recording space",
+            "title": "Storage space",
             "detail": "How full the fullest storage is"
           }
         }
@@ -7162,6 +7164,7 @@
         "left": "{{size}} left",
         "leftLine": "{{size}} left",
         "leftIn": "{{name}}: {{size}} left",
+        "spaceUnread": "space not read",
         "usedOf": "{{used}} of {{total}}",
         "pace": "At today's pace about {{count}} days are kept",
         "analysis": "Video analysis",

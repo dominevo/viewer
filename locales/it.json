@@ -4992,7 +4992,9 @@
         },
         "refused": {
           "title": "Da ricreare",
-          "note": "Creato prima che i widget avessero una posizione. Eliminalo e crealo di nuovo."
+          "note": "Creato prima che i widget avessero una posizione. Eliminalo e crealo di nuovo.",
+          "anyTitle": "Non si possono mostrare",
+          "systemNote": "Questa versione dell'app non può mostrarlo. Aggiorna l'app oppure eliminalo."
         },
         "leftOut_one": "{{count}} valore è rimasto fuori: in questa forma non c'è spazio.",
         "leftOut_other": "{{count}} valori sono rimasti fuori: in questa forma non c'è spazio.",
@@ -5199,7 +5201,7 @@
             "detail": "Le telecamere che registrano e lo spazio rimasto"
           },
           "storage": {
-            "title": "Spazio delle registrazioni",
+            "title": "Spazio di archiviazione",
             "detail": "Quanto è pieno lo spazio più pieno"
           }
         }
@@ -7162,6 +7164,7 @@
         "left": "restano {{size}}",
         "leftLine": "Restano {{size}}",
         "leftIn": "{{name}}: ne restano {{size}}",
+        "spaceUnread": "spazio non letto",
         "usedOf": "{{used}} di {{total}}",
         "pace": "Al ritmo di oggi si tengono circa {{count}} giorni",
         "analysis": "Analisi video",
