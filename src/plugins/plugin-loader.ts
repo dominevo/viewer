@@ -196,10 +196,17 @@ export async function loadPlugin(ref: PluginRef, deps: PluginLoaderDeps): Promis
   const good = await openHeld(ref, deps, held, await held.candidates(ref.family))
   if (good !== null) return good
   const last = async (): Promise<PluginLoad | null> => openHeld(ref, deps, held, await held.lastResort(ref.family))
-  // The listed build is the one that failed here, or the hub cannot say which it lists: downloading it changes nothing
-  // that is known, unless nothing is held at all.
-  if (!ref.identified || (await held.bad(ref.family, ref.build))) return (await last()) ?? loadListed(ref, deps)
-  const listed = await loadListed(ref, deps, (await held.lastResort(ref.family)).length > 0 ? HELD_PATIENCE_MS : null)
+  // The listed build is the one that failed here, or the hub cannot say which it lists: the other build of the app is
+  // asked instead. Without one, downloading the listed one changes nothing that is known, unless nothing is held at all.
+  const works = async (build: PluginRef | null): Promise<boolean> => build !== null && build.identified && !(await held.bad(build.family, build.build))
+  const wanted = (await works(ref)) ? ref : (await works(ref.fallback)) ? ref.fallback : null
+  if (wanted === null) return (await last()) ?? loadListed(ref, deps)
+  const patience = (await held.lastResort(ref.family)).length > 0 ? HELD_PATIENCE_MS : null
+  const first = await loadListed(wanted, deps, patience)
+  const other = first.status === 'eval-error' && wanted === ref && (await works(ref.fallback)) ? ref.fallback : null
+  const listed = other === null ? first : await loadListed(other, deps, patience)
+  // The background check goes for the other one too, rather than fetch the listed one again.
+  if (other !== null && listed.status === 'ok') await held.drop(ref.family, ref.build)
   if (listed.status === 'ok') return listed
   // Whatever kept the listed build from opening, a copy that failed before may still open now.
   const old = await last()

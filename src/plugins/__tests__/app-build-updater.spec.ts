@@ -321,3 +321,38 @@ describe('confirmBuild', () => {
     expect(await confirmBuild({ addonId: 'addon-a', appId: 'a', platform: 'ios' }, '1', async () => { throw new Error('down') })).toBe('unknown')
   })
 })
+
+describe('a beta that does not work on this phone', () => {
+  const withBeta = (stable: string, beta: string): AppInfo => {
+    const info = app('a', stable)
+    return { ...info, app: { ...info.app, entry: { kind: 'rn-plugin', native: 'b.js', web: 'w.js', hostApi: 1, version: beta, track: 'beta', home: 'n.js', fallback: { native: 'n.js', web: 'w.js', hostApi: 1, version: stable, track: 'stable' } } } }
+  }
+  const crash = async (held: HeldBuilds, build: string): Promise<void> => {
+    held.opened(family('a'), build)
+    await held.crashed(family('a'), build)
+  }
+  it('leaves the stable build kept up to date, and the row still says that something failed', async () => {
+    const { deps, seen, cache } = rig()
+    await updateAppBuilds([withBeta('1', '2')], deps)
+    expect(await cache.keys()).toEqual([`${family('a')}@2`])
+    await crash(deps.held, '2')
+    await updateAppBuilds([withBeta('1', '2')], deps)
+    expect(await cache.keys()).toContain(`${family('a')}@1`)
+    expect(seen[family('a')]).toMatchObject({ running: '1', phase: 'failed' })
+    deps.held.opened(family('a'), '1')
+    await deps.held.proved(family('a'), '1')
+    await updateAppBuilds([withBeta('1.1', '2')], deps)
+    expect(seen[family('a')]).toMatchObject({ running: '1', next: '1.1', phase: 'failed' })
+  })
+  it('takes nobody back to stable who has an older beta that works', async () => {
+    const { deps } = rig()
+    await updateAppBuilds([withBeta('1', '2')], deps)
+    deps.held.opened(family('a'), '2')
+    await deps.held.proved(family('a'), '2')
+    // The next beta arrives, opens at the next start and crashes there.
+    await updateAppBuilds([withBeta('1', '3')], deps)
+    await crash(deps.held, '3')
+    await updateAppBuilds([withBeta('1', '3')], deps)
+    expect(deps.download).toHaveBeenCalledTimes(2)
+  })
+})

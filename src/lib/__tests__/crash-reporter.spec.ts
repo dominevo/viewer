@@ -52,6 +52,7 @@ interface LoadedReporter {
     appState: AppStateLike,
     recorder: ExitMarkerRecorder,
   ) => () => void
+  readonly endedBadly: () => Promise<boolean>
   readonly crashLines: () => readonly LogEntry[]
 }
 
@@ -62,6 +63,7 @@ async function load(): Promise<LoadedReporter> {
     installCrashReporter: reporter.installCrashReporter,
     reportPreviousExit: reporter.reportPreviousExit,
     bindExitMarkerToAppState: reporter.bindExitMarkerToAppState,
+    endedBadly: reporter.endedBadly,
     crashLines: () => logger.useLogStore.getState().entries.filter((e) => e.scope === 'crash'),
   }
 }
@@ -129,6 +131,24 @@ describe('installCrashReporter', () => {
     installCrashReporter(recorder)
     installCrashReporter(recorder)
     expect(count).toBe(1)
+  })
+})
+
+describe('endedBadly', () => {
+  it('answers for the PREVIOUS run, also to one who asks while the marker is still being read', async () => {
+    for (const [kind, bad] of [['js-fatal', true], ['running', true], ['backgrounded', false], ['ota-reload', false]] as const) {
+      vi.resetModules()
+      const storage = fakeStorage(JSON.stringify({ kind, at: 1 }))
+      const { reportPreviousExit, endedBadly } = await load()
+      const reported = reportPreviousExit(new ExitMarkerRecorder(storage.port))
+      expect(await endedBadly(), kind).toBe(bad)
+      await reported
+      expect(await endedBadly(), kind).toBe(bad)
+    }
+  })
+  it('a first launch did not', async () => {
+    const { endedBadly } = await load()
+    expect(await endedBadly()).toBe(false)
   })
 })
 

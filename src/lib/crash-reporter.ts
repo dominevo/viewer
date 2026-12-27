@@ -32,6 +32,7 @@ import {
   isCrashExit,
   withComponentStack,
   type ExitKind,
+  type PreviousExit,
 } from './crash-record.js'
 import { getExitMarkerRecorder, type ExitMarkerRecorder } from './exit-marker.js'
 import { traceRuntimeStart } from '../connection/return-ledger.js'
@@ -153,6 +154,13 @@ export function installCrashReporter(
   return true
 }
 
+let previousExit: Promise<PreviousExit> = Promise.resolve('first-launch')
+
+/** Whether the previous runtime ended with the app in front of the person and nobody asking for it (`isCrashExit`). */
+export async function endedBadly(): Promise<boolean> {
+  return isCrashExit(await previousExit)
+}
+
 /**
  * State how the previous runtime ended, then claim the marker for this one.
  *
@@ -164,7 +172,10 @@ export function installCrashReporter(
 export async function reportPreviousExit(
   recorder: ExitMarkerRecorder = getExitMarkerRecorder(),
 ): Promise<void> {
-  const marker = await recorder.readPrevious()
+  const reading = recorder.readPrevious()
+  // Set before anything waits: whoever asks during the launch gets this answer, not the one below.
+  previousExit = reading.then(classifyPreviousExit)
+  const marker = await reading
   const exit = classifyPreviousExit(marker)
   log.info(CRASH_SCOPE, `previous runtime exit: ${exit}`, {
     exit,

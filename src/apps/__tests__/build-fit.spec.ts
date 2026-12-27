@@ -48,6 +48,11 @@ describe('a stable build this app cannot run', () => {
   })
 })
 
+it('the other build is offered for a phone where the first does not work, and only one this app can run and may follow', () => {
+  expect(follow({ ...STABLE, beta: BETA }, true)).toMatchObject({ version: '0.3.0', fallback: { version: '0.2.3', track: 'stable' } })
+  expect(follow({ ...STABLE, hostApi: 6, beta: BETA }, true).fallback).toBeUndefined()
+  expect(follow({ ...STABLE, beta: BETA }, false).fallback).toBeUndefined()
+})
 it('an older build passed over is not news', () => {
   expect(follow({ ...STABLE, hostApi: 6, beta: BETA }, true).needsApp).toBeUndefined()
 })

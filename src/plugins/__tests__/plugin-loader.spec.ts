@@ -7,7 +7,7 @@ import { evaluatePlugin, HELD_PATIENCE_MS, loadPlugin, type PluginLoaderDeps } f
 import { pluginRefOf, type PluginRef } from '../plugin-ref.js'
 
 const GOOD = 'module.exports.default = function Root() { return null }; module.exports.hostApi = 1'
-const ref: PluginRef = { family: 'hub1|media|native.js', formerly: 'hub1|media|native.js', beta: false, unfit: null, build: '1.0.0', version: '1.0.0', sha256: null, bytes: null, identified: true, cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
+const ref: PluginRef = { family: 'hub1|media|native.js', formerly: 'hub1|media|native.js', beta: false, unfit: null, fallback: null, build: '1.0.0', version: '1.0.0', sha256: null, bytes: null, identified: true, cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
 
 function deps(over: Partial<PluginLoaderDeps> = {}): PluginLoaderDeps {
   return {
@@ -407,5 +407,40 @@ describe('when the copies on the phone failed', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('when the listed build does not work here and the app has another one', () => {
+  const stable: PluginRef = { ...ref, build: '0.9.0', version: '0.9.0', cacheKey: 'hub1|media|native.js@0.9.0', request: { uri: 'https://hub/stable.js' } }
+  const beta: PluginRef = { ...ref, beta: true, request: { uri: 'https://hub/beta.js' }, fallback: stable }
+  const rig = (betaSource: string) => {
+    const cache = createMemoryPluginCache()
+    const held = createHeldBuilds({ cache, storage: { read: async () => null, write: async () => undefined } })
+    const fetchText = vi.fn(async (uri: string) => (uri === beta.request.uri ? betaSource : GOOD))
+    return { ...deps({ cache, held }), held, fetchText }
+  }
+  it('the other one opens when the listed one does not evaluate', async () => {
+    const d = rig('throw new Error("bad beta")')
+    expect(await loadPlugin(beta, d)).toMatchObject({ status: 'ok', build: '0.9.0' })
+    expect(d.fetchText).toHaveBeenCalledTimes(2)
+  })
+  it('the other one opens, and the listed one is not asked for again, once that crashed', async () => {
+    const d = rig(GOOD)
+    await d.held.store(beta.family, beta.build, GOOD, beta.version, true)
+    d.held.opened(beta.family, beta.build)
+    await d.held.crashed(beta.family, beta.build)
+    expect(await loadPlugin(beta, d)).toMatchObject({ status: 'ok', build: '0.9.0' })
+    expect(d.fetchText.mock.calls.map(([uri]) => uri)).toEqual([stable.request.uri])
+  })
+  it('a listed one that works never asks for the other', async () => {
+    const d = rig(GOOD)
+    expect(await loadPlugin(beta, d)).toMatchObject({ status: 'ok', build: '1.0.0' })
+    expect(d.fetchText).toHaveBeenCalledTimes(1)
+  })
+  it('a hub out of reach is not a build that does not work: the other one is not tried', async () => {
+    const d = rig(GOOD)
+    d.fetchText.mockRejectedValue(new Error('offline'))
+    expect(await loadPlugin(beta, d)).toMatchObject({ status: 'network' })
+    expect(d.fetchText).toHaveBeenCalledTimes(1)
   })
 })

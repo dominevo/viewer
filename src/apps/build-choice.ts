@@ -75,11 +75,13 @@ function offer(info: AppInfo, options: OfferOptions): readonly AppInfo[] {
   const chosen = ranked.find(({ files }) => unfit(files, options) === null) ?? best
   // The best one, not every one passed over: what the person is told is that something newer is there.
   const needsApp = unfit(best.files, options)
+  const other = ranked.find((c) => c !== chosen && unfit(c.files, options) === null)
   const followed: RnPluginEntry = {
     kind: 'rn-plugin',
     ...chosen.files,
     track: chosen.track,
     home: entry.native,
+    ...(other === undefined ? {} : { fallback: { ...other.files, track: other.track } }),
     ...(needsApp === null ? {} : { needsApp: { ...needsApp, followed: chosen === best } }),
     ...(entry.acceptsFiles === undefined ? {} : { acceptsFiles: entry.acceptsFiles }),
   }

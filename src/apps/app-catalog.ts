@@ -61,10 +61,12 @@ export interface RnPluginEntry extends PluginBuildFiles {
   readonly beta?: PluginBuildFiles
   /** The hub lists no stable build: the fields above are the beta's. */
   readonly betaOnly?: true
-  /** Which build the fields above are. Set by `build-choice.ts`, as are the two below. */
+  /** Which build the fields above are. Set by `build-choice.ts`, as is the rest. */
   readonly track?: UpdateTrack
   /** A better build than the one above, or that very one when none fits, needs a newer version of this app. */
   readonly needsApp?: UnfitBuild
+  /** The other build of the app, when this app can run it: for a phone where the one above does not work. */
+  readonly fallback?: PluginBuildFiles & { readonly track: UpdateTrack }
   /** The asset of the stable build, which copies of the app were kept under before they went by app id. */
   readonly home?: string
   /** Takes files from the share sheet (planning#1264). PROPOSED server field: absent or invalid means the app is not offered. */

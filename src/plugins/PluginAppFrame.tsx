@@ -157,7 +157,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     recovering.current = false
     loadedRef.current = identity
     const deps: PluginLoaderDeps = {
-      fetchText: (uri, headers, signal, watch) => fetchPluginText(uri, target, headers, fetch, signal, watch),
+      fetchText: (uri, headers, signal, watch, build) => fetchPluginText(uri, build, headers, fetch, signal, watch),
       again,
       cache: pluginCache(),
       require: hostRequire(),

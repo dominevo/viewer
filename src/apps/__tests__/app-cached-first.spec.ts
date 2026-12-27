@@ -48,6 +48,8 @@ vi.mock('../../plugins/host-modules.js', async () => {
   return { hostRequire: () => (name: string) => (name === 'react' ? react : null) }
 })
 vi.mock('../../plugins/sha256.js', () => ({ sha256Hex: async (text: string) => createHash('sha256').update(text).digest('hex') }))
+const previous = vi.hoisted(() => ({ crashed: false }))
+vi.mock('../../lib/crash-reporter.js', async (orig) => ({ ...(await orig<typeof import('../../lib/crash-reporter.js')>()), endedBadly: async () => previous.crashed }))
 const phone = vi.hoisted(() => ({ held: null as HeldBuilds | null, files: null as PluginCache | null }))
 vi.mock('../../plugins/plugin-cache.js', async (orig) => ({ ...(await orig<typeof import('../../plugins/plugin-cache.js')>()), pluginCache: () => phone.files }))
 vi.mock('../../plugins/phone-builds.js', () => ({ phoneBuilds: () => phone.held }))
@@ -126,6 +128,7 @@ beforeEach(async () => {
   await AsyncStorage.clear()
   cache = createMemoryPluginCache()
   index = null
+  previous.crashed = false
   Object.assign(hub, { version: '1', stamp: null, listed: true, serve: bundle, fetches: 0 })
   session.token = tokenOf('u1')
   resetStubConnection()
@@ -305,6 +308,18 @@ describe('an app that takes the whole process with it at start', () => {
     expect(shown(view)).toBeNull()
     expect(useAppStore.getState().active.appId).toBeNull()
     expect(view.getByText('p1 was not opened')).toBeTruthy()
+    await openApp()
+    expect(shown(view)).toBe('1')
+  })
+
+  it('nor when it had been up for long: the previous run crashed with it on screen; the person opens it by hand', async () => {
+    await start()
+    await pass(APP_HEALTHY_AFTER_MS + 100)
+    previous.crashed = true
+    const view = await start()
+    expect(shown(view)).toBeNull()
+    expect(useAppStore.getState().active.appId).toBeNull()
+    expect(view.getByText('The app closed by itself while p1 was open. You can open it yourself from the apps.')).toBeTruthy()
     await openApp()
     expect(shown(view)).toBe('1')
   })

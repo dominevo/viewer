@@ -56,8 +56,15 @@ async function fetchBuild(info: PluginAppInfo, ref: PluginRef, deps: AppBuildUpd
   if (!(await deps.held.store(ref.family, ref.build, source, ref.version, ref.beta))) throw new Error('the copy could not be stored') // i18n-ok: logged diagnostic, never drawn
 }
 
-async function checkOne(info: PluginAppInfo, deps: AppBuildUpdaterDeps): Promise<boolean> {
-  const ref = deps.refOf(info)
+/** Whether the phone lives on the track of `ref.fallback`, or on nothing: an older copy of the listed track is better than a change of track. */
+async function needsOther(ref: PluginRef, { held }: AppBuildUpdaterDeps): Promise<boolean> {
+  if (ref.fallback === null) return false
+  const { running, broken, runningBeta } = await held.inspect(ref.family)
+  return running === null || broken === true || (runningBeta === true) === ref.fallback.beta
+}
+
+/** `rest`: what is told once there is nothing left to do. */
+async function checkBuild(info: PluginAppInfo, ref: PluginRef, deps: AppBuildUpdaterDeps, rest: AppBuildPhase = 'idle'): Promise<boolean> {
   const { family, build } = ref
   const tell = async (phase: AppBuildPhase): Promise<void> => {
     const held = await deps.held.inspect(family)
@@ -72,12 +79,14 @@ async function checkOne(info: PluginAppInfo, deps: AppBuildUpdaterDeps): Promise
   if (ref.sha256 !== null) await deps.held.adopt(family, build, deps.digest)
   // Built for a newer app than this one: the copy held stays, and nothing is downloaded that could not run.
   const wanted = ref.hostApi > deps.hostApi || ref.unfit !== null || deps.held.refused(family, build) ? 'held' : await deps.held.want(family, build, ref.version, ref.beta)
+  // The listed build does not work here: the other one is kept up to date meanwhile, and the row still says so.
+  if ((wanted === 'failed' || deps.held.refused(family, build)) && ref.fallback !== null && (await needsOther(ref, deps))) return checkBuild(info, { ...ref.fallback, fallback: null }, deps, 'failed')
   if (wanted === 'failed') {
     await tell('failed')
     return true
   }
   if (wanted === 'held') {
-    await tell('idle')
+    await tell(rest)
     return true
   }
   if (deps.backoff.waits(ref.cacheKey)) {
@@ -89,7 +98,7 @@ async function checkOne(info: PluginAppInfo, deps: AppBuildUpdaterDeps): Promise
     await fetchBuild(info, ref, deps)
     deps.backoff.succeeded(ref.cacheKey)
     log.info('plugin', 'an app build is on the phone', { app: info.app.id, build })
-    await tell('idle')
+    await tell(rest)
     return true
   } catch (e) {
     // The connection or the app went away under it: that says nothing about the build.
@@ -115,7 +124,7 @@ export async function updateAppBuilds(apps: readonly AppInfo[], deps: AppBuildUp
   let complete = true
   for (const info of pluginApps(apps)) {
     if (!deps.alive()) return false
-    if (!(await checkOne(info, deps))) complete = false
+    if (!(await checkBuild(info, deps.refOf(info), deps))) complete = false
   }
   return complete
 }

@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 
 import { useServer } from '../app/ServerProvider.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
+import { endedBadly } from '../lib/crash-reporter.js'
 import { log } from '../lib/logger.js'
 import { useNotice } from '../components/ui/confirm.js'
 import { useAppCatalog } from '../data/use-apps.js'
@@ -85,7 +86,8 @@ export function AppHost(): React.JSX.Element {
       useAppStore.getState().settleLaunch(native ? null : app)
     }
     // On a phone an app whose last opening never finished does not open by itself: it may have taken the whole app with
-    // it, and opening it again at every start would lock the person out (`held-builds.ts`). The Viewer opens instead.
+    // it, and opening it again at every start would lock the person out (`held-builds.ts`). Nor does one that was on
+    // screen when the previous run went down, however long it had been up. The Viewer opens instead.
     const settle = (launched: AppId): void => {
       const info = launched === null ? null : findApp(known, launched)
       if (Platform.OS === 'web' || info === null || info.app.entry.kind !== 'rn-plugin' || isAdminFrame() || serverId === null) {
@@ -96,14 +98,18 @@ export function AppHost(): React.JSX.Element {
       const { family, formerly, build, identified } = pluginRefOf({ hubId: serverId, addonId: info.addonId, appId: info.app.id, entry, assets: info.assets, platform: Platform.OS, serverUrl: '', token: null })
       const held = phoneBuilds()
       void held.rehome(formerly, family)
-        .then(() => held.mayOpenByItself(family, identified ? build : null))
-        .then((may) => {
+        .then(async () => {
+          if (!(await held.mayOpenByItself(family, identified ? build : null))) return 'unfinished'
+          // It had come up, and then the whole app went down with it on screen. A change of server is no launch.
+          return carried === null && launched === lastApp && (await endedBadly()) ? 'crashed' : null
+        })
+        .then((why) => {
           if (!current || useAppStore.getState().launchSettled) return
-          open(may ? launched : DEFAULT_APP)
-          if (may) return
-          log.warn('apps', 'an app was not opened at launch: an earlier opening did not finish', { app: launched, family })
+          open(why === null ? launched : DEFAULT_APP)
+          if (why === null) return
+          log.warn('apps', 'an app was not opened at launch', { app: launched, family, why })
           const name = t(label.key, { defaultValue: label.fallback })
-          notice({ title: t('v2.apps.notOpenedTitle', { name }), message: t('v2.apps.notOpenedAtLaunch', { name }) })
+          notice({ title: t('v2.apps.notOpenedTitle', { name }), message: t(why === 'crashed' ? 'v2.apps.notOpenedAfterCrash' : 'v2.apps.notOpenedAtLaunch', { name }) })
         })
     }
     const cancel = (): void => {

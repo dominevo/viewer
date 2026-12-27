@@ -32,6 +32,8 @@ export interface PluginRef {
   readonly request: { readonly uri: string; readonly headers?: Record<string, string> }
   /** The host API the app entry declares. */
   readonly hostApi: number
+  /** The other build of the app, for a phone where this one does not work. */
+  readonly fallback: PluginRef | null
   /** This app cannot run it: the host modules it asks for that are not here, or a higher host API. */
   readonly unfit: Pick<UnfitBuild, 'hostApi' | 'missing'> | null
 }
@@ -62,7 +64,7 @@ export function pluginRefOf(input: {
   readonly hubId: string
   readonly addonId: string
   readonly appId: string
-  readonly entry: PluginBuildFiles & Pick<RnPluginEntry, 'track' | 'home' | 'needsApp'>
+  readonly entry: PluginBuildFiles & Pick<RnPluginEntry, 'track' | 'home' | 'needsApp' | 'fallback'>
   readonly assets: AppInfo['assets']
   readonly platform: string
   readonly serverUrl: string
@@ -81,6 +83,7 @@ export function pluginRefOf(input: {
     cacheKey: buildKey(family, listed.build),
     request: addonAssetRequest(platform, serverUrl, addonId, asset, token),
     hostApi: entry.hostApi,
+    fallback: entry.fallback === undefined ? null : pluginRefOf({ ...input, entry: { ...entry.fallback, home: entry.home ?? asset } }),
     unfit: entry.needsApp?.followed === true ? entry.needsApp : null,
   }
 }

@@ -222,6 +222,21 @@ describe('a beta made for a newer app than this one', () => {
   })
 })
 
+describe('a beta that does not work', () => {
+  it('gives way to the stable build, which goes on being updated', async () => {
+    turnBeta(true)
+    serve('0.2.3', '0.3.0')
+    hub.files['b.js'] = 'throw new Error("bad beta")'
+    expect(shown(await start())).toBe('0.2.3')
+    await pass(APP_HEALTHY_AFTER_MS + 100)
+    serve('0.2.4', '0.3.0')
+    hub.files['b.js'] = 'throw new Error("bad beta")'
+    await listAgain()
+    await round()
+    expect(shown(await start())).toBe('0.2.4')
+  })
+})
+
 describe('at a cold start', () => {
   it('no build is fetched before the settings of the phone are read', async () => {
     serve('0.2.3', '0.3.0')

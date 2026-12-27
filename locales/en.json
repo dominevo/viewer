@@ -4386,6 +4386,7 @@
       "openFailed": "Could not open {{name}}",
       "notOpenedTitle": "{{name}} was not opened",
       "notOpenedAtLaunch": "The last time it opened, {{name}} did not finish starting. You can open it yourself from the apps.",
+      "notOpenedAfterCrash": "The app closed by itself while {{name}} was open. You can open it yourself from the apps.",
       "pluginUpdateTitle": "Update the app to open {{name}}",
       "pluginUpdateBody": "{{name}} needs a newer version of this app than the one installed.",
       "pluginNetworkBody": "{{name}} could not be downloaded from the hub.",

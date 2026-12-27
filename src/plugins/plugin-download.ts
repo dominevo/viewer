@@ -14,7 +14,7 @@ export interface DownloadWatch {
 }
 
 /** `signal` ends the request when it is given up. */
-export type FetchText = (uri: string, headers: Record<string, string> | undefined, signal: AbortSignal, watch: DownloadWatch) => Promise<string>
+export type FetchText = (uri: string, headers: Record<string, string> | undefined, signal: AbortSignal, watch: DownloadWatch, ref: PluginRef) => Promise<string>
 
 /** A download that brings nothing for this long is given up. One that is only slow goes on: a new one starts from zero. */
 export const APP_DOWNLOAD_SILENCE_MS = 30_000
@@ -41,7 +41,8 @@ interface Download {
 }
 const downloads = new Map<string, Download>()
 
-function startDownload(key: string, { request, bytes }: PluginRef, fetchText: FetchText): Download {
+function startDownload(key: string, ref: PluginRef, fetchText: FetchText): Download {
+  const { request, bytes } = ref
   const controller = new AbortController()
   let abort: (reason: Error) => void = () => undefined
   // Raced, not only aborted: a request that ignores its signal must still end here.
@@ -75,7 +76,7 @@ function startDownload(key: string, { request, bytes }: PluginRef, fetchText: Fe
       heard()
     },
   }
-  const text = Promise.race([fetchText(request.uri, request.headers, controller.signal, says), given]).finally(() => {
+  const text = Promise.race([fetchText(request.uri, request.headers, controller.signal, says, ref), given]).finally(() => {
     unwatch()
     if (downloads.get(key) === download) downloads.delete(key)
   })
