@@ -115,7 +115,8 @@ public struct ReviewFrame: Equatable {
 /// The frozen review set of one delivery (`GET review/<dlv>`).
 public struct ReviewSet: Equatable {
   public let deviceID: Int?
-  public let frame: ReviewFrame
+  /// nil only beside a `count`: the hub kept no picture of the moment it counted, and there are no boxes then.
+  public let frame: ReviewFrame?
   public let subjectBoxID: String?
   public let boxes: [ReviewBox]
   public let zones: [ReviewZone]
@@ -125,10 +126,12 @@ public struct ReviewSet: Equatable {
   /// Where the subject went after the picture, up to the sending. It goes on from the end of `path`, or from the subject's
   /// box without one. Empty when the hub sent none, else at least two points.
   public let pathAfter: [ReviewPoint]
+  /// The question about the count, above the objects. nil when there is none, and from an older hub.
+  public let count: ReviewCount?
 
   public init(
-    deviceID: Int?, frame: ReviewFrame, subjectBoxID: String?, boxes: [ReviewBox], zones: [ReviewZone], path: [ReviewPoint] = [],
-    pathAfter: [ReviewPoint] = []
+    deviceID: Int?, frame: ReviewFrame?, subjectBoxID: String?, boxes: [ReviewBox], zones: [ReviewZone], path: [ReviewPoint] = [],
+    pathAfter: [ReviewPoint] = [], count: ReviewCount? = nil
   ) {
     self.deviceID = deviceID
     self.frame = frame
@@ -137,12 +140,14 @@ public struct ReviewSet: Equatable {
     self.zones = zones
     self.path = path
     self.pathAfter = pathAfter
+    self.count = count
   }
 
   /// The same set over a frame whose size is the picture's own. Boxes, zones and paths are fractions of the picture, so they
   /// stay where the hub put them whatever size the hub declared.
   public func with(frame: ReviewFrame) -> ReviewSet {
-    ReviewSet(deviceID: deviceID, frame: frame, subjectBoxID: subjectBoxID, boxes: boxes, zones: zones, path: path, pathAfter: pathAfter)
+    ReviewSet(
+      deviceID: deviceID, frame: frame, subjectBoxID: subjectBoxID, boxes: boxes, zones: zones, path: path, pathAfter: pathAfter, count: count)
   }
 
   public func box(id: String) -> ReviewBox? { boxes.first { $0.id == id } }
@@ -151,7 +156,7 @@ public struct ReviewSet: Equatable {
 
 /// Reads the hub's answer tolerantly: an unknown field is ignored, one bad box, zone or path point is dropped alone, a
 /// coordinate outside the frame is clamped into it. Anything that makes the set unusable as a whole (not an object, a version other
-/// than 1, no frame to draw over) reads as nil: the review is then unavailable and nothing changes for the viewer.
+/// than 1, no frame to draw over and no count to ask about) reads as nil: the review is then unavailable and nothing changes for the viewer.
 public enum ReviewSetDecoder {
   public static let supportedVersion = 1
   public static let maxBodyBytes = 262_144
@@ -166,15 +171,22 @@ public enum ReviewSetDecoder {
 
   public static func decode(_ body: Data, reference: String) -> ReviewSet? {
     guard body.count <= maxBodyBytes, let root = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
-      number(root["v"]) == Double(supportedVersion), let frame = frame(root["frame"], reference: reference)
+      number(root["v"]) == Double(supportedVersion)
     else { return nil }
+    let count = ReviewCountDecoder.count(root["count"])
+    let frame = frame(root["frame"], reference: reference)
+    // Only a frame the hub says it does not have may be missing.
+    guard frame != nil || (count != nil && (root["frame"] ?? NSNull()) is NSNull) else { return nil }
+    // Only what was counted is asked about; with no list the hub does not know, and everything is.
+    let counted = count == nil ? nil : ReviewCountDecoder.boxIDs(root["count"])
     var seen = Set<String>()
-    let boxes = ((root["boxes"] as? [Any]) ?? []).compactMap { box($0) }.filter { seen.insert($0.id).inserted }.prefix(maxBoxes)
+    let boxes = (frame == nil ? [] : (root["boxes"] as? [Any]) ?? []).compactMap { box($0) }
+      .filter { seen.insert($0.id).inserted && counted?.contains($0.id) != false }.prefix(maxBoxes)
     let zones = ((root["zones"] as? [Any]) ?? []).compactMap { zone($0) }.prefix(maxZones)
     let subject = (root["subjectBoxId"] as? String).flatMap { id in boxes.contains { $0.id == id } ? id : nil }
     return ReviewSet(
       deviceID: number(root["deviceId"]).flatMap { Int(exactly: $0) }, frame: frame, subjectBoxID: subject,
-      boxes: Array(boxes), zones: Array(zones), path: path(root["path"]), pathAfter: path(root["pathAfter"]))
+      boxes: Array(boxes), zones: Array(zones), path: path(root["path"]), pathAfter: path(root["pathAfter"]), count: count)
   }
 
   /// A JSON number, never a boolean (NSNumber bridges both).

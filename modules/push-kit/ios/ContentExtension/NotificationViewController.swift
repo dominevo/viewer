@@ -287,8 +287,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let panel = NotificationPanel.shown(selected: session?.selectedID)
     let reviewShown = panel == .review && review?.phase == .ready
     let canvasHeight = reviewShown ? reviewCanvas.preferredHeight(forWidth: width) : 0
-    var mediaState: ContentSizing.PartState = reviewShown ? .loaded(Double(canvasHeight)) : mediaPartState(width: width)
-    reviewCanvas.isHidden = !reviewShown
+    var mediaState: ContentSizing.PartState = reviewShown ? (canvasHeight > 0 ? .loaded(Double(canvasHeight)) : .hidden) : mediaPartState(width: width)
+    reviewCanvas.isHidden = canvasHeight <= 0
     if reviewCanvasHeight?.constant != canvasHeight { reviewCanvasHeight?.constant = canvasHeight }
     let areaState = panel.part(contentSlot.isShowing ? .loaded(Double(contentSlot.height(forWidth: width))) : .hidden, of: .general)
     let areaHeight = CGFloat(ContentSizing.height(of: areaState, waited: waited) ?? 0)
@@ -413,7 +413,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     guard mediaExpected else { return observed > 0 ? .loaded(observed) : .hidden }
     // The review frame is a camera frame: its place is held at that shape until it is there, however long it takes (its
     // read ends by itself), and whatever the shape of the picture standing in for it. The same for its clean picture.
-    let awaitsPicture = session?.selectedID == MediaTileModel.pictureTileID && reviewPicture == nil
+    let awaitsPicture = session?.selectedID == MediaTileModel.pictureTileID && reviewPicture == nil && review?.isFrameless != true
     if awaitsPicture || NotificationPanel.shown(selected: session?.selectedID) == .review {
       return .loaded(ContentSizing.reservedMediaHeight(width: Double(width)))
     }
@@ -679,8 +679,13 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       strip.setState(.loading, for: id)
     case .ready:
       reviewPicture = picture
-      strip.setPicture(picture, for: id)
-      strip.setPicture(picture, for: MediaTileModel.pictureTileID)
+      if let picture {
+        strip.setPicture(picture, for: id)
+        strip.setPicture(picture, for: MediaTileModel.pictureTileID)
+      } else {
+        // A count without a frame: the notification's own picture takes the pane, when it is there.
+        standInForReview()
+      }
       strip.setState(.ready, for: id)
       // The panel answers for the Correct / Wrong buttons.
       verdictsHidden = true
@@ -695,6 +700,13 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     case .select(let target): choose(target)
     }
     refreshSize()
+  }
+
+  /// The notification's own picture under a question that has no frame of its own.
+  private func standInForReview() {
+    guard review?.isFrameless == true, let file = posterFile(), let picture = MediaView.downsampled(file, maxPixels: 1280) else { return }
+    review?.standIn(picture)
+    strip.setPicture(picture, for: MediaTileModel.reviewTileID)
   }
 
   private func choose(_ id: String, userTapped: Bool = false) {
@@ -734,6 +746,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       // A GIF, a clip and live borrow the still as their poster once it is there.
       if session.model.tile(id: id)?.kind == .still, let image = MediaView.downsampled(url, maxPixels: 240) {
         for other in session.model.borrowers(of: id, reviewReady: review?.phase == .ready) { strip.setPicture(image, for: other.id) }
+        standInForReview()
       }
     }
     // The pane follows its selected tile, and a poster arriving redraws what waits on it.

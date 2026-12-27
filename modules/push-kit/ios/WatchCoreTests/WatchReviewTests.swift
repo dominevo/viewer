@@ -335,7 +335,7 @@ final class WatchReviewTests: XCTestCase {
     let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
       .appendingPathComponent("Watch/WatchReviewModel.swift")
     let model = try String(contentsOf: url, encoding: .utf8)
-    XCTAssertTrue(model.contains("saved = finished.screen == .done(saved: true)"), "the tap on the wrist is about this answer")
+    XCTAssertTrue(model.contains("saved = finished.tookAnswer"), "the tap on the wrist is about this answer")
     XCTAssertTrue(model.contains("review = finished.goingOn()"))
   }
 

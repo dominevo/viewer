@@ -101,6 +101,27 @@ public enum WatchReviewText {
     return known(standing.answerID, languages) ?? standing.text
   }
 
+  /// "Counted 2. Is it right?": the hub's own question is a line too long for the wrist.
+  public static func countQuestion(_ counted: Int, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    own(counted == 1 ? "count.questionOne" : "count.questionMany", preferredLanguages, ["count": String(counted)])
+  }
+
+  public static func countedNumber(_ counted: Int, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    own("count.counted", preferredLanguages, ["count": String(counted)])
+  }
+
+  public enum CountLabel: String { case crown, report, fewer, more, zoneStays }
+
+  public static func count(_ label: CountLabel, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    own("count.\(label.rawValue)", preferredLanguages)
+  }
+
+  /// The answer that stands in the hub's words; under a report, that it changes nothing about the zone.
+  public static func countDone(_ review: WatchReview, preferredLanguages: [String] = Locale.preferredLanguages) -> (title: String, line: String?) {
+    guard let standing = review.state?.countStanding(preferredLanguages: preferredLanguages) else { return ("", nil) }
+    return (standing.title, standing.isRight == true ? standing.note : count(.zoneStays, preferredLanguages: preferredLanguages))
+  }
+
   public static func next(_ box: ReviewBox, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     own("next", preferredLanguages, ["name": name(of: box, preferredLanguages: preferredLanguages)])
   }

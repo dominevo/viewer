@@ -6798,7 +6798,20 @@
       "saveOne": "Save 1 correction",
       "saveMany": "Save {{count}} corrections",
       "saveOneConfirm": "Save 1 correction and confirm {{confirmed}}",
-      "saveManyConfirm": "Save {{count}} corrections and confirm {{confirmed}}"
+      "saveManyConfirm": "Save {{count}} corrections and confirm {{confirmed}}",
+      "count": {
+        "right": "Right",
+        "wrong": "Wrong",
+        "howMany": "How many are there really?",
+        "counted": "{{count}} is the counted number",
+        "objects": "Objects in the photo",
+        "chooseNumber": "Choose the number",
+        "reportOne": "Report: there was {{count}}",
+        "reportMany": "Report: there were {{count}}",
+        "withCorrection": "{{report}}, and 1 correction",
+        "withCorrections": "{{report}}, and {{count}} corrections",
+        "notSent": "Not sent. Your choice is kept."
+      }
     },
     "walkie": {
       "title": "Intercom",
@@ -6866,7 +6879,17 @@
         "noPicture": "Picture not available",
         "pictureFirst": "You can answer once the picture is here",
         "notLoaded": "The review did not load",
-        "nothing": "Nothing to review"
+        "nothing": "Nothing to review",
+        "count": {
+          "questionOne": "Counted 1. Is it right?",
+          "questionMany": "Counted {{count}}. Is it right?",
+          "counted": "counted {{count}}",
+          "crown": "Turn the crown to change it",
+          "report": "Report",
+          "fewer": "One fewer",
+          "more": "One more",
+          "zoneStays": "The state of the zone does not change"
+        }
       },
       "talk": {
         "talk": "Talk",

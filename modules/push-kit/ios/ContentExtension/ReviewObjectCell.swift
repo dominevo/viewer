@@ -1,8 +1,8 @@
 import UIKit
 
 /// One object of the review, drawn as a cell of the device grid (`GridCellStyle`): what it was taken for and how surely,
-/// and under it the answer chosen for it or how sending it ended. One with labels wears its label's icon. The selected one
-/// has the primary border.
+/// and under it the answer chosen for it or how sending it ended. One with labels wears its label's icon. The selected one,
+/// and one corrected under a count, has the primary border.
 final class ReviewObjectCell: UIControl {
   private static let iconSide: CGFloat = 22
   private static let iconGap: CGFloat = 10
@@ -61,7 +61,7 @@ final class ReviewObjectCell: UIControl {
     case .settled?, nil: detailLabel.textColor = PaletteColors.foregroundMuted
     }
     backgroundColor = PaletteColors.surface.resolvedColor(with: traitCollection)
-    let border = cell.isSelected ? PaletteColors.primary : PaletteColors.border
+    let border = cell.isMarked ? PaletteColors.primary : PaletteColors.border
     layer.borderColor = border.resolvedColor(with: traitCollection).cgColor
   }
 

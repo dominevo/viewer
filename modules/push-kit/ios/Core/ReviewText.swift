@@ -12,6 +12,28 @@ public enum ReviewText {
     NativeText.text("review.\(label.rawValue)", preferredLanguages: preferredLanguages)
   }
 
+  /// The words of the question about a count (planning#1650).
+  public enum CountLabel: String { case right, wrong, howMany, objects, chooseNumber, notSent }
+
+  public static func count(_ label: CountLabel, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("review.count.\(label.rawValue)", preferredLanguages: preferredLanguages)
+  }
+
+  /// "2 is the counted number", under the numbers.
+  public static func countedNumber(_ number: Int, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("review.count.counted", ["count": String(number)], preferredLanguages: preferredLanguages)
+  }
+
+  /// "Report: there were 3", "Report: there was 1, and 1 correction".
+  public static func reportTitle(number: String, corrections: Int, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    let report = NativeText.text(
+      number == "1" ? "review.count.reportOne" : "review.count.reportMany", ["count": number], preferredLanguages: preferredLanguages)
+    guard corrections > 0 else { return report }
+    return NativeText.text(
+      corrections == 1 ? "review.count.withCorrection" : "review.count.withCorrections", ["report": report, "count": String(corrections)],
+      preferredLanguages: preferredLanguages)
+  }
+
   public static func percent(_ score: Double?) -> String? { score.map { String(Int(($0 * 100).rounded())) } }
 
   /// "Person" for a class the app has a word for, whether it came as the class or as the finer label ("dog" of an animal);

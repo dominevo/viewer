@@ -6798,7 +6798,20 @@
       "saveOne": "Salva 1 correzione",
       "saveMany": "Salva {{count}} correzioni",
       "saveOneConfirm": "Salva 1 correzione e conferma {{confirmed}}",
-      "saveManyConfirm": "Salva {{count}} correzioni e conferma {{confirmed}}"
+      "saveManyConfirm": "Salva {{count}} correzioni e conferma {{confirmed}}",
+      "count": {
+        "right": "Giusto",
+        "wrong": "Sbagliato",
+        "howMany": "Quanti sono davvero?",
+        "counted": "{{count}} è il numero contato",
+        "objects": "Oggetti nella foto",
+        "chooseNumber": "Scegli il numero",
+        "reportOne": "Segnala: era {{count}}",
+        "reportMany": "Segnala: erano {{count}}",
+        "withCorrection": "{{report}}, e 1 correzione",
+        "withCorrections": "{{report}}, e {{count}} correzioni",
+        "notSent": "Non inviato. La tua scelta è conservata."
+      }
     },
     "walkie": {
       "title": "Interfono",
@@ -6866,7 +6879,17 @@
         "noPicture": "Immagine non disponibile",
         "pictureFirst": "Puoi rispondere quando arriva l'immagine",
         "notLoaded": "La revisione non si è caricata",
-        "nothing": "Niente da rivedere"
+        "nothing": "Niente da rivedere",
+        "count": {
+          "questionOne": "Contato 1. È giusto?",
+          "questionMany": "Contati {{count}}. È giusto?",
+          "counted": "contati {{count}}",
+          "crown": "Gira la corona per cambiare",
+          "report": "Segnala",
+          "fewer": "Uno in meno",
+          "more": "Uno in più",
+          "zoneStays": "Lo stato della zona non cambia"
+        }
       },
       "talk": {
         "talk": "Parla",

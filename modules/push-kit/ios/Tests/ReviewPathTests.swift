@@ -64,8 +64,8 @@ final class ReviewPathDecodeTests: XCTestCase {
 
   func testTheSetOverAnotherFrameKeepsThePath() throws {
     let set = try decode(path: "[[0.1,0.2],[0.3,0.4]]")
-    let other = set.with(frame: ReviewFrame(path: set.frame.path, width: 20, height: 10))
-    XCTAssertEqual(other.frame.width, 20)
+    let other = set.with(frame: ReviewFrame(path: try XCTUnwrap(set.frame).path, width: 20, height: 10))
+    XCTAssertEqual(other.frame?.width, 20)
     XCTAssertEqual(other.path, set.path)
     XCTAssertEqual(other.path.count, 2)
   }
@@ -89,7 +89,7 @@ final class ReviewPathAfterDecodeTests: XCTestCase {
     XCTAssertEqual(alone.pathAfter.count, 2)
     XCTAssertEqual(try decode(#","path":[[0.1,0.1],[0.2,0.2]]"#).pathAfter, [])
     XCTAssertEqual(try decode(#","pathAfter":[[0.1,0.1]]"#).pathAfter, [])
-    XCTAssertEqual(alone.with(frame: both.frame).pathAfter, alone.pathAfter)
+    XCTAssertEqual(try alone.with(frame: XCTUnwrap(both.frame)).pathAfter, alone.pathAfter)
   }
 
   func testALongOneIsThinnedKeepingItsEnds() throws {

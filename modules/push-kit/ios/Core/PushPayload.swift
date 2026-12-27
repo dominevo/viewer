@@ -136,7 +136,7 @@ public struct PushPayload: Equatable {
       mediaHints: mediaHints(sensitive["media"]), sentAtMs: positive(sensitive["sentAt"]),
       ttlSeconds: positive(sensitive["ttl"]), eventKind: string(sensitive, "kind"), asleep: sensitive["asleep"] as? Bool,
       deviceId: deviceId(sensitive["deviceId"]), openIcon: OpenAppButton.icon(inPayload: sensitive["open"]),
-      openDestination: OpenAppButton.destination(inPayload: sensitive["open"]), reviewValue: string(sensitive, "review"),
+      openDestination: OpenAppButton.destination(inPayload: sensitive["open"]), reviewValue: string(sensitive, "review") ?? string(sensitive, "reviewCount"),
       contentValue: string(sensitive, "content"), bodyRepeatsContent: (sensitive["rep"] as? NSNumber) == 1)
   }
 

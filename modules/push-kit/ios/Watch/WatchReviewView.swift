@@ -15,6 +15,11 @@ struct WatchReviewActions {
   var reload: () -> Void = {}
   var next: () -> Void = {}
   var done: () -> Void = {}
+  var countRight: () -> Void = {}
+  var countWrong: () -> Void = {}
+  /// Another choice of the number, by its index.
+  var turn: (Int) -> Void = { _ in }
+  var report: () -> Void = {}
 }
 
 /// The detection review, one object at a time (planning#1499), drawn from its value alone. No scrolling and no
@@ -23,6 +28,8 @@ struct WatchReviewView: View {
   let review: WatchReview
   let picture: CGImage?
   let actions: WatchReviewActions
+  /// The notification's own title, over the question about its count.
+  var title: String?
 
   var body: some View {
     switch review.screen {
@@ -34,6 +41,9 @@ struct WatchReviewView: View {
       .frame(maxWidth: .infinity, minHeight: 110)
     case .problem(let problem): ReviewProblemView(problem: problem, actions: actions)
     case .question: question
+    case .count: count
+    case .number: WatchCountNumberView(review: review, actions: actions)
+    case .counted(let saved): CountDoneView(review: review, saved: saved, actions: actions)
     case .other: objects
     case .done(let saved): ReviewDoneView(review: review, saved: saved, actions: actions)
     }
@@ -44,7 +54,7 @@ struct WatchReviewView: View {
       VStack(alignment: .leading, spacing: 6) {
         if let picture { ReviewCropView(picture: picture, review: state.review, box: box) } else { ReviewPicturePlace(state: review.picture, reload: actions.reload) }
         ReviewObjectName(box: box).padding(.horizontal, 4)
-        if let trouble = review.trouble { troubleView(trouble) }
+        if let trouble = review.trouble { ReviewTroubleView(trouble: trouble, review: review, resend: actions.resend) }
         ForEach(review.options, id: \.self) { option in
           ReviewCapsuleButton(
             title: WatchReviewText.title(of: option, box: box), glyph: WatchReviewText.icon(of: option, box: box), running: option == review.sendingAnswer.map(WatchReview.Option.answer)
@@ -61,17 +71,30 @@ struct WatchReviewView: View {
     }
   }
 
-  /// Right above the answers, so a send that failed is never out of sight, with the same answer one tap away.
-  private func troubleView(_ trouble: WatchReview.Trouble) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-      HStack(alignment: .firstTextBaseline, spacing: 4) {
-        CatalogGlyph(key: "triangle-alert", side: 13).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
-        Text(WatchReviewText.trouble(trouble)).font(.footnote.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-      }
-      .foregroundStyle(WatchPalette.danger)
-      .padding(.horizontal, 4)
-      if review.resending() != nil {
-        ReviewCapsuleButton(title: WatchReviewText.text(.retry), glyph: "refresh-cw", primary: true, action: actions.resend)
+  /// The count of the whole picture (planning#1650), before any object is asked about.
+  @ViewBuilder private var count: some View {
+    if let count = review.count, let state = review.state {
+      VStack(alignment: .leading, spacing: 6) {
+        if let title, !title.isEmpty {
+          Text(title).font(.footnote.weight(.semibold)).foregroundStyle(WatchPalette.foreground).lineLimit(2).padding(.horizontal, 4)
+        }
+        if let frame = state.review.frame {
+          let aspect = CGFloat(frame.width / frame.height)
+          if let picture {
+            ReviewCropView(picture: picture, review: state.review, box: nil, aspect: aspect)
+          } else {
+            ReviewPicturePlace(state: review.picture, aspect: aspect, reload: actions.reload)
+          }
+        }
+        Text(WatchReviewText.countQuestion(count.counted)).font(.headline).foregroundStyle(WatchPalette.foreground)
+          .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+        if let trouble = review.trouble { ReviewTroubleView(trouble: trouble, review: review, resend: actions.resend) }
+        HStack(spacing: 6) {
+          ReviewCapsuleButton(title: ReviewText.count(.right), running: review.isSending, action: actions.countRight)
+          ReviewCapsuleButton(title: ReviewText.count(.wrong), action: actions.countWrong)
+        }
+        .disabled(!review.canAnswer)
+        .opacity(review.picture == .shown ? 1 : 0.45)
       }
     }
   }
@@ -84,6 +107,114 @@ struct WatchReviewView: View {
           .disabled(review.isSending)
       }
     }
+  }
+}
+
+/// Right above the answers, so a send that failed is never out of sight, with the same answer one tap away.
+private struct ReviewTroubleView: View {
+  let trouble: WatchReview.Trouble
+  let review: WatchReview
+  let resend: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      ReviewTroubleLine(trouble: trouble)
+      if review.resending() != nil {
+        ReviewCapsuleButton(title: WatchReviewText.text(.retry), glyph: "refresh-cw", primary: true, action: resend)
+      }
+    }
+  }
+}
+
+private struct ReviewTroubleLine: View {
+  let trouble: WatchReview.Trouble
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 4) {
+      CatalogGlyph(key: "triangle-alert", side: 13).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+      Text(WatchReviewText.trouble(trouble)).font(.footnote.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+    }
+    .foregroundStyle(WatchPalette.danger)
+    .padding(.horizontal, 4)
+  }
+}
+
+/// How many there really are: the crown (`ReviewPage`) or the two buttons turn the number, over the hub's choices.
+struct WatchCountNumberView: View {
+  let review: WatchReview
+  let actions: WatchReviewActions
+
+  var body: some View {
+    VStack(spacing: 4) {
+      Text(ReviewText.count(.howMany)).font(.headline).foregroundStyle(WatchPalette.foreground)
+        .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+      Spacer(minLength: 0)
+      HStack(spacing: 4) {
+        step("minus", by: -1, label: .fewer)
+        VStack(spacing: 0) {
+          Text(review.numberText).font(.system(size: 42, weight: .bold, design: .rounded)).monospacedDigit()
+            .foregroundStyle(WatchPalette.foreground).lineLimit(1).minimumScaleFactor(0.6)
+          Text(WatchReviewText.countedNumber(review.count?.counted ?? 0)).font(.footnote).foregroundStyle(WatchPalette.muted)
+            .lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityAdjustableAction { direction in
+          switch direction {
+          case .increment: actions.turn(review.numberIndex + 1)
+          case .decrement: actions.turn(review.numberIndex - 1)
+          @unknown default: break
+          }
+        }
+        step("plus", by: 1, label: .more)
+      }
+      .disabled(review.isSending)
+      Spacer(minLength: 0)
+      if let trouble = review.trouble {
+        ReviewTroubleLine(trouble: trouble)
+      } else {
+        Text(WatchReviewText.count(.crown)).font(.footnote).foregroundStyle(WatchPalette.muted).lineLimit(1).minimumScaleFactor(0.7)
+      }
+      if review.resending() != nil {
+        ReviewCapsuleButton(title: WatchReviewText.text(.retry), glyph: "refresh-cw", primary: true, action: actions.resend)
+      } else {
+        ReviewCapsuleButton(title: WatchReviewText.count(.report), primary: true, running: review.isSending, action: actions.report)
+          .disabled(!review.canReport)
+      }
+    }
+  }
+
+  private func step(_ glyph: String, by change: Int, label: WatchReviewText.CountLabel) -> some View {
+    Button { actions.turn(review.numberIndex + change) } label: {
+      CatalogGlyph(key: glyph, side: 18).foregroundStyle(WatchPalette.neutralOn)
+        .frame(width: 44, height: 44).background(WatchPalette.neutralFill, in: Circle()).contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(WatchReviewText.count(label))
+  }
+}
+
+/// The answer about the count that stands, and the way on to the objects.
+private struct CountDoneView: View {
+  let review: WatchReview
+  let saved: Bool
+  let actions: WatchReviewActions
+
+  var body: some View {
+    let words = WatchReviewText.countDone(review)
+    VStack(spacing: 6) {
+      CatalogGlyph(key: "check", side: 32).foregroundStyle(saved ? WatchPalette.success : WatchPalette.muted).padding(.top, 10)
+      Text(words.title).font(.headline).foregroundStyle(WatchPalette.foreground)
+        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+      if let line = words.line {
+        Text(line).font(.footnote).foregroundStyle(WatchPalette.muted).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+      }
+      if let next = review.nextBox {
+        ReviewCapsuleButton(title: WatchReviewText.next(next), action: actions.next).padding(.top, 6)
+      }
+      ReviewCapsuleButton(title: WatchReviewText.text(.done), primary: true, action: actions.done)
+    }
+    .frame(maxWidth: .infinity)
   }
 }
 
@@ -181,6 +312,7 @@ private struct ReviewProblemView: View {
 /// Where the picture goes, as large as it will be, while it is on its way or after it failed: the answers under it do not move when it comes.
 private struct ReviewPicturePlace: View {
   let state: WatchReview.Picture
+  var aspect: CGFloat = ReviewCropView.aspect
   let reload: () -> Void
 
   var body: some View {
@@ -208,18 +340,19 @@ private struct ReviewPicturePlace: View {
         .padding(4)
       }
     }
-    .aspectRatio(ReviewCropView.aspect, contentMode: .fit)
+    .aspectRatio(aspect, contentMode: .fit)
     .frame(maxWidth: .infinity)
     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
   }
 }
 
-/// The part of the frame around one object: its box in the accent, the others white, the zones dashed, and the path of the
+/// The part of the frame around one object, or the whole frame for a question about all of them: the asked object's box in the accent, the others white, the zones dashed, and the path of the
 /// notified object in its own box's colour.
 private struct ReviewCropView: View {
   let picture: CGImage
   let review: ReviewSet
-  let box: ReviewBox
+  let box: ReviewBox?
+  var aspect: CGFloat = Self.aspect
 
   static let aspect: CGFloat = 2
 
@@ -227,7 +360,8 @@ private struct ReviewCropView: View {
     Canvas { context, size in
       let width = Double(picture.width)
       let height = Double(picture.height)
-      let crop = ReviewGeometry.crop(around: box.bbox, imageWidth: width, imageHeight: height, aspect: Double(Self.aspect))
+      let crop = box.map { ReviewGeometry.crop(around: $0.bbox, imageWidth: width, imageHeight: height, aspect: Double(aspect)) }
+        ?? ReviewBBox(x: 0, y: 0, w: 1, h: 1)
       let shown = ReviewGeometry.fitted(
         imageWidth: crop.w * width, imageHeight: crop.h * height, viewWidth: size.width, viewHeight: size.height)
       let frame = ReviewGeometry.frameRect(crop: crop, in: shown)
@@ -239,7 +373,7 @@ private struct ReviewCropView: View {
           style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
       }
       if let subject = review.subject, !(review.path + review.pathAfter).isEmpty {
-        let asked = subject.id == box.id
+        let asked = subject.id == box?.id
         let ink = asked ? WatchPalette.palette.primary : WatchPalette.palette.onPicture
         context.withCGContext { cgContext in
           ReviewPathDrawing.draw(
@@ -247,15 +381,17 @@ private struct ReviewCropView: View {
             context: cgContext)
         }
       }
-      for other in review.boxes where other.id != box.id {
+      for other in review.boxes where other.id != box?.id {
         context.stroke(
           Path(Self.rect(ReviewGeometry.viewRect(of: other.bbox, in: frame))), with: .color(WatchPalette.onPicture), lineWidth: 1.5)
       }
       // Last, so nothing covers the object that is being asked about.
-      context.stroke(
-        Path(Self.rect(ReviewGeometry.viewRect(of: box.bbox, in: frame))), with: .color(WatchPalette.primary), lineWidth: 2.5)
+      if let box {
+        context.stroke(
+          Path(Self.rect(ReviewGeometry.viewRect(of: box.bbox, in: frame))), with: .color(WatchPalette.primary), lineWidth: 2.5)
+      }
     }
-    .aspectRatio(Self.aspect, contentMode: .fit)
+    .aspectRatio(aspect, contentMode: .fit)
     .frame(maxWidth: .infinity)
     .background(WatchPalette.surface)
     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))

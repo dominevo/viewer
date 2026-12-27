@@ -60,12 +60,16 @@ public enum ReviewClient {
     return request
   }
 
-  public static func submitRequest(path: String, answers: [ReviewAnswerChoice], credentials: ApiCredentials) -> URLRequest? {
-    guard !answers.isEmpty, let segments = ReviewGrant.segments(of: path),
+  public static func submitRequest(
+    path: String, answers: [ReviewAnswerChoice], count: ReviewCountAnswer? = nil, credentials: ApiCredentials
+  ) -> URLRequest? {
+    guard !answers.isEmpty || count != nil, let segments = ReviewGrant.segments(of: path),
       var request = HubRoute.request(
         .pipelineAnalytics, segments: segments, method: "POST", credentials: credentials, timeout: timeout)
     else { return nil }
-    let body: [String: Any] = ["answers": answers.map(wire)]
+    var body: [String: Any] = [:]
+    if !answers.isEmpty { body["answers"] = answers.map(wire) }
+    if let count { body["count"] = wire(count) }
     guard let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]) else { return nil }
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = data
@@ -78,6 +82,13 @@ public enum ReviewClient {
     if answer.boxOff { entry["boxOff"] = true }
     if answer.untouched { entry["untouched"] = true }
     return entry
+  }
+
+  private static func wire(_ count: ReviewCountAnswer) -> [String: Any] {
+    switch count {
+    case .right: return ["right": true]
+    case .wrong(let actual): return ["right": false, "actual": actual]
+    }
   }
 
   // MARK: reading an answer
@@ -102,7 +113,7 @@ public enum ReviewClient {
 
   public static func outcome(from result: Swift.Result<Data, LoadFailure>) -> ReviewSendOutcome {
     switch result {
-    case .success(let body): return parseResults(body).map(ReviewSendOutcome.results) ?? .notSent
+    case .success(let body): return parseResults(body).map { .results($0, count: parseCount(body)) } ?? .notSent
     case .failure(.unauthorized): return .credentialRefused
     case .failure(.gone), .failure(.refused): return .unavailable
     // Never sent again on its own; the panel says the answers were not saved and stays usable.
@@ -163,11 +174,11 @@ public enum ReviewClient {
   }
 
   public static func submit(
-    path: String, answers: [ReviewAnswerChoice], credentials: ApiCredentials, transport: CameraControls.Transport,
+    path: String, answers: [ReviewAnswerChoice], count: ReviewCountAnswer? = nil, credentials: ApiCredentials, transport: CameraControls.Transport,
     onCredentialRefused: CredentialRefusedHandler? = nil, completion: @escaping (ReviewSendOutcome) -> Void
   ) {
     send(
-      submitRequest(path: path, answers: answers, credentials: credentials), path: path, credentials: credentials,
+      submitRequest(path: path, answers: answers, count: count, credentials: credentials), path: path, credentials: credentials,
       transport: transport, onCredentialRefused: onCredentialRefused
     ) { completion(outcome(from: $0)) }
   }
@@ -188,6 +199,11 @@ public enum ReviewClient {
       default: return nil
       }
     }
+  }
+
+  /// What a POST answer says about the count, when one was sent.
+  static func parseCount(_ body: Data) -> ReviewCountResult? {
+    ((try? JSONSerialization.jsonObject(with: body)) as? [String: Any]).flatMap { ReviewCountDecoder.result($0["count"]) }
   }
 
   private static func text(_ raw: Any?) -> String? {

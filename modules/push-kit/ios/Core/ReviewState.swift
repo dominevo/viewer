@@ -47,7 +47,8 @@ public struct ReviewResultEntry: Equatable {
 
 /// How a send ended.
 public enum ReviewSendOutcome: Equatable {
-  case results([ReviewResultEntry])
+  /// `count` is nil when none was sent, and when the reply does not say.
+  case results([ReviewResultEntry], count: ReviewCountResult? = nil)
   /// The request did not reach the hub or came back unreadable: nothing is known to be saved; a repeat is safe.
   case notSent
   /// The hub would not take this request (400 / 413): nothing was saved, the set is still there and the panel stays usable.
@@ -81,9 +82,16 @@ public struct ReviewState: Equatable {
   /// somebody else answered otherwise was not saved, and says so before anything closes.
   public private(set) var fullySaved = false
   private var inFlight: [ReviewAnswerChoice] = []
+  /// The question about the count (`ReviewCount`), empty in a review without one.
+  var countProgress = ReviewCountProgress()
+  private var countInFlight: ReviewCountAnswer?
+  /// The last send carried the count.
+  private(set) var sentCount = false
 
   public init(review: ReviewSet) {
     self.review = review
+    // The count is asked first: no object is open until it is tapped.
+    guard review.count == nil else { return }
     self.selectedBoxID = review.subject?.id ?? review.boxes.first { $0.answered == nil }?.id ?? review.boxes.first?.id
   }
 
@@ -135,15 +143,32 @@ public struct ReviewState: Equatable {
 
   private func isOpen(_ box: ReviewBox) -> Bool { !sending && ended == nil && !isAnswered(box.id) }
 
-  public var canSend: Bool { !sending && ended == nil && !sendable.isEmpty }
+  /// What the Send button sends. With a number that is the number and the corrections, never the objects nobody corrected.
+  private var pending: (answers: [ReviewAnswerChoice], count: ReviewCountAnswer?) {
+    guard asksCount, countProgress.draft != nil else { return (sendable, nil) }
+    guard let count = countProgress.answer else { return ([], nil) }
+    return (count == .right ? [] : sendable.filter(\.isCorrection), count)
+  }
+
+  public var canSend: Bool { !sending && ended == nil && (pending.count != nil || !pending.answers.isEmpty) }
+
+  /// An object of a count that will be sent as something else than it is.
+  func isCorrected(_ boxID: String) -> Bool { review.count != nil && sendable.contains { $0.boxID == boxID && $0.isCorrection } }
+
+  func with(_ progress: ReviewCountProgress) -> ReviewState {
+    var next = self
+    next.countProgress = progress
+    return next
+  }
 
   // MARK: changes
 
   /// A tap on a box of the picture, or on its cell.
   public func selecting(_ boxID: String) -> ReviewState {
-    guard review.box(id: boxID) != nil else { return self }
+    guard review.box(id: boxID) != nil, showsObjects else { return self }
     var next = self
-    next.selectedBoxID = boxID
+    // Under a count no object has to be open: a second tap folds its labels.
+    next.selectedBoxID = review.count != nil && selectedBoxID == boxID ? nil : boxID
     return next
   }
 
@@ -179,12 +204,17 @@ public struct ReviewState: Equatable {
   }
 
   /// The tap on an answer in the panel: it is chosen, and the next object nobody judged yet is selected, in order and round to
-  /// the start. An answer taken back stays, and so does the last one: Send is what is next.
+  /// the start. An answer taken back stays, and so does the last one: Send is what is next. Under a count the labels fold instead.
   public func answeringOnScreen(_ answerID: String) -> ReviewState {
     let chosen = choosing(answerID)
     guard chosen != self, let id = selectedBoxID, chosen.choices[id] != nil,
       let index = review.boxes.firstIndex(where: { $0.id == id })
     else { return chosen }
+    if review.count != nil {
+      var folded = chosen
+      folded.selectedBoxID = nil
+      return folded
+    }
     let waiting = (review.boxes[(index + 1)...] + review.boxes[..<index]).first { chosen.choices[$0.id] == nil && !chosen.isAnswered($0.id) }
     return waiting.map { chosen.selecting($0.id) } ?? chosen
   }
@@ -205,18 +235,22 @@ public struct ReviewState: Equatable {
 
   /// Starts a send: the answers to POST with the state that says so. nil when one is already running or nothing can go,
   /// which is what keeps a double tap from sending twice.
-  public func beginningSend() -> (state: ReviewState, answers: [ReviewAnswerChoice])? {
+  public func beginningSend() -> (state: ReviewState, answers: [ReviewAnswerChoice], count: ReviewCountAnswer?)? {
     guard canSend else { return nil }
-    return starting(sendable)
+    let (answers, count) = pending
+    return (starting(answers, count: count), answers, count)
   }
 
-  private func starting(_ answers: [ReviewAnswerChoice]) -> (state: ReviewState, answers: [ReviewAnswerChoice]) {
+  private func starting(_ answers: [ReviewAnswerChoice], count: ReviewCountAnswer? = nil) -> ReviewState {
     var next = self
     next.sending = true
     next.notSent = false
     next.fullySaved = false
     next.inFlight = answers
-    return (next, answers)
+    next.countInFlight = count
+    next.sentCount = count != nil
+    if count != nil { next.countProgress.trouble = nil }
+    return next
   }
 
   /// One tap that sends (the watch): the answer replaces every choice still held, so only the box on screen goes, and the
@@ -228,7 +262,8 @@ public struct ReviewState: Equatable {
     var next = self
     next.choices = [box.id: answerID]
     next.dropRefusal(of: box)
-    return next.starting([ReviewAnswerChoice(boxID: box.id, answerID: answerID)])
+    let answers = [ReviewAnswerChoice(boxID: box.id, answerID: answerID)]
+    return (next.starting(answers), answers)
   }
 
   public func finishing(_ outcome: ReviewSendOutcome) -> ReviewState {
@@ -236,12 +271,17 @@ public struct ReviewState: Equatable {
     var next = self
     next.sending = false
     switch outcome {
+    case .notSent where countInFlight != nil: next.countProgress = countProgress.receiving(nil)
     case .notSent: next.notSent = true
     case .unavailable: next.ended = .expired
     case .credentialRefused: next.ended = .credentialRefused
     // Every box that was sent says it was not saved, in the words a box the hub refused already uses; the choices stay.
-    case .refused: for sent in inFlight { next.results[sent.boxID] = .refused(text: nil) }
-    case .results(let entries):
+    case .refused:
+      for sent in inFlight { next.results[sent.boxID] = .refused(text: nil) }
+      if countInFlight != nil {
+        next.countProgress = countProgress.receiving(.refused(reason: nil, text: ReviewText.text(.refused)))
+      }
+    case .results(let entries, let count):
       for sent in inFlight {
         switch entries.first(where: { $0.boxID == sent.boxID })?.result {
         case .saved?: next.results[sent.boxID] = .saved(answerID: sent.answerID, boxOff: sent.boxOff); next.choices[sent.boxID] = nil
@@ -251,9 +291,15 @@ public struct ReviewState: Equatable {
         case nil: next.results[sent.boxID] = .refused(text: nil)
         }
       }
-      next.fullySaved = !inFlight.isEmpty && inFlight.allSatisfy(next.stands)
+      if countInFlight != nil {
+        next.countProgress = countProgress.receiving(count)
+        if case .refused(reason: "expired", _)? = count { next.ended = .expired }
+      }
+      next.fullySaved =
+        !(inFlight.isEmpty && countInFlight == nil) && inFlight.allSatisfy(next.stands) && (countInFlight == nil || next.countStanding()?.isOwn == true)
     }
     next.inFlight = []
+    next.countInFlight = nil
     return next
   }
 
