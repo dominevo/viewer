@@ -15,12 +15,12 @@ import { systemDesignOf, systemDraftsOf } from './system/system-widget.js'
 export type NativeDesignWriter = (json: string, hubKey: string | null) => Promise<void>
 
 /** The JSON native decodes: the valid designs of the hub's `raw` value, then the system widgets this build can draw. */
-export function widgetDesignsJson(raw: unknown, system?: unknown): string {
+export function widgetDesignsJson(raw: unknown, system: unknown): string {
   return JSON.stringify({ designs: [...validDesigns(raw).designs, ...systemDraftsOf(system).map(systemDesignOf)] })
 }
 
 /** Write both lists for `hubKey` (`null`: the legacy slot); resolves false when native refused. */
-export async function writeWidgetDesignsToNative(raw: unknown, hubKey: string | null, write: NativeDesignWriter, system?: unknown): Promise<boolean> {
+export async function writeWidgetDesignsToNative(raw: unknown, hubKey: string | null, write: NativeDesignWriter, system: unknown): Promise<boolean> {
   const left = (Array.isArray(system) ? system.length : 0) - systemDraftsOf(system).length
   if (left > 0) log.warn('app', 'system widgets this build cannot draw were left out', { dropped: left })
   try {

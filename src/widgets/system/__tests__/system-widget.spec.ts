@@ -92,7 +92,7 @@ describe('saving', () => {
 describe('the hand-off to native', () => {
   it('adds the system widgets after the designs, and leaves the designs as they are without any', () => {
     expect(JSON.parse(widgetDesignsJson([], [systemDesignOf(draft), { id: 'x' }]))).toEqual({ designs: [systemDesignOf(draft)] })
-    expect(widgetDesignsJson([])).toBe(widgetDesignsJson([], []))
+    expect(JSON.parse(widgetDesignsJson([], []))).toEqual({ designs: [] })
     expect(systemDraftsOf('no list')).toEqual([])
   })
 })

@@ -33,8 +33,12 @@ export type SampleBlock =
 
 export interface HomeSample {
   readonly icon: IconKey
+  /** The colour of the icon in the title: a device list has its own, the others are grey. */
+  readonly iconTone: SampleTone
   readonly title: string
   readonly total?: string
+  /** Small grey text where the total would be: how many are on. */
+  readonly note?: string
   readonly tone: SampleTone
   readonly blocks: readonly SampleBlock[]
 }
@@ -43,6 +47,7 @@ export interface AccessorySample {
   readonly icon: IconKey
   /** The circle and the corner. */
   readonly short: string
+  readonly tone: SampleTone
   /** The rectangle, the first line in bold; the inline line is the first two in one. */
   readonly lines: readonly string[]
 }
@@ -57,12 +62,13 @@ const STORAGE = 0.91
 const nameOf = (t: Translate, index: number): string => t(`v2.widgets.system.sample.${NAMES[index] ?? NAMES[0]}`)
 const daysOf = (t: Translate, count: number): string => t(`${W}.days`, { count })
 
+/** Red is for the hub's word `critical` only; none of the examples is. */
 function deviceRows(view: SystemView, t: Translate, count: number): readonly SampleRow[] {
   return NAMES.slice(0, count).map((_, index): SampleRow => {
     const name = nameOf(t, index)
     if (view === 'offline') return { name, value: daysOf(t, DAYS[index] ?? 1), tone: 'danger' }
-    if (view === 'consumables') return { name, value: index < 2 ? t(`${W}.word.replace`) : `${String(CHARGES[index] ?? 0)}%`, tone: index < 2 ? 'danger' : 'warning' }
-    return { name, value: `${String(CHARGES[index] ?? 0)}%`, tone: index < 2 ? 'danger' : 'warning' }
+    if (view === 'consumables') return { name, value: index < 2 ? t(`${W}.word.replace`) : `${String(CHARGES[index] ?? 0)}%`, tone: 'warning' }
+    return { name, value: `${String(CHARGES[index] ?? 0)}%`, tone: 'warning' }
   })
 }
 
@@ -72,7 +78,7 @@ function summaryTiles(t: Translate): readonly SampleTile[] {
     { icon: 'droplet', label: t(`${W}.consumables`), value: '3', tone: 'warning' },
     { icon: 'wifi-off', label: t(`${W}.offline`), value: '2', tone: 'danger' },
     { icon: 'server-off', label: t(`${W}.nodesDown`), value: '1', tone: 'danger' },
-    { icon: 'download', label: t(`${W}.updates`), value: '0', tone: 'muted' },
+    { icon: 'download', label: t(`${W}.updates`), value: '0', tone: 'success' },
     { icon: 'hard-drive', label: t(`${W}.storage`), value: '91%', tone: 'warning' },
   ]
 }
@@ -87,7 +93,7 @@ function clusterRows(t: Translate): readonly SampleRow[] {
 }
 
 function cameraRows(t: Translate): readonly SampleRow[] {
-  return NAMES.map((_, index): SampleRow => (index === 2 ? { name: nameOf(t, index), value: t(`${W}.stopped`), tone: 'danger' } : { name: nameOf(t, index), value: daysOf(t, KEPT[index] ?? 14), tone: 'text' }))
+  return NAMES.map((_, index): SampleRow => (index === 2 ? { name: nameOf(t, index), value: t(`${W}.stopped`), tone: 'danger' } : { name: nameOf(t, index), value: daysOf(t, KEPT[index] ?? 14), tone: 'muted' }))
 }
 
 function homeBlocks(view: SystemView, family: SystemFamily, t: Translate): readonly SampleBlock[] {
@@ -119,17 +125,21 @@ const TOTALS: Readonly<Partial<Record<SystemView, { readonly total: string; read
   offline: { total: '7', tone: 'danger' },
   cluster: { total: '3/4', tone: 'danger' },
   recordings: { total: '6/7', tone: 'warning' },
+  storage: { total: '91%', tone: 'warning' },
 }
 
 /** A Home Screen format. */
 export function homeSample(view: SystemView, family: SystemFamily, t: Translate): HomeSample {
   const total = TOTALS[view]
-  const headline = family === 'small' && (view === 'cluster' || view === 'recordings')
+  const devices = view === 'batteries' || view === 'consumables' || view === 'offline'
   return {
     icon: SYSTEM_ICONS[view],
+    iconTone: devices ? (total?.tone ?? 'muted') : 'muted',
     title: t(`${W}.${view}`),
     tone: total?.tone ?? 'text',
-    ...(total === undefined || headline ? {} : { total: total.total }),
+    ...(devices && total !== undefined ? { total: total.total } : {}),
+    ...(family !== 'small' && view === 'cluster' ? { note: t(`${W}.nodesOnOf`, { count: 3, total: 4 }) } : {}),
+    ...(family !== 'small' && view === 'recordings' ? { note: t(`${W}.camerasRecordOf`, { count: 6, total: 7 }) } : {}),
     blocks: homeBlocks(view, family, t),
   }
 }
@@ -138,16 +148,17 @@ export function homeSample(view: SystemView, family: SystemFamily, t: Translate)
 export function accessorySample(view: SystemView, t: Translate): AccessorySample {
   const icon = SYSTEM_ICONS[view]
   const title = t(`${W}.${view}`)
+  const tone = TOTALS[view]?.tone ?? 'text'
   switch (view) {
     case 'cluster':
-      return { icon: 'server', short: '3/4', lines: [`${title} 3/4`, `${nameOf(t, 2)} ${t(`${W}.off`)}`] }
+      return { icon: 'server', short: '3/4', tone, lines: [`${title} 3/4`, `${nameOf(t, 2)} ${t(`${W}.off`)}`] }
     case 'recordings':
-      return { icon, short: '6/7', lines: [t(`${W}.camerasRecordOf`, { count: 6, total: 7 }), `${nameOf(t, 2)} ${t(`${W}.stopped`)}`] }
+      return { icon, short: '6/7', tone, lines: [t(`${W}.camerasRecordOf`, { count: 6, total: 7 }), `${nameOf(t, 2)} ${t(`${W}.stopped`)}`] }
     case 'summary':
-      return { icon, short: '', lines: [title, t(`${W}.line.nodesDownOne`), t(`${W}.line.batteriesMany`, { count: 7 })] }
+      return { icon, short: '', tone, lines: [title, t(`${W}.line.nodesDownOne`), t(`${W}.line.batteriesMany`, { count: 7 })] }
     case 'storage':
-      return { icon, short: '91%', lines: [title] }
+      return { icon, short: '91%', tone, lines: [title] }
     default:
-      return { icon, short: '7', lines: [`${title} 7`, ...deviceRows(view, t, 2).map((row) => `${row.name} ${row.value}`)] }
+      return { icon, short: '7', tone, lines: [`${title} 7`, ...deviceRows(view, t, 2).map((row) => `${row.name} ${row.value}`)] }
   }
 }

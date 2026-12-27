@@ -31,7 +31,7 @@ import { LockCalendarSection } from '../lock-calendar/LockCalendarSection.js'
 import { CreateFlow } from './create/CreateFlow.js'
 import { WatchDesignsRow } from './WatchDesignsRow.js'
 import { SystemFlow } from '../system/SystemFlow.js'
-import { SYSTEM_ICONS, planSystemSave, systemCopyOf, systemDraftsOf, type SystemDraft } from '../system/system-widget.js'
+import { SYSTEM_ICONS, planSystemSave, systemCopyOf, systemDraftsOf, refusedSystemsOf, type SystemDraft } from '../system/system-widget.js'
 import { WIDGET_PLACES, type WidgetPlace } from './create-flow.js'
 import {
   copyOf,
@@ -90,14 +90,16 @@ export function WidgetsPage(): React.JSX.Element {
   const [lockCalendarOpen, setLockCalendarOpen] = useState(false)
   const [gridPresetsOpen, setGridPresetsOpen] = useState(false)
   const hubKey = useServerScopeStore((s) => s.serverId)
-  const ready = listReadyToWrite(raw, syncStatus, hubKey)
+  // Two lists: until both are known the page says neither "no widgets" nor how many there are.
+  const ready = listReadyToWrite(raw, syncStatus, hubKey) && listReadyToWrite(systemRaw, syncStatus, hubKey)
   // The hub answered with a failure and nothing is cached: say so instead of loading forever.
   const offline = !ready && syncStatus.state === 'error'
   const entries = entriesOf(raw)
   const refused = refusedOf(raw)
   const systems = systemDraftsOf(systemRaw)
+  const refusedSystems = refusedSystemsOf(systemRaw)
   // The limit counts what the page lists: a design it cannot draw is listed too, so it can be deleted.
-  const listed = entries.length + refused.length + systems.length
+  const listed = entries.length + refused.length + systems.length + refusedSystems.length
   const full = listed >= WIDGET_DESIGNS_MAX
   const ids = [...designIdsOf(raw), ...designIdsOf(systemRaw)]
   const names = [...entries.map((entry) => entry.draft.name), ...systems.map((draft) => draft.name)]
@@ -175,7 +177,7 @@ export function WidgetsPage(): React.JSX.Element {
             <PlaceSection key={place} place={place} entries={entries.filter((entry) => entry.draft.place === place)} onOpen={(draft) => setEditing({ draft, existing: true })} systems={systems.filter((draft) => draft.place === place)} onOpenSystem={(draft) => setEditingSystem({ draft, copy: false })} />
           ))}
           {entries.some((entry) => entry.draft.place === 'watch') || systems.some((draft) => draft.place === 'watch') ? <WatchDesignsRow /> : null}
-          <RefusedSection refused={refused} />
+          <RefusedSection refused={refused} systems={refusedSystems} />
           <View style={styles.create}>
             <Button label={t('v2.widgets.list.create')} onPress={create} disabled={full || !ready} testID="widgets-create" />
             {full ? (
@@ -183,6 +185,11 @@ export function WidgetsPage(): React.JSX.Element {
                 {t('v2.widgets.list.full', { max: WIDGET_DESIGNS_MAX })}
               </Text>
             ) : null}
+            {ready ? null : (
+              <Text style={[styles.note, { color: colors.foregroundMuted }]} testID="widgets-not-ready-note">
+                {offline ? t('v2.widgets.list.offlineBody') : t('v2.widgets.list.notReadyBody')}
+              </Text>
+            )}
           </View>
         </>
       )}
@@ -248,24 +255,33 @@ function PlaceSection({
   )
 }
 
-function RefusedSection({ refused }: { readonly refused: readonly RefusedDesign[] }): React.JSX.Element | null {
+/** Which list an entry is deleted from, and what is said of it. */
+interface RefusedRow {
+  readonly design: RefusedDesign
+  readonly system: boolean
+}
+
+function RefusedSection({ refused, systems }: { readonly refused: readonly RefusedDesign[]; readonly systems: readonly RefusedDesign[] }): React.JSX.Element | null {
   const { t } = useTranslation()
   const confirm = useConfirm()
-  if (refused.length === 0) return null
-  const remove = async (design: RefusedDesign): Promise<void> => {
+  const rows: readonly RefusedRow[] = [...refused.map((design) => ({ design, system: false })), ...systems.map((design) => ({ design, system: true }))]
+  if (rows.length === 0) return null
+  const remove = async ({ design, system }: RefusedRow): Promise<void> => {
     const name = design.name.trim() === '' ? t('v2.widgets.unnamed') : design.name.trim()
     const yes = await confirm({ title: t('v2.widgets.deleteTitle', { name }), message: t('v2.widgets.deleteMessage'), confirmLabel: t('v2.widgets.delete'), destructive: true })
-    if (yes) useWidgetDesignsStore.getState().setDesigns(listWithout(useWidgetDesignsStore.getState().raw, design.id))
+    if (!yes) return
+    const store = (system ? useSystemWidgetsStore : useWidgetDesignsStore).getState()
+    store.setDesigns(listWithout(store.raw, design.id))
   }
   return (
-    <Section title={t('v2.widgets.create.refused.title')} testID="widgets-refused">
-      {refused.map((design, index) => (
+    <Section title={t(systems.length > 0 ? 'v2.widgets.create.refused.anyTitle' : 'v2.widgets.create.refused.title')} testID="widgets-refused">
+      {rows.map(({ design, system }, index) => (
         <Row
-          key={design.id}
+          key={`${system ? 'system' : 'design'}-${design.id}`}
           label={design.name.trim() === '' ? t('v2.widgets.unnamed') : design.name}
-          description={t('v2.widgets.create.refused.note')}
-          right={<Button kind="danger" label={t('v2.widgets.delete')} onPress={() => void remove(design)} testID={`widget-refused-delete-${design.id}`} />}
-          last={index === refused.length - 1}
+          description={t(system ? 'v2.widgets.create.refused.systemNote' : 'v2.widgets.create.refused.note')}
+          right={<Button kind="danger" label={t('v2.widgets.delete')} onPress={() => void remove({ design, system })} testID={`widget-refused-delete-${design.id}`} />}
+          last={index === rows.length - 1}
           testID={`widget-refused-${design.id}`}
         />
       ))}

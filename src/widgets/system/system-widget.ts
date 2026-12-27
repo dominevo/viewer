@@ -116,6 +116,21 @@ export function systemDraftsOf(raw: unknown): readonly SystemDraft[] {
   })
 }
 
+/** An entry this build cannot draw (a newer app made it, or its slot cannot show it): listed so that it can be deleted. */
+export interface RefusedSystemWidget {
+  readonly id: string
+  readonly name: string
+}
+
+export function refusedSystemsOf(raw: unknown): readonly RefusedSystemWidget[] {
+  const list: readonly unknown[] = Array.isArray(raw) ? raw : []
+  return list.flatMap((entry) =>
+    isRecord(entry) && typeof entry.id === 'string' && entry.id !== '' && systemDraftFromRaw(entry) === null
+      ? [{ id: entry.id, name: typeof entry.name === 'string' ? entry.name : '' }]
+      : [],
+  )
+}
+
 /** A copy to make for another slot, with a name of its own. */
 export function systemCopyOf(draft: SystemDraft, id: string, taken: readonly string[]): SystemDraft {
   return { ...draft, id, name: copyName(draft.name, taken) }

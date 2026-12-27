@@ -13,7 +13,6 @@ import { previewSize } from '../designer/WidgetFamilyPreview.js'
 import { accessorySample, homeSample, type SampleBlock, type SampleRow, type SampleTone } from './system-sample.js'
 import type { SystemFamily, SystemView } from './system-widget.js'
 
-const LARGE = { width: 329, height: 345 } as const
 /** The most a format is drawn tall in the pinned stage. */
 const TALLEST: Readonly<Record<'large' | 'other', number>> = { large: 176, other: 132 }
 /** The room of a look before the stage has measured itself. */
@@ -58,7 +57,7 @@ function Block({ block, sectioned, ink }: { readonly block: SampleBlock; readonl
         </View>
       )
     case 'section':
-      return <View style={styles.section}><Head icon={block.icon} title={block.title} total={block.total} tone={block.tone} ink={ink} /></View>
+      return <View style={styles.section}><Head icon={block.icon} iconTone={block.tone} title={block.title} total={block.total} tone={block.tone} ink={ink} /></View>
     case 'tiles':
       return (
         <View style={styles.tiles}>
@@ -66,7 +65,7 @@ function Block({ block, sectioned, ink }: { readonly block: SampleBlock; readonl
             <View key={tile.icon} style={[styles.tile, block.labelled ? styles.third : styles.halfTile]}>
               <View style={styles.tileValue}>
                 <CatalogIcon iconKey={tile.icon} size={ICON.sm} color={ink[tile.tone]} />
-                <Text style={[styles.number, { color: tile.tone === 'muted' ? ink.muted : ink.text }]}>{tile.value}</Text>
+                <Text style={[styles.number, { color: ink[tile.tone] }]}>{tile.value}</Text>
               </View>
               {block.labelled ? <Text numberOfLines={1} style={[styles.label, { color: ink.muted }]}>{tile.label}</Text> : null}
             </View>
@@ -92,17 +91,20 @@ function Block({ block, sectioned, ink }: { readonly block: SampleBlock; readonl
 
 interface HeadProps {
   readonly icon: string
+  readonly iconTone: SampleTone
   readonly title: string
   readonly total?: string
+  readonly note?: string
   readonly tone: SampleTone
   readonly ink: Ink
 }
 
-function Head({ icon, title, total, tone, ink }: HeadProps): React.JSX.Element {
+function Head({ icon, iconTone, title, total, note, tone, ink }: HeadProps): React.JSX.Element {
   return (
     <View style={styles.head}>
-      <CatalogIcon iconKey={icon} size={ICON.sm} color={ink.muted} />
+      <CatalogIcon iconKey={icon} size={ICON.sm} color={ink[iconTone]} />
       <Text numberOfLines={1} style={[styles.title, { color: ink.text }]}>{title}</Text>
+      {note === undefined ? null : <Text numberOfLines={1} style={[styles.label, { color: ink.muted }]}>{note}</Text>}
       {total === undefined ? null : <Text style={[styles.total, { color: ink[tone] }]}>{total}</Text>}
     </View>
   )
@@ -124,7 +126,7 @@ function Face({ place, family, view, look }: FaceProps): React.JSX.Element {
     const sectioned = sample.blocks.some((block) => block.kind === 'section')
     return (
       <View style={[styles.home, { backgroundColor: colors.background, borderColor: colors.border }]}>
-        <Head icon={sample.icon} title={sample.title} {...(sample.total === undefined ? {} : { total: sample.total })} tone={sample.tone} ink={ink} />
+        <Head icon={sample.icon} iconTone={sample.iconTone} title={sample.title} {...(sample.total === undefined ? {} : { total: sample.total })} {...(sample.note === undefined ? {} : { note: sample.note })} tone={sample.tone} ink={ink} />
         {sample.blocks.map((block, index) => <Block key={`${block.kind}-${String(index)}`} block={block} sectioned={sectioned} ink={ink} />)}
       </View>
     )
@@ -147,17 +149,14 @@ function Face({ place, family, view, look }: FaceProps): React.JSX.Element {
       </View>
     )
   }
+  // The corner of a watch face writes its figure in the colour of the face, whatever it says.
+  const figure = family === 'accessoryCorner' ? ink.text : ink[sample.tone]
   return (
     <View style={[styles.circle, { backgroundColor: ink.track }]}>
       <CatalogIcon iconKey={sample.icon} size={ICON.sm} color={ink.text} />
-      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.short, { color: ink.text }]}>{sample.short}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.short, { color: figure }]}>{sample.short}</Text>
     </View>
   )
-}
-
-/** The points a format gets on the device; the inline line is as wide as its text. */
-function sizeOf(place: WidgetPlace, family: SystemFamily): { readonly width: number; readonly height: number } | undefined {
-  return family === 'large' ? LARGE : previewSize(place, family)
 }
 
 export interface SystemPreviewProps {
@@ -173,7 +172,7 @@ export function SystemPreview({ place, family, view }: SystemPreviewProps): Reac
   const [measured, setMeasured] = useState<number | null>(null)
   const looks = looksOf(place)
   const width = measured === null ? LOOK_WIDTH : (measured - SPACING.lg * (looks.length - 1)) / looks.length
-  const size = sizeOf(place, family)
+  const size = previewSize(place, family)
   const scale = size === undefined ? 1 : stageScale(size, width, family === 'large' ? TALLEST.large : TALLEST.other)
   const dark = place !== 'home'
   const caption = (look: PreviewLook): string =>
