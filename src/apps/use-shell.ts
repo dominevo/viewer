@@ -10,6 +10,8 @@ import type { AppLabel } from '@dominevo/types'
 
 import { isAdminFrame } from '../shell/admin-frame.js'
 import { effectiveAppId, isShellScreenPath, planGoApp } from './native-route.js'
+import { usePlaceSession } from './use-place-session.js'
+import { viewerHome } from './viewer-section.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { hapticTap } from '../lib/haptics.js'
 import { useShellRail } from '../hooks/use-responsive.js'
@@ -100,12 +102,13 @@ export function useShellActions(): ShellActions {
   const closeShellSheet = useAppStore((s) => s.closeShellSheet)
   const clearShellReturn = useAppStore((s) => s.clearShellReturn)
   const recordShellReturn = useAppStore((s) => s.recordShellReturn)
+  const places = usePlaceSession()
 
   const goApp = useCallback(
     (id: string): void => {
       hapticTap()
       closeShellSheet()
-      const plan = planGoApp({ catalog, target: id, storeAppId, pathname })
+      const plan = planGoApp({ catalog, target: id, storeAppId, pathname, home: viewerHome(places?.viewer().recall() ?? null) })
       if (plan === null) return
       // The route says which native app is on screen; the store holds only a framed app.
       if (plan.appId !== null) openApp({ appId: plan.appId })
@@ -116,7 +119,7 @@ export function useShellActions(): ShellActions {
       if (plan.move?.kind === 'navigate') router.navigate(plan.move.route)
       else if (plan.move?.kind === 'replace') router.replace(plan.move.route)
     },
-    [catalog, storeAppId, pathname, openApp, remember, closeShellSheet, router],
+    [catalog, storeAppId, pathname, places, openApp, remember, closeShellSheet, router],
   )
   const goShellScreen = useCallback(
     (path: ShellDestination): void => {

@@ -32,7 +32,7 @@ describe('which app is on screen follows the route', () => {
 
 describe('a tap on the Viewer from a shell page', () => {
   it.each(['/general-settings', '/account'])('%s replaces to the Viewer home', (pathname) => {
-    expect(planGoApp({ catalog, target: 'viewer', storeAppId: null, pathname })).toEqual({
+    expect(planGoApp({ catalog, target: 'viewer', storeAppId: null, pathname, home: '/cameras' })).toEqual({
       appId: null,
       move: { kind: 'replace', route: '/cameras' },
     })
@@ -41,28 +41,41 @@ describe('a tap on the Viewer from a shell page', () => {
 
 describe('a tap in the drawer', () => {
   it('Media from the tabs navigates to /media and keeps the store on the Viewer', () => {
-    expect(planGoApp({ catalog, target: 'media', storeAppId: null, pathname: '/cameras' })).toEqual({
+    expect(planGoApp({ catalog, target: 'media', storeAppId: null, pathname: '/cameras', home: '/cameras' })).toEqual({
       appId: null,
       move: { kind: 'navigate', route: '/media' },
     })
   })
   it('Media again after a back gesture navigates again (the route, not stale state, decides)', () => {
-    expect(planGoApp({ catalog, target: 'media', storeAppId: null, pathname: '/media' })).toBeNull()
-    expect(planGoApp({ catalog, target: 'media', storeAppId: null, pathname: '/cameras' })?.move?.route).toBe('/media')
+    expect(planGoApp({ catalog, target: 'media', storeAppId: null, pathname: '/media', home: '/cameras' })).toBeNull()
+    expect(planGoApp({ catalog, target: 'media', storeAppId: null, pathname: '/cameras', home: '/cameras' })?.move?.route).toBe('/media')
   })
   it('Media while already on it does not stack a duplicate', () => {
-    expect(planGoApp({ catalog, target: 'media', storeAppId: null, pathname: '/media/play/1' })).toBeNull()
+    expect(planGoApp({ catalog, target: 'media', storeAppId: null, pathname: '/media/play/1', home: '/cameras' })).toBeNull()
   })
   it('a framed app opened from Media pops Media off; the Viewer afterwards ends on the home with nothing under it', () => {
-    expect(planGoApp({ catalog, target: 'docs', storeAppId: null, pathname: '/media' })).toEqual({
+    expect(planGoApp({ catalog, target: 'docs', storeAppId: null, pathname: '/media', home: '/cameras' })).toEqual({
       appId: 'docs',
       move: { kind: 'replace', route: '/cameras' },
     })
-    expect(planGoApp({ catalog, target: 'viewer', storeAppId: 'docs', pathname: '/cameras' })).toEqual({ appId: null, move: null })
+    expect(planGoApp({ catalog, target: 'viewer', storeAppId: 'docs', pathname: '/cameras', home: '/cameras' })).toEqual({ appId: null, move: null })
   })
   it('the Viewer from Media replaces to the viewer home', () => {
-    expect(planGoApp({ catalog, target: 'viewer', storeAppId: null, pathname: '/media' })?.move).toEqual({ kind: 'replace', route: '/cameras' })
-    expect(planGoApp({ catalog, target: 'viewer', storeAppId: null, pathname: '/cameras' })).toBeNull()
+    expect(planGoApp({ catalog, target: 'viewer', storeAppId: null, pathname: '/media', home: '/cameras' })?.move).toEqual({ kind: 'replace', route: '/cameras' })
+    expect(planGoApp({ catalog, target: 'viewer', storeAppId: null, pathname: '/cameras', home: '/cameras' })).toBeNull()
+  })
+})
+
+describe('the Viewer opens on the section it was left on', () => {
+  const to = (storeAppId: string | null, pathname: string) => planGoApp({ catalog, target: 'viewer', storeAppId, pathname, home: '/events' })
+  const moved = { appId: null, move: { kind: 'replace', route: '/events' } }
+  it('from a native route, and from a framed app that left the tabs at their start', () => {
+    expect(to(null, '/media')).toEqual(moved)
+    expect(to('docs', '/cameras')).toEqual(moved)
+  })
+  it('and stays where the tabs already are', () => {
+    expect(to('docs', '/wall')).toEqual({ appId: null, move: null })
+    expect(to(null, '/cameras')).toBeNull()
   })
 })
 

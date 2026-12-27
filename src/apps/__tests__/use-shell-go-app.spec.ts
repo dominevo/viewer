@@ -9,6 +9,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { resetRouterStub, routerCalls, setTestPathname } from '../../testing/native-stubs/expo-router.js'
 import { parseAppInfos, type AppCatalog } from '../app-catalog.js'
 import { useAppStore } from '../app-store.js'
+import { placeMemory } from '../place-memory.js'
 
 const decl = (id: string, entry: Record<string, unknown>): Record<string, unknown> => ({
   addonId: `addon-${id}`,
@@ -21,6 +22,8 @@ const catalog: AppCatalog = {
     decl('media', { kind: 'native', route: '/media' }),
   ]) ?? [],
 }
+const TOKEN = `h.${Buffer.from(JSON.stringify({ userId: 'person-a' })).toString('base64')}.s`
+vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ server: { id: 'hub-a' }, sessionToken: TOKEN }) }))
 vi.mock('../../data/use-apps.js', () => ({ useAppCatalog: () => ({ catalog }) }))
 
 const { useShellActions, useShellApps } = await import('../use-shell.js')
@@ -56,5 +59,13 @@ describe('goApp for a native-route app', () => {
     act(() => result.current.goApp('viewer'))
     expect(routerCalls().map((c) => [c.kind, c.target])).toEqual([['replace', '/cameras']])
     expect(useAppStore.getState().lastApp).toBeNull()
+  })
+
+  it('the Viewer from /media returns to the section it was left on', () => {
+    placeMemory.session('hub-a', TOKEN)?.viewer().remember('/events')
+    setTestPathname('/media')
+    const { result } = renderHook(() => useShellActions())
+    act(() => result.current.goApp('viewer'))
+    expect(routerCalls().map((c) => [c.kind, c.target])).toEqual([['replace', '/events']])
   })
 })

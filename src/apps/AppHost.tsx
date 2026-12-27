@@ -6,7 +6,7 @@
  *
  * Which apps exist is the hub's answer (`apps.listApps`); nothing here names one.
  */
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native'
 import { usePathname, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -28,6 +28,7 @@ import { effectiveAppId, isOnRoute, isShellScreenPath, launchRestoreRoute } from
 import { applyServerChange } from './server-transition.js'
 import { ServerSwitchLoader } from './ServerSwitchLoader.js'
 import { usePlaceKeeper } from './use-place-session.js'
+import { useViewerSection } from './use-viewer-section.js'
 
 export function AppHost(): React.JSX.Element {
   const { colors } = useTheme()
@@ -155,6 +156,11 @@ export function AppHost(): React.JSX.Element {
     }
   }, [activeId, catalog])
 
+  // A launch that wants the Viewer is known without the hub; any other once its answer said it opens no route.
+  const [noNativeRoute, setNoNativeRoute] = useState(false)
+  const wantsViewer = hydrated && settled && carried === null && wantedOf(preference, lastApp) === null
+  useViewerSection({ noNativeApp: noNativeRoute || wantsViewer, covered: !settled || activeId !== null })
+
   // The wanted native-route app opens its route ONCE, when an ANSWERED list holds it — also when the
   // answer came after the launch cover gave up. A route the user already moved to is never overridden.
   useEffect(() => {
@@ -164,7 +170,10 @@ export function AppHost(): React.JSX.Element {
       ? null
       : (wantedNative.current ?? (carried === null ? resolveLaunchApp(preference, lastApp, catalog) : null))
     const route = launchRestoreRoute({ catalog, wanted, pathname, initialPathname: initialPathname.current })
-    if (route === null) return
+    if (route === null) {
+      setNoNativeRoute(true)
+      return
+    }
     pendingRoute.current = route
     router.replace(route)
   }, [hydrated, settled, catalog, carried, preference, lastApp, pathname, router])

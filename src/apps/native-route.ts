@@ -66,14 +66,16 @@ export interface GoAppInput {
   readonly target: string
   readonly storeAppId: AppId
   readonly pathname: string
+  /** The section the Viewer was left on (`viewer-section.ts`). */
+  readonly home: string
 }
 
 /**
  * What a tap on an app in the drawer does. `null` is "already there".
  * A native app: show its route, clear any framed app. A framed app: frame it, and pop off any
- * native route so it does not stay underneath. The Viewer: clear the frame and leave a native route.
+ * native route so it does not stay underneath. The Viewer: clear the frame, leave a native route, and be on its last section.
  */
-export function planGoApp({ catalog, target, storeAppId, pathname }: GoAppInput): GoAppPlan | null {
+export function planGoApp({ catalog, target, storeAppId, pathname, home }: GoAppInput): GoAppPlan | null {
   const info = findApp(catalog, target)
   if (info === null) return null
   // A shell page (General settings, Account) is not the Viewer's home either: a tap on the Viewer leaves it.
@@ -85,7 +87,9 @@ export function planGoApp({ catalog, target, storeAppId, pathname }: GoAppInput)
   }
   if (hostedAppOf(catalog)?.app.id === target) {
     if (storeAppId === null && !onNative) return null
-    return { appId: null, move: onNative ? { kind: 'replace', route: VIEWER_HOME_ROUTE } : null }
+    // Under a framed app that replaced a native route, or opened at launch, the tabs still are at their start.
+    const atStart = pathOnly(pathname) === VIEWER_HOME_ROUTE && home !== VIEWER_HOME_ROUTE
+    return { appId: null, move: onNative || atStart ? { kind: 'replace', route: home } : null }
   }
   // Over a shell page the framed app's own tile closes the page and reveals the app (planning#1267).
   if (storeAppId === target) return isShellScreenPath(pathname) ? { appId: target, move: { kind: 'replace', route: VIEWER_HOME_ROUTE } } : null
