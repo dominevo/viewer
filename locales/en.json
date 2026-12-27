@@ -2248,6 +2248,7 @@
         "to": "Window end",
         "capacity": "Capacity",
         "op": "Occupied / free",
+        "occupancySummary": "Occupancy summary",
         "sounds": "Sounds heard",
         "hitPercent": "Share of the window",
         "db": "Peak level (dBFS)",

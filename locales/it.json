@@ -2248,6 +2248,7 @@
         "to": "Fine finestra",
         "capacity": "Capienza",
         "op": "Occupato / libero",
+        "occupancySummary": "Riepilogo occupazione",
         "sounds": "Suoni rilevati",
         "hitPercent": "Percentuale della finestra",
         "db": "Livello di picco (dBFS)",
