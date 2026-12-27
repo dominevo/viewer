@@ -13,7 +13,7 @@ import { secureKvStore } from './kv-secure-storage.js'
 import { identityProbeDeps, verifyServerCandidates } from '../connection/server-reachability.js'
 import { renewAcrossCandidates } from '../auth/renew-across-candidates.js'
 import { log } from '../lib/logger.js'
-import { clearHubSession } from '../auth/hub-session-exchange.js'
+import { servesThisPage, signOutBrowser } from '../auth/browser-sign-out.js'
 import {
   endpointsToCandidates,
   isIpv6Url,
@@ -43,7 +43,7 @@ import { usePersonClient } from './use-person-client.js'
 import { freshenStoredSession, planStoredSession } from '../auth/freshen-session.js'
 import { useAppStore } from '../apps/app-store.js'
 import { discardPendingDeepLink } from '../navigation/pending-deep-link.js'
-import { logoutFromHub, type LogoutOutcome } from '../auth/hub-logout.js'
+import { logoutFromHub, logoutWithin, type LogoutOutcome } from '../auth/hub-logout.js'
 import type { RenewOutcome } from '../auth/refresh-session.js'
 import type { SessionRenewer } from '../auth/session-renewer.js'
 import { PER_SESSION_QUERY_PREFIXES, sessionIdentity } from './session-key.js'
@@ -450,12 +450,14 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
     async (targetId: string) => {
       const wasActive = targetId === serverId
       const target = (await store.getServers()).find((s) => s.id === targetId)
+      // As the person sees it now: removing an entry he already signed out of ends no other session in this browser.
+      const signedIn = (await store.getToken(targetId)) !== null
       // Push and device at that hub, and its key slot on the phone, BEFORE the sign-out below ends the session the
       // revoke is authorised by (and a retry holds aside).
       if (wasActive) await flushAccountEdits()
       if (target !== undefined) await revokePushForRemovedHub(targetId)
       if (target !== undefined) await stopPositionReports(targetId)
-      if (target !== undefined) await endSessionOnHub(store, target, false, LOGOUT_WAIT_MS)
+      if (target !== undefined && signedIn) await signOutOnHub(store, target, false)
       // A removed hub leaves no live credential behind: revoke if reachable, forget either way.
       if (target !== undefined) await forgetDeviceForServer(store, target)
       // While the hub is still saved: an app that dies here must not keep reporting for a hub nobody sees any more.
@@ -488,28 +490,8 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
     await flushAccountEdits()
     if (server !== null) await stopPositionReports(server.id)
     // The hub first: once the tokens are dropped here nothing can end it.
-    const ended = server === null ? 'done' : await endSessionOnHub(store, server, everywhere, everywhere ? null : LOGOUT_WAIT_MS)
+    const ended = server === null ? 'done' : await signOutOnHub(store, server, everywhere)
     if (everywhere && ended !== 'done') return ended
-    // Hub-served web shares the browser session with the admin-ui (the boot
-    // bootstrap auto-provisions from the hub cookie). Signing out must be a
-    // SINGLE logout: clear that shared cookie too, or the next boot silently
-    // re-logs in and this button is a no-op. Best-effort — never blocks the
-    // local sign-out.
-    const sameOrigin = (a: string, b: string): boolean => {
-      try {
-        return new URL(a).origin === new URL(b).origin
-      } catch {
-        return false
-      }
-    }
-    if (
-      Platform.OS === 'web' &&
-      server !== null &&
-      typeof window !== 'undefined' &&
-      sameOrigin(server.serverUrl, window.location.origin)
-    ) {
-      await clearHubSession(window.location.origin)
-    }
     if (server !== null) {
       await renewer.forget(server.id)
       await notePersonLeaving(server.id, await store.getToken(server.id))
@@ -597,7 +579,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       if (target === undefined) return 'done'
       const everywhere = options?.everywhere === true
       await stopPositionReports(targetId)
-      const ended = await endSessionOnHub(store, target, everywhere, everywhere ? null : LOGOUT_WAIT_MS)
+      const ended = await signOutOnHub(store, target, everywhere)
       // "Everywhere" signs out here only when the hub did, as for the active server.
       if (everywhere && ended !== 'done') return ended
       await renewer.forget(targetId)
@@ -950,17 +932,31 @@ async function endSessionOnHub(
       : {}),
   })
   if (waitMs === null) return ending
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<LogoutOutcome>((resolve) => {
-    timer = setTimeout(() => resolve('failed'), waitMs)
-  })
-  try {
-    const outcome = await Promise.race([ending, timeout])
-    if (outcome !== 'done') log.warn('server-store', 'Hub sign-out did not complete', { outcome })
-    return outcome
-  } finally {
-    if (timer !== undefined) clearTimeout(timer)
+  const outcome = await logoutWithin(ending, waitMs)
+  if (outcome !== 'done') log.warn('server-store', 'Hub sign-out did not complete', { outcome })
+  return outcome
+}
+
+/**
+ * An explicit sign-out: the server's session on the hub and, when that hub
+ * serves this page, the browser's own session with it (`browser-sign-out.ts`).
+ * Together, so a silent hub is waited for once. "Everywhere" ends the browser's
+ * only after the hub agreed: until then the person stays signed in.
+ *
+ * The hub may be saved under another address than the page's (the public one,
+ * from a page opened on the LAN), so the addresses it announced count too.
+ */
+async function signOutOnHub(store: ServerStore, server: ServerConfig, everywhere: boolean): Promise<LogoutOutcome> {
+  const leaving = await store.getToken(server.id)
+  const servesPage =
+    Platform.OS === 'web' && endpointsToCandidates(await store.getEndpoints(server.id), server.serverUrl).some(servesThisPage)
+  const browser = async (): Promise<void> => {
+    if (servesPage) await signOutBrowser(leaving, LOGOUT_WAIT_MS)
   }
+  if (!everywhere) return (await Promise.all([endSessionOnHub(store, server, false, LOGOUT_WAIT_MS), browser()]))[0]
+  const ended = await endSessionOnHub(store, server, true, null)
+  if (ended === 'done') await browser()
+  return ended
 }
 
 /** The legacy-token move must never block the boot: a failure leaves the

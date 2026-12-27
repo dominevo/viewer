@@ -81,3 +81,16 @@ export async function logoutFromHub(input: LogoutInput): Promise<LogoutOutcome> 
   if (fresh === null) return 'failed'
   return verdict(await post(input, fresh), input.everywhere)
 }
+
+/** The outcome of `ending`, or `failed` after `waitMs`: a hub that cannot be reached must not hold a sign-out. */
+export async function logoutWithin(ending: Promise<LogoutOutcome>, waitMs: number): Promise<LogoutOutcome> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<LogoutOutcome>((resolve) => {
+    timer = setTimeout(() => resolve('failed'), waitMs)
+  })
+  try {
+    return await Promise.race([ending, timeout])
+  } finally {
+    clearTimeout(timer)
+  }
+}
