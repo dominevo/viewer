@@ -124,6 +124,60 @@ final class SlotCachesTests: XCTestCase {
     for name in SlotCacheFiles.all { XCTAssertEqual(sections(name), [other.id], name) }
   }
 
+  /// Somebody else signed in to the server: nothing of the person before can be read, or read with, any more; the key that opens
+  /// the notifications stays, and so does everything of the other server.
+  func testAnotherPersonTakesTheCredentialAndTheCachesAndLeavesTheKey() throws {
+    seed()
+    let slot = try registration(mine)
+    let elsewhere = try registration(other)
+    try store.write(Data("key".utf8), service: mine.scoped(config.privateKeyService))
+    try slot.forgetPerson()
+    XCTAssertNil(ApiCredentials.stored(from: slot))
+    XCTAssertNil(try slot.accessToken())
+    XCTAssertNil(try slot.credentialExpiresAt(), "read as empty: the app asks for a new one")
+    XCTAssertFalse(try slot.isCredentialRevoked())
+    XCTAssertEqual(try slot.privateKeyPem(), "key")
+    XCTAssertTrue(PushKeyIndex(config: config, store: store).slots().contains(mine))
+    XCTAssertNotNil(ApiCredentials.stored(from: elsewhere))
+    for name in SlotCacheFiles.all { XCTAssertEqual(sections(name), [other.id], name) }
+    try slot.write(Registration(apiEndpoint: "https://hub.example", accessToken: "next", expiresAt: 1_900_000_000_000))
+    XCTAssertEqual(ApiCredentials.stored(from: slot)?.token, "next")
+  }
+
+  /// The keychain refuses: the answers of the person before go all the same, and the app hears of it, so it tries again.
+  func testACredentialThatCannotBeDeletedStillTakesTheCachesAndIsReported() throws {
+    seed()
+    _ = try registration(mine)
+    let calendars = CalendarStore(directory: directory)
+    let read = CalendarCachedRange(events: [], updatedAt: Date(), truncated: false)
+    calendars.save(CalendarCacheFile(slot: mine.id).setting(read, for: "week"))
+    let refusing = RegistrationStore(config: config, store: RefusingSecretStore(), slot: mine, cacheDirectory: directory)
+    XCTAssertThrowsError(try refusing.forgetPerson())
+    for name in SlotCacheFiles.all { XCTAssertEqual(sections(name), [other.id], name) }
+    XCTAssertEqual(calendars.load(), CalendarCacheFile(slot: mine.id))
+  }
+
+  /// A system widget between the two registrations: the signed-out face, never the person before.
+  func testASystemWidgetSaysSignedOutUntilTheNextRegistration() async throws {
+    let slot = try registration(mine)
+    try slot.forgetPerson()
+    let reader = SystemReader(
+      credentials: ApiCredentials.stored(from: slot), slot: mine.id, cache: SystemCache(directory: directory), onCredentialRefused: nil)
+    let reading = await reader.read(.batteries, everyRow: false, locale: "en")
+    XCTAssertEqual(reading, .problem(.signedOut))
+  }
+
+  func testAnotherPersonTakesTheCalendarOfThatServerOnly() throws {
+    let calendars = CalendarStore(directory: directory)
+    let read = CalendarCachedRange(events: [], updatedAt: Date(), truncated: false)
+    calendars.save(CalendarCacheFile(slot: other.id).setting(read, for: "week"))
+    try registration(mine).forgetPerson()
+    XCTAssertEqual(calendars.load().ranges.count, 1)
+    calendars.save(CalendarCacheFile(slot: mine.id).setting(read, for: "week"))
+    try registration(mine).forgetPerson()
+    XCTAssertEqual(calendars.load(), CalendarCacheFile(slot: mine.id))
+  }
+
   func testARefusedTokenThatIsNoLongerTheSlotsKeepsTheCaches() throws {
     seed()
     try registration(mine).clearCredential(ifToken: "an older token")
@@ -379,3 +433,11 @@ final class SlotCachesTests: XCTestCase {
 
 /// The slot stamp is all the purge reads of the picker's file; the entries are not its business.
 private struct DevicePickerFileStub: Codable { let slot: String }
+
+/// A keychain that deletes nothing.
+private struct RefusingSecretStore: SecretStore {
+  struct Refused: Error {}
+  func read(service: String) throws -> Data? { nil }
+  func write(_ data: Data, service: String) throws {}
+  func remove(service: String) throws { throw Refused() }
+}

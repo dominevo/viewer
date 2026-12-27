@@ -15,16 +15,18 @@
  * retry (`account-settings-sync.ts`).
  */
 import { WIDGETS_PREFERENCE_NAMESPACE } from '@dominevo/types/client'
+import { SYSTEM_WIDGETS_NAMESPACE } from '../store/system-widgets-store.js'
 
 /**
  * The account namespaces. Each account setting is in exactly one. `viewer.widgets`
- * is the hub's published `WIDGETS_PREFERENCE_NAMESPACE` (the widget designs).
+ * is the hub's published `WIDGETS_PREFERENCE_NAMESPACE` (the widget designs);
+ * the system widgets are in one of their own (`store/system-widgets-store.ts`).
  *
  * A write replaces a whole namespace with the fields THIS build knows, so a field added to an existing one is wiped by
  * the next write of an app that has not been updated. `viewer.rows` is apart from `viewer.cameras` for that
  * (`accessories/row-choices.ts`): an app that does not know a namespace neither reads nor writes it.
  */
-export const ACCOUNT_NAMESPACES = ['viewer.app', 'viewer.cameras', 'viewer.rows', 'viewer.grids', WIDGETS_PREFERENCE_NAMESPACE] as const
+export const ACCOUNT_NAMESPACES = ['viewer.app', 'viewer.cameras', 'viewer.rows', 'viewer.grids', WIDGETS_PREFERENCE_NAMESPACE, SYSTEM_WIDGETS_NAMESPACE] as const
 
 export type AccountNamespace = (typeof ACCOUNT_NAMESPACES)[number]
 

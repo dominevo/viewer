@@ -352,7 +352,7 @@ final class ReviewPanelWiringTests: XCTestCase {
     let send = try XCTUnwrap(code.range(of: "ReviewClient.submit("))
     let rest = code[send.upperBound...]
     let guarded = try XCTUnwrap(rest.range(of: "self.generation.isCurrent(token)"))
-    let close = try XCTUnwrap(rest.range(of: "if finished.fullySaved { self.onFullySaved?() }"))
+    let close = try XCTUnwrap(rest.range(of: "if finished.nothingLeft { self.onFullySaved?() }"))
     XCTAssertLessThan(guarded.lowerBound, close.lowerBound)
     XCTAssertEqual(code.components(separatedBy: "onFullySaved?()").count, 2)
   }

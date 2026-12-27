@@ -39,6 +39,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'dominevo.v2.reel-filter', match: 'per-hub', level: 'account', what: 'Recent reel filter (viewer.app)' },
   { key: 'dominevo.v2.wall-spans', match: 'per-hub', level: 'account', what: 'tile sizes of the derived walls (viewer.grids)' },
   { key: 'dominevo.v2.widget-designs', match: 'per-hub', level: 'account', what: 'widget designs (viewer.widgets)' },
+  { key: 'dominevo.v2.system-widgets', match: 'per-hub', level: 'account', what: 'system widgets (viewer.system-widgets)' },
   { key: 'dominevo.v2.reel-highlight', match: 'per-hub', level: 'account', what: 'reel highlight (viewer.app)' },
   { key: 'dominevo.v2.events-filter', match: 'per-hub', level: 'account', what: 'events parked rows (viewer.app)' },
   { key: 'dominevo.v2.app-prefs', match: 'per-hub', level: 'account', what: 'order and hidden apps of the shell (viewer.app)' },
@@ -62,6 +63,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: '@dominevo/v2/wall-last-grid', match: 'per-hub', level: 'device', what: 'the grid the Wall last showed' },
   { key: '@dominevo/v2/account-sync', match: 'per-hub', level: 'device', what: 'account sync bookkeeping' },
   { key: 'dominevo.v2.person-left', match: 'per-hub', level: 'device', what: 'whose data is still here after his session ended' },
+  { key: 'dominevo.v2.widgets-left', match: 'per-hub', level: 'device', what: 'the native widgets could not be made to forget the person before; tried again at the next start or sign-in' },
   { key: '@dominevo/v2/detection-hold-seeded', match: 'per-hub', level: 'device', what: 'the one-time seed of the global detection hold from per-camera values' },
   // The Library pages' filter bars, one per section (`library-filters.ts`,
   // `events-filter-store.ts`); per hub because camera ids are.

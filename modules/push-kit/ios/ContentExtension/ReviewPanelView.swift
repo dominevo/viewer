@@ -2,7 +2,7 @@ import UIKit
 
 /// The review panel, in the place of the device controls while the review picture is selected: the objects as cells of the
 /// same grid, the labels (or the answers, from an older hub) of the selected one, the status line and Send. It draws a
-/// `ReviewState` and reports taps; it decides nothing. Laid out by hand from `ReviewPanelLayout`, so its height at a width is known before it is on screen.
+/// `ReviewState` and reports taps, with the question about the count over the objects when there is one (planning#1650); it decides nothing. Laid out by hand from `ReviewPanelLayout`, so its height at a width is known before it is on screen.
 final class ReviewPanelView: UIView {
   var onSelectBox: ((String) -> Void)?
   var onChoose: ((String) -> Void)?
@@ -10,12 +10,18 @@ final class ReviewPanelView: UIView {
   var onLess: (() -> Void)?
   var onBoxOff: ((Bool) -> Void)?
   var onSend: (() -> Void)?
+  var onRight: (() -> Void)?
+  var onWrong: (() -> Void)?
+  var onNumber: ((String) -> Void)?
 
   private enum Block {
     case cells([ReviewObjectCell])
     case chips([ReviewTapView])
     case heading(UILabel)
     case tiles([ReviewLabelTileView], words: [String])
+    /// Two buttons side by side, on the columns of the cells.
+    case pair([ReviewTapView])
+    case numbers([ReviewTapView])
     case line(UIView)
 
     var views: [UIView] {
@@ -24,6 +30,8 @@ final class ReviewPanelView: UIView {
       case .chips(let views): return views
       case .heading(let view): return [view]
       case .tiles(let views, _): return views
+      case .pair(let views): return views
+      case .numbers(let views): return views
       case .line(let view): return [view]
       }
     }
@@ -93,17 +101,82 @@ final class ReviewPanelView: UIView {
   // MARK: blocks
 
   private func makeBlocks(_ state: ReviewState) -> [Block] {
-    var blocks: [Block] = [.cells(state.cells().map { cell in objectCell(cell, state: state) })]
-    if let grid = state.labelGrid() {
-      blocks += labelBlocks(grid, enabled: !state.sending && state.ended == nil)
-    } else if let box = state.selectedBox, !state.isAnswered(box.id) {
-      let chips = answerChips(of: box, state: state)
-      if !chips.isEmpty { blocks.append(.chips(chips)) }
+    var blocks = countBlocks(state)
+    if state.showsObjects {
+      if state.review.count != nil { blocks.append(.heading(heading(ReviewText.count(.objects), key: "objects"))) }
+      blocks.append(.cells(state.cells().map { cell in objectCell(cell, state: state) }))
+      if let grid = state.labelGrid() {
+        blocks += labelBlocks(grid, enabled: !state.sending && state.ended == nil)
+      } else if let box = state.selectedBox, !state.isAnswered(box.id) {
+        let chips = answerChips(of: box, state: state)
+        if !chips.isEmpty { blocks.append(.chips(chips)) }
+      }
     }
-    if let end = state.ended { blocks.append(.line(note(ReviewText.ended(end)))) }
+    if let end = state.endNote() { blocks.append(.line(note(end))) }
     if state.notSent { blocks.append(.line(note(ReviewText.text(.notSent)))) }
-    if let action = state.sendAction { blocks.append(.line(sendButton(action, enabled: state.canSend))) }
+    if let action = state.sendAction { blocks.append(.line(sendButton(action, enabled: state.canSend, quiet: state.sendIsQuiet))) }
     return blocks
+  }
+
+  /// The question and its two buttons, the numbers once it is wrong, or the answer that stands in their place.
+  private func countBlocks(_ state: ReviewState) -> [Block] {
+    if let standing = state.countStanding() {
+      let card = ReviewCountCard(standing)
+      elements.append(("countCard", card))
+      return [.line(card)]
+    }
+    let trouble = state.countNote().map { text -> Block in
+      let view = ReviewCountNote(text)
+      elements.append(("countNote", view))
+      return .line(view)
+    }
+    guard state.asksCount, let count = state.review.count else { return [trouble].compactMap { $0 } }
+    let enabled = !state.sending && state.ended == nil
+    let right = tap(ReviewText.count(.right), icon: "check", style: state.saysRight ? .filled : .neutral, selected: state.saysRight, enabled: enabled, key: "right") {
+      [weak self] in self?.onRight?()
+    }
+    let wrong = tap(ReviewText.count(.wrong), icon: "x", style: state.asksNumber ? .danger : .neutral, selected: state.asksNumber, enabled: enabled, key: "wrong") {
+      [weak self] in self?.onWrong?()
+    }
+    var blocks: [Block] = [.heading(heading(count.question, key: "question", font: ReviewCountCard.questionFont, color: PaletteColors.foreground)), .pair([right, wrong])]
+    if state.asksNumber {
+      blocks.append(.heading(heading(ReviewText.count(.howMany), key: "howMany")))
+      let numbers = count.choices.map { choice -> ReviewTapView in
+        let selected = state.number == choice.id
+        let view = tap(
+          choice.text, style: choice.isCounted ? .outlined : selected ? .filled : .neutral, selected: selected, enabled: enabled && !choice.isCounted,
+          key: "number:\(choice.id)"
+        ) { [weak self] in self?.onNumber?(choice.id) }
+        view.isNarrow = true
+        return view
+      }
+      blocks.append(.numbers(numbers))
+      let caption = note(ReviewText.countedNumber(count.counted), color: PaletteColors.foregroundMuted)
+      blocks.append(.line(caption))
+    }
+    return blocks + [trouble].compactMap { $0 }
+  }
+
+  private func tap(
+    _ text: String, icon: String? = nil, style: ReviewTapView.Style, selected: Bool, enabled: Bool, key: String, action: @escaping () -> Void
+  ) -> ReviewTapView {
+    let view = ReviewTapView(text: text, icon: icon, style: style, enabled: enabled)
+    if selected { view.accessibilityTraits.insert(.selected) }
+    view.addAction(UIAction { _ in action() }, for: .touchUpInside)
+    elements.append((key, view))
+    return view
+  }
+
+  private func heading(_ text: String, key: String, font: UIFont = headingFont, color: UIColor = PaletteColors.foregroundMuted) -> UILabel {
+    let heading = UILabel()
+    heading.font = font
+    heading.adjustsFontForContentSizeCategory = true
+    heading.numberOfLines = 0
+    heading.text = text
+    heading.textColor = color
+    heading.accessibilityTraits = .header
+    elements.append((key, heading))
+    return heading
   }
 
   private func objectCell(_ cell: ReviewCell, state: ReviewState) -> ReviewObjectCell {
@@ -117,14 +190,7 @@ final class ReviewPanelView: UIView {
   }
 
   private func labelBlocks(_ grid: ReviewLabelGrid, enabled: Bool) -> [Block] {
-    let heading = UILabel()
-    heading.font = Self.headingFont
-    heading.adjustsFontForContentSizeCategory = true
-    heading.numberOfLines = 0
-    heading.text = grid.heading
-    heading.textColor = PaletteColors.foregroundMuted
-    heading.accessibilityTraits = .header
-    elements.append(("heading", heading))
+    let heading = heading(grid.heading, key: "heading")
     let tiles = grid.tiles.map { tile -> ReviewLabelTileView in
       let view = ReviewLabelTileView(tile, enabled: enabled)
       switch tile.entry {
@@ -172,28 +238,30 @@ final class ReviewPanelView: UIView {
     return chips
   }
 
-  private func sendButton(_ action: ReviewSendAction, enabled: Bool) -> UIView {
+  private func sendButton(_ action: ReviewSendAction, enabled: Bool, quiet: Bool) -> UIView {
     let title: String
     switch action {
     case .send(let count): title = ReviewText.sendTitle(count: count)
     case .confirm(let corrections, let confirmed): title = ReviewText.confirmTitle(corrections: corrections, confirmed: confirmed)
+    case .chooseNumber: title = ReviewText.count(.chooseNumber)
+    case .report(let number, let corrections): title = ReviewText.reportTitle(number: number, corrections: corrections)
     case .sending: title = ReviewText.text(.sending)
     case .retry: title = ReviewText.text(.retry)
     }
-    let button = ReviewTapView(text: title, style: .filled, enabled: enabled)
+    let button = ReviewTapView(text: title, style: quiet ? .neutral : .filled, enabled: enabled)
     button.addAction(UIAction { [weak self] _ in self?.onSend?() }, for: .touchUpInside)
     elements.append(("send", button))
     return button
   }
 
-  /// Why the answers are not saved.
-  private func note(_ text: String) -> UIView {
+  /// Why the answers are not saved, or a muted fact.
+  private func note(_ text: String, color: UIColor = PaletteColors.role(.danger)) -> UIView {
     let label = UILabel()
     label.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13))
     label.adjustsFontForContentSizeCategory = true
     label.numberOfLines = 0
     label.text = text
-    label.textColor = PaletteColors.role(.danger)
+    label.textColor = color
     elements.append(("note:\(text)", label))
     return label
   }
@@ -206,6 +274,9 @@ final class ReviewPanelView: UIView {
       let fitted = view.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude))
       return ReviewPanelLayout.Size(width: Double(ceil(fitted.width)), height: Double(ceil(fitted.height)))
     }
+    func height(of view: UIView, width: CGFloat) -> Double {
+      Double(ceil(view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height))
+    }
     let measured: [ReviewPanelLayout.Block] = blocks.map { block in
       switch block {
       case .cells(let cells):
@@ -213,6 +284,17 @@ final class ReviewPanelView: UIView {
         let stacked = cells.contains { $0.needsStacking(width: cellWidth) }
         cells.forEach { $0.isStacked = stacked }
         return .cells(heights: cells.map { Double($0.requiredHeight(width: cellWidth)) }, minimum: rowHeight)
+      case .pair(let views):
+        let cellWidth = CGFloat(ReviewPanelLayout.cellWidth(count: views.count, width: Double(width)))
+        // With large text a word no longer fits half the width: one button over the other, never a word in two.
+        if views.contains(where: { $0.leastWidth > cellWidth }) {
+          return .tiles(heights: views.map { height(of: $0, width: inner) }, minimum: Double(ReviewTapView.minimumHeight), columns: 1)
+        }
+        return .cells(heights: views.map { height(of: $0, width: cellWidth) }, minimum: Double(ReviewTapView.minimumHeight))
+      case .numbers(let views):
+        let columns = ReviewPanelLayout.numberColumns(widest: Double(views.map(\.widestWord).max() ?? 0), width: Double(width))
+        let cellWidth = CGFloat(ReviewPanelLayout.tileWidth(columns: columns, width: Double(width)))
+        return .tiles(heights: views.map { height(of: $0, width: cellWidth) }, minimum: Double(ReviewTapView.minimumHeight), columns: columns)
       case .chips(let chips): return .chips(chips.map(size))
       case .heading(let label): return .heading(height: size(label).height)
       case .tiles(let tiles, let words):

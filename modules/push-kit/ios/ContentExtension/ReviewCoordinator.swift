@@ -25,7 +25,7 @@ final class ReviewCoordinator {
   var onPhase: ((ReviewPhase, UIImage?) -> Void)?
   /// The state changed: the layout may have.
   var onChange: (() -> Void)?
-  /// Another object is selected: the same answers now stand for it, in the same places.
+  /// What is under the finger is another thing now: the same answers stand for another object, or the parts under them moved.
   var onObjectChange: (() -> Void)?
   /// The hub saved every answer that was sent, for the notification still on screen.
   var onFullySaved: (() -> Void)?
@@ -41,7 +41,10 @@ final class ReviewCoordinator {
     panel.onMore = { [weak self] in self?.apply { $0.revealingMore() } }
     panel.onLess = { [weak self] in self?.apply { $0.hidingMore() } }
     panel.onBoxOff = { [weak self] off in self?.apply { $0.markingBoxOff(off) } }
-    panel.onSend = { [weak self] in self?.send() }
+    panel.onSend = { [weak self] in self?.send { $0.beginningSend() } }
+    panel.onRight = { [weak self] in self?.send { $0.confirmingCount() } }
+    panel.onWrong = { [weak self] in self?.apply { $0.disputingCount() } }
+    panel.onNumber = { [weak self] id in self?.apply { $0.choosingNumber(id) } }
   }
 
   /// Another notification: `phase` is where its review starts.
@@ -79,16 +82,31 @@ final class ReviewCoordinator {
         guard let self, self.generation.isCurrent(token) else { return }
         switch result {
         case .failure(let failure): self.failed(ReviewPhase.after(failure), reason: failure.logReason)
-        case .success(let set) where set.boxes.isEmpty: self.failed(.failed, reason: "no-boxes")
+        case .success(let set) where set.boxes.isEmpty && set.count == nil: self.failed(.failed, reason: "no-boxes")
         case .success(let set): self.loadFrame(of: set, token: token)
         }
       }
     }
   }
 
+  /// The hub kept no frame for this count: the notification's own picture stays in the pane (`standIn`).
+  var isFrameless: Bool { state?.takesStandIn == true }
+
+  func standIn(_ picture: UIImage) { canvas.standIn(picture) }
+
+  private func open(_ set: ReviewSet, image: UIImage?) {
+    let initial = ReviewState(review: set)
+    state = initial
+    canvas.show(image: image, state: initial)
+    panel.render(initial)
+    log.info("review ready", ["boxes": set.boxes.count, "zones": set.zones.count, "count": set.count != nil, "frame": set.frame != nil])
+    move(to: .ready, picture: image)
+  }
+
   private func loadFrame(of set: ReviewSet, token: Int) {
+    guard let frame = set.frame else { return open(set, image: nil) }
     guard let credentials else { return }
-    ReviewClient.loadFrame(path: set.frame.path, credentials: credentials, transport: transport, onCredentialRefused: onCredentialRefused) {
+    ReviewClient.loadFrame(path: frame.path, credentials: credentials, transport: transport, onCredentialRefused: onCredentialRefused) {
       [weak self] result in
       // Decoded off the main thread, bounded: the extension has little memory.
       let decoded: Swift.Result<UIImage, ReviewClient.LoadFailure> = result.flatMap {
@@ -100,14 +118,9 @@ final class ReviewCoordinator {
         case .failure(let failure): self.failed(ReviewPhase.after(failure), reason: failure.logReason)
         case .success(let image):
           // Boxes are fractions of the picture: the picture's own aspect lays them out, whatever the hub declared.
-          let drawn = set.frame.reconciled(imageWidth: Double(image.size.width), imageHeight: Double(image.size.height))
+          let drawn = frame.reconciled(imageWidth: Double(image.size.width), imageHeight: Double(image.size.height))
           if drawn.disagrees { self.log.warning("review frame size disagrees with the picture") }
-          let initial = ReviewState(review: set.with(frame: drawn.frame))
-          self.state = initial
-          self.canvas.show(image: image, state: initial)
-          self.panel.render(initial)
-          self.log.info("review ready", ["boxes": set.boxes.count, "zones": set.zones.count])
-          self.move(to: .ready, picture: image)
+          self.open(set.with(frame: drawn.frame), image: image)
         }
       }
     }
@@ -139,29 +152,33 @@ final class ReviewCoordinator {
   }
 
   private func set(_ next: ReviewState) {
-    let moved = next.selectedBoxID != state?.selectedBoxID
+    let moved = next.selectedBoxID != state?.selectedBoxID || next.asksNumber != state?.asksNumber || next.asksCount != state?.asksCount
+      || next.showsObjects != state?.showsObjects
+    let announcement = next.announcement(after: state)
     state = next
     canvas.update(next)
     panel.render(next)
     if moved { onObjectChange?() }
     onChange?()
+    // Saved or not, what came back for the count is said.
+    if let announcement { UIAccessibility.post(notification: .announcement, argument: announcement) }
   }
 
-  /// One request at a time: `beginningSend` refuses while one runs, so a double tap never sends twice.
-  private func send() {
-    guard let current = state, let path, let credentials, let begun = current.beginningSend() else { return }
+  /// One request at a time: `begin` gives nothing while one runs, so a double tap never sends twice.
+  private func send(_ begin: (ReviewState) -> (state: ReviewState, answers: [ReviewAnswerChoice], count: ReviewCountAnswer?)?) {
+    guard let current = state, let path, let credentials, let begun = begin(current) else { return }
     set(begun.state)
     let token = generation.current
     let count = begun.answers.count
     ReviewClient.submit(
-      path: path, answers: begun.answers, credentials: credentials, transport: transport, onCredentialRefused: onCredentialRefused
+      path: path, answers: begun.answers, count: begun.count, credentials: credentials, transport: transport, onCredentialRefused: onCredentialRefused
     ) { [weak self] outcome in
       DispatchQueue.main.async {
         guard let self, self.generation.isCurrent(token), let latest = self.state else { return }
-        self.log.info("review sent", ["answers": count, "outcome": Self.word(outcome)])
+        self.log.info("review sent", ["answers": count, "count": begun.count != nil, "outcome": Self.word(outcome)])
         let finished = latest.finishing(outcome)
         self.set(finished)
-        if finished.fullySaved { self.onFullySaved?() }
+        if finished.nothingLeft { self.onFullySaved?() }
       }
     }
   }

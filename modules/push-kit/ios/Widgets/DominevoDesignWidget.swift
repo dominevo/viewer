@@ -150,11 +150,15 @@ struct DesignEntry: TimelineEntry {
   let asksToCreate: Bool
   /// Where a calendar widget's tap lands in the Calendar app (`day:` / `event:`); nil for every other design.
   let calendarTarget: String?
+  /// What a system widget draws from; nil for every other design.
+  let system: DesignSystemState?
 
   init(
     date: Date, design: WidgetDesign?, data: WidgetData = WidgetData(), sizeClass: WidgetSizeClass = .small,
-    tap: WidgetTapPlan = .open, offsetKey: String = "", asksToCreate: Bool = false, calendarTarget: String? = nil
+    tap: WidgetTapPlan = .open, offsetKey: String = "", asksToCreate: Bool = false, calendarTarget: String? = nil,
+    system: DesignSystemState? = nil
   ) {
+    self.system = system
     self.calendarTarget = calendarTarget
     self.asksToCreate = asksToCreate
     self.date = date
@@ -297,6 +301,7 @@ enum DesignTimeline {
 
   /// `offsetKey`: where the calendar arrows of this widget keep their offset.
   static func build(_ design: WidgetDesign, offsetKey: String, family: WidgetFamily) async -> Timeline<DesignEntry> {
+    if design.isSystem { return await DesignSystem.timeline(design, family: family) }
     let now = Date()
     let sizeClass = Self.sizeClass(family)
     // No credential is every value missing (the renderer's own empty state), never a made-up number.
@@ -434,7 +439,7 @@ enum DesignTimeline {
     }
   }
 
-  private static func offsets() -> CalendarOffsetStore? {
+  static func offsets() -> CalendarOffsetStore? {
     (try? PushKitConfig.load()).flatMap { CalendarOffsetStore(config: $0) }
   }
 
@@ -569,7 +574,9 @@ struct DesignEntryView: View {
 
   var body: some View {
     Group {
-      if let design = entry.design {
+      if let design = entry.design, let system = entry.system {
+        DesignSystemView(design: design, state: system, date: entry.date, sizeClass: entry.sizeClass)
+      } else if let design = entry.design {
         let interpreter = WidgetInterpreter(design: design, data: entry.data)
         let draw = interpreter.draw(entry.sizeClass)
         let accessory = DesignCalendar.isLockScreen(entry.sizeClass)

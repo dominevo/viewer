@@ -45,6 +45,11 @@ final class WatchReviewModel: ObservableObject {
   func chooseOther() { review = review.choosingOther() }
   func leaveOther() { review = review.leavingOther() }
   func next() { review = review.next() }
+  func confirmCount() { send(review.confirmingCount()) }
+  func disputeCount() { review = review.disputingCount() }
+  func turn(to index: Int) { review = review.turning(to: index) }
+  func report() { send(review.reportingCount()) }
+  func leaveNumber() { review = review.leavingNumber() }
 
   // MARK: effects
 
@@ -73,7 +78,7 @@ final class WatchReviewModel: ObservableObject {
   }
 
   private func loadPicture() async {
-    guard let framePath = review.state?.review.frame.path else { return }
+    guard let framePath = review.state?.review.frame?.path else { return }
     let started = Date()
     let reply = await call(maxBody: ReviewClient.maxFrameBytes) {
       ReviewClient.frameRequest(path: framePath, width: WatchReview.pictureSide, credentials: $0)
@@ -98,16 +103,16 @@ final class WatchReviewModel: ObservableObject {
   }
 
   /// The value hands out a send at most once per tap, so a double tap has nothing to send.
-  private func send(_ started: (review: WatchReview, answers: [ReviewAnswerChoice])?) {
+  private func send(_ started: WatchReview.Send?) {
     guard let started, let path else { return }
     review = started.review
-    let answers = started.answers
+    let (answers, count) = (started.answers, started.count)
     Task {
       let reply = await call(maxBody: ReviewSetDecoder.maxBodyBytes) {
-        ReviewClient.submitRequest(path: path, answers: answers, credentials: $0)
+        ReviewClient.submitRequest(path: path, answers: answers, count: count, credentials: $0)
       }
       let finished = review.finishing(reply)
-      let saved = finished.screen == .done(saved: true)
+      let saved = finished.tookAnswer
       review = finished.goingOn()
       WKInterfaceDevice.current().play(saved ? .success : .failure)
       log.notice("review answer finished saved=\(saved, privacy: .public)")

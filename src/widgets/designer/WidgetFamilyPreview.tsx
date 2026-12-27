@@ -23,9 +23,9 @@ export interface WidgetFamilyPreviewProps {
   readonly testID?: string
 }
 
-/** The points a format gets on the device; the inline line is as wide as its text. */
-const FAMILY_SIZE: Readonly<Record<WidgetPlace, Partial<Record<WidgetFamily, { readonly width: number; readonly height: number }>>>> = {
-  home: { small: { width: 155, height: 155 }, medium: { width: 329, height: 155 } },
+/** The points a format gets on the device; the inline line is as wide as its text. The large square is the system widgets' (`system-widget.ts`). */
+const FAMILY_SIZE: Readonly<Record<WidgetPlace, Partial<Record<WidgetFamily | 'large', { readonly width: number; readonly height: number }>>>> = {
+  home: { small: { width: 155, height: 155 }, medium: { width: 329, height: 155 }, large: { width: 329, height: 345 } },
   lock: { accessoryCircular: { width: 76, height: 76 }, accessoryRectangular: { width: 172, height: 76 } },
   watch: {
     accessoryCircular: { width: 50, height: 50 },
@@ -35,7 +35,7 @@ const FAMILY_SIZE: Readonly<Record<WidgetPlace, Partial<Record<WidgetFamily, { r
 }
 
 /** The size a preview is drawn at, before any scaling; `undefined` for the inline line. */
-export function previewSize(place: WidgetPlace, family: WidgetFamily): { readonly width: number; readonly height: number } | undefined {
+export function previewSize(place: WidgetPlace, family: WidgetFamily | 'large'): { readonly width: number; readonly height: number } | undefined {
   return FAMILY_SIZE[place][family]
 }
 

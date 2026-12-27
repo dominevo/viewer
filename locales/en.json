@@ -5009,7 +5009,9 @@
         },
         "refused": {
           "title": "Needs re-creating",
-          "note": "Made before widgets had a place. Delete it and create it again."
+          "note": "Made before widgets had a place. Delete it and create it again.",
+          "anyTitle": "Cannot be shown",
+          "systemNote": "This version of the app cannot show it. Update the app, or delete it."
         },
         "leftOut_one": "{{count}} value was left out: this shape has no room for it.",
         "leftOut_other": "{{count}} values were left out: this shape has no room for them.",
@@ -5027,7 +5029,8 @@
           "accessoryCircular": "A small circle: a number or a dial",
           "accessoryRectangular": "A wide box with room for three lines",
           "accessoryInline": "One line of text",
-          "accessoryCorner": "A number in a corner of the face, with a curved gauge"
+          "accessoryCorner": "A number in a corner of the face, with a curved gauge",
+          "large": "A big square, for batteries, devices and the system"
         }
       },
       "example": {
@@ -5117,7 +5120,8 @@
         "accessoryCircular": "Round",
         "accessoryRectangular": "Rectangle",
         "accessoryInline": "Line",
-        "accessoryCorner": "Corner"
+        "accessoryCorner": "Corner",
+        "large": "Large"
       },
       "color": {
         "accent": "Accent",
@@ -5166,7 +5170,59 @@
       "duplicate": "Duplicate for another place or shape",
       "duplicateUnsaved": "Save or discard your changes first, then you can duplicate it.",
       "duplicateNote": "Makes a copy and asks where it goes. This widget stays as it is.",
-      "duplicateNoteSeveral": "This widget is used in the shapes shown above, and a change applies to all of them. To make one for a single shape, duplicate it."
+      "duplicateNoteSeveral": "This widget is used in the shapes shown above, and a change applies to all of them. To make one for a single shape, duplicate it.",
+      "system": {
+        "section": "System",
+        "example": "Example numbers. The widget shows the real ones.",
+        "adminOnly": "The system summary, the cluster and the recordings are for administrators only.",
+        "adminUnknown": "It is not known yet whether you are an administrator, so the widgets only administrators see are not listed.",
+        "shows": "Shows",
+        "slot": "Where",
+        "sample": {
+          "frontDoor": "Front door",
+          "garden": "Garden",
+          "garage": "Garage",
+          "kitchen": "Kitchen",
+          "bedroom": "Bedroom",
+          "gate": "Gate",
+          "hallway": "Hallway",
+          "node": "Node {{index}}"
+        },
+        "view": {
+          "attention": {
+            "title": "Everything to fix",
+            "detail": "Low batteries, consumables and offline devices together"
+          },
+          "batteries": {
+            "title": "Batteries",
+            "detail": "Every device with a low battery"
+          },
+          "consumables": {
+            "title": "Consumables",
+            "detail": "Filters, brushes and refills to replace"
+          },
+          "offline": {
+            "title": "Offline devices",
+            "detail": "What does not answer, and for how long"
+          },
+          "summary": {
+            "title": "System summary",
+            "detail": "Six numbers that say how the system is"
+          },
+          "cluster": {
+            "title": "Cluster",
+            "detail": "The nodes that are on, with CPU and RAM"
+          },
+          "recordings": {
+            "title": "Recordings",
+            "detail": "The cameras that record and the space left"
+          },
+          "storage": {
+            "title": "Storage space",
+            "detail": "How full the fullest storage is"
+          }
+        }
+      }
     },
     "appRules": {
       "ownDevices": "My phones and tablets only",
@@ -6746,7 +6802,20 @@
       "saveOne": "Save 1 correction",
       "saveMany": "Save {{count}} corrections",
       "saveOneConfirm": "Save 1 correction and confirm {{confirmed}}",
-      "saveManyConfirm": "Save {{count}} corrections and confirm {{confirmed}}"
+      "saveManyConfirm": "Save {{count}} corrections and confirm {{confirmed}}",
+      "count": {
+        "right": "Right",
+        "wrong": "Wrong",
+        "howMany": "How many are there really?",
+        "counted": "{{count}} is the counted number",
+        "objects": "Objects in the photo",
+        "chooseNumber": "Choose the number",
+        "reportOne": "Report: there was {{count}}",
+        "reportMany": "Report: there were {{count}}",
+        "withCorrection": "{{report}}, and 1 correction",
+        "withCorrections": "{{report}}, and {{count}} corrections",
+        "notSent": "Not sent. Your choice is kept."
+      }
     },
     "walkie": {
       "title": "Intercom",
@@ -6814,7 +6883,17 @@
         "noPicture": "Picture not available",
         "pictureFirst": "You can answer once the picture is here",
         "notLoaded": "The review did not load",
-        "nothing": "Nothing to review"
+        "nothing": "Nothing to review",
+        "count": {
+          "questionOne": "Counted 1. Is it right?",
+          "questionMany": "Counted {{count}}. Is it right?",
+          "counted": "counted {{count}}",
+          "crown": "Turn the crown to change it",
+          "report": "Report",
+          "fewer": "One fewer",
+          "more": "One more",
+          "zoneStays": "The state of the zone does not change"
+        }
       },
       "talk": {
         "talk": "Talk",
@@ -7057,7 +7136,9 @@
         "devicesParamServerDescription": "Which server the widget reads. Unset: the one the app uses.",
         "devicesParamLayout": "Layout",
         "devicesParamLayoutDescription": "Automatic keeps the devices and density set here. A saved layout brings its own devices, places and labels.",
-        "devicesLayoutAutomatic": "Automatic"
+        "devicesLayoutAutomatic": "Automatic",
+        "systemPage": "Next page",
+        "systemPageKey": "Widget"
       },
       "devices": {
         "pick": "Choose devices in the widget settings",
@@ -7098,6 +7179,105 @@
         "disarmed": "Disarmed",
         "active": "Active",
         "idle": "Idle"
+      },
+      "system": {
+        "attention": "To fix",
+        "batteries": "Batteries",
+        "consumables": "Consumables",
+        "offline": "Offline",
+        "nodesDown": "Nodes off",
+        "updates": "Updates",
+        "storage": "Space",
+        "summary": "System",
+        "cluster": "Cluster",
+        "recordings": "Recordings",
+        "word": {
+          "low": "low",
+          "critical": "critical",
+          "empty": "empty",
+          "full": "full",
+          "replace": "replace",
+          "offline": "offline",
+          "waiting": "waiting",
+          "failed": "failed"
+        },
+        "storageWord": {
+          "low": "low",
+          "critical": "critical",
+          "full": "full"
+        },
+        "minutes": "{{count}} min",
+        "hours": "{{count}} h",
+        "days": "{{count}} d",
+        "daysLong": "{{count}} days",
+        "dayLong": "1 day",
+        "for": "for {{time}}",
+        "threshold": "Threshold {{value}}%",
+        "checked": "checked at {{time}}",
+        "checkedOn": "checked on {{time}}",
+        "checkedLine": "Checked at {{time}}",
+        "old": "data from {{time}}",
+        "oldOn": "data from {{time}}",
+        "unreadOne": "1 not read",
+        "unreadMany": "{{count}} not read",
+        "camerasUnreadOne": "1 not read",
+        "camerasUnreadMany": "{{count}} not read",
+        "unknownOne": "1 item not known",
+        "unknownMany": "{{count}} items not known",
+        "first": "first {{shown}} of {{total}}",
+        "allWell": "All good",
+        "noneOfRead": "None among those read",
+        "notRead": "Could not be read",
+        "notReadShort": "not read",
+        "page": "{{page}} of {{count}}",
+        "nextPage": "Next page",
+        "ofTotal": "{{count}} of {{total}}",
+        "nodesOn": "nodes on",
+        "nodesOnOf": "{{count}} of {{total}} on",
+        "nodesIncomplete": "some nodes not known",
+        "offFor": "off for {{time}}",
+        "off": "off",
+        "offMany": "off",
+        "camerasRecord": "cameras recording",
+        "camerasRecordOf": "{{count}} of {{total}} recording",
+        "stopped": "stopped",
+        "stoppedTime": "stopped {{time}}",
+        "stoppedFor": "stopped for {{time}}",
+        "cameraWaiting": "waiting",
+        "camerasWaiting": "{{count}} waiting",
+        "cameraUnread": "not read",
+        "left": "{{size}} left",
+        "leftLine": "{{size}} left",
+        "leftIn": "{{name}}: {{size}} left",
+        "spaceUnread": "space not read",
+        "usedOf": "{{used}} of {{total}}",
+        "pace": "At today's pace about {{count}} days are kept",
+        "analysis": "Video analysis",
+        "framesPerSecond": "{{count}} images/s",
+        "analysed": "Cameras analysed",
+        "hottest": "Highest temperature",
+        "cpu": "CPU",
+        "memory": "RAM",
+        "line": {
+          "nodesDownOne": "1 node off",
+          "nodesDownMany": "{{count}} nodes off",
+          "offlineOne": "1 offline",
+          "offlineMany": "{{count}} offline",
+          "batteriesOne": "1 battery",
+          "batteriesMany": "{{count}} batteries",
+          "consumablesOne": "1 consumable",
+          "consumablesMany": "{{count}} consumables",
+          "updatesOne": "1 update",
+          "updatesMany": "{{count}} updates",
+          "storage": "space {{value}}%"
+        },
+        "problem": {
+          "notAdmin": "Only administrators can see this.",
+          "signedOut": "Open the app to connect again.",
+          "oldHub": "The hub needs an update to show this.",
+          "noAnswer": "The hub does not answer.",
+          "oldApp": "Update the app to show this."
+        }
       }
     },
     "calendar": {

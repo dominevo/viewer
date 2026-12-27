@@ -6,6 +6,7 @@
 import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { parseUserScope, type UserScope } from '../../hooks/user-scope.js'
 import { featureStateOf } from '../kit-feature-model.js'
 import { useKitFeature, useKitFeatureRetry } from '../kit-feature.js'
 
@@ -13,7 +14,7 @@ const ctl = vi.hoisted(() => ({
   state: 'connected' as string,
   refetch: vi.fn(),
   me: { data: undefined, isError: false, fetchStatus: 'fetching' } as {
-    data: { isAdmin: boolean; scope: { role: string; features: string[] } | null } | undefined
+    data: { isAdmin: boolean; scope: UserScope | { role: string; features: string[] } | null } | undefined
     isError: boolean
     fetchStatus: string
   },
@@ -57,10 +58,22 @@ describe('useKitFeature', () => {
     expect(view.result.current).toBe('denied')
   })
 
-  it('an admin holds every feature the build knows, and an id it does not know is denied', () => {
+  it('an admin holds every feature, one newer than the build included', () => {
     ctl.me = { data: { isAdmin: true, scope: null }, isError: false, fetchStatus: 'idle' }
     expect(renderHook(() => useKitFeature('calendars.edit')).result.current).toBe('granted')
-    expect(renderHook(() => useKitFeature('no.such.feature')).result.current).toBe('denied')
+    expect(renderHook(() => useKitFeature('newer.feature')).result.current).toBe('granted')
+  })
+
+  it('for a person the hub decides also about an id the build does not know', () => {
+    const scope = parseUserScope({
+      isAdmin: false, role: 'grants', features: ['app:calendar', 'newer.feature'], allDevicesViewable: true, viewableDeviceCount: 0,
+      device: { view: { all: true, deviceCount: 0 }, create: { all: false, deviceCount: 0 }, delete: { all: false, deviceCount: 0 } },
+    })
+    expect(scope).not.toBeNull()
+    ctl.me = { data: { isAdmin: false, scope }, isError: false, fetchStatus: 'idle' }
+    expect(renderHook(() => useKitFeature('newer.feature')).result.current).toBe('granted')
+    expect(renderHook(() => useKitFeature('other.feature')).result.current).toBe('denied')
+    expect(renderHook(() => useKitFeature('app:calendar')).result.current).toBe('denied')
   })
 
   it('a hub that is disconnected with nothing cached is unavailable, not pending for ever, and the answer comes back on reconnect', () => {

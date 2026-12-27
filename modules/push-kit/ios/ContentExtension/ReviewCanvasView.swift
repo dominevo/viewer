@@ -43,12 +43,27 @@ final class ReviewCanvasView: UIView {
 
   /// The height the pane takes at `width`: the frame's own ratio, within the media pane's bounds.
   func preferredHeight(forWidth width: CGFloat) -> CGFloat {
-    guard let frame = state?.review.frame else { return CGFloat(ContentSizing.fallbackPictureHeight) }
+    // A count can come without a frame, and the notification without a picture to stand in for it: then there is no pane.
+    if state != nil, drawnFrame == nil { return 0 }
+    guard let frame = drawnFrame else { return CGFloat(ContentSizing.fallbackPictureHeight) }
     return CGFloat(ContentSizing.mediaHeight(kind: .image, width: Double(width), imageSize: (frame.width, frame.height)))
   }
 
+  /// The review's frame, or the size of the picture that stands in for one the hub does not have.
+  private var drawnFrame: ReviewFrame? {
+    state?.review.frame
+      ?? image.flatMap { $0.size.width > 0 ? ReviewFrame(path: "", width: Double($0.size.width), height: Double($0.size.height)) : nil }
+  }
+
+  /// The notification's own picture, for a count that has no frame. Nothing is drawn on it.
+  func standIn(_ picture: UIImage) {
+    guard state?.takesStandIn == true else { return }
+    image = picture
+    setNeedsDisplay()
+  }
+
   private func fitted() -> ReviewRect? {
-    guard let frame = state?.review.frame else { return nil }
+    guard let frame = drawnFrame else { return nil }
     let rect = ReviewGeometry.fitted(
       imageWidth: frame.width, imageHeight: frame.height, viewWidth: Double(bounds.width), viewHeight: Double(bounds.height))
     return rect.width > 0 ? rect : nil
@@ -83,7 +98,7 @@ final class ReviewCanvasView: UIView {
   }
 
   private func color(of box: ReviewBox, state: ReviewState) -> UIColor {
-    if box.id == state.selectedBoxID { return PaletteColors.primary }
+    if box.id == state.selectedBoxID || state.isCorrected(box.id) { return PaletteColors.primary }
     return state.isAnswered(box.id) ? PaletteColors.role(.success) : PaletteColors.onPicture
   }
 

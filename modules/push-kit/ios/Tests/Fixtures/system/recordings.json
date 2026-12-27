@@ -1,0 +1,56 @@
+{
+ "status": "ok",
+ "checkedAt": 1766869200000,
+ "freshUntil": 1766870100000,
+ "cameras": {
+  "state": "read",
+  "total": 3,
+  "recording": 1,
+  "stopped": 1,
+  "waiting": 1,
+  "unread": 0,
+  "rows": [
+   {
+    "deviceId": 201,
+    "name": "Yard",
+    "state": "stopped",
+    "stoppedSince": 1766862000000,
+    "daysKept": 13
+   },
+   {
+    "deviceId": 202,
+    "name": "Garden",
+    "state": "recording",
+    "stoppedSince": null,
+    "daysKept": 14
+   },
+   {
+    "deviceId": 203,
+    "name": "Hallway",
+    "state": "waiting",
+    "stoppedSince": null,
+    "daysKept": null
+   }
+  ]
+ },
+ "storage": {
+  "state": "read",
+  "classes": [
+   {
+    "class": "recordings",
+    "name": "Recordings",
+    "state": "attention",
+    "usedPercent": 90,
+    "usedBytes": 1785847401676,
+    "freeBytes": 193273528320,
+    "totalBytes": 1979120929996,
+    "heldBytes": 1700000000000,
+    "unread": 0
+   }
+  ],
+  "class": "recordings",
+  "usedPercent": 90,
+  "freeBytes": 193273528320,
+  "estimatedDays": 14
+ }
+}

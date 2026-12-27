@@ -44,6 +44,7 @@
  */
 import {
   isSessionRole,
+  parseOtherFeatures,
   parseViewerFeatures,
   roleCarriesFeatures,
   type SessionRole,
@@ -78,6 +79,8 @@ export interface UserScope {
   readonly role: SessionRole
   /** The effective features a person holds; empty for every other role. */
   readonly features: readonly ViewerFeatureId[]
+  /** The ones this build does not know, for plugin apps only (`holdsFeatureId`). */
+  readonly otherFeatures?: readonly string[]
   readonly allDevicesViewable: boolean
   readonly viewableDeviceCount: number
   readonly device: Readonly<Record<ScopeAccess, DeviceReach>>
@@ -194,6 +197,12 @@ function readGrants(source: object, key: string): readonly ScopeGrant[] {
   return out
 }
 
+/** Absent when the hub grants nothing this build does not know. */
+function otherFeaturesOf(role: SessionRole, raw: unknown): Pick<UserScope, 'otherFeatures'> {
+  const otherFeatures = roleCarriesFeatures(role) ? parseOtherFeatures(raw) : []
+  return otherFeatures.length > 0 ? { otherFeatures } : {}
+}
+
 /**
  * Parse `auth.me.scope`.
  *
@@ -224,6 +233,7 @@ export function parseUserScope(raw: unknown): UserScope | null {
     isAdmin,
     role,
     features: roleCarriesFeatures(role) ? parseViewerFeatures(Reflect.get(source, 'features')) : [],
+    ...otherFeaturesOf(role, Reflect.get(source, 'features')),
     allDevicesViewable,
     viewableDeviceCount,
     device: { view, create, delete: remove },

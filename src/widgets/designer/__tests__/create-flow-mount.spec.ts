@@ -50,6 +50,7 @@ vi.mock('../use-today-extremes.js', () => ({
     return today.answer
   },
 }))
+vi.mock('../../../data/use-me.js', () => ({ useAdminVerdict: () => 'admin' }))
 const preview = vi.hoisted((): { last: PreviewContent | null } => ({ last: null }))
 vi.mock('../create/PreviewStage.js', () => ({
   PreviewStage: ({ content }: { readonly content: PreviewContent }) => {
@@ -71,7 +72,7 @@ afterEach(() => {
 })
 
 const mount = (initial: WidgetDraft, existing: boolean, onSave: (draft: WidgetDraft) => SaveResult = vi.fn(), onDelete: () => void = vi.fn(), onClose: () => void = vi.fn()) =>
-  render(React.createElement(ThemeProvider, null, React.createElement(CreateFlow, { initial, existing, onSave, onDelete, onClose })))
+  render(React.createElement(ThemeProvider, null, React.createElement(CreateFlow, { initial, existing, onSave, onSaveSystem: vi.fn(), onDelete, onClose })))
 
 const typeName = (name: string): void => void fireEvent.change(screen.getByTestId('widget-name'), { target: { value: name } })
 
@@ -600,7 +601,7 @@ describe('the values of a list', () => {
 
 describe('a copy', () => {
   const copy = (initial: WidgetDraft, onSave: (draft: WidgetDraft) => SaveResult, onClose: () => void) =>
-    render(React.createElement(ThemeProvider, null, React.createElement(CreateFlow, { initial, existing: false, copy: true, onSave, onDelete: vi.fn(), onClose })))
+    render(React.createElement(ThemeProvider, null, React.createElement(CreateFlow, { initial, existing: false, copy: true, onSave, onSaveSystem: vi.fn(), onDelete: vi.fn(), onClose })))
 
   it('asks for its slot, then is ready to save there', () => {
     hub.items = [STATION]
@@ -693,7 +694,7 @@ describe('a copy', () => {
 
   it('is started from a stored widget with nothing left to save', () => {
     const onDuplicate = vi.fn()
-    render(React.createElement(ThemeProvider, null, React.createElement(CreateFlow, { initial: stationGauge(), existing: true, onSave: vi.fn(), onDelete: vi.fn(), onClose: vi.fn(), onDuplicate })))
+    render(React.createElement(ThemeProvider, null, React.createElement(CreateFlow, { initial: stationGauge(), existing: true, onSave: vi.fn(), onSaveSystem: vi.fn(), onDelete: vi.fn(), onClose: vi.fn(), onDuplicate })))
     fireEvent.click(screen.getByTestId('widget-duplicate'))
     expect(onDuplicate).toHaveBeenCalledTimes(1)
     expect(document.body.textContent).not.toContain('Save or discard your changes first')

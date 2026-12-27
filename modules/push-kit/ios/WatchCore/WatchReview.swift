@@ -55,6 +55,12 @@ public struct WatchReview: Equatable {
   public enum Screen: Equatable {
     case loading
     case problem(Problem)
+    /// "Counted 2. Is it right?" (planning#1650), before any object.
+    case count
+    /// It was wrong: the real number, turned with the crown.
+    case number
+    /// The answer about the count that stands, in the hub's words.
+    case counted(saved: Bool)
     /// The object and its answers.
     case question
     /// "Something else": which object it is.
@@ -96,6 +102,10 @@ public struct WatchReview: Equatable {
 
   private var stage = Stage.loading
   private var asksOther = false
+  /// The count is behind: the objects have the screen.
+  private var pastCount = false
+  /// The number the crown is on: an index of the hub's choices.
+  public private(set) var numberIndex = 0
   public private(set) var trouble: Trouble?
   public private(set) var picture = Picture.loading
 
@@ -115,9 +125,13 @@ public struct WatchReview: Equatable {
 
   /// The set is in and its question shows; nothing can be answered until `pictureShown`.
   public func ready(_ set: ReviewSet) -> WatchReview {
-    guard !set.boxes.isEmpty else { return failed(.nothing) }
+    guard !set.boxes.isEmpty || set.count != nil else { return failed(.nothing) }
     var next = WatchReview()
     next.stage = .ready(ReviewState(review: set))
+    // The hub kept no picture for this count: none is awaited.
+    if set.frame == nil { next.picture = .shown }
+    // Answered before: what is left are the objects, or its answer to read when none waits.
+    if set.count?.answered != nil, next.nextBox != nil { return next.goingToObjects() }
     return next
   }
 
@@ -178,6 +192,10 @@ public struct WatchReview: Equatable {
     case .loading: return .loading
     case .problem(let problem): return .problem(problem)
     case .ready(let state):
+      if state.review.count != nil, !pastCount {
+        if let standing = state.countStanding() { return .counted(saved: standing.isOwn) }
+        return state.asksNumber ? .number : .count
+      }
       guard let box = state.selectedBox, Self.isSettled(box.id, in: state) else { return asksOther ? .other : .question }
       if case .saved? = state.results[box.id] { return .done(saved: true) }
       return .done(saved: false)
@@ -206,7 +224,9 @@ public struct WatchReview: Equatable {
   /// The next object with no answer yet, in order and round to the start.
   public var nextBox: ReviewBox? {
     let order = order
-    guard let state, let index = order.firstIndex(where: { $0.id == box?.id }) else { return nil }
+    guard let state else { return nil }
+    // Before the first object, under a count, all of them wait.
+    guard let index = order.firstIndex(where: { $0.id == box?.id }) else { return order.first { !Self.isSettled($0.id, in: state) } }
     return (order[(index + 1)...] + order[..<index]).first { !Self.isSettled($0.id, in: state) }
   }
 
@@ -223,6 +243,9 @@ public struct WatchReview: Equatable {
     guard case .done(saved: true) = screen, nextBox != nil else { return self }
     return next()
   }
+
+  /// The hub took the answer just sent, whichever question it was about.
+  public var tookAnswer: Bool { screen == .done(saved: true) || screen == .counted(saved: true) }
 
   /// The object's answers as the screen lists them: right, nothing there, the other objects behind one button, an
   /// imprecise box, then anything this build does not know.
@@ -286,24 +309,26 @@ public struct WatchReview: Equatable {
 
   /// The one tap: what to POST with the state that says so. nil while a send runs (a double tap) and for an object that
   /// has its answer.
-  public func answering(_ answerID: String) -> (review: WatchReview, answers: [ReviewAnswerChoice])? {
+  public func answering(_ answerID: String) -> Send? {
     guard picture == .shown, let state, let box, !Self.isSettled(box.id, in: state), let started = state.answering(answerID) else { return nil }
     var next = self
     next.stage = .ready(started.state)
     next.trouble = nil
-    return (next, started.answers)
+    return (next, started.answers, nil)
   }
 
   /// The same answer again after a send that did not arrive. The first answer stands at the hub, so a repeat is safe.
-  public func resending() -> (review: WatchReview, answers: [ReviewAnswerChoice])? {
+  public func resending() -> Send? {
+    if screen == .count || screen == .number { return trouble == nil ? nil : begun(state?.beginningSend()) }
     guard trouble == .unreachable || trouble == .notSent else { return nil }
     return heldAnswer.flatMap { answering($0) }
   }
 
   public func finishing(_ reply: Reply) -> WatchReview {
-    guard let state, state.sending, let boxID = state.selectedBoxID else { return self }
+    guard let state, state.sending else { return self }
     if case .failure(let problem) = reply.body, !problem.retries { return failed(problem) }
     let finished = state.finishing(Self.outcome(reply))
+    guard let boxID = state.selectedBoxID else { return countFinished(finished, reply) }
     var next = self
     next.stage = .ready(finished)
     next.asksOther = false
@@ -319,9 +344,93 @@ public struct WatchReview: Equatable {
   public func next() -> WatchReview {
     guard let state, !state.sending, let target = nextBox else { return self }
     var next = self
+    next.pastCount = true
     next.stage = .ready(state.selecting(target.id))
     next.asksOther = false
     next.trouble = nil
+    return next
+  }
+
+  // MARK: the count
+
+  /// What to POST, with the value that says it is on its way.
+  public typealias Send = (review: WatchReview, answers: [ReviewAnswerChoice], count: ReviewCountAnswer?)
+
+  public var count: ReviewCount? { state?.review.count }
+
+  /// "Right": one tap that sends.
+  public func confirmingCount() -> Send? {
+    guard screen == .count, canAnswer else { return nil }
+    return begun(state?.confirmingCount())
+  }
+
+  /// "Wrong": the number is asked, starting at the counted one.
+  public func disputingCount() -> WatchReview {
+    guard screen == .count, canAnswer, let state, let choices = count?.choices else { return self }
+    var next = self
+    next.stage = .ready(state.disputingCount())
+    next.numberIndex = choices.firstIndex(where: \.isCounted) ?? 0
+    next.trouble = nil
+    return next
+  }
+
+  public func leavingNumber() -> WatchReview {
+    guard screen == .number, let state, !state.sending else { return self }
+    var next = self
+    next.stage = .ready(state.disputingCount())
+    next.trouble = nil
+    return next
+  }
+
+  /// The crown, or a button beside the number, moved to another choice. The counted one is passed over like any other and
+  /// cannot be sent.
+  public func turning(to index: Int) -> WatchReview {
+    guard screen == .number, let state, !state.sending, let choices = count?.choices, !choices.isEmpty else { return self }
+    let index = min(max(index, 0), choices.count - 1)
+    guard index != numberIndex else { return self }
+    var next = self
+    next.numberIndex = index
+    // The counted number leaves nothing chosen: the question is asked anew, without an answer.
+    let open = state.disputingCount().disputingCount()
+    next.stage = .ready(choices[index].isCounted ? open : open.choosingNumber(choices[index].id))
+    next.trouble = nil
+    return next
+  }
+
+  /// Where the crown belongs once it was turned to `value`: a number on its way does not move, so the crown goes back to it.
+  public func crown(at value: Double) -> Double { isSending ? Double(numberIndex) : value }
+
+  public var numberText: String { count.flatMap { $0.choices.indices.contains(numberIndex) ? $0.choices[numberIndex].text : nil } ?? "" }
+
+  public var canReport: Bool { state?.number != nil && !isSending }
+
+  public func reportingCount() -> Send? {
+    guard screen == .number, canReport else { return nil }
+    return begun(state?.beginningSend())
+  }
+
+  private func begun(_ started: (state: ReviewState, answers: [ReviewAnswerChoice], count: ReviewCountAnswer?)?) -> Send? {
+    guard let started else { return nil }
+    var next = self
+    next.stage = .ready(started.state)
+    next.trouble = nil
+    return (next, started.answers, started.count)
+  }
+
+  private func countFinished(_ finished: ReviewState, _ reply: Reply) -> WatchReview {
+    if finished.ended == .expired { return failed(.expired) }
+    var next = self
+    next.stage = .ready(finished)
+    guard finished.countStanding() == nil else { return next }
+    // The hub takes no answer to this question: the objects are what is left, if there are any.
+    guard finished.asksCount else { return next.nextBox == nil ? failed(.nothing) : next.goingToObjects() }
+    if case .response = reply { next.trouble = .refused(finished.countNote()) } else { next.trouble = reply == .unreachable ? .unreachable : .notSent }
+    return next
+  }
+
+  private func goingToObjects() -> WatchReview {
+    var next = next()
+    next.pastCount = true
     return next
   }
 

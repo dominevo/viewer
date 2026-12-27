@@ -6,6 +6,7 @@
  * how THIS device is set up (theme, layouts, tiers, favourites, filter bars) and
  * what is already stored under the user's own id (kit storage, the assistant).
  */
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import type { ServerConfig } from '../connection/server-store.js'
 import { forgetAccountCopies, type ForgetExtent } from '../account/forget-account-copies.js'
 import { useActivityStore } from '../activity/activity-instance.js'
@@ -16,7 +17,9 @@ import { forgetCameraListCache } from '../data/camera-list-cache.js'
 import { forgetCameraOrderBoot } from '../data/camera-order-boot.js'
 import { browserStorage, clearSeededSession } from '../device-embed/seeded-session.js'
 import { log } from '../lib/logger.js'
+import { forgetWidgetAnswers } from '../notifications/registration/runtime.js'
 import { useAppBuildsStore } from '../plugins/app-builds-store.js'
+import { scopedStorageKey } from '../store/server-scope.js'
 import { useNcRuleDraftStore } from '../store/nc-rule-draft-store.js'
 import { useTrackFlagOverlayStore } from '../store/track-flag-overlay-store.js'
 import { useWorkspaceStore } from '../store/workspace-store.js'
@@ -38,12 +41,36 @@ async function attempt(what: string, step: () => Promise<void>): Promise<boolean
   }
 }
 
+/** Set while the widgets still hold what somebody who left the hub could read. */
+const WIDGETS_LEFT_STORAGE_KEY = 'dominevo.v2.widgets-left'
+
+/**
+ * The widgets' credential and answers. What could not be deleted is noted, and `retryWidgetAnswers` tries again. A note
+ * of its own and not the person's (`person-handover.ts`): that one would hold back, and then drop, the settings of
+ * whoever is signed in by now, whose copies are not mixed with anybody's.
+ */
+async function forgetWidgets(serverId: string): Promise<void> {
+  const key = scopedStorageKey(WIDGETS_LEFT_STORAGE_KEY, serverId)
+  const gone = await attempt('widget credential and answers', () => forgetWidgetAnswers(serverId))
+  await attempt('note of the widgets', () => (gone ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, '1')))
+}
+
+/** Deletes what an earlier `forgetPersonData` could not take from the widgets of this hub; nothing when it took it all. */
+export async function retryWidgetAnswers(serverId: string): Promise<void> {
+  await attempt('widgets left behind', async () => {
+    const left = await AsyncStorage.getItem(scopedStorageKey(WIDGETS_LEFT_STORAGE_KEY, serverId))
+    if (left !== null) await forgetWidgets(serverId)
+  })
+}
+
 /** Drop what the person who was signed in to `server` left on disk and in the
  *  stores that mirror it. Other hubs are not touched. Answers whether his
  *  account copies went: the only part a next person's sync could send on. */
 export async function forgetPersonData(server: PersonServer, extent: ForgetExtent): Promise<boolean> {
   const copiesGone = await attempt('account copies', () => forgetAccountCopies(server.id, extent))
   await attempt('activity', () => useActivityStore.getState().forget(server.id))
+  // A person who only signed out keeps his registration, and the widgets that read with its credential.
+  if (extent === 'everything') await forgetWidgets(server.id)
   forgetCameraOrderBoot(server.id)
   // Last: a screen still mounted may write it until its session is replaced.
   await attempt('camera list', () => forgetCameraListCache(server.serverUrl))

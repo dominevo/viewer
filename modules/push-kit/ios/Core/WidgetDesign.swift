@@ -34,6 +34,8 @@ public enum WidgetSizeClass: String, Codable, Hashable, Sendable, CaseIterable {
 /// Where a source reads from. A word this build does not know is `unsupported`: its binds draw the dash.
 public enum WidgetSourceKind: Equatable, Hashable, Sendable, Codable {
   case device, nodeMetric, pipeline, camera, deviceTiles, running, calendar
+  /// One of the hub's summaries (planning#1667), named by the source's `view`. It has no tree: `SystemFaces` draws it.
+  case system
   case unsupported(String)
 
   public init(from decoder: Decoder) throws {
@@ -46,6 +48,7 @@ public enum WidgetSourceKind: Equatable, Hashable, Sendable, Codable {
     case "device-tiles": self = .deviceTiles
     case "running": self = .running
     case "calendar": self = .calendar
+    case "system": self = .system
     default: self = .unsupported(word)
     }
   }
@@ -60,6 +63,7 @@ public enum WidgetSourceKind: Equatable, Hashable, Sendable, Codable {
     case .deviceTiles: try container.encode("device-tiles")
     case .running: try container.encode("running")
     case .calendar: try container.encode("calendar")
+    case .system: try container.encode("system")
     case .unsupported(let word): try container.encode(word)
     }
   }
@@ -215,14 +219,17 @@ public struct WidgetSource: Codable, Equatable, Hashable, Sendable {
   public let calendar: WidgetCalendarOptions?
   /// The window a trend is measured over (the hub answers `trend` for it); absent asks for none.
   public let trendWindow: WidgetTrendWindow?
+  /// Which summary a `system` source shows (`SystemView`), as written: a word this build does not know is kept.
+  public let view: String?
 
   public init(
     key: String = "main", kind: WidgetSourceKind = .device, deviceId: Int = 0, deviceIds: [Int]? = nil, cap: String? = nil,
     path: String? = nil, label: String? = nil, nodeId: String? = nil, metric: String? = nil, limit: Int? = nil,
     format: WidgetFormat = WidgetFormat(), range: WidgetRange? = nil, calendar: WidgetCalendarOptions? = nil,
-    trendWindow: WidgetTrendWindow? = nil
+    trendWindow: WidgetTrendWindow? = nil, view: String? = nil
   ) {
     self.trendWindow = trendWindow
+    self.view = view
     self.key = key
     self.kind = kind
     self.deviceId = deviceId
@@ -239,7 +246,7 @@ public struct WidgetSource: Codable, Equatable, Hashable, Sendable {
   }
 
   private enum Key: String, CodingKey {
-    case key, kind, deviceId, deviceIds, cap, path, label, nodeId, metric, limit, format, range, calendar, trendWindow
+    case key, kind, deviceId, deviceIds, cap, path, label, nodeId, metric, limit, format, range, calendar, trendWindow, view
   }
 
   public init(from decoder: Decoder) throws {
@@ -258,12 +265,14 @@ public struct WidgetSource: Codable, Equatable, Hashable, Sendable {
     range = container.optionalToken(.range)
     calendar = container.optionalToken(.calendar)
     trendWindow = container.optionalToken(.trendWindow)
+    view = container.optionalToken(.view)
   }
 
   public func encode(to encoder: Encoder) throws {
     var container = encoder.container(keyedBy: Key.self)
     try container.encode(key, forKey: .key)
     try container.encodeIfPresent(trendWindow, forKey: .trendWindow)
+    try container.encodeIfPresent(view, forKey: .view)
     try container.encode(kind, forKey: .kind)
     if deviceId > 0 { try container.encode(deviceId, forKey: .deviceId) }
     try container.encodeIfPresent(deviceIds, forKey: .deviceIds)

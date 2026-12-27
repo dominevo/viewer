@@ -72,6 +72,8 @@ public struct ReviewCell: Equatable {
   public let title: String
   public let detail: Detail?
   public let isSelected: Bool
+  /// It wears the accent edge: the selected one, and under a count one that will be sent corrected.
+  public let isMarked: Bool
 }
 
 /// What the Send button is now.
@@ -79,6 +81,10 @@ public enum ReviewSendAction: Equatable {
   case send(count: Int)
   /// Objects with labels: every one goes, changed or confirmed as it stands.
   case confirm(corrections: Int, confirmed: Int)
+  /// "Wrong" was tapped and the number is missing: nothing can go yet.
+  case chooseNumber
+  /// The real number, in its own text, with the objects corrected beside it.
+  case report(number: String, corrections: Int)
   case sending
   /// The last send did not save what is still chosen: the same button repeats it.
   case retry
@@ -91,7 +97,8 @@ extension ReviewState {
       let label = isAnswered(box.id) ? nil : label(of: box)
       return ReviewCell(
         id: box.id, icon: label?.icon, title: label?.text ?? ReviewText.summary(of: box, preferredLanguages: preferredLanguages),
-        detail: detail(of: box, preferredLanguages: preferredLanguages), isSelected: box.id == selectedBoxID)
+        detail: detail(of: box, preferredLanguages: preferredLanguages), isSelected: box.id == selectedBoxID,
+        isMarked: box.id == selectedBoxID || isCorrected(box.id))
     }
   }
 
@@ -120,10 +127,19 @@ extension ReviewState {
     return ReviewText.percent(box.score).map { ReviewCell.Detail(text: "\($0)%", tone: .settled) }
   }
 
-  /// nil when nothing can be sent any more: every object is answered, or the review ended.
+  /// nil when nothing can be sent any more: every object is answered, or the review ended. A count without objects has no button
+  /// until a number is asked, "Right" sends by itself.
   public var sendAction: ReviewSendAction? {
-    if sending { return .sending }
-    guard ended == nil, !allAnswered else { return nil }
+    if sending { return showsObjects || asksNumber || review.count == nil ? .sending : nil }
+    guard ended == nil else { return nil }
+    if asksCount {
+      if countProgress.retries, countProgress.answer != nil { return .retry }
+      if asksNumber {
+        guard let number, let choice = review.count?.choice(number) else { return .chooseNumber }
+        return .report(number: choice.text, corrections: sendable.filter(\.isCorrection).count)
+      }
+    }
+    guard !allAnswered, review.count == nil || !review.boxes.isEmpty else { return nil }
     let pending = sendable
     let refused = !pending.isEmpty && pending.allSatisfy { if case .refused? = results[$0.boxID] { return true } else { return false } }
     if notSent || refused { return .retry }
@@ -173,6 +189,11 @@ public enum ReviewPanelLayout {
 
   /// Between two label tiles, both ways.
   public static let tileGap: Double = 8
+  /// The numbers of a count: all in one row, wrapping only when large text no longer fits its cell.
+  public static func numberColumns(widest: Double, width: Double) -> Int {
+    tileWidth(columns: 7, width: width) - 2 * tileInset >= widest ? 7 : 4
+  }
+
   /// A tile's own air, left and right of its word.
   public static let tileInset: Double = 4
 

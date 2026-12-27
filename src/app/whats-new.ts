@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.239',
+    date: '2026-12-27',
+    notes: {
+      en: [
+        'Occupancy notifications ask if the count is right. Answer on the iPhone or the Watch, also with the right number.',
+        'New widgets: batteries, consumables and devices that do not answer.',
+        'For administrators: widgets for the system summary, the cluster, the recordings and the storage.',
+        'When another person signs in, the widgets forget what the one before could see.',
+      ],
+      it: [
+        'Le notifiche di occupazione chiedono se il conteggio è giusto. Si risponde da iPhone o Watch, anche col numero esatto.',
+        'Nuovi widget: batterie, consumabili e dispositivi che non rispondono.',
+        'Per gli amministratori: widget per riepilogo di sistema, cluster, registrazioni e spazio.',
+        'Quando accede un’altra persona, i widget dimenticano quello che vedeva la precedente.',
+      ],
+    },
+  },
+  {
     version: '0.1.238',
     date: '2026-12-27',
     notes: {

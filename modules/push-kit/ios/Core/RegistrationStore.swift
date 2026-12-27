@@ -85,6 +85,25 @@ public struct RegistrationStore {
     try put(RegistrationStore.revokedMarker, service: slot.scoped(config.credentialExpiryService))
   }
 
+  /// Another person signed in to this server: the credential of the one before goes with everything the widgets kept of his
+  /// answers, the calendar included. The slot reads as empty, so the app registers again; the keys stay. The credential goes
+  /// first: a read that loaded it before the purge is refused by the purge's stamp, and none can load it after.
+  /// When the credential cannot be deleted, the answers go all the same and the error is thrown: the app tries again.
+  public func forgetPerson() throws {
+    let credential = Swift.Result { try clearCredential() }
+    purgeCaches()
+    purgeCalendar()
+    try credential.get()
+  }
+
+  private func purgeCalendar() {
+    guard let directory = cacheDirectory ?? SlotCaches.directory(appGroup: config.appGroup) else { return }
+    let calendars = CalendarStore(directory: directory)
+    let kept = calendars.load()
+    // An unstamped file was read with the first usable credential, which may have been this one.
+    if kept.slot == nil || kept.slot == slot.id, kept != kept.cleared() { calendars.save(kept.cleared()) }
+  }
+
   public static let revokedMarker = "revoked"
 
   public func isCredentialRevoked() throws -> Bool {

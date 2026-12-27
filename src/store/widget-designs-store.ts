@@ -13,12 +13,10 @@
  * build does not know). Filtering to what this
  * build can draw happens only on the way to native (`validDesigns`).
  */
-import { create } from 'zustand'
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import { WidgetDesignSchema } from '@dominevo/types/client'
 import type { WidgetDesign } from '@dominevo/types'
 import { log } from '../lib/logger.js'
-import { onServerScopeChange, scopedStorageKey, whenServerScoped } from './server-scope.js'
+import { createRawListStore } from './raw-list-store.js'
 
 /** Base key; an ACCOUNT setting, so one cached copy per hub. */
 export const WIDGET_DESIGNS_STORAGE_KEY = 'dominevo.v2.widget-designs'
@@ -58,59 +56,10 @@ export function validDesigns(raw: unknown): ValidDesigns {
   return { designs: valid, dropped }
 }
 
-interface WidgetDesignsState {
-  /** The hub's `designs` value exactly as received; `undefined` until a row (or a cache) says something. */
-  readonly raw: unknown
-  readonly hydrated: boolean
-  /** The hub `raw` belongs to; `null` before the first load. */
-  readonly serverId: string | null
-  hydrate: () => Promise<void>
-  /** Adopt the hub's value, unchanged. */
-  applyAccount: (raw: unknown) => void
-  /** The designer's save: the list as the operator left it. A local edit, so the account sync pushes it to the hub. */
-  setDesigns: (designs: readonly unknown[]) => void
-}
+const list = createRawListStore(WIDGET_DESIGNS_STORAGE_KEY)
 
-function persist(serverId: string | null, raw: unknown): void {
-  if (serverId === null) return
-  const key = scopedStorageKey(WIDGET_DESIGNS_STORAGE_KEY, serverId)
-  const write = raw === undefined ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, JSON.stringify(raw))
-  void write.catch(() => {})
-}
+/** `setDesigns` is the designer's save: the list as the operator left it, pushed to the hub by the account sync. */
+export const useWidgetDesignsStore = list.useStore
 
 /** One hub's cached value, or `undefined` when it has none. */
-export async function readCachedWidgetDesigns(serverId: string): Promise<unknown> {
-  try {
-    const text = await AsyncStorage.getItem(scopedStorageKey(WIDGET_DESIGNS_STORAGE_KEY, serverId))
-    if (text === null) return undefined
-    const parsed: unknown = JSON.parse(text)
-    return parsed
-  } catch {
-    return undefined
-  }
-}
-
-export const useWidgetDesignsStore = create<WidgetDesignsState>((set, get) => ({
-  raw: undefined,
-  hydrated: false,
-  serverId: null,
-  hydrate: async () => {
-    if (get().hydrated) return
-    const serverId = await whenServerScoped()
-    const raw = await readCachedWidgetDesigns(serverId)
-    if (get().hydrated) return
-    set({ raw, serverId, hydrated: true })
-  },
-  applyAccount: (raw) => {
-    set({ raw })
-    persist(get().serverId, raw)
-  },
-  setDesigns: (designs) => {
-    set({ raw: designs })
-    persist(get().serverId, designs)
-  },
-}))
-
-onServerScopeChange((serverId) => {
-  void readCachedWidgetDesigns(serverId).then((raw) => useWidgetDesignsStore.setState({ raw, serverId, hydrated: true }))
-})
+export const readCachedWidgetDesigns = list.readCached

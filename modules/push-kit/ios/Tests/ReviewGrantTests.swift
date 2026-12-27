@@ -23,6 +23,15 @@ final class ReviewGrantTests: XCTestCase {
     XCTAssertEqual(ReviewHandOver.path(fromUserInfo: [PushKitUserInfo.reviewPath: path]), path)
   }
 
+  /// A count with no box comes under a name of its own, so an app that cannot ask it does not open an empty review.
+  func testAQuestionAboutTheCountAloneIsReadUnderItsOwnName() throws {
+    let payload = try parse(["reviewCount": path])
+    XCTAssertEqual(payload.reviewPath, path)
+    XCTAssertEqual(ReviewHandOver.userInfoValue(for: payload), path)
+    XCTAssertTrue(try parse(["reviewCount": "review/7"]).reviewIsMalformed)
+    XCTAssertEqual(try parse(["more": "push/delivery/\(ref)"]).inheritingHubAccess(from: payload).reviewPath, path)
+  }
+
   func testAMalformedReferenceIsIgnoredAndFlaggedForTheLog() throws {
     for bad in ["review/7", "controls/\(ref)", "review/\(ref)/frame", "review/\(ref)/x", "/review/\(ref)", "review/\(ref)?a=1", "review/../\(ref)"] {
       let payload = try parse(["review": bad])
