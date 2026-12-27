@@ -53,9 +53,21 @@ export function toStoredState(state: NavigationStateLike): StoredState {
   }
 }
 
-/** The keys of every route of `state`, at any depth. */
-export function routeKeysOf(state: StoredState): ReadonlySet<string> {
-  return new Set(state.routes.flatMap((route) => [...(route.key === undefined ? [] : [route.key]), ...(route.state === undefined ? [] : routeKeysOf(route.state))]))
+/** Every route of `state`, at any depth. */
+export function routesOf(state: StoredState): readonly StoredRoute[] {
+  return state.routes.flatMap((route) => [route, ...(route.state === undefined ? [] : routesOf(route.state))])
+}
+
+/** `state` with `key` on its routes of this name that have none: what a link opened is stored before the router names its routes. */
+export function withRouteKey(state: StoredState, name: string, key: string): StoredState {
+  return {
+    ...state,
+    routes: state.routes.map((route) => ({
+      ...route,
+      ...(route.key === undefined && route.name === name ? { key } : {}),
+      ...(route.state === undefined ? {} : { state: withRouteKey(route.state, name, key) }),
+    })),
+  }
 }
 
 /**

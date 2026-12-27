@@ -267,7 +267,7 @@ describe('a video in a restored screen', () => {
     const front = props?.routes.at(-1)
     if (front?.name !== 'Play') return null
     if (!loaded) return React.createElement(View, { testID: 'player' })
-    return React.createElement(NavigationRouteContext.Provider, { value: { key: front.key, name: front.name } as never }, React.createElement(MarkingVideo, { testID: 'video' } as never))
+    return React.createElement(NavigationRouteContext.Provider, { value: { key: front.key ?? 'made-by-the-router', name: front.name } as never }, React.createElement(MarkingVideo, { testID: 'video' } as never))
   }
   const lastContainer = (): { routes: { name: string; key?: string }[] } | undefined => lastProps()?.initialState as never
   const Root = (): React.JSX.Element => React.createElement(RememberingNavigationContainer, { initialState: HOME, children: React.createElement(Player) })
@@ -308,6 +308,15 @@ describe('a video in a restored screen', () => {
     loaded = true
     act(() => answered())
     await waitFor(() => expect(lastContainer()?.routes).toHaveLength(2))
+    expect(played.count).toBe(0)
+  })
+
+  it('nor when the place is what a link opened, whose routes have no key yet', async () => {
+    loaded = true
+    const bare = { index: PLAY.index, routes: PLAY.routes.map(({ name }) => ({ name })) }
+    await AsyncStorage.setItem(scopedStorageKey(APP_PLACES_STORAGE_KEY, 'hub-1'), JSON.stringify({ userId: 'person-a', navs: { 'addon-media|media': { state: bare, playing: [], build: '1', tries: 0, at: 1 } } }))
+    open({ root: Root })
+    await waitFor(() => expect(lastContainer()?.routes.map((route) => route.name)).toEqual(['Browse', 'Movie']))
     expect(played.count).toBe(0)
   })
 

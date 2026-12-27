@@ -11,7 +11,7 @@ import { NavigationContainer, NavigationRouteContext } from '@react-navigation/n
 
 import { log } from '../lib/logger.js'
 import type { NavMemory } from '../apps/place-memory.js'
-import { routeKeysOf, toStoredState } from './plugin-nav-memory.js'
+import { routesOf, toStoredState } from './plugin-nav-memory.js'
 import { RestoreGuard, useProvedOpening } from './restore-guard.js'
 
 export interface PluginNavMemoryScope {
@@ -28,7 +28,7 @@ export const PluginNavMemoryContext = createContext<PluginNavMemoryScope | null>
 /** What a restored container answers to the screens in it. */
 interface Restored {
   /** The screen of this route came back by itself, and the person has not touched the app since. */
-  readonly byItself: (routeKey: string) => boolean
+  readonly byItself: (routeKey: string, routeName: string) => boolean
   /** Start again on what is left of the memory. */
   readonly reopen: () => void
 }
@@ -48,7 +48,7 @@ export function useClosedWhenRestored(): boolean {
   const routeKey = route?.key
   const routeName = route?.name
   // Judged when the screen says it: what plays later in it was asked for.
-  const [closed] = useState(() => routeKey !== undefined && restored?.byItself(routeKey) === true)
+  const [closed] = useState(() => routeKey !== undefined && routeName !== undefined && restored?.byItself(routeKey, routeName) === true)
   useEffect(() => {
     if (memory === undefined || routeKey === undefined || routeName === undefined) return
     memory.markNonRestorable(routeKey, routeName)
@@ -99,9 +99,10 @@ export const RememberingNavigationContainer = forwardRef<ContainerRef, Container
     setStart((prev) => ({ run: prev.run + 1, recalled: undefined }))
   }
   const inside = useMemo<Restored>(() => {
-    const keys = start.recalled === undefined ? new Set<string>() : routeKeysOf(start.recalled)
+    const routes = start.recalled === undefined ? [] : routesOf(start.recalled)
     return {
-      byItself: (routeKey) => scope?.acted.current === false && keys.has(routeKey),
+      // A route a link opened was stored without a key, and the router made one up: its name is what is left to tell it by.
+      byItself: (routeKey, routeName) => scope?.acted.current === false && routes.some(({ key, name }) => (key === undefined ? name === routeName : key === routeKey)),
       reopen: () => {
         log.info('plugin', 'a remembered screen plays by itself; opening on the one below it')
         setStart((prev) => ({ run: prev.run + 1, recalled: scope?.memory.recall() }))

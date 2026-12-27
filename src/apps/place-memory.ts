@@ -14,7 +14,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { userIdOf } from '../auth/session-token.js'
 import type { KvStore } from '../connection/server-store.js'
 import { log } from '../lib/logger.js'
-import { pruneRoutes, type StoredState } from '../plugins/plugin-nav-memory.js'
+import { pruneRoutes, withRouteKey, type StoredState } from '../plugins/plugin-nav-memory.js'
 import { scopedStorageKey } from '../store/server-scope.js'
 import { boundPlaces, isSectionId, MAX_FAILED_OPENINGS, MAX_PLAYING_NAMES, NO_PLACES, parsePlaces, placesOwner, serializePlaces, storableNavState, type NavPlaceEntry, type PlacesDoc, type TextPlaceEntry } from './place-model.js'
 
@@ -245,7 +245,8 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
           const playing = playingNow()
           const names = playing.includes(routeName) ? playing : [...playing, routeName].slice(-MAX_PLAYING_NAMES)
           // At once: the app may be ended while this route plays.
-          keep({ state: here === undefined ? held()?.state : here.state, marked: new Set([...(here?.marked ?? []), routeKey]) }, names, true)
+          const state = here === undefined ? held()?.state : here.state
+          keep({ state: state === undefined ? undefined : withRouteKey(state, routeName, routeKey), marked: new Set([...(here?.marked ?? []), routeKey]) }, names, true)
         },
         forget,
         opening: () => tried((held()?.tries ?? 0) + 1),
