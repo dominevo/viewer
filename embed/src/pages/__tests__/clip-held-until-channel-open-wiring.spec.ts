@@ -68,7 +68,9 @@ describe('a clip is held until the control channel can carry it', () => {
     // A pending assert that fired after `goLive` would drag the pointer back
     // into a file the operator has already left.
     const goLive = source.slice(source.indexOf('goLive: () => {'))
-    expect(goLive.slice(0, 400)).toContain('pendingClipRef.current = null')
+    expect(goLive.slice(0, 400)).toContain('dropWaitingClips()')
+    const drop = source.slice(source.indexOf('const dropWaitingClips'))
+    expect(drop.slice(0, 200)).toContain('pendingClipRef.current = null')
   })
 
   it('keeps ONE held clip, never a queue', () => {

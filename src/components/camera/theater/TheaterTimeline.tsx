@@ -252,6 +252,10 @@ export interface TheaterTimelineProps {
   /** Landscape overlay mode: no opaque background (the host wrapper draws a
    *  translucent scrim over the video instead). */
   readonly transparent?: boolean
+  /** The page behind shows through, and nothing else changes: unlike `transparent`, nothing here floats on the picture. */
+  readonly seeThrough?: boolean
+  /** The stream's slot was laid out: whoever draws behind it follows. */
+  readonly onStreamSlotLayout?: () => void
   /**
    * The camera's controls are the shell frame's top bar (title-less), not a row in this column:
    * the `stack` and `wide` layouts draw no toolbar and declare it there. The landscape drawer
@@ -2577,7 +2581,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
 
   // `fill` must let the video through: the drawer supplies its own scrim, and
   // an opaque container here would paint over the picture it floats on.
-  const transparent = props.transparent === true || shape === 'fill'
+  const transparent = props.transparent === true || props.seeThrough === true || shape === 'fill'
 
   return (
     <View
@@ -2620,7 +2624,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
           height, and in `fill` its only child is absolutely positioned, so
           the slot measured 900x0 while the picture was sized by an animation
           instead of by the layout. See `stream-slot.ts`. */}
-      <View style={streamSlotStyle(shape, chromeHidden)}>
+      <View style={streamSlotStyle(shape, chromeHidden)} onLayout={props.onStreamSlotLayout}>
         {props.stream ?? null}
         {props.belowStream ?? null}
       </View>

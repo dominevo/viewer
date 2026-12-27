@@ -77,6 +77,9 @@ export interface UseClipStage {
    *  dispatch used. See the implementation for why this is not derivable from
    *  {@link stage}. */
   readonly replay: (offsetMs?: number) => void
+  /** Make sure the player has the held clip: sent like {@link replay}, but it does not start again where it is
+   *  already playing (`LiveViewHandle.playClip`, `onlyIfMissing`). */
+  readonly ensure: () => void
   /** Step to the next/previous playable clip in `clips` and open it. No-op at
    *  the ends of the list and when no clip holds the frame. */
   readonly step: (clips: readonly Clip[], direction: 1 | -1) => void
@@ -152,7 +155,13 @@ export interface ClipStagePorts {
    * that had not finished connecting — and the clip still has to be asserted
    * when the player arrives.
    */
-  readonly playClip: (clipId: string, provider: string, offsetMs: number, profile?: string) => boolean
+  readonly playClip: (
+    clipId: string,
+    provider: string,
+    offsetMs: number,
+    profile?: string,
+    onlyIfMissing?: boolean,
+  ) => boolean
   /**
    * The STAGE clip now asserted to the live player.
    *
@@ -378,6 +387,12 @@ export function useClipStage(
     [ports],
   )
 
+  const ensure = useCallback((): void => {
+    const last = lastDispatchRef.current
+    if (last === null) return
+    ports.playClip(last.fileClipId, last.provider, 0, last.profile, true)
+  }, [ports])
+
   const reportPlayerState = useCallback(
     (state: EmbedPlaybackMode): void => {
       setLoadingClipId((prev) => reduceClipLoading(prev, { kind: 'player', state }))
@@ -536,6 +551,7 @@ export function useClipStage(
     playback: clipPlayback.state,
     open,
     replay,
+    ensure,
     step,
     close,
     progress,

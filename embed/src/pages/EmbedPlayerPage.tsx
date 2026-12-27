@@ -20,7 +20,7 @@
  * The page may also be loaded WITHOUT a camera, take one later and give it back (planning#1368): the messages are in
  * `src/live/page-camera.ts`, what must not outlive a camera in `embed/player-attachment.ts`.
  */
-import { useEffect, useMemo, useRef, useState} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import { createClipOfferIntent, opensInRecorded } from './clip-offer-intent'
 import { useStallWatchdog } from '../embed/use-stall-watchdog'
 import {
@@ -153,6 +153,9 @@ declare global {
         provider: string,
         offsetMs: number,
         profile?: string,
+        // The host makes sure of the clip it holds, which is not a tap: said to the hub only if this connection has
+        // not said it. The host cannot know: the page opens on its clip by itself, before or after the picture plays.
+        onlyIfMissing?: boolean,
       ) => void
       seek: (epochMs: number, stepId?: string) => void
       // `dragId` names the scrub gesture this call belongs to (optional — see
@@ -619,6 +622,12 @@ function EmbedPlayer({
         },
   )
 
+  /** Something newer was asked for: neither the clip the page was opened on nor a held one may be asserted later. */
+  const dropWaitingClips = useCallback((): void => {
+    initialClipRef.current = null
+    pendingClipRef.current = null
+  }, [])
+
   // ── Recorded playback (D42: the track IS the surface) ─────────────────────
   // There is no client recorded engine any more: recorded playback and scrub
   // ride the SAME WebRTC track as live, with the broker's per-viewer
@@ -781,12 +790,12 @@ function EmbedPlayer({
         if (!Number.isFinite(epochMs)) return
         // The newest intent wins: a clip still waiting for a channel is older
         // than this position, and asserting it later would undo this move.
-        pendingClipRef.current = null
+        dropWaitingClips()
         withSession('playRecorded', (current) =>
           current.playRecorded(devId, epochMs, profile),
         )
       },
-      playClip: (devId, clipId, provider, offsetMs, profile) => {
+      playClip: (devId, clipId, provider, offsetMs, profile, onlyIfMissing) => {
         // Every outcome of this call is reported, including the two that used
         // to be silent. A clip that does not play is the operator's report of
         // 2026-09-21, and the app could not tell whether the command had even
@@ -818,12 +827,22 @@ function EmbedPlayer({
           msg: 'playClip arrived',
           data: { deviceId: devId, clipId: clipId.slice(0, 120), provider, offsetMs, profile: profile ?? null },
         })
+        if (onlyIfMissing === true && session()?.hasClip(devId, clipId, provider, profile) === true) {
+          emitHost({
+            type: 'log',
+            scope: 'clip:play',
+            msg: 'playClip not repeated: this connection has the clip',
+            data: { deviceId: devId, clipId: clipId.slice(0, 120) },
+          })
+          return
+        }
         const sent = withSession('playClip', (current) =>
           current.playClip(devId, clipId, provider, offsetMs, profile),
         )
         // Held, not dropped: the channel opens a beat after the video track,
         // and a command lost in that gap leaves the operator on the live edge
-        // with nothing to retry it.
+        // with nothing to retry it. It is newer than the clip the page was opened on.
+        dropWaitingClips()
         pendingClipRef.current = sent
           ? null
           : { deviceId: devId, clipId, provider, offsetMs, ...(profile !== undefined ? { profile } : {}) }
@@ -853,7 +872,7 @@ function EmbedPlayer({
           // no tier to climb to afterwards — the session refuses the climb
           // by name if asked.
           if (current.holdsClip()) return current.seek(epochMs)
-          pendingClipRef.current = null
+          dropWaitingClips()
           const ok = current.playRecorded(deviceId, epochMs, playbackProfile())
           if (ok) climbAfterProbe(current, epochMs)
           return ok
@@ -922,7 +941,7 @@ function EmbedPlayer({
       goLive: () => {
         // Leaving the clip un-holds it: a pending assert that fired after this
         // would drag the pointer back into a file the operator has left.
-        pendingClipRef.current = null
+        dropWaitingClips()
         if (withSession('goLive', (current) => current.goLive())) {
           emitHost({ type: 'recState', state: 'live' })
         }
@@ -940,7 +959,7 @@ function EmbedPlayer({
       if (window.__dominevoEmbed) delete window.__dominevoEmbed
     }
     // deviceId is stable for the lifetime of this player; fitBox is stable.
-  }, [deviceId, fitBox, gestureWatch])
+  }, [deviceId, fitBox, gestureWatch, dropWaitingClips])
 
   // Report the intercom (talk-back) state to the host whenever it changes.
   useEffect(() => {
@@ -1006,6 +1025,28 @@ function EmbedPlayer({
               command.profile as string,
             )
             break
+          case 'playClip': {
+            // The browser host's way to the same call the app injects; a field of the wrong type is refused there or here.
+            const { deviceId, clipId, provider, offsetMs, profile, onlyIfMissing } = command
+            if (
+              typeof deviceId !== 'number' ||
+              typeof clipId !== 'string' ||
+              typeof provider !== 'string' ||
+              typeof offsetMs !== 'number'
+            ) {
+              emitHost({ type: 'log', scope: 'clip:play', msg: 'playClip REFUSED — the message is malformed', data: {} })
+              break
+            }
+            api.playClip(
+              deviceId,
+              clipId,
+              provider,
+              offsetMs,
+              typeof profile === 'string' ? profile : undefined,
+              onlyIfMissing === true,
+            )
+            break
+          }
           // Epoch-carrying commands: the RN host injects `epochMs` (see
           // LiveViewWebView), NOT `value` — reading only `value` passed
           // `undefined` epochs through to the feeder, which then seeked to an
@@ -1070,7 +1111,7 @@ function EmbedPlayer({
             break
         }
       }),
-    [],
+    [emitHost],
   )
 
   const key = targetKey(target)
@@ -1478,6 +1519,10 @@ export function EmbedPlayerPage() {
             // absent for a swap that means "just show me this camera", and then
             // the new camera opens live exactly as before.
             initialSeekMs={swap === null ? config.initialSeekMs : swap.atMs}
+            // The clip, too, belongs to the camera the page was opened for.
+            initialClipId={swap === null ? config.initialClipId : undefined}
+            initialClipProvider={swap === null ? config.initialClipProvider : undefined}
+            initialClipProfile={swap === null ? config.initialClipProfile : undefined}
           />
         </trpc.Provider>
       </QueryClientProvider>

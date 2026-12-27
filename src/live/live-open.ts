@@ -14,6 +14,20 @@
  * ## What the numbers mean
  *
  * Every `…Ms` counts from the start (`clock`), and one nobody measured is `null`, never 0.
+ *
+ * `drawnMs` is the page's word: the picture is drawn there. The player's cover may still be over it, on the ready page
+ * until the camera page is at rest, so `shownMs` is the later of the two: drawn, and the cover starting to lift. It is
+ * `null` when the opening ended with the cover still there.
+ *
+ * ## The ready page against a page of its own
+ *
+ *     quantile_over_time(0.5, {job="…"} |= "live:open" | json
+ *       | meta_data_outcome="playing" | meta_data_clock="tap" | __error__=""
+ *       | unwrap meta_data_shownMs | __error__="" [7d]) by (meta_data_path, meta_data_warmPage)
+ *
+ * `meta_data_drawnMs` instead compares with lines older than `shownMs`; it flatters the ready page.
+ *
+ * An opening the ready page lost on the way (`live:ready` warns) counts as `warmPage` false, with the time it cost.
  */
 import type { DrawnSignal, IcePath, LiveOpenReport, LiveProfile } from './live-open-report.js'
 import type { LiveOpenIntent, LiveOpenOrigin } from './live-open-intent.js'
@@ -47,6 +61,8 @@ export interface LiveOpening {
   readonly pageLoadedMs: number | null
   /** `sure`: the surface knows a page loaded. `unsure`: it says the same for an error page. */
   readonly pageLoad: PageLoad | 'failed' | null
+  /** The page was there before the press: the app's ready live view (`ready-view/`). */
+  readonly warmPage: boolean
   readonly connectedMs: number | null
   readonly drawnMs: number | null
   /** What said the picture was there. `state`: only the player's `playing` state, from a page that cannot say more. */
@@ -79,8 +95,12 @@ export interface LiveOpenLine {
   readonly view: 'live' | 'recorded'
   readonly hostMountedMs: number | null
   readonly pageLoadedMs: number | null
+  /** Opened on the app's ready page. Then `pageLoadedMs` is when that page took the camera. */
+  readonly warmPage: boolean
   readonly connectedMs: number | null
   readonly drawnMs: number | null
+  /** The viewer sees the picture. */
+  readonly shownMs: number | null
   /** To the picture, or to the moment the opening ended without one. */
   readonly totalMs: number
   readonly drawnBy: LiveOpening['drawnBy']
@@ -109,6 +129,7 @@ const NO_DOCUMENT = {
   ...NO_REPORT,
   pageLoadedMs: null,
   pageLoad: null,
+  warmPage: false,
   pageReports: false,
 } as const
 
@@ -150,6 +171,11 @@ export function pageStarted(opening: LiveOpening): LiveOpening {
 export function pageLoaded(opening: LiveOpening, nowMs: number, pageLoad: PageLoad): LiveOpening {
   if (opening.pageLoad === 'failed') return opening
   return { ...opening, pageLoadedMs: nowMs - opening.startMs, pageLoad }
+}
+
+/** A page loaded earlier took the camera. */
+export function pageWasReady(opening: LiveOpening, nowMs: number): LiveOpening {
+  return { ...pageLoaded(pageStarted(opening), nowMs, 'sure'), warmPage: true }
 }
 
 export function pageLoadFailed(opening: LiveOpening): LiveOpening {
@@ -195,6 +221,11 @@ export function hasPicture(opening: LiveOpening): boolean {
   return opening.drawnBy !== null
 }
 
+/** When the viewer saw the picture: `line` was made as it was drawn, `uncoveredAtMs` is when the cover went. */
+export function shownAt(line: LiveOpenLine, startMs: number, uncoveredAtMs: number): LiveOpenLine {
+  return { ...line, shownMs: Math.max(line.totalMs, uncoveredAtMs - startMs) }
+}
+
 /** The line of an opening that ends at `nowMs`; `ending` is why, when it ends without a picture. */
 export function liveOpenLine(
   opening: LiveOpening,
@@ -211,8 +242,10 @@ export function liveOpenLine(
     view: opening.view,
     hostMountedMs: opening.hostMountedMs,
     pageLoadedMs: opening.pageLoad === 'sure' || opening.pageReports || hasPicture(opening) ? opening.pageLoadedMs : null,
+    warmPage: opening.warmPage,
     connectedMs: opening.connectedMs,
     drawnMs: opening.drawnMs,
+    shownMs: null,
     totalMs: opening.drawnMs ?? nowMs - opening.startMs,
     drawnBy: opening.drawnBy,
     path: context.path,

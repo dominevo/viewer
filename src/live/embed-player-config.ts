@@ -28,6 +28,18 @@ export interface EmbedConfig {
   readonly initialClipProfile?: string
 }
 
+/** The clip a player is asked to open on, as the page's configuration names it. */
+export function clipConfigOf(
+  clip: { readonly clipId: string; readonly provider: string; readonly profile?: string } | undefined,
+): Pick<EmbedConfig, 'initialClipId' | 'initialClipProvider' | 'initialClipProfile'> {
+  if (clip === undefined) return {}
+  return {
+    initialClipId: clip.clipId,
+    initialClipProvider: clip.provider,
+    ...(clip.profile === undefined ? {} : { initialClipProfile: clip.profile }),
+  }
+}
+
 export type BuildPlayerEmbedConfigInput = EmbedConfig
 
 export function buildPlayerEmbedConfig(input: BuildPlayerEmbedConfigInput): EmbedConfig {
@@ -42,5 +54,8 @@ export function buildPlayerEmbedConfig(input: BuildPlayerEmbedConfigInput): Embe
     ...(input.overlay ? { overlay: input.overlay } : {}),
     ...(input.snapshot ? { snapshot: input.snapshot } : {}),
     ...(input.initialSeekMs !== undefined ? { initialSeekMs: input.initialSeekMs } : {}),
+    ...(input.initialClipId !== undefined ? { initialClipId: input.initialClipId } : {}),
+    ...(input.initialClipProvider !== undefined ? { initialClipProvider: input.initialClipProvider } : {}),
+    ...(input.initialClipProfile !== undefined ? { initialClipProfile: input.initialClipProfile } : {}),
   }
 }

@@ -6,7 +6,7 @@
  */
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useLiveHubUrl } from '../connection/use-live-hub-url.js'
-import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, ActivityIndicator, Pressable, StyleSheet } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useTranslation } from 'react-i18next'
@@ -22,7 +22,7 @@ import {
   type PlayerStatus,
 } from './live-view-types.js'
 import { useHostAutoRetry } from './use-host-auto-retry.js'
-import { buildPlayerEmbedConfig } from './embed-player-config.js'
+import { buildPlayerEmbedConfig, clipConfigOf } from './embed-player-config.js'
 import { hapticAlert } from '../lib/haptics.js'
 import { coercePlayerHostMessage, type PlayerCommand } from './embed-player-messages.js'
 import { coerceRecordingHostMessage } from '../recording/recording-messages.js'
@@ -62,6 +62,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     overlayBridge,
     onOverlayPress,
     initialSeekMs,
+    initialClip,
     power,
     onPlaybackState,
     onPlayerState,
@@ -108,7 +109,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     deviceId,
     state,
     target,
-    recorded: initialSeekMs !== undefined,
+    recorded: initialSeekMs !== undefined || initialClip !== undefined,
     power,
     getRoute: () => connection.controller.getRoute(),
   })
@@ -129,9 +130,11 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
             // handshake (page boot only); cleared by the host once settled so an
             // iframe reload never re-seeks to a stale instant.
             ...(initialSeekMs !== undefined ? { initialSeekMs } : {}),
+            // The clip twin of the line above: the page opens on the file and never dials live.
+            ...clipConfigOf(initialClip),
           })
         : {},
-    [serverUrl, token, deviceId, target, muted, showStats, highlight, overlayBridge?.overlay, initialSeekMs],
+    [serverUrl, token, deviceId, target, muted, showStats, highlight, overlayBridge?.overlay, initialSeekMs, initialClip],
   )
 
   const channelRef = useRef(createEmbedChannel())
@@ -372,7 +375,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       // in the `{type:'embed-command', command}` envelope the embed accepts.
       playRecorded: (epochMs: number, profile: string): void =>
         postCommand(playbackCommandToMessage({ kind: 'playRecorded', deviceId, epochMs, profile })),
-      playClip: (clipId: string, provider: string, offsetMs: number, profile?: string): void =>
+      playClip: (clipId: string, provider: string, offsetMs: number, profile?: string, onlyIfMissing = false): void =>
         postCommand(
           playbackCommandToMessage({
             kind: 'playClip',
@@ -381,6 +384,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
             provider,
             offsetMs,
             ...(profile === undefined ? {} : { profile }),
+            ...(onlyIfMissing ? { onlyIfMissing } : {}),
           }),
         ),
       seek: (epochMs: number, stepId?: string): void =>
@@ -426,6 +430,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   // Cover lifecycle — same model as the iOS host: opaque until the embed reports
   // `playing`, then a short fade-out so the poster dissolves into the video.
   const coverActive = state !== 'playing' && !hasPlayed
+  useLayoutEffect(() => liveOpen.covered(coverActive), [liveOpen, coverActive])
   const [coverMounted, setCoverMounted] = useState(true)
   const coverOpacity = useSharedValue(1)
   useEffect(() => {

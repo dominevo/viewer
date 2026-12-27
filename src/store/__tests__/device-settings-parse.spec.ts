@@ -8,7 +8,14 @@ describe('parseDeviceSettings', () => {
       debugMode: true,
       overlaySize: 'medium',
       updatesTrackOverride: null,
+      readyLiveView: false,
     })
+  })
+
+  it('has the ready live view off, unless it was turned on', () => {
+    expect(parseDeviceSettings(null).readyLiveView).toBe(false)
+    expect(parseDeviceSettings(JSON.stringify({ readyLiveView: 'yes' })).readyLiveView).toBe(false)
+    expect(parseDeviceSettings(JSON.stringify({ readyLiveView: true })).readyLiveView).toBe(true)
   })
 
   it('keeps a valid track override and drops an unknown one', () => {

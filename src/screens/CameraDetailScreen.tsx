@@ -170,6 +170,8 @@ import { useShellImmersive, useShellRailShown } from '../apps/use-shell.js'
 import { TopInsetSpentContext, useScreenTopInset } from '../navigation/shell-top-inset.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { LiveView, type LiveViewHandle } from '../live/LiveView.js'
+import { ReadyViewBackdrop } from '../live/ready-view/ReadyViewBackdrop.js'
+import { useReadyViewStage } from '../live/ready-view/use-ready-view-stage.js'
 import { deviceInfoEmbedFor, sameReservedSlots, type OverlayBridge, type ReservedSlotsEmbed } from '../live/overlay-bridge.js'
 import { singleViewOverlayFor } from '../grid-embed/embed-config.js'
 import { useHostBattery } from '../data/use-host-battery.js'
@@ -846,7 +848,13 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // prop they reach.
   const clipStagePorts = useMemo<ClipStagePorts>(
     () => ({
-      playClip: (clipId: string, provider: string, offsetMs: number, profile?: string): boolean => {
+      playClip: (
+        clipId: string,
+        provider: string,
+        offsetMs: number,
+        profile?: string,
+        onlyIfMissing?: boolean,
+      ): boolean => {
         // The second silent hop: `liveRef` is null whenever the player is not
         // mounted — a battery camera held, a screen still warming — and `?.`
         // dropped the command with nothing to read.
@@ -874,7 +882,13 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
           setEmbedInitialClip({ clipId, provider, ...(profile === undefined ? {} : { profile }) })
           return false
         }
-        player.playClip(clipId, provider, offsetMs, profile)
+        // A page built again opens on the clip asked for last, never on the one before it.
+        setEmbedInitialClip((seed) =>
+          seed === undefined || (seed.clipId === clipId && seed.provider === provider && seed.profile === profile)
+            ? seed
+            : { clipId, provider, ...(profile === undefined ? {} : { profile }) },
+        )
+        player.playClip(clipId, provider, offsetMs, profile, onlyIfMissing)
         return true
       },
       // Written by whoever SENT, which is the whole point: this record had one
@@ -1020,7 +1034,9 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     // The hook re-sends exactly what it sent the first time — the FILE id, the
     // provider and the profile. The stage knows which clip the operator
     // picked; only the hook knows what was dispatched for it.
-    clipStage.replay()
+    // "Only if missing": a page opened on this clip has said it to the hub itself, before or after this moment, and a
+    // second one makes the hub start the file again.
+    clipStage.ensure()
   }, [clipHoldingFrame, playerStatus.state, clipStage])
   /** The held clip's own start, for every label around the picture. */
   const clipEpochOnFrame = clipStartOnFrame(frameClips, clipStage.stage)
@@ -1725,6 +1741,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     // What the player is told to open at. Re-seeded, never merely cleared, or
     // a swap while scrubbing would open the new camera live.
     setEmbedInitialSeek(carriedMs)
+    // A clip is a file of the camera being left.
+    closeClipStage()
 
     // Transport. A rate or a pause chosen for the old camera is not a
     // preference about the new one, and `recPaused` left true would open the
@@ -2979,18 +2997,27 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     return () => clipStage.step(frameClips, 1)
   }, [stageClipId, frameClips, clipStage])
 
+  const streamBoxStyle = useMemo(
+    () =>
+      fill
+        ? [styles.videoWrapFull, { height: winHeight }, boxSideStyle]
+        : isWideDetail
+          ? [styles.videoWrap, { width: wideStreamW, height: wideStreamH }]
+          : pinchExpandsHeight
+            ? [styles.videoWrap, boxAnimStyle]
+            : [styles.videoWrap, { height: defaultHeight }],
+    [fill, winHeight, boxSideStyle, isWideDetail, wideStreamW, wideStreamH, pinchExpandsHeight, boxAnimStyle, defaultHeight],
+  )
+  // The app's ready live view, behind this page (on trial, `live/ready-view/`). Off, nothing below changes.
+  const readyStage = useReadyViewStage({
+    root: fullscreenRef,
+    boxStyle: streamBoxStyle,
+    boxFillsWindow: fill,
+    cover: coverLayoutStyle,
+    zoom: zoom.videoStyle,
+  })
   const streamBox = (
-      <Animated.View
-        style={
-          fill
-            ? [styles.videoWrapFull, { height: winHeight }, boxSideStyle]
-            : isWideDetail
-              ? [styles.videoWrap, { width: wideSizes.streamWidth, height: wideSizes.streamHeight }]
-              : pinchExpandsHeight
-                ? [styles.videoWrap, boxAnimStyle]
-                : [styles.videoWrap, { height: defaultHeight }]
-        }
-      >
+      <Animated.View ref={readyStage.boxRef} style={readyStage.open ? [streamBoxStyle, styles.seeThrough] : streamBoxStyle}>
         <View style={styles.videoContent}>
           {/* Video (transform applied to the inner RTCView via `videoStyle`). */}
           {/* Zoom transform on a WRAPPER, never on the native video layer:
@@ -3060,6 +3087,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
                 onClipIncomplete={clipStage.reportIncomplete}
                 onPeerReconnect={onPeerReconnect}
                 timelineMeasure={timelineMeasure}
+                readyView={readyStage.port}
               />
             )}
             <PlaybackOverlayDriver
@@ -3396,6 +3424,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     <TheaterTimeline
       ref={timelineRef}
       frameHeader
+      seeThrough={readyStage.open}
+      onStreamSlotLayout={readyStage.onMoved}
       layoutMode={layoutMode}
       railWidth={wideSizes.railWidth}
       stream={wallStage ?? streamBox}
@@ -3581,10 +3611,13 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
         style={{
           flex: 1,
           minWidth: 0,
-          backgroundColor: colors.background,
+          backgroundColor: readyStage.open ? 'transparent' : colors.background,
           paddingTop: fill ? 0 : topInset,
         }}
       >
+      {readyStage.open ? (
+        <ReadyViewBackdrop boxStyle={streamBoxStyle} at={readyStage.at} boxFillsWindow={fill} color={colors.background} />
+      ) : null}
       {/* Over the black video (fill) the bar text is always light; in portrait it
           sits over the themed background, so follow the theme to stay legible. */}
       <Stack.Screen options={detailStatusBar({ fill, mode })} />
@@ -3691,6 +3724,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#000', // ui-check-ok: video stage — a camera picture sits on black in both themes
   },
+  /** The ready live view is behind the page: nothing may be painted in the box. */
+  seeThrough: { backgroundColor: 'transparent' },
   /** The WALL's wrapper. The BOX is `wallBoxStyle(...)`, composed over this —
    *  it differs per layout shape and every shape must state one, which is why
    *  no width, height or flex is written here.

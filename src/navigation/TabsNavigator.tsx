@@ -15,6 +15,7 @@ import { useTheme } from '../theme/theme-provider.js'
 import type { ColorTokens } from '../theme/tokens.js'
 import { routeItems } from './nav-items.js'
 import { TabsSwitchBridge } from './TabsSwitchBridge.js'
+import { ReadyViewHost } from '../live/ready-view/ReadyViewHost.js'
 import { BottomNavInsetProvider } from './bottom-nav-inset.js'
 import { bottomNavFootprint } from './bottom-nav-metrics.js'
 
@@ -41,6 +42,8 @@ export function TabsNavigator() {
           </View>
         </BottomNavInsetProvider>
       </View>
+      {/* Over the tabs' content and behind the camera page, which lets it through (`ready-view.ts`). */}
+      <ReadyViewHost />
     </Tabs>
   )
 }

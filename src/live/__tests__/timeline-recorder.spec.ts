@@ -5,16 +5,15 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { LiveOpenReport } from '../live-open-report.js'
-import type { TimelineGestureLine } from '../timeline-gesture.js'
 import type { TimelineGestureReport } from '../timeline-gesture-report.js'
 import { withTimelineHand } from '../timeline-hand.js'
-import { TimelineRecorder } from '../timeline-recorder.js'
+import { TimelineRecorder, type TimelineLine } from '../timeline-recorder.js'
 
 const T0 = 2_000_000
 const PAGE = T0 - 5_000
 
 let now = T0
-let lines: TimelineGestureLine[] = []
+let lines: TimelineLine[] = []
 let told: (string | null)[] = []
 let enabled = true
 let recorder: TimelineRecorder
@@ -85,6 +84,14 @@ describe('a drag', () => {
     expect(lines).toMatchObject([
       { gesture: 'drag', origin: 'timeline', outcome: 'moving', releasedBy: 'finger', dragMs: 900, pictureMs: 150, movingMs: 500, path: 'away', power: 'battery', profileRequested: 'high' },
     ])
+  })
+
+  it.each([['own', false], ['ready', true]] as const)('on the %s page says so', (where, warmPage) => {
+    recorder.pageIs(where)
+    recorder.drag('timeline', tell('still'))
+    recorder.release(tell('play'))
+    page({ step: 'moving', signal: 'frame' })
+    expect(lines).toMatchObject([{ outcome: 'moving', warmPage }])
   })
 
   it.each(['settle', 'idle'] as const)('a release by %s says so', (by) => {
