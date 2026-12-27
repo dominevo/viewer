@@ -12,7 +12,8 @@
  *
  * A route can say "do not bring me back" (`useNonRestorableRoute`, or a `Video` mounted in it): the
  * screen that starts playback on its own must not restart when the operator returns. Those routes
- * are cut out of the state, at any depth, when it is recalled and before it is written.
+ * are cut out of the state, at any depth, when it is recalled and before it is written. One that comes back all the same,
+ * because the app was ended before the screen could say so, is closed before it plays.
  */
 
 export interface StoredRoute {
@@ -50,6 +51,11 @@ export function toStoredState(state: NavigationStateLike): StoredState {
       ...(route.state === undefined ? {} : { state: toStoredState(route.state) }),
     })),
   }
+}
+
+/** The keys of every route of `state`, at any depth. */
+export function routeKeysOf(state: StoredState): ReadonlySet<string> {
+  return new Set(state.routes.flatMap((route) => [...(route.key === undefined ? [] : [route.key]), ...(route.state === undefined ? [] : routeKeysOf(route.state))]))
 }
 
 /**

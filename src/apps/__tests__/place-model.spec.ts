@@ -99,3 +99,19 @@ describe('what is read back', () => {
     expect(read.frames.app0).toBeUndefined()
   })
 })
+
+describe('what a screen or a page was given that is not written', () => {
+  const kept = (params: object) => storableNavState({ routes: [{ name: 'Browse' }, { name: 'Item', params }] }, new Set())?.routes.map((route) => route.name)
+
+  it.each([{ pin: '1234' }, { authCode: 'x' }, { nested: { sessionId: 'x' } }, { url: 'https://host/file?access_token=abc' }, { url: 'https://user:word@host/file' }, { link: '/file#token=abc' }, { v: `eyJhbGciOi.${'a'.repeat(20)}` }])('a screen with a credential is left out: %j', (params) => {
+    expect(kept(params)).toEqual(['Browse'])
+  })
+
+  it.each([{ id: 7, q: 'what is this? a test' }, { url: 'https://host/file?size=large' }, { keyboard: true }])('an ordinary one stays: %j', (params) => {
+    expect(kept(params)).toEqual(['Browse', 'Item'])
+  })
+
+  it('a one-time instruction of a page is not repeated', () => {
+    expect(safeSearch('?tab=nodes&unlockNode=n1&returnTo=http%3A%2F%2Fhost')).toBe('?tab=nodes')
+  })
+})

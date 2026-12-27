@@ -27,6 +27,10 @@ const MAX_SECTION_ID_LENGTH = 64
 /** Pages that belong to a sign-in or an approval, by first path segment. */
 const AUTH_PAGES: ReadonlySet<string> = new Set(['login', 'logout', 'change-password', 'approve', 'api', 'auth', 'oauth'])
 const REFUSAL_PAGE = 'access-denied'
+/** Pages that play as soon as they open: coming back to one would start it with nobody asking. */
+const PLAYING_PAGES: ReadonlySet<string> = new Set(['live', 'embed', 'showroom'])
+/** Parameters that tell a page to do something once: the page is remembered, the instruction is not. */
+const ONE_TIME_PARAMS: ReadonlySet<string> = new Set(['unlockNode', 'returnTo'])
 
 /** Words that make a parameter a credential wherever they appear in its name. */
 const SECRET_ANYWHERE = /token|secret|passw|passphrase|credential|signature|nonce|jwt|otp|authorization/i
@@ -55,7 +59,7 @@ export function safeSearch(search: string): string {
     .filter((pair) => {
       // `URLSearchParams` reads a malformed escape instead of throwing on it.
       const [entry] = [...new URLSearchParams(pair)]
-      return entry !== undefined && entry[0] !== '' && !isCredentialName(entry[0]) && !isCredentialValue(entry[1])
+      return entry !== undefined && entry[0] !== '' && !ONE_TIME_PARAMS.has(entry[0]) && !isCredentialName(entry[0]) && !isCredentialValue(entry[1])
     })
   return kept.length === 0 ? '' : `?${kept.join('&')}`
 }
@@ -79,7 +83,7 @@ export type FramePlaceVerdict =
   | { readonly kind: 'root' }
   /** The hub refused the page to this person. */
   | { readonly kind: 'denied' }
-  /** Not a place of this app (a sign-in page, another app's page, not a hub path). */
+  /** Not a place to come back to (a sign-in page, one that plays by itself, another app's page, not a hub path). */
   | { readonly kind: 'refused' }
 
 const REFUSED: FramePlaceVerdict = { kind: 'refused' }
@@ -90,7 +94,7 @@ export function framePlaceOf(path: string, mount: string): FramePlaceVerdict {
   const pathname = pathnameOf(path)
   const first = (pathname.split('/')[1] ?? '').toLowerCase()
   if (first === REFUSAL_PAGE) return { kind: 'denied' }
-  if (AUTH_PAGES.has(first)) return REFUSED
+  if (AUTH_PAGES.has(first) || PLAYING_PAGES.has(first)) return REFUSED
   const root = trimSlash(mount)
   if (root !== '/' && trimSlash(pathname) !== root && !pathname.startsWith(`${root}/`)) return REFUSED
   const search = safeSearch(path.split('#', 1)[0]?.slice(pathname.length) ?? '')
@@ -100,9 +104,16 @@ export function framePlaceOf(path: string, mount: string): FramePlaceVerdict {
 
 // ── Native apps ──────────────────────────────────────────────────────────────────────────────────
 
-/** A copy of `value` when it is plain JSON within the depth allowed, else `undefined`. */
+/** A text of a screen's params that carries a credential: a signed token, a keychain reference, or a URL with one in its query, fragment or address. */
+function carriesCredential(text: string): boolean {
+  if (/^eyJ[\w-]+\./.test(text) || text.startsWith('secret://') || /^[a-z][\w+.-]*:\/\/[^/?#]*@/i.test(text)) return true
+  return [...text.matchAll(/[?&#]([^=&#?\s]+)=/g)].some(([, name]) => name !== undefined && isCredentialName(name))
+}
+
+/** A copy of `value` when it is plain JSON within the depth allowed and holds no credential, else `undefined`. */
 function plainJson(value: unknown, depth: number): unknown {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value
+  if (typeof value === 'string') return carriesCredential(value) ? undefined : value
+  if (value === null || typeof value === 'boolean') return value
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined
   if (typeof value !== 'object' || depth <= 0) return undefined
   if (Array.isArray(value)) {
@@ -120,7 +131,7 @@ function plainRecord(value: object, depth: number): object | undefined {
   for (const [key, member] of Object.entries(value)) {
     if (member === undefined) continue
     const copy = plainJson(member, depth - 1)
-    if (copy === undefined || SECRET_ANYWHERE.test(key)) return undefined
+    if (copy === undefined || isCredentialName(key)) return undefined
     entries.push([key, copy])
   }
   return Object.fromEntries(entries)
@@ -203,8 +214,9 @@ export interface TextPlaceEntry extends PlaceUse {
 
 export interface NavPlaceEntry extends PlaceUse {
   readonly state: StoredState | undefined
-  /** Names of the routes that said they must not come back by themselves. */
+  /** Names of the routes that said they must not come back by themselves, in the version `build` of the app. */
   readonly playing: readonly string[]
+  readonly build: string
 }
 
 export interface PlacesDoc {
@@ -234,6 +246,17 @@ function parseEntries<T extends PlaceUse>(raw: unknown, parse: (entry: Record<st
   return boundPlaces(Object.fromEntries(out))
 }
 
+/** Whose document this is; `null` for none, or a damaged one. */
+export function placesOwner(raw: string | null): string | null {
+  if (raw === null) return null
+  try {
+    const data: unknown = JSON.parse(raw)
+    return isRecord(data) && typeof data.userId === 'string' ? data.userId : null
+  } catch {
+    return null
+  }
+}
+
 /** The document `userId` left on this device; empty when it is somebody else's, damaged or absent. */
 export function parsePlaces(raw: string | null, userId: string): PlacesDoc {
   if (raw === null) return NO_PLACES
@@ -250,7 +273,7 @@ export function parsePlaces(raw: string | null, userId: string): PlacesDoc {
     navs: parseEntries<NavPlaceEntry>(data.navs, (entry, use) => {
       const playing = Array.isArray(entry.playing) ? entry.playing.filter((name): name is string => typeof name === 'string').slice(-MAX_PLAYING_NAMES) : []
       const state = parseNavState(entry.state)
-      return state === undefined && playing.length === 0 ? null : { ...use, state, playing }
+      return state === undefined && playing.length === 0 ? null : { ...use, state, playing, build: typeof entry.build === 'string' ? entry.build : '' }
     }),
   }
 }

@@ -90,8 +90,7 @@ describe('the section a person left', () => {
     render(tree(opened(), { sections: ABC, initial: 'b' }))
     expect(shown('b')).toBe(true)
     cleanup()
-    await run.flush()
-    expect(disk.size).toBe(0)
+    expect(memory().recall()).toBeNull()
   })
 
   it('gives way to the default when the app has it no more', () => {

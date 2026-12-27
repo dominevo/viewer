@@ -4,7 +4,8 @@
  * restart and an app update (planning#1685). The rules are `place-model.ts`; this file holds the copies.
  *
  * One document per hub, stamped with the person it belongs to (as `data/app-list-cache.ts`): somebody else's is never
- * read, and {@link PlaceMemory.forget} removes it with the rest of his data. A session is one sign-in to one hub, and
+ * read, and {@link PlaceMemory.forget} removes it with the rest of his data. Several windows of a browser share it: each
+ * writes only the places IT moved, and none writes a document that is gone or somebody else's by now. A session is one sign-in to one hub, and
  * every read and write goes through it, so a screen still mounted from the session before cannot write into the next.
  * A token that names nobody keeps its places in memory only.
  */
@@ -15,7 +16,7 @@ import type { KvStore } from '../connection/server-store.js'
 import { log } from '../lib/logger.js'
 import { pruneRoutes, type StoredState } from '../plugins/plugin-nav-memory.js'
 import { scopedStorageKey } from '../store/server-scope.js'
-import { boundPlaces, isSectionId, MAX_FAILED_OPENINGS, MAX_PLAYING_NAMES, NO_PLACES, parsePlaces, serializePlaces, storableNavState, type NavPlaceEntry, type PlacesDoc, type TextPlaceEntry } from './place-model.js'
+import { boundPlaces, isSectionId, MAX_FAILED_OPENINGS, MAX_PLAYING_NAMES, NO_PLACES, parsePlaces, placesOwner, serializePlaces, storableNavState, type NavPlaceEntry, type PlacesDoc, type TextPlaceEntry } from './place-model.js'
 
 export const APP_PLACES_STORAGE_KEY = 'dominevo.v2.app-places'
 /** How long a move waits for the next one before it is written. */
@@ -57,8 +58,11 @@ export interface PlaceSession {
   /** Resolves once the stored places are read, or after {@link PLACES_READ_WAIT_MS}. Never rejects. */
   readonly ready: () => Promise<void>
   readonly frame: (appId: string) => FrameMemory
-  readonly nav: (addonId: string, appId: string) => NavMemory
+  /** `build` is the version of the app that runs: what it said about its routes holds for that version. */
+  readonly nav: (addonId: string, appId: string, build: string) => NavMemory
   readonly section: (addonId: string, appId: string) => SectionMemory
+  /** The entry of the Viewer's own bottom bar (`viewer-section.ts`). */
+  readonly viewer: () => SectionMemory
 }
 
 interface LiveNav {
@@ -105,7 +109,7 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
     let loaded = userId === null
     let dirty = false
     let timer: ReturnType<typeof setTimeout> | undefined
-    // Moved or dropped before the read landed: what is on disk for them is older.
+    // Moved or dropped by this session: what is on disk for them is older, or another window's.
     const touched = new Set<string>()
     const live = new Map<string, LiveNav>()
 
@@ -114,31 +118,45 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
       timer = undefined
       if (!dirty || !loaded || closed || userId === null) return
       dirty = false
-      const text = serializePlaces(doc, userId)
       try {
         await inLine(serverId, async () => {
-          if (!closed) await kv.setItem(key, text)
+          const raw = await kv.getItem(key)
+          if (closed) return
+          // Written when this session began, so it was removed since: the person signed out in another window.
+          if (placesOwner(raw) !== userId) {
+            log.warn('apps', 'where the person was is not saved: the stored places are not theirs any more')
+            return
+          }
+          await kv.setItem(key, serializePlaces(over(parsePlaces(raw, userId)), userId))
         })
       } catch (e) {
         log.warn('apps', 'where the person was could not be saved', reason(e))
       }
     }
 
+    /** What is stored, with this session's own moves over it. */
+    const over = (stored: PlacesDoc): PlacesDoc => {
+      const merge = <T extends { readonly at: number; readonly tries: number }>(kind: keyof PlacesDoc, older: Readonly<Record<string, T>>, mine: Readonly<Record<string, T>>): Readonly<Record<string, T>> => {
+        const isMine = ([at]: readonly [string, T]): boolean => touched.has(`${kind}:${at}`)
+        return boundPlaces(Object.fromEntries([...Object.entries(older).filter((entry) => !isMine(entry)), ...Object.entries(mine).filter(isMine)]))
+      }
+      return { frames: merge('frames', stored.frames, doc.frames), navs: merge('navs', stored.navs, doc.navs), sections: merge('sections', stored.sections, doc.sections) }
+    }
+
     const read = async (user: string): Promise<void> => {
       let stored: PlacesDoc = NO_PLACES
       try {
-        stored = parsePlaces(await inLine(serverId, () => kv.getItem(key)), user)
+        stored = await inLine(serverId, async () => {
+          const raw = await kv.getItem(key)
+          // From here on, no document means it was removed.
+          if (!closed && placesOwner(raw) !== user) await kv.setItem(key, serializePlaces(NO_PLACES, user))
+          return parsePlaces(raw, user)
+        })
       } catch (e) {
         log.warn('apps', 'where the person was could not be read', reason(e))
       }
       if (closed) return
-      const older = <T>(kind: string, entries: Readonly<Record<string, T>>): Readonly<Record<string, T>> =>
-        Object.fromEntries(Object.entries(entries).filter(([at]) => !touched.has(`${kind}:${at}`)))
-      doc = {
-        frames: { ...older('frames', stored.frames), ...doc.frames },
-        navs: { ...older('navs', stored.navs), ...doc.navs },
-        sections: { ...older('sections', stored.sections), ...doc.sections },
-      }
+      doc = over(stored)
       loaded = true
       if (dirty) void write()
     }
@@ -147,7 +165,7 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
     const change = (next: PlacesDoc, at: string, soon: boolean): void => {
       if (closed) return
       doc = next
-      if (!loaded) touched.add(at)
+      touched.add(at)
       dirty = true
       if (soon) void write()
       else timer ??= setTimeout(() => void write(), PLACES_WRITE_DELAY_MS)
@@ -157,8 +175,9 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
       const at = `${kind}:${id}`
       const held = (): TextPlaceEntry | undefined => (closed ? undefined : doc[kind][id])
       const put = (entry: TextPlaceEntry, soon: boolean): void => change({ ...doc, [kind]: boundPlaces({ ...doc[kind], [id]: entry }) }, at, soon)
+      // Nothing held before the read landed is not "nothing stored": an app at its start says nothing about it.
       const forget = (): void => {
-        if (!loaded || held() !== undefined) change({ ...doc, [kind]: without(doc[kind], id) }, at, true)
+        if (held() !== undefined) change({ ...doc, [kind]: without(doc[kind], id) }, at, true)
       }
       const tried = (tries: number): void => {
         const entry = held()
@@ -176,7 +195,7 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
         remember: (path) => {
           if (kind === 'sections' && !isSectionId(path)) return
           const entry = held()
-          if (entry?.path !== path || entry.tries !== 0) put({ path, tries: 0, at: now() }, false)
+          if (entry?.path !== path) put({ path, tries: entry?.tries ?? 0, at: now() }, false)
         },
         forget,
         opening: () => tried((held()?.tries ?? 0) + 1),
@@ -184,20 +203,24 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
       }
     }
 
-    const nav = (addonId: string, appId: string): NavMemory => {
+    const nav = (addonId: string, appId: string, build: string): NavMemory => {
       const id = `${addonId}|${appId}`
       const at = `navs:${id}`
       const held = (): NavPlaceEntry | undefined => (closed ? undefined : doc.navs[id])
       const put = (entry: NavPlaceEntry, soon: boolean): void => change({ ...doc, navs: boundPlaces({ ...doc.navs, [id]: entry }) }, at, soon)
+      const playingNow = (): readonly string[] => {
+        const entry = held()
+        return entry?.build === build ? entry.playing : []
+      }
       /** The disk copy follows the live one: without the routes that said no, by key and by the names learnt so far. */
       const keep = (next: LiveNav, playing: readonly string[], soon: boolean): void => {
         if (closed) return
         live.set(id, next)
         const allowed = next.state === undefined ? undefined : pruneRoutes(next.state, next.marked)
-        put({ state: allowed === undefined ? undefined : storableNavState(allowed, new Set(playing)), playing, tries: 0, at: now() }, soon)
+        put({ state: allowed === undefined ? undefined : storableNavState(allowed, new Set(playing)), playing, build, tries: next.state === undefined ? 0 : (held()?.tries ?? 0), at: now() }, soon)
       }
       const forget = (): void => {
-        if (!closed) keep({ state: undefined, marked: new Set() }, held()?.playing ?? [], true)
+        if (held() !== undefined) keep({ state: undefined, marked: new Set() }, playingNow(), true)
       }
       const tried = (tries: number): void => {
         const entry = held()
@@ -216,10 +239,10 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
           if (here === undefined) return entry.state
           return here.state === undefined ? undefined : pruneRoutes(here.state, here.marked)
         },
-        remember: (state) => keep({ state, marked: live.get(id)?.marked ?? new Set() }, held()?.playing ?? [], false),
+        remember: (state) => keep({ state, marked: live.get(id)?.marked ?? new Set() }, playingNow(), false),
         markNonRestorable: (routeKey, routeName) => {
           const here = live.get(id)
-          const playing = held()?.playing ?? []
+          const playing = playingNow()
           const names = playing.includes(routeName) ? playing : [...playing, routeName].slice(-MAX_PLAYING_NAMES)
           // At once: the app may be ended while this route plays.
           keep({ state: here === undefined ? held()?.state : here.state, marked: new Set([...(here?.marked ?? []), routeKey]) }, names, true)
@@ -243,6 +266,7 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
       frame: (appId) => text('frames', appId),
       nav,
       section: (addonId, appId) => text('sections', `${addonId}|${appId}`),
+      viewer: () => text('sections', 'viewer'),
       flush: write,
       close: () => {
         closed = true

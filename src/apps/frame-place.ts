@@ -5,6 +5,8 @@
  * being there, whatever else it reports is the landing on its way (the hub's sign-in lands on Home) and is not
  * remembered. A page that never arrives is dropped: at once when the app settles somewhere else, and after
  * two openings in a row that showed nothing (`place-memory.ts` counts them, on disk, so a crash counts too).
+ * A frame that reports no path (the desktop shell's view) has nothing remembered: where a link opened it is not
+ * where the person is afterwards.
  */
 import { framePlaceOf, isSamePage } from './place-model.js'
 import type { FrameMemory } from './place-memory.js'
@@ -15,7 +17,7 @@ export const ARRIVAL_WAIT_MS = 5_000
 export const TOO_SOON_MS = 10_000
 
 export interface FramePlace {
-  /** A load starts. The remembered page to open on; `null` for the app's own start (or the link's page, which the caller opens). */
+  /** A load starts, and the one before it is over. The remembered page to open on; `null` for the app's own start (or the link's page, which the caller opens). */
   readonly begin: (link: string | null) => string | null
   /** The frame was given its address: from here the opening counts. */
   readonly started: () => void
@@ -46,9 +48,15 @@ export function createFramePlace(memory: FrameMemory | null, mount: string, now:
     else if (place.kind !== 'refused') memory?.forget()
   }
 
+  /** The load is over before its page arrived: it counts against the page only when it had the time to. */
+  const over = (): void => {
+    if (target?.remembered === true && !broken && now() - startedAt < TOO_SOON_MS) memory?.opened()
+    target = null
+  }
+
   return {
     begin: (link) => {
-      target = null
+      over()
       firstReportAt = null
       broken = false
       if (link !== null) {
@@ -89,18 +97,12 @@ export function createFramePlace(memory: FrameMemory | null, mount: string, now:
       keep(path)
     },
     landed: () => {
-      if (target === null) return
-      const { path } = target
+      if (target?.remembered === true) memory?.opened()
       target = null
-      memory?.opened()
-      keep(path)
     },
     failed: () => {
       broken = true
     },
-    leave: () => {
-      if (target?.remembered === true && !broken && now() - startedAt < TOO_SOON_MS) memory?.opened()
-      target = null
-    },
+    leave: over,
   }
 }

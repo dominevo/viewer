@@ -217,11 +217,19 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     setAttempt((n) => n + 1)
   }, [onPhone, notLoaded, listedKey])
 
-  // Nobody signed in: nothing is recorded or restored. The version is no part of it: an update keeps the place.
+  // Nobody signed in: nothing is recorded or restored. An update keeps the place.
+  const runningBuild = state.status === 'ok' ? state.build : entry.version
+  // Whether the person has touched the app since this load: what plays after that was asked for.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const acted = useMemo(() => ({ current: false }), [state])
   const navMemory = useMemo(
-    () => (places === null ? null : { memory: places.nav(info.addonId, info.app.id), restore: initialPath === '/' }),
-    [places, info.addonId, info.app.id, initialPath],
+    () => (places === null ? null : { memory: places.nav(info.addonId, info.app.id, runningBuild), restore: initialPath === '/', acted }),
+    [places, info.addonId, info.app.id, runningBuild, initialPath, acted],
   )
+  const noteTouch = useCallback((): boolean => {
+    acted.current = true
+    return false
+  }, [acted])
 
   // One per run of the bundle, which starts its section keys over, and per launch: the same link opened twice asks twice.
   const sectionScope = useMemo(
@@ -328,7 +336,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
       <KitLaunchContext.Provider value={launch.current.params}>
       <TopInsetSpentContext.Provider value={spent}>
       <SafeAreaInsetsContext.Provider value={pluginInsets}>
-        <View style={styles.fill}>
+        <View style={styles.fill} onStartShouldSetResponderCapture={noteTouch}>
           <PluginNavMemoryContext.Provider value={navMemory}>
           <SectionScopeContext.Provider value={sectionScope}>
           <Body state={state} title={title} appId={info.app.id} initialPath={initialPath} onRetry={retry} onLeave={leave} onCrash={onCrash} onFirstRender={onFirstRender} t={t} />

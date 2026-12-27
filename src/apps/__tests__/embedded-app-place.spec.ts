@@ -16,7 +16,8 @@ import type { AppFrameProps } from '../app-frame-types.js'
 import type { AppInfo, ShellAppEntry } from '../app-catalog.js'
 import { useAppStore } from '../app-store.js'
 import { bridgeChannel } from '../bridge-channel.js'
-import { placeMemory } from '../place-memory.js'
+import { APP_PLACES_STORAGE_KEY, placeMemory } from '../place-memory.js'
+import { scopedStorageKey } from '../../store/server-scope.js'
 
 const HUB = 'http://hub.test:8080'
 const env = vi.hoisted(() => ({ token: '', frame: null as AppFrameProps | null, desktop: false, views: [] as { loadAfter: string | null }[], loaded: (): void => undefined }))
@@ -242,7 +243,7 @@ describe('in an iframe on the hub origin', () => {
 })
 
 describe('in the desktop view, which reports no path', () => {
-  it('the link it showed is where it opens next', async () => {
+  it('a link it showed does not become where it opens for ever', async () => {
     platform('web')
     env.desktop = true
     const view = await open(ADMIN, '/history')
@@ -250,6 +251,24 @@ describe('in the desktop view, which reports no path', () => {
     act(() => env.loaded())
     view.unmount()
     await open()
-    expect(env.views.at(-1)?.loadAfter).toBe('/history')
+    expect(env.views).toHaveLength(2)
+    expect(env.views.at(-1)?.loadAfter ?? null).toBeNull()
+  })
+})
+
+describe('after a restart', () => {
+  it('the frame waits for the page read from the disk', async () => {
+    platform('ios')
+    env.token = tokenOf('person-a', signIns + 1000)
+    await AsyncStorage.setItem(scopedStorageKey(APP_PLACES_STORAGE_KEY, 'hub-a'), JSON.stringify({ userId: 'person-a', frames: { admin: { path: '/devices/7', tries: 0, at: 1 } } }))
+    const read = AsyncStorage.getItem.bind(AsyncStorage)
+    vi.spyOn(AsyncStorage, 'getItem').mockImplementation(async (key) => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      return read(key)
+    })
+    await open()
+    expect(handoffs).toEqual([])
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 60)))
+    expect(handoffs).toEqual([{ destination: 'admin', next: '/devices/7' }])
   })
 })

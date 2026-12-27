@@ -115,11 +115,37 @@ describe('the page of a framed app across its loads', () => {
     expect(tries).toBe(2)
   })
 
-  it('a frame that reports no path: the link it was opened on is remembered when it shows', () => {
+  it('a frame that reports no path: the link it was opened on is not a place the person is known to be on', () => {
+    page = '/devices/7'
     const place = open()
     place.begin('/history')
     place.started()
     place.landed()
-    expect(page).toBe('/history')
+    expect(page).toBe('/devices/7')
+    expect(place.pending()).toBeNull()
+  })
+
+  it('reloading twice on a slow page keeps it; reloading one that failed counts', () => {
+    page = '/slow'
+    const place = open()
+    for (let load = 0; load < 3; load += 1) {
+      expect(place.begin(null)).toBe('/slow')
+      place.started()
+      clock += TOO_SOON_MS - 1
+    }
+    expect(tries).toBe(1)
+    place.failed()
+    place.begin(null)
+    expect(tries).toBe(1)
+  })
+
+  it('a page that plays by itself is not a place to come back to', () => {
+    const place = open()
+    place.begin(null)
+    place.report('/devices/7')
+    place.report('/live')
+    place.report('/embed/player?deviceId=7')
+    place.report('/showroom')
+    expect(page).toBe('/devices/7')
   })
 })

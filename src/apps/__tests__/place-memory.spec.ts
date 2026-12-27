@@ -37,17 +37,18 @@ describe('places survive a restart', () => {
     const first = phone()
     const before = await signedIn(first)
     before.frame('admin').remember('/devices/7')
-    before.nav('addon', 'media').remember(MOVIE)
+    before.nav('addon', 'media', '1').remember(MOVIE)
     await first.flush()
     const after = await signedIn(phone())
     expect(after.frame('admin').recall()).toBe('/devices/7')
-    expect(after.nav('addon', 'media').recall()).toEqual(MOVIE)
+    expect(after.nav('addon', 'media', '1').recall()).toEqual(MOVIE)
   })
 
   it('moves are written together, after a short wait', async () => {
     vi.useFakeTimers()
     const write = vi.spyOn(kv, 'setItem')
     const session = await signedIn(phone())
+    write.mockClear()
     session.frame('admin').remember('/a')
     session.frame('admin').remember('/b')
     await vi.advanceTimersByTimeAsync(PLACES_WRITE_DELAY_MS - 1)
@@ -118,11 +119,11 @@ describe('whose places they are', () => {
     const memory = phone()
     const a = await signedIn(memory)
     a.frame('admin').remember('/devices/7')
-    a.nav('addon', 'media').remember(MOVIE)
+    a.nav('addon', 'media', '1').remember(MOVIE)
     await memory.flush()
     const b = await signedIn(memory, B)
     expect(b.frame('admin').recall()).toBeNull()
-    expect(b.nav('addon', 'media').recall()).toBeUndefined()
+    expect(b.nav('addon', 'media', '1').recall()).toBeUndefined()
     expect((await signedIn(phone(), B)).frame('admin').recall()).toBeNull()
   })
 
@@ -184,27 +185,27 @@ describe('whose places they are', () => {
 
 describe('a route that plays by itself', () => {
   it('the app killed while the player is open does not come back playing', async () => {
-    const media = (await signedIn(phone())).nav('addon', 'media')
+    const media = (await signedIn(phone())).nav('addon', 'media', '1')
     media.remember(PLAYING)
     media.markNonRestorable('p', 'Play')
     // Killed here: no flush, no wait.
     await Promise.resolve()
     await Promise.resolve()
     expect(disk.get(KEY)).toBeDefined()
-    expect((await signedIn(phone())).nav('addon', 'media').recall()).toEqual(MOVIE)
+    expect((await signedIn(phone())).nav('addon', 'media', '1').recall()).toEqual(MOVIE)
   })
 
   it('once known by name it is not even written before it says so again', async () => {
     const first = phone()
-    const media = (await signedIn(first)).nav('addon', 'media')
+    const media = (await signedIn(first)).nav('addon', 'media', '1')
     media.remember(PLAYING)
     media.markNonRestorable('p', 'Play')
     await first.flush()
     const second = phone()
-    const again = (await signedIn(second)).nav('addon', 'media')
+    const again = (await signedIn(second)).nav('addon', 'media', '1')
     again.remember({ index: 1, routes: [{ name: 'Browse', key: 'b2' }, { name: 'Play', key: 'p2' }] })
     await second.flush()
-    expect((await signedIn(phone())).nav('addon', 'media').recall()).toEqual({ index: 0, routes: [{ name: 'Browse', key: 'b2' }] })
+    expect((await signedIn(phone())).nav('addon', 'media', '1').recall()).toEqual({ index: 0, routes: [{ name: 'Browse', key: 'b2' }] })
   })
 })
 
@@ -212,12 +213,12 @@ describe('a place that does not open', () => {
   it.each(['frame', 'nav', 'section'] as const)('two openings in a row that end badly drop it (%s)', async (kind) => {
     const placeOf = async () => {
       const session = await signedIn(phone())
-      return kind === 'frame' ? session.frame('admin') : session[kind]('addon', 'media')
+      return kind === 'frame' ? session.frame('admin') : (kind === 'nav' ? session.nav('addon', 'media', '1') : session.section('addon', 'media'))
     }
     const first = phone()
     const session = await signedIn(first)
     session.frame('admin').remember('/broken')
-    session.nav('addon', 'media').remember(MOVIE)
+    session.nav('addon', 'media', '1').remember(MOVIE)
     session.section('addon', 'media').remember('broken')
     await first.flush()
     // Each run dies while opening.
@@ -240,5 +241,105 @@ describe('a place that does not open', () => {
       page.opening()
       page.opened()
     }
+  })
+})
+
+describe('what a place is still owed', () => {
+  it.each(['frame', 'nav', 'section'] as const)('a move made while it opens does not start the count again (%s)', async (kind) => {
+    const run = async () => {
+      const session = await signedIn(phone())
+      if (kind === 'nav') {
+        const nav = session.nav('addon', 'media', '1')
+        return { recalled: nav.recall() !== undefined, place: nav, move: () => nav.remember(MOVIE) }
+      }
+      const text = kind === 'frame' ? session.frame('admin') : session.section('addon', 'media')
+      return { recalled: text.recall() !== null, place: text, move: () => text.remember('/x') }
+    }
+    const first = phone()
+    const session = await signedIn(first)
+    session.frame('admin').remember('/x?a=1')
+    session.nav('addon', 'media', '1').remember(MOVIE)
+    session.section('addon', 'media').remember('x')
+    await first.flush()
+    for (let opening = 0; opening < 2; opening += 1) {
+      const { recalled, place, move } = await run()
+      expect(recalled).toBe(true)
+      place.opening()
+      move()
+      await new Promise((resolve) => setTimeout(resolve, PLACES_WRITE_DELAY_MS + 20))
+    }
+    expect((await run()).recalled).toBe(false)
+  })
+
+  it('an app at its start before a slow disk has answered does not delete the stored page', async () => {
+    disk.set(KEY, JSON.stringify({ userId: 'person-a', frames: { admin: { path: '/stored', tries: 0, at: 1 } } }))
+    let answer: () => void = () => undefined
+    kv = { ...kv, getItem: (key) => new Promise((resolve) => (answer = () => resolve(disk.get(key) ?? null))) }
+    const memory = phone()
+    const session = memory.session('hub', A)
+    session?.frame('admin').forget()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    answer()
+    await session?.ready()
+    expect(session?.frame('admin').recall()).toBe('/stored')
+    expect(disk.get(KEY)).toContain('/stored')
+  })
+
+  it('a screen that played in one version of the app is asked again in the next', async () => {
+    const first = phone()
+    const before = await signedIn(first)
+    before.nav('addon', 'media', '1').remember(PLAYING)
+    before.nav('addon', 'media', '1').markNonRestorable('p', 'Play')
+    await first.flush()
+    const second = phone()
+    const updated = await signedIn(second)
+    expect(updated.nav('addon', 'media', '2').recall()?.routes.map((route) => route.name)).toEqual(['Browse', 'Movie'])
+    updated.nav('addon', 'media', '2').remember(PLAYING)
+    await second.flush()
+    expect((await signedIn(phone())).nav('addon', 'media', '2').recall()?.routes).toHaveLength(3)
+  })
+})
+
+describe('two windows on one hub', () => {
+  const docOf = () => disk.get(KEY)
+
+  it('one still open cannot write again what the other removed at sign-out', async () => {
+    const left = phone()
+    const right = phone()
+    await signedIn(left)
+    const other = await signedIn(right)
+    await left.forget('hub')
+    expect(docOf()).toBeUndefined()
+    other.frame('admin').remember('/devices/7')
+    await right.flush()
+    expect(docOf()).toBeUndefined()
+  })
+
+  it('nor over what the next person left', async () => {
+    const left = phone()
+    const right = phone()
+    await signedIn(left)
+    const other = await signedIn(right)
+    await left.forget('hub')
+    const next = await signedIn(left, B)
+    next.frame('admin').remember('/b-page')
+    await left.flush()
+    other.frame('admin').remember('/a-page')
+    await right.flush()
+    expect(docOf()).toContain('/b-page')
+    expect(docOf()).not.toContain('/a-page')
+  })
+
+  it('each keeps what the other wrote for another app', async () => {
+    const left = phone()
+    const right = phone()
+    const one = await signedIn(left)
+    const two = await signedIn(right)
+    one.frame('admin').remember('/devices/7')
+    await left.flush()
+    two.section('addon', 'app').remember('rooms')
+    await right.flush()
+    expect(docOf()).toContain('/devices/7')
+    expect(docOf()).toContain('rooms')
   })
 })

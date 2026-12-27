@@ -53,7 +53,7 @@ useNotice(): (o: { title; message?; dismissLabel? }) => void   // one OK button
 ScreenToolbar(props: { title?; subtitle?; onBack?: () => void; actions?: readonly KitHeaderAction[] })   // the section toolbar at the top of the plugin's content
 useT(): (key: string, fallback: string, vars?: Record<string, string | number>) => string   // `vars` (API 24) fill {{name}} slots; a `count` picks the plural form
 useHostBack(handler: () => boolean): void                    // optional: answers a Back forwarded to the host; true = went back inside the plugin, false = leave the app
-useNonRestorableRoute(): void                                 // optional: call from a screen that must not reopen by itself; when the app is reopened after an app switch that route is left out (a screen that mounts a `react-native-video` Video is marked automatically)
+useNonRestorableRoute(): void                                 // optional: call from a screen that must not reopen by itself; when the app is reopened, also after a restart, that route is left out (a screen that mounts a `react-native-video` Video is marked automatically; one that mounts it only after a read should call this itself, first thing). See "Where the person was"
 GlassSurface(props)  Section(props)  ToggleRow(props)  SelectRow(props)   // the viewer's own props
 DataList<Row>(props: DataListProps<Row>)                       // compact list over a headless table model (see below)
 DataListRow(props: DataListRowProps)                          // the row to render inside it
@@ -66,6 +66,18 @@ useKitMediaOrigin(): { origin: string | null; ready: boolean; reportFailure(): v
 kitOrientation: { unlock(): Promise<void>; lockPortrait(): Promise<void> }   // guarded: no-ops on web
 logger: { debug | info | warn | error }(scope: string, message: string, data?: unknown)
 ```
+
+### Where the person was
+
+The host writes the navigation state of the `NavigationContainer` it hands the plugin to this device, per hub, person and app, and the app
+starts from it after an app switch, a restart and an update of the app. What an app has to know:
+
+- Params must be plain JSON. A route given anything else (a function, a class instance), or a param that reads as a credential, is left out
+  of what is written, and the person comes back to the screen below it.
+- A route that called `useNonRestorableRoute()` is left out, and the host remembers its NAME for as long as that version of the app runs:
+  no route of that name is written. A route that comes back all the same, because the app was ended before the screen said it, is closed
+  as soon as it does, before a `Video` in it is rendered, unless the person has touched the app by then.
+- An app opened by a link starts on the link, not on the memory.
 
 ### Shell bar and section toolbar (API 3)
 
