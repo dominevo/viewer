@@ -27,7 +27,7 @@ import {
 import { progressFrom } from '../lib/progress.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { dangerInk, RADIUS, SPACING, TABULAR } from '../theme/tokens.js'
-import type { JobKind } from './activity-model.js'
+import type { AppUpdateActivityItem, JobKind, ReadyUpdate } from './activity-model.js'
 import { hubJobClear, type DisplayItem, type HubJobItem } from './hub-jobs-model.js'
 import {
   canCollect,
@@ -98,10 +98,11 @@ export const ActivityRow = memo(function ActivityRow({
   const duration = exportDurationLabel(item)
   const title =
     item.kind === 'app-update'
-      ? t('v2.activity.appUpdate.title')
+      ? updateTitle(item, t)
       : item.kind === 'hub-job'
         ? hubTitle(item, t, i18n.exists.bind(i18n))
         : rowTitle(item)
+  const updateNames = item.kind === 'app-update' && item.updates.length > 1 ? item.updates.map((u) => updateName(u, t)).join(', ') : null
   const updateFailure = appUpdateFailureReason(item)
   const jobFailure = jobFailureReason(item)
   // A running job cannot be cleared; a queued one is cancelled by the same X.
@@ -157,6 +158,11 @@ export const ActivityRow = memo(function ActivityRow({
             {whenLabel(item, nowMs, locale)}
             {duration !== null ? ` · ${duration}` : ''}
           </Text>
+          {updateNames === null ? null : (
+            <Text testID="activity-update-names" style={[styles.sub, { color: colors.foregroundMuted }]} numberOfLines={3}>
+              {updateNames}
+            </Text>
+          )}
           {/* Its own line: beside the time it squeezed the duration to "1:…". */}
           <Text style={[styles.state, { color: stateColor }]} numberOfLines={item.kind === 'job' || item.kind === 'hub-job' ? 2 : 1}>
             {stateText}
@@ -252,6 +258,19 @@ export const ActivityRow = memo(function ActivityRow({
     </View>
   )
 })
+
+/** One thing that is ready, by name and version: an app of the hub, or the app itself. */
+function updateName({ label, version }: ReadyUpdate, t: Translate): string {
+  const name = label === null ? t('v2.activity.appUpdate.itself') : t(label.key, { defaultValue: label.fallback })
+  return version === null || version === '' ? name : `${name} ${version}`
+}
+
+/** The heading: what is ready, by name when it is one thing; the app itself while its own update is on its way. */
+function updateTitle(item: AppUpdateActivityItem, t: Translate): string {
+  const [first, ...more] = item.updates
+  if (first === undefined) return t('v2.activity.appUpdate.itself')
+  return more.length > 0 ? t('v2.activity.appUpdate.several', { count: item.updates.length }) : t('v2.activity.appUpdate.one', { name: updateName(first, t) })
+}
 
 function removeLabel(item: DisplayItem, state: ReturnType<typeof rowState>, t: Translate): string {
   if (item.kind === 'hub-job') return hubJobClear(item) === 'cancel' ? t('v2.activity.cancel') : t('v2.activity.remove')

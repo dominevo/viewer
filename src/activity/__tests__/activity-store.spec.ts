@@ -157,7 +157,7 @@ describe('the person signs out', () => {
     const store = createActivityStore(kv)
     await store.getState().bind('hub-a')
     store.getState().add(exportItemFrom(record(), 'Front door', 100))
-    store.getState().setAppUpdate({ state: 'ready', progress: null, version: null, error: null })
+    store.getState().setAppUpdate({ state: 'ready', progress: null, updates: [], error: null })
     await flush()
     await store.getState().forget('hub-a')
     expect(store.getState().items.map((i) => i.kind)).toEqual(['app-update'])
@@ -177,7 +177,7 @@ describe('the person signs out', () => {
 })
 
 describe('the app update item in the store', () => {
-  const ready = { state: 'ready', progress: null, version: null, error: null } as const
+  const ready = { state: 'ready', progress: null, updates: [], error: null } as const
 
   it('is device-level: it follows a server switch and is never written to a server list', async () => {
     const kv = memoryKv()
@@ -203,7 +203,7 @@ describe('the app update item in the store', () => {
     const kv = memoryKv()
     const first = createActivityStore(kv)
     await first.getState().bind('hub-a')
-    first.getState().setAppUpdate({ state: 'downloading', progress: 0.2, version: null, error: null })
+    first.getState().setAppUpdate({ state: 'downloading', progress: 0.2, updates: [], error: null })
     await flush()
     const second = createActivityStore(kv)
     await second.getState().bind('hub-a')

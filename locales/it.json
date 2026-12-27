@@ -4307,11 +4307,14 @@
       "snapshotSaved": "Istantanea salvata — vedi Attività",
       "snapshotFailed": "Impossibile scattare l'istantanea.",
       "appUpdate": {
-        "title": "Aggiornamento app",
+        "itself": "App Dominevo",
+        "one": "Pronto: {{name}}",
+        "several_one": "{{count}} aggiornamento pronto",
+        "several_other": "{{count}} aggiornamenti pronti",
         "checking": "Controllo aggiornamenti…",
         "downloading": "Download aggiornamento",
         "downloadingPct": "Download aggiornamento {{pct}}%",
-        "ready": "Scaricato — riavvia per applicarlo",
+        "ready": "Si applica al prossimo riavvio",
         "failed": "Aggiornamento non riuscito"
       },
       "state": {

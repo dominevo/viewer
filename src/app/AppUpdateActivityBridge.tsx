@@ -1,5 +1,6 @@
 /**
- * AppUpdateActivityBridge — feeds the app's own update into the Activity.
+ * AppUpdateActivityBridge — feeds what a restart will apply into the Activity: the app's own
+ * update, and the newer copies of the hub's apps the background check stored (planning#909).
  *
  * Replaces the launch modal (`OtaUpdateGate`): `expo-updates` fetches an OTA in
  * the background and applies it on the next cold start, which looked like "the
@@ -12,7 +13,7 @@
  * provider above the tree. On the web, and wherever updates are disabled (a
  * dev client), nothing is mounted.
  */
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Platform } from 'react-native'
 import * as Updates from 'expo-updates'
 
@@ -22,6 +23,7 @@ import {
   isManualCheckRequested,
   runUpdateCheck,
 } from '../activity/app-update-activity.js'
+import { readyAppUpdates, useAppBuildsStore } from '../plugins/app-builds-store.js'
 
 export function AppUpdateActivityBridge(): React.JSX.Element | null {
   if (Platform.OS === 'web' || !Updates.isEnabled) return null
@@ -31,20 +33,24 @@ export function AppUpdateActivityBridge(): React.JSX.Element | null {
 function NativeBridge(): null {
   const status = Updates.useUpdates()
   const setAppUpdate = useActivityStore((s) => s.setAppUpdate)
+  const builds = useAppBuildsStore((s) => s.byFamily)
+  const apps = useMemo(() => readyAppUpdates(builds), [builds])
 
   useEffect(() => {
     void runUpdateCheck(false)
   }, [])
 
   const { isChecking, isDownloading, isUpdatePending, downloadProgress, checkError, downloadError } = status
+  const downloadedManifest = status.downloadedUpdate?.manifest
   useEffect(() => {
     setAppUpdate(
       appUpdateDraft(
-        { isChecking, isDownloading, isUpdatePending, downloadProgress, checkError, downloadError },
+        { isChecking, isDownloading, isUpdatePending, downloadProgress, checkError, downloadError, downloadedManifest },
         isManualCheckRequested(),
+        apps,
       ),
     )
-  }, [setAppUpdate, isChecking, isDownloading, isUpdatePending, downloadProgress, checkError, downloadError])
+  }, [setAppUpdate, isChecking, isDownloading, isUpdatePending, downloadProgress, checkError, downloadError, downloadedManifest, apps])
 
   return null
 }

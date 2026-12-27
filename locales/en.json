@@ -4307,11 +4307,14 @@
       "snapshotSaved": "Snapshot saved — see Activity",
       "snapshotFailed": "The snapshot could not be taken.",
       "appUpdate": {
-        "title": "App update",
+        "itself": "Dominevo app",
+        "one": "{{name}} is ready",
+        "several_one": "{{count}} update is ready",
+        "several_other": "{{count}} updates are ready",
         "checking": "Checking for updates…",
         "downloading": "Downloading update",
         "downloadingPct": "Downloading update {{pct}}%",
-        "ready": "Downloaded — restart to apply",
+        "ready": "Applied at the next restart",
         "failed": "Update failed"
       },
       "state": {

@@ -1,16 +1,20 @@
 /**
- * app-update-activity — the app's own update, told through the Activity.
+ * app-update-activity — what a restart will apply, told through the Activity: the
+ * app's own update and the newer copies of the hub's apps, in ONE row with one restart.
  *
  * The update is no longer a modal: it is a row that shows the download, ends
  * with "Restart now", and can be dismissed ("later"). This file holds the
- * pure translation from what `expo-updates` reports to that row, and the two
+ * pure translation from what `expo-updates` and the app copies on the phone
+ * (`plugins/app-builds-store.ts`) report to that row, and the two
  * things the row can do. The bridge that feeds it lives in
  * `app/AppUpdateActivityBridge.tsx`.
  */
 import * as Updates from 'expo-updates'
 
+import { splitPluginVersion } from '../apps/app-versions.js'
 import { reloadRuntimeForUpdate } from '../lib/reload-runtime.js'
-import type { AppUpdateDraft } from './activity-model.js'
+import type { ReadyAppUpdate } from '../plugins/app-builds-store.js'
+import type { AppUpdateDraft, ReadyUpdate } from './activity-model.js'
 
 /** What the native update state machine reports for an error: a plain object
  *  with a `message`, NOT an `Error` instance, and `null` — not `undefined` —
@@ -28,21 +32,38 @@ export interface AppUpdateStatus {
   readonly downloadProgress: number | undefined
   readonly checkError: UpdateErrorLike
   readonly downloadError: UpdateErrorLike
+  /** `downloadedUpdate.manifest`, as the native side hands it over. */
+  readonly downloadedManifest?: unknown
+}
+
+function field(value: unknown, name: string): unknown {
+  return typeof value === 'object' && value !== null ? Reflect.get(value, name) : undefined
+}
+
+/** The version an update says it is (the app config inside its manifest); `null` when it says none. */
+export function updateVersionOf(manifest: unknown): string | null {
+  const version = field(field(field(manifest, 'extra'), 'expoClient'), 'version')
+  return typeof version === 'string' && version !== '' ? version : null
 }
 
 /**
  * What the row says now, or `null` for no row. A check is shown only when the
  * operator asked for it (Settings): the launch check merely looking, or failing
  * offline, is not news and must not light the Activity button on every start.
+ * Something ready to apply wins over a check or a failure of the app's own update:
+ * the restart is what the operator can act on.
  */
-export function appUpdateDraft(status: AppUpdateStatus, manual: boolean): AppUpdateDraft | null {
-  if (hasError(status.downloadError)) return failed(status.downloadError)
-  if (status.isDownloading) {
-    return { state: 'downloading', progress: status.downloadProgress ?? null, version: null, error: null }
+export function appUpdateDraft(status: AppUpdateStatus, manual: boolean, apps: readonly ReadyAppUpdate[] = []): AppUpdateDraft | null {
+  const downloadFailed = hasError(status.downloadError)
+  if (status.isDownloading && !downloadFailed) {
+    return { state: 'downloading', progress: status.downloadProgress ?? null, updates: [], error: null }
   }
-  if (status.isUpdatePending) return { state: 'ready', progress: null, version: null, error: null }
+  const itself: readonly ReadyUpdate[] = status.isUpdatePending && !downloadFailed ? [{ label: null, version: updateVersionOf(status.downloadedManifest) }] : []
+  const updates: readonly ReadyUpdate[] = [...itself, ...apps.map(({ label, next }) => ({ label, version: splitPluginVersion(next).version }))]
+  if (updates.length > 0) return { state: 'ready', progress: null, updates, error: null }
+  if (hasError(status.downloadError)) return failed(status.downloadError)
   if (manual && hasError(status.checkError)) return failed(status.checkError)
-  if (manual && status.isChecking) return { state: 'checking', progress: null, version: null, error: null }
+  if (manual && status.isChecking) return { state: 'checking', progress: null, updates: [], error: null }
   return null
 }
 
@@ -52,7 +73,7 @@ function hasError(error: UpdateErrorLike): error is { readonly message?: unknown
 
 function failed(error: { readonly message?: unknown }): AppUpdateDraft {
   const message = typeof error.message === 'string' && error.message !== '' ? error.message : null
-  return { state: 'failed', progress: null, version: null, error: message }
+  return { state: 'failed', progress: null, updates: [], error: message }
 }
 
 /** "Restart now" — the one door, so the exit marker and the native drain happen. */
