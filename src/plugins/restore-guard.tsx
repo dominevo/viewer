@@ -3,6 +3,7 @@
  * render is dropped and the app starts fresh, and one that takes the whole app down is counted for the next opening.
  */
 import React, { useEffect, type ReactNode } from 'react'
+import { AppState } from 'react-native'
 
 import type { PlaceOpening } from '../apps/place-memory.js'
 
@@ -37,15 +38,22 @@ export class RestoreGuard extends React.Component<GuardProps, { error: Error | n
   }
 }
 
-/** An opening that takes the whole app down is seen by the next one: it is counted until this one has held. */
+/**
+ * An opening that takes the whole app down is seen by the next one: it is counted until this one has held, or the
+ * person left it (the app was alive then). A place that was not restored is not counted, and holding settles the count.
+ */
 export function useProvedOpening(memory: PlaceOpening | undefined, restored: boolean): void {
   useEffect(() => {
-    if (memory === undefined || !restored) return undefined
-    memory.opening()
+    if (memory === undefined) return undefined
+    if (restored) memory.opening()
     const timer = setTimeout(memory.opened, RESTORED_HEALTHY_AFTER_MS)
+    const states = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') memory.opened()
+    })
     return () => {
       clearTimeout(timer)
-      memory.opened()
+      states.remove()
+      if (restored) memory.opened()
     }
   }, [memory, restored])
 }
