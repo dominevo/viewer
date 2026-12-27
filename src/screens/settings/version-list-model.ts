@@ -8,13 +8,16 @@
  * the bundle is current and unknown otherwise.
  */
 import type { NativeReleaseState } from '../../app/native-release.js'
-import { UNKNOWN_VERSION } from '../../apps/app-versions.js'
+import { UNKNOWN_VERSION, splitPluginVersion } from '../../apps/app-versions.js'
+import type { PhoneBuild } from '../../plugins/use-phone-builds.js'
 import type { BundleState } from './update-state.js'
 
 export type RowState =
   | BundleState
   /** The store has a newer native build than this binary. */
   | { readonly kind: 'storeNewer' }
+  /** The hub's build of the app needs a newer version of this app: the copy on the phone stays. */
+  | { readonly kind: 'needsAppUpdate' }
   /** A fact nothing reports (a hosted app's update state): no state is drawn. */
   | { readonly kind: 'none' }
   | { readonly kind: 'unknown' }
@@ -68,4 +71,48 @@ export interface AppRowInput {
 /** A hosted app: its installed version, no available version or state (nothing reports them), no actions. */
 export function appRowModel(input: AppRowInput): VersionRowModel {
   return { ...input, available: UNKNOWN_VERSION, state: { kind: 'none' }, actions: [] }
+}
+
+/** Two builds as a person tells them apart: by version, and with the build when the version is the same. */
+function shownBuilds(a: string, b: string | null): readonly [string, string] {
+  const one = splitPluginVersion(a)
+  if (b === null) return [one.version, UNKNOWN_VERSION]
+  const two = splitPluginVersion(b)
+  if (a === b || one.version !== two.version || one.build === null || two.build === null) return [one.version, two.version]
+  return [`${one.version} (${one.build.slice(0, SHORT_BUILD)})`, `${two.version} (${two.build.slice(0, SHORT_BUILD)})`]
+}
+
+const SHORT_BUILD = 7
+
+export interface PhoneAppRowInput extends Omit<AppRowInput, 'installed'> {
+  /** What the phone holds; `null` until it was read. */
+  readonly phone: PhoneBuild | null
+  /** The build the hub lists; `null` when the hub has not answered (the saved list says nothing about updates). */
+  readonly listed: string | null
+  readonly needsAppUpdate: boolean
+  /** Said in place of a version when the phone holds no copy. */
+  readonly notDownloaded: string
+}
+
+function phoneAppState({ phone, listed, needsAppUpdate }: PhoneAppRowInput): RowState {
+  if (phone === null) return { kind: 'none' }
+  // What waits for a restart can be acted on now, whatever the hub lists meanwhile.
+  if (phone.next !== null) return { kind: 'restart' }
+  if (phone.phase === 'downloading') return { kind: 'downloading', progress: null }
+  // No copy yet: the row says so in place of a version, and nothing is out of date.
+  if (phone.running === null && !needsAppUpdate && phone.phase !== 'failed') return { kind: 'none' }
+  if (listed === null) return { kind: 'unknown' }
+  if (phone.running === listed) return { kind: 'upToDate' }
+  if (needsAppUpdate) return { kind: 'needsAppUpdate' }
+  if (phone.phase === 'failed') return { kind: 'failed', reason: null }
+  return { kind: 'available' }
+}
+
+/** An app of the hub on a phone: the copy that runs, the build that waits or that the hub lists, and where it stands. */
+export function phoneAppRowModel(input: PhoneAppRowInput): VersionRowModel {
+  const { id, label, sub, onOpen, phone, listed, notDownloaded } = input
+  const state = phoneAppState(input)
+  const newest = phone?.next ?? listed
+  const [installed, available] = phone === null ? [UNKNOWN_VERSION, UNKNOWN_VERSION] : phone.running === null ? [notDownloaded, newest === null ? UNKNOWN_VERSION : splitPluginVersion(newest).version] : shownBuilds(phone.running, newest)
+  return { id, label, sub, onOpen, installed, available, state, actions: state.kind === 'restart' ? ['restart'] : [] }
 }

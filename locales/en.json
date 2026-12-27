@@ -1003,7 +1003,11 @@
         "expired": "The pairing expired. Try again.",
         "unreachable": "The watch could not reach the hub.",
         "pairFailed": "Pairing failed."
-      }
+      },
+      "appLoading": "App loading",
+      "appLoadingValue": "Size {{size}} · read {{read}} ms · evaluation {{evaluation}} ms · first screen {{first}} ms",
+      "appLoadingFromHub": "downloaded",
+      "appLoadingFromPhone": "from the phone"
     },
     "nc": {
       "title": "Notifications",
@@ -5729,16 +5733,17 @@
       "fromHub": "hub",
       "unknown": "Unknown",
       "title": "Versions",
-      "shell": "App (native shell)",
-      "bundle": "Cameras bundle",
+      "bundle": "Shell",
       "viewer": "Cameras",
       "actions": "Actions for {{name}}",
       "sub": {
         "shell": "Installed from the store",
-        "bundle": "Delivered by the hub",
+        "bundle": "The app’s own code",
         "hostedApp": "Hosted app",
         "viewer": "This build",
-        "hostedViewer": "Hosted by the hub, a different version from this build"
+        "hostedViewer": "Hosted by the hub, a different version from this build",
+        "bundleBeta": "Beta updates",
+        "bundleStable": "Stable updates"
       },
       "column": {
         "component": "Component",
@@ -5762,7 +5767,10 @@
         "failed": "Update failed",
         "disabled": "Updates are off",
         "unknown": "Unknown"
-      }
+      },
+      "installedApp": "App installed",
+      "notDownloaded": "Not downloaded",
+      "included": "Included in the app"
     },
     "hubAddress": {
       "lanHttps": "LAN https",

@@ -56,6 +56,8 @@ export interface AppVersionInput {
   readonly hostApi: number
   /** Where the plugin bundle came from; `null` before it loaded. */
   readonly loadedFrom: LoadedFrom | null
+  /** On a phone, the build that runs, which may be older than the one the hub lists; absent or `null` where that is not known. */
+  readonly running?: string | null
 }
 
 /**
@@ -64,17 +66,19 @@ export interface AppVersionInput {
  * the hosted Viewer → the shell version and provided-by; any other app → the addon version when the
  * hub sent one, and provided-by.
  */
-export function appVersionRows({ info, shellVersion, hostApi, loadedFrom }: AppVersionInput): readonly AppVersionRow[] {
+export function appVersionRows({ info, shellVersion, hostApi, loadedFrom, running = null }: AppVersionInput): readonly AppVersionRow[] {
   const entry = info.app.entry
   const providedBy: AppVersionRow = { id: 'providedBy', value: info.addonId }
   // An older hub omits the addon's version: the row stays and says so (not-yet-known is not absent, D315).
   const addonVersion: readonly AppVersionRow[] = [{ id: 'addonVersion', value: info.addonVersion ?? UNKNOWN_VERSION }]
   if (entry.kind === 'rn-plugin') {
-    const split = splitPluginVersion(entry.version)
+    const split = splitPluginVersion(running ?? entry.version)
+    // The hub says what the build it LISTS was made for, nothing about an older copy.
+    const builtFor = running === null || running === entry.version ? String(entry.hostApi) : UNKNOWN_VERSION
     return [
       { id: 'version', value: split.version === '' ? UNKNOWN_VERSION : split.version },
       { id: 'build', value: split.build ?? UNKNOWN_VERSION },
-      { id: 'builtFor', value: String(entry.hostApi) },
+      { id: 'builtFor', value: builtFor },
       { id: 'hostApi', value: String(hostApi) },
       ...addonVersion,
       providedBy,

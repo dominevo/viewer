@@ -1003,7 +1003,11 @@
         "expired": "L'abbinamento è scaduto. Riprova.",
         "unreachable": "Il watch non ha raggiunto l'hub.",
         "pairFailed": "Abbinamento non riuscito."
-      }
+      },
+      "appLoading": "Caricamento delle app",
+      "appLoadingValue": "Peso {{size}} · lettura {{read}} ms · valutazione {{evaluation}} ms · prima schermata {{first}} ms",
+      "appLoadingFromHub": "scaricata",
+      "appLoadingFromPhone": "dal telefono"
     },
     "nc": {
       "title": "Notifiche",
@@ -5729,16 +5733,17 @@
       "fromHub": "hub",
       "unknown": "Sconosciuta",
       "title": "Versioni",
-      "shell": "App (shell nativa)",
-      "bundle": "Bundle di Cameras",
+      "bundle": "Shell",
       "viewer": "Cameras",
       "actions": "Azioni per {{name}}",
       "sub": {
         "shell": "Installata dallo store",
-        "bundle": "Fornito dall'hub",
+        "bundle": "Il codice dell’app",
         "hostedApp": "App ospitata",
         "viewer": "Questa versione",
-        "hostedViewer": "Ospitata dall'hub, versione diversa da questa build"
+        "hostedViewer": "Ospitata dall'hub, versione diversa da questa build",
+        "bundleBeta": "Aggiornamenti beta",
+        "bundleStable": "Aggiornamenti stabili"
       },
       "column": {
         "component": "Componente",
@@ -5762,7 +5767,10 @@
         "failed": "Aggiornamento non riuscito",
         "disabled": "Aggiornamenti disattivati",
         "unknown": "Sconosciuto"
-      }
+      },
+      "installedApp": "App installata",
+      "notDownloaded": "Non scaricata",
+      "included": "Inclusa nell’app"
     },
     "hubAddress": {
       "lanHttps": "LAN https",

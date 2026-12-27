@@ -3,7 +3,7 @@
  * version and its state. A wide screen draws columns (component / installed / available / state) with
  * the row's actions at the end; a phone draws compact rows and puts the actions in a ⋯ sheet.
  *
- * `NativeVersionsList` feeds the viewer-bundle row from expo-updates; anywhere else (web, the desktop
+ * `NativeVersionsSection` feeds the Shell row (`viewer-bundle`) from expo-updates; anywhere else (web, the desktop
  * shell) `VersionsList` is given no bundle and shows the app row read-only: there is no viewer-OTA
  * channel to ask there.
  */
@@ -47,6 +47,7 @@ const LOOKS: Readonly<Record<Exclude<RowState['kind'], 'none'>, StateLook>> = {
   restart: { tone: 'primary', key: 'v2.versions.state.restart', Icon: Power },
   available: { tone: 'info', key: 'v2.versions.state.available', Icon: Download },
   storeNewer: { tone: 'warning', key: 'v2.versions.state.storeNewer', Icon: Download },
+  needsAppUpdate: { tone: 'warning', key: 'v2.versions.needsUpdate', Icon: Download },
   failed: { tone: 'warning', key: 'v2.versions.state.failed', Icon: TriangleAlert },
   disabled: { tone: 'neutral', key: 'v2.versions.state.disabled', Icon: HelpCircle },
   unknown: { tone: 'neutral', key: 'v2.versions.state.unknown', Icon: HelpCircle },
@@ -79,7 +80,7 @@ function StateCell({ state }: { readonly state: RowState }): React.JSX.Element |
 
 export interface VersionsListProps {
   readonly rows: readonly VersionRowModel[]
-  /** A row's action: only the viewer-bundle row has any. */
+  /** A row's action: the Shell row's, or the restart of an app whose newer copy waits. */
   readonly onAction: (rowId: string, action: RowAction) => void
   readonly busyRow: string | null
   /** The catalog of hosted apps has not answered: say so under the rows, never an empty list. */
@@ -215,7 +216,7 @@ function Row({ row, wide, status, last, busy, onAction, onMenu }: RowProps): Rea
   )
 }
 
-/** The bundle row's state and actions, from expo-updates; `rows` is built with them. */
+/** The Shell row's state and actions, from expo-updates; `rows` is built with them. */
 export function useBundleControl(installed: string): {
   readonly state: BundleState
   readonly actions: readonly RowAction[]

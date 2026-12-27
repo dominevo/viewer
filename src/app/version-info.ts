@@ -22,10 +22,9 @@
  * `update` is the one that answers the operator's actual question, and it is
  * derived from `isEmbeddedLaunch` rather than from any version string.
  *
- * Deliberately free of `expo-application`: reading the native version string
- * would add a NATIVE dependency, and a native dependency cannot ship over the
- * air — diagnosing an OTA problem would then require a store release. Build
- * number comes from `Constants.platform`, which is already present.
+ * The version of the installed BINARY is not one of these rows: it is read, where
+ * the binary has the module, by `native-app-version.ts` (planning#909). Build
+ * number comes from `Constants.platform`, which is always present.
  */
 
 /** Raw values read from `expo-constants` / `expo-updates` at the call site. */
