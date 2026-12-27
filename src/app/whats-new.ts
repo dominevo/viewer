@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.242',
+    date: '2026-12-27',
+    notes: {
+      en: [
+        'Admin, Calendar, Media and Notifications reopen on the page where you left them, also after a restart.',
+        'Cameras reopens on the last section you used. Links and notifications always win.',
+        'Edit apps: the title no longer runs under the clock, and moved rows leave no holes.',
+      ],
+      it: [
+        'Admin, Calendario, Media e Notifiche si riaprono dove li avevi lasciati, anche dopo un riavvio.',
+        'Cameras si riapre sull’ultima sezione usata. Link e notifiche vincono sempre.',
+        'Modifica app: il titolo non finisce più sotto l’ora e le righe spostate non lasciano buchi.',
+      ],
+    },
+  },
+  {
     version: '0.1.241',
     date: '2026-12-27',
     notes: {
