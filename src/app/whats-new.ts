@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.237',
+    date: '2026-12-27',
+    notes: {
+      en: [
+        'Trial: cameras can open faster. Turn it on in Settings > Advanced > Diagnostics.',
+        'Browser: choosing another clip while one is playing now starts it.',
+      ],
+      it: [
+        'Prova: le telecamere possono aprirsi più in fretta. Si accende in Impostazioni > Avanzate > Diagnostica.',
+        'Browser: scegliendo un’altra clip mentre una è in riproduzione, ora parte.',
+      ],
+    },
+  },
+  {
     version: '0.1.236',
     date: '2026-12-27',
     notes: {
