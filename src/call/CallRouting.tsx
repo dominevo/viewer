@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useServer } from '../app/ServerProvider.js'
 import { useNotice } from '../components/ui/confirm.js'
+import { noteLinkOpened } from '../apps/launch-acts.js'
 import { log } from '../lib/logger.js'
 import { findServerForRelayHub, syncPushRegistration } from '../notifications/registration/runtime.js'
 import { createRingDedupe, parseAnsweredRing } from './answered-ring.js'
@@ -48,7 +49,10 @@ export function CallRouting(): null {
         savedServerIds: () => live.current.savedIds,
         serverIdForHub: findServerForRelayHub,
         switchServer: async (serverId) => ((await live.current.switchServer(serverId)).status === 'switched' ? 'switched' : 'failed'),
-        navigate: (path) => router.navigate(path as Parameters<typeof router.navigate>[0]),
+        navigate: (path) => {
+          noteLinkOpened()
+          router.navigate(path as Parameters<typeof router.navigate>[0])
+        },
         warn: (message, detail) => log.warn('ring', message, detail),
         abandon: (abandoned) => {
           // iOS already fulfilled the answer: without this the system call stays live with the microphone held.

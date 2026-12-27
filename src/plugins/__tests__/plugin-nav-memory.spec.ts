@@ -65,8 +65,9 @@ vi.mock('../../app/ServerProvider.js', async (orig) => ({
 import { PluginAppFrame } from '../PluginAppFrame.js'
 import { NavigationRouteContext } from '@react-navigation/native'
 import { AppSections } from '../AppSections.js'
+import { SectionScopeContext } from '../app-sections-scope.js'
 import { MarkingVideo } from '../marking-video.js'
-import { RememberingNavigationContainer, useNonRestorableRoute } from '../remembering-navigation.js'
+import { PluginNavMemoryContext, RememberingNavigationContainer, useNonRestorableRoute } from '../remembering-navigation.js'
 
 const infoV = (version: string) =>
   ({
@@ -337,5 +338,47 @@ describe('a video in a restored screen', () => {
     const Linked = (): React.JSX.Element => React.createElement(RememberingNavigationContainer, { initialState: PLAY, children: React.createElement(Player) })
     open({ root: Linked, initialPath: '/play/7' })
     await waitFor(() => expect(played.count).toBe(1))
+  })
+})
+
+describe('a remembered place that takes the app down from outside its screen', () => {
+  let broken: 'persistent' | 'onChange' | 'container' = 'persistent'
+  const Bad = (): React.JSX.Element => {
+    throw new Error('cannot be drawn')
+  }
+  const section = (id: string) => ({ id, label: id, icon: 'home', render: () => React.createElement(View, { testID: `shown-${id}` }) })
+  const Bar = (): React.JSX.Element => {
+    const scope = React.useContext(SectionScopeContext)
+    const onTwo = scope?.recall('app') === 'two'
+    return React.createElement(AppSections, {
+      sections: [section('one'), section('two')],
+      persistent: broken === 'persistent' && onTwo ? React.createElement(Bad) : null,
+      onChange: () => {
+        if (broken === 'onChange') throw new Error('told about a section it cannot open')
+      },
+    })
+  }
+  const Beside = (): React.JSX.Element => {
+    const scope = React.useContext(PluginNavMemoryContext)
+    const [place] = React.useState(() => scope?.memory.recall())
+    return place === undefined ? React.createElement(View, { testID: 'shown-one' }) : React.createElement(Bad)
+  }
+
+  beforeEach(async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    nav.token = `h.${Buffer.from(JSON.stringify({ userId: 'person-a', n: signIns })).toString('base64')}.s`
+    await AsyncStorage.setItem(
+      scopedStorageKey(APP_PLACES_STORAGE_KEY, 'hub-1'),
+      JSON.stringify({ userId: 'person-a', navs: { 'addon-media|media': { state: SEARCH, playing: [], build: '1', tries: 0, at: 1 } }, sections: { 'addon-media|media': { path: 'two', tries: 0, at: 1 } } }),
+    )
+  })
+  afterEach(() => void vi.restoreAllMocks())
+
+  it.each(['persistent', 'onChange', 'container'] as const)('%s: Try again starts the app fresh', async (where) => {
+    broken = where
+    const view = open({ root: where === 'container' ? Beside : Bar })
+    fireEvent.click(await view.findByText('Try again'))
+    expect(await view.findByTestId('shown-one')).toBeTruthy()
+    expect(view.queryByText('Try again')).toBeNull()
   })
 })

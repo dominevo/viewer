@@ -78,6 +78,7 @@ starts from it after an app switch, a restart and an update of the app. What an 
   no route of that name is written. A route that comes back all the same, because the app was ended before the screen said it, is closed
   as soon as it does, before a `Video` in it is rendered, unless the person has touched the app by then.
 - An app opened by a link starts on the link, not on the memory.
+- A place that takes the app down as it reopens is forgotten: Try again starts the app at its front door.
 
 ### Shell bar and section toolbar (API 3)
 

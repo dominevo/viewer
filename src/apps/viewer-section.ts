@@ -26,6 +26,8 @@ export function isFrontDoor(pathname: string): boolean {
 
 export interface LaunchSectionInput {
   readonly pathname: string
+  /** The person touched the page, or a link asked for one (`launch-acts.ts`): nobody is moved from where they are. */
+  readonly taken: boolean
   /** The stored places are read. */
   readonly ready: boolean
   /** It is known that no app with a route of its own opens in this launch. */
@@ -40,8 +42,8 @@ export interface LaunchSectionInput {
 
 export type LaunchSection = { readonly kind: 'wait' } | { readonly kind: 'stay' } | { readonly kind: 'open'; readonly route: string }
 
-export function launchSection({ pathname, ready, noNativeApp, covered, lastCamera, home }: LaunchSectionInput): LaunchSection {
-  if (!isFrontDoor(pathname) || lastCamera === 'reopened') return { kind: 'stay' }
+export function launchSection({ pathname, taken, ready, noNativeApp, covered, lastCamera, home }: LaunchSectionInput): LaunchSection {
+  if (!isFrontDoor(pathname) || taken || lastCamera === 'reopened') return { kind: 'stay' }
   if (!ready || !noNativeApp || covered || lastCamera === 'pending') return { kind: 'wait' }
   const route = home()
   return route === VIEWER_HOME_ROUTE ? { kind: 'stay' } : { kind: 'open', route }

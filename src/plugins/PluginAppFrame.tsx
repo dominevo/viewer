@@ -15,6 +15,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { useAppStore } from '../apps/app-store.js'
+import { createPlaceTrial } from '../apps/place-trial.js'
 import { usePlaceSession } from '../apps/use-place-session.js'
 import { useAppOnScreen } from '../apps/use-app-on-screen.js'
 import { useServer } from '../app/ServerProvider.js'
@@ -222,20 +223,22 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
   // Whether the person has touched the app since this load: what plays after that was asked for.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const acted = useMemo(() => ({ current: false }), [state])
+  const navTrial = useMemo(() => (places === null ? null : createPlaceTrial(places.nav(info.addonId, info.app.id, runningBuild))), [places, info.addonId, info.app.id, runningBuild])
   const navMemory = useMemo(
-    () => (places === null ? null : { memory: places.nav(info.addonId, info.app.id, runningBuild), restore: initialPath === '/', acted }),
-    [places, info.addonId, info.app.id, runningBuild, initialPath, acted],
+    () => (navTrial === null ? null : { memory: navTrial.memory, restore: initialPath === '/', acted }),
+    [navTrial, initialPath, acted],
   )
   const noteTouch = useCallback((): boolean => {
     acted.current = true
     return false
   }, [acted])
 
+  const sectionTrial = useMemo(() => (places === null ? null : createPlaceTrial(places.section(info.addonId, info.app.id))), [places, info.addonId, info.app.id])
   // One per run of the bundle, which starts its section keys over, and per launch: the same link opened twice asks twice.
   const sectionScope = useMemo(
-    () => createSectionScope(places?.section(info.addonId, info.app.id) ?? null, initialPath === '/'),
+    () => createSectionScope(sectionTrial?.memory ?? null, initialPath === '/'),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [places, info.addonId, info.app.id, initialPath, state, launchSeq],
+    [sectionTrial, initialPath, state, launchSeq],
   )
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
@@ -282,13 +285,16 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
   const onCrash = useCallback((error: Error) => {
     log.error('plugin', `${appId} crashed while rendering`, { error: error.message })
     setBroken(true)
+    // Retry must not open again on a place that took the app down.
+    navTrial?.failed()
+    sectionTrial?.failed()
     // The next load opens another copy (`held-builds.ts`).
     if (onPhone && family !== null && state.status === 'ok') void phoneBuilds().crashed(family, state.build)
     demoted.current = true
     crashed.current = true
     useAppStore.getState().setFailedApp(appId)
     useAppStore.getState().remember(null)
-  }, [appId, onPhone, family, state])
+  }, [appId, onPhone, family, state, navTrial, sectionTrial])
 
   // The first render of a load is measured once (the callback is new only with a new load), and the copy that stays up is the one to fall back to.
   const onFirstRender = useCallback((): void => {

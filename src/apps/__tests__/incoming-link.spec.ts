@@ -1,6 +1,24 @@
 import { describe, expect, it } from 'vitest'
 
+import { camerasAsked, forgetCamerasAsked, namesCameras } from '../launch-acts.js'
 import { framedAppAfterIncomingLink, incomingLinkPath, systemLinkRoute } from '../incoming-link.js'
+
+describe('a link to the cameras', () => {
+  it.each(['dominevo://home', 'dominevo://cameras', '/cameras?x=1', 'https://hub.example/cameras'])('%s is noted as asked for', (link) => {
+    forgetCamerasAsked()
+    systemLinkRoute(link)
+    expect(camerasAsked()).toBe(true)
+  })
+  it.each(['/', '', 'dominevo://device/7', '/camera/7', '/settings/cameras'])('%j is not', (link) => {
+    forgetCamerasAsked()
+    systemLinkRoute(link)
+    expect(camerasAsked()).toBe(false)
+  })
+  it('a page address names them under any mount, and the web root does not', () => {
+    expect(['/viewer/dominevo/cameras', '/cameras/', '/viewer/cameras'].map(namesCameras)).toEqual([true, true, true])
+    expect(['/viewer/dominevo/', '/', '/viewer/settings/cameras', '/viewer/camera/7'].map(namesCameras)).toEqual([false, false, false, false])
+  })
+})
 
 describe('systemLinkRoute (a design widget tap)', () => {
   it('device and camera links are the routes the app already serves, whatever the scheme variant', () => {
