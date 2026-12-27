@@ -1,7 +1,8 @@
 /**
  * Settings → This device · <hub>: what this phone tells the hub it is signed in to (planning#946).
  *
- * One section per hub (the settings are the hub's own): the master switch, the three default readings, how often to
+ * One section per hub (the settings are the hub's own): the master switch, what the phone allows about the position
+ * (its permission decides, there is no switch for it here), the two default readings, how often to
  * report, a one-hour pause, the Sensors screen, the notifications row and removal. A switch writes at once, like
  * every viewer setting; the first time it is turned on the first-run flow explains and registers.
  */
@@ -17,7 +18,7 @@ import { ToggleRow } from '../../components/ui/ToggleRow.js'
 import { useServer } from '../../app/ServerProvider.js'
 import { serverLabelOf } from '../../connection/server-name.js'
 import { useDateLocale } from '../../lib/date-locale.js'
-import { Activity, Battery, MapPin, Pause, Smartphone, Trash2, Wifi, Bell } from '../../lib/icons.js'
+import { Activity, Battery, Pause, Smartphone, Trash2, Wifi, Bell } from '../../lib/icons.js'
 import { log } from '../../lib/logger.js'
 import { notificationsSupported } from '../../notifications/native-support.js'
 import { NOTIFICATIONS_PERMISSION_ROUTE, NotificationsToggleRow } from './NotificationsSection.js'
@@ -31,8 +32,7 @@ import { useLocationPermission, usePersonalDevice } from '../../personal-device/
 import { useNotificationsStore } from '../../notifications/notifications-store.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
-import { BackgroundLocationRow } from '../personal-device/BackgroundLocationRow.js'
-import { PermissionNotice } from '../personal-device/PermissionNotice.js'
+import { PositionRow } from '../personal-device/PositionRow.js'
 
 export const PERSONAL_DEVICE_SETUP_ROUTE = '/personal-device-setup'
 export const PERSONAL_DEVICE_SENSORS_ROUTE = '/personal-device-sensors'
@@ -148,8 +148,7 @@ export function PersonalDeviceSection({ notifications = true }: PersonalDeviceSe
         />
         {settings.enabled && settings.deviceId !== null ? (
           <>
-            <ToggleRow icon={MapPin} label={t('v2.personalDevice.rowLocation')} description={t('v2.personalDevice.rowLocationDesc')} value={settings.location} onValueChange={(v) => apply({ location: v })} switchTestID="personal-device-location" />
-            {settings.location ? <BackgroundLocationRow choice={settings.backgroundLocation} permission={permission} /> : null}
+            <PositionRow settings={settings} permission={permission} />
             <ToggleRow icon={Battery} label={t('v2.personalDevice.rowBattery')} description={t('v2.personalDevice.rowBatteryDesc')} value={settings.battery} onValueChange={(v) => apply({ battery: v })} switchTestID="personal-device-battery" />
             <ToggleRow icon={Wifi} label={t('v2.personalDevice.rowNetwork')} description={t('v2.personalDevice.rowNetworkDesc')} value={settings.network} onValueChange={(v) => apply({ network: v })} switchTestID="personal-device-network" />
             <SelectRow
@@ -184,9 +183,6 @@ export function PersonalDeviceSection({ notifications = true }: PersonalDeviceSe
           <Row icon={Trash2} label={t('v2.personalDevice.remove')} onPress={removing ? undefined : remove} danger last />
         ) : null}
       </Section>
-      {settings.enabled && settings.location ? (
-        <PermissionNotice state={permission.state} canAskAgain={permission.snapshot?.canAskAgain ?? true} wantsAlways={settings.backgroundLocation === true} onRequest={() => void permission.request(false)} />
-      ) : null}
       {settings.enabled ? <Text style={{ color: colors.foregroundSubtle, fontSize: TYPOGRAPHY.size.sm, lineHeight: 18 }}>{t('v2.personalDevice.setup.onlyYourHub')}</Text> : null}
     </View>
   )

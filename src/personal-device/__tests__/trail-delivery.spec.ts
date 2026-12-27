@@ -109,7 +109,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(START)
   world.disk.clear()
-  world.disk.set(SETTINGS_KEY, JSON.stringify({ ...DEFAULT_SETTINGS, enabled: true, deviceId: 7, setupDone: true, backgroundLocation: true }))
+  world.disk.set(SETTINGS_KEY, JSON.stringify({ ...DEFAULT_SETTINGS, enabled: true, deviceId: 7, setupDone: true }))
   world.connected = true
   world.reports = []
   world.answer = async () => ({ accepted: true })

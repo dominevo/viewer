@@ -32,7 +32,7 @@ function setup(settings = ready, answer: ReportResult = { ok: true, value: { acc
     },
     installationId: async () => 'inst',
     collect,
-    positionAccess: async () => null,
+    position: async (s) => ({ sends: s.location, access: null }),
     trail: () => ({
       read: async () => trail,
       add: (fixes) => change(addFixes(trail, fixes)),
@@ -122,6 +122,21 @@ describe('runReport', () => {
     const deps: ReporterDeps = { ...t.deps, settings: () => ((calls += 1) === 1 ? ready : null) }
     expect(await runReport(deps, 'foreground')).toEqual({ kind: 'gated', reason: 'hub-changed' })
     expect(t.report).not.toHaveBeenCalled()
+  })
+
+  it('a position that may not go: no reading of it, no trail, no Wi-Fi name; the trail stays on disk', async () => {
+    const t = setup()
+    t.collect.mockResolvedValue({ ...readings, location: null, linkType: 'wifi', ssid: 'home-net' })
+    await t.seed([NOW - 5000])
+    const deps: ReporterDeps = { ...t.deps, position: async () => ({ sends: false, access: { background: false, permission: 'when-in-use' } }) }
+    expect(await runReport(deps, 'background-task')).toEqual({ kind: 'sent', left: 0, carried: 0, longestWaitMs: 0 })
+    expect(t.collect.mock.calls[0]?.[0].location).toBe(false)
+    expect(t.collect.mock.calls[0]?.[2]).toBe(false)
+    const report = t.report.mock.calls[0]?.[0]
+    expect(report).toMatchObject({ network: { type: 'wifi' }, positionAccess: { background: false, permission: 'when-in-use' } })
+    expect(report).not.toHaveProperty('locations')
+    expect(report?.network).not.toHaveProperty('ssid')
+    expect(t.trail()).toEqual([NOW - 5000])
   })
 
   it('does not send an empty report', async () => {

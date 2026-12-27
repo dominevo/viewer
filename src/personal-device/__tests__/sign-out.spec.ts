@@ -168,7 +168,7 @@ vi.mock('../native.js', () => ({
 const PREFIX = 'dominevo.v2.personal-device'
 const OWNER = `${PREFIX}.delivery-owner`
 const PROVEN_A = `${PREFIX}.proven-address@hub-a`
-const person = { ...DEFAULT_SETTINGS, enabled: true, deviceId: 7, deviceName: 'phone-of-a', setupDone: true, backgroundLocation: true }
+const person = { ...DEFAULT_SETTINGS, enabled: true, deviceId: 7, deviceName: 'phone-of-a', setupDone: true }
 const fix = (timestamp: number) => ({ latitude: 10, longitude: 20, timestamp })
 const stored = (serverId: string): string[] => [...world.disk.keys()].filter((key) => key.endsWith(`@${serverId}`))
 
@@ -292,12 +292,14 @@ describe('clearPersonalDeviceForSignOut', () => {
     expect(world.reports).toHaveLength(1)
   })
 
-  it('a report that was still being put together is not sent', async () => {
+  it.each([1, 2, 3])('a report that was still being put together, at permission read %i of the wake, is not sent', async (held) => {
     let release: () => void = () => undefined
-    world.snapshot = () => new Promise<void>((resolve) => (release = resolve))
+    let reads = 0
+    world.snapshot = () => ((reads += 1) === held ? new Promise<void>((resolve) => (release = resolve)) : Promise.resolve())
     const { runtime, signOut } = await freshPhone()
     const report = runtime.handleBackgroundFix(fix(START))
     await vi.advanceTimersByTimeAsync(10)
+    expect(reads).toBe(held)
     const cleared = signOut('hub-a')
     release()
     await settle(Promise.all([report, cleared]))
@@ -351,20 +353,6 @@ describe('clearPersonalDeviceForSignOut', () => {
     release()
     await settle(Promise.all([sync, cleared]))
     expect(world.monitoring).toBe(false)
-  })
-
-  it('the choice made for an older install is not written for the next person', async () => {
-    world.disk.set(`${PREFIX}@hub-a`, JSON.stringify({ ...person, backgroundLocation: null }))
-    let release: () => void = () => undefined
-    const { runtime, signOut } = await freshPhone()
-    world.snapshot = () => new Promise<void>((resolve) => (release = resolve))
-    const foreground = runtime.onForeground('hub-a')
-    await vi.advanceTimersByTimeAsync(10)
-    const cleared = signOut('hub-a')
-    world.snapshot = async () => undefined
-    release()
-    await settle(Promise.all([foreground, cleared]))
-    expect(stored('hub-a')).toEqual([])
   })
 
   it('another hub than the one in use: only its own data goes, the delivery goes on', async () => {

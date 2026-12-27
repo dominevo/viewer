@@ -31,6 +31,8 @@ export interface LocationPermissionSnapshot {
 
 export function mapLocationPermission(snapshot: LocationPermissionSnapshot | null): LocationPermissionState {
   if (snapshot === null) return 'unsupported'
+  // iOS answers "denied" for every app while location services are off for the whole phone.
+  if (!snapshot.granted && snapshot.asked && !snapshot.servicesEnabled) return 'services-off'
   if (!snapshot.granted) return snapshot.asked || !snapshot.canAskAgain ? 'refused' : 'undetermined'
   if (!snapshot.servicesEnabled) return 'services-off'
   if (snapshot.approximate) return 'approximate'
@@ -45,11 +47,8 @@ export interface PermissionNotice {
   readonly action: PermissionAction
 }
 
-/**
- * The explanation of each state that needs one; `always` and `unsupported` have none. `while-using` is the DEFAULT
- * grant, so it is a problem only when the operator turned "Position with the app closed" on (`wantsAlways`).
- */
-export function permissionNotice(state: LocationPermissionState, canAskAgain: boolean, wantsAlways = false): PermissionNotice | null {
+/** The explanation of each state that keeps the position, or an exact one, from being read. */
+export function permissionNotice(state: LocationPermissionState, canAskAgain: boolean): PermissionNotice | null {
   switch (state) {
     case 'undetermined':
       return { titleKey: 'v2.personalDevice.perm.undeterminedTitle', bodyKey: 'v2.personalDevice.perm.undeterminedBody', action: 'request' }
@@ -61,11 +60,9 @@ export function permissionNotice(state: LocationPermissionState, canAskAgain: bo
       }
     case 'services-off':
       return { titleKey: 'v2.personalDevice.perm.servicesOffTitle', bodyKey: 'v2.personalDevice.perm.servicesOffBody', action: 'open-settings' }
-    case 'while-using':
-      if (!wantsAlways) return null
-      return { titleKey: 'v2.personalDevice.perm.whileUsingTitle', bodyKey: 'v2.personalDevice.perm.whileUsingBody', action: 'open-settings' }
     case 'approximate':
       return { titleKey: 'v2.personalDevice.perm.approximateTitle', bodyKey: 'v2.personalDevice.perm.approximateBody', action: 'open-settings' }
+    case 'while-using':
     case 'always':
     case 'unsupported':
       return null

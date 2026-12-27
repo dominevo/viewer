@@ -108,8 +108,8 @@ export function buildReport({ deviceId, installationId, settings, readings, loca
   if (settings.network) {
     const type = readings.linkType
     if (type === 'wifi' || type === 'cellular' || type === 'none') {
-      // the Wi-Fi name is a place hint: only with its own switch, and only on Wi-Fi
-      const ssid = settings.wifiName && type === 'wifi' ? cleanSsid(readings.ssid) : undefined
+      // the Wi-Fi name says where the phone is: only where the position may go, with its own switch, and only on Wi-Fi
+      const ssid = settings.location && settings.wifiName && type === 'wifi' ? cleanSsid(readings.ssid) : undefined
       report.network = ssid === undefined ? { type } : { type, ssid }
       carries = true
     } else skipped.push('link-unknown')

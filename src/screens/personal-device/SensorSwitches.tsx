@@ -1,5 +1,5 @@
 /**
- * The switches that say what this phone tells the hub: on by default, then the optional readings. Drawn by the
+ * The switches that say what this phone tells the hub besides its position (the phone's permission decides that): on by default, then the optional readings. Drawn by the
  * Sensors screen and by step 2 of the first-run setup, so the two can never disagree. A row whose reading cannot
  * exist on this phone or binary is not drawn.
  */
@@ -8,7 +8,7 @@ import { Text } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { Section } from '../../components/ui/Section.js'
 import { ToggleRow } from '../../components/ui/ToggleRow.js'
-import { Activity, Battery, Footprints, Gauge, HardDrive, MapPin, Sun, Wifi } from '../../lib/icons.js'
+import { Activity, Battery, Footprints, Gauge, HardDrive, Sun, Wifi } from '../../lib/icons.js'
 import { log } from '../../lib/logger.js'
 import { loadSensors, type SensorSupport } from '../../personal-device/native.js'
 import { canReadLocation, type LocationPermissionState } from '../../personal-device/permission-state.js'
@@ -18,7 +18,7 @@ import { patchPersonalDeviceSettings } from '../../personal-device/settings-stor
 import { useTheme } from '../../theme/theme-provider.js'
 import { TYPOGRAPHY } from '../../theme/tokens.js'
 
-export type SensorFlag = 'location' | 'battery' | 'network' | 'wifiName' | 'appState' | 'steps' | 'barometer' | 'ambientLight' | 'freeStorage'
+export type SensorFlag = 'battery' | 'network' | 'wifiName' | 'appState' | 'steps' | 'barometer' | 'ambientLight' | 'freeStorage'
 
 export interface SensorSwitchActions {
   readonly set: (flag: SensorFlag, value: boolean) => void
@@ -65,34 +65,18 @@ export interface SensorSwitchesProps extends SensorSwitchActions {
   readonly settings: PersonalDeviceSettings
   readonly permissionState: LocationPermissionState
   readonly support: SensorSupport
-  /**
-   * Locale key of why the location switch is locked off (the setup, after a permission that was not given);
-   * null or absent leaves it free.
-   */
-  readonly locationLockKey?: string | null
   /** Drawn between the two groups (the Sensors screen's permission notice). */
   readonly afterDefault?: React.ReactNode
 }
 
-export function SensorSwitches({ settings, permissionState, support, set, toggleSteps, stepsDenied, locationLockKey = null, afterDefault }: SensorSwitchesProps): React.JSX.Element {
+export function SensorSwitches({ settings, permissionState, support, set, toggleSteps, stepsDenied, afterDefault }: SensorSwitchesProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const locationLocked = locationLockKey !== null
   const canWifi = settings.location && canReadLocation(permissionState)
 
   return (
     <>
       <Section title={t('v2.personalDevice.sensors.defaultTitle')}>
-        <ToggleRow
-          icon={MapPin}
-          label={t('v2.personalDevice.rowLocation')}
-          description={locationLockKey !== null ? t(locationLockKey) : t('v2.personalDevice.rowLocationDesc')}
-          descriptionTestID="sensor-location-desc"
-          value={settings.location && !locationLocked}
-          disabled={locationLocked}
-          onValueChange={(v) => set('location', v)}
-          switchTestID="sensor-location"
-        />
         <ToggleRow icon={Battery} label={t('v2.personalDevice.rowBattery')} description={t('v2.personalDevice.sensors.batteryDesc')} value={settings.battery} onValueChange={(v) => set('battery', v)} switchTestID="sensor-battery" />
         <ToggleRow icon={Wifi} label={t('v2.personalDevice.rowNetwork')} description={t('v2.personalDevice.sensors.networkDesc')} value={settings.network} onValueChange={(v) => set('network', v)} switchTestID="sensor-network" />
         {support.wifiName ? (

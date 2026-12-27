@@ -32,9 +32,13 @@ describe('mapLocationPermission', () => {
     expect(permissionNotice('always', true)).toBeNull()
   })
 
-  it('"While using" is the default grant: it needs an explanation only once the app-closed switch is on', () => {
+  it('"While using" keeps nothing from being read: no explanation', () => {
     expect(permissionNotice('while-using', true)).toBeNull()
-    expect(permissionNotice('while-using', true, true)?.action).toBe('open-settings')
+  })
+
+  it('services off for the whole phone is not a refusal, although iOS answers "denied" then', () => {
+    expect(mapLocationPermission({ ...granted, granted: false, servicesEnabled: false })).toBe('services-off')
+    expect(mapLocationPermission({ ...granted, granted: false, asked: false, servicesEnabled: false })).toBe('undetermined')
   })
 
   it('reads location only when granted; the background only with Always', () => {

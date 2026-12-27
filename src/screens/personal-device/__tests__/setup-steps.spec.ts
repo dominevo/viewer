@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The two setup steps draw a control exactly where something can be pressed (planning#1098): an open request
- * has its button, a granted one has a check and no button, and a switch whose permission is missing is locked
- * with the reason.
+ * has its button, a granted one has a check and no button, and step 2 has no switch for the position.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
@@ -10,7 +9,7 @@ import React from 'react'
 import en from '../../../../locales/en.json'
 import { mountScreen } from '../../../testing/mount.js'
 import { DEFAULT_SETTINGS } from '../../../personal-device/settings.js'
-import { locationLockReason, locationRequestView, notificationsRequestView } from '../../../personal-device/setup-flow.js'
+import { locationRequestView, notificationsRequestView } from '../../../personal-device/setup-flow.js'
 import { SetupPermissionsStep, SetupSendStep, type SetupPermissionsStepProps } from '../SetupSteps.js'
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
@@ -26,7 +25,7 @@ function permissionsProps(overrides: Partial<SetupPermissionsStepProps>): SetupP
     name: 'Hallway phone',
     onNameChange: vi.fn(),
     adoptedName: null,
-    location: locationRequestView('undetermined', true),
+    location: locationRequestView('undetermined', true, true),
     notifications: notificationsRequestView('undetermined', false),
     asking: null,
     onAskLocation: vi.fn(),
@@ -56,7 +55,7 @@ describe('setup step 1: permissions', () => {
   })
 
   it('a granted request shows the result and no button; the other one stays open', () => {
-    mountScreen(React.createElement(SetupPermissionsStep, permissionsProps({ location: locationRequestView('always', true) })))
+    mountScreen(React.createElement(SetupPermissionsStep, permissionsProps({ location: locationRequestView('always', true, true) })))
     expect(screen.getByTestId('personal-device-location-granted').textContent).toContain(setup.resultAlways)
     expect(screen.queryByTestId('personal-device-ask-location')).toBeNull()
     expect(screen.queryByTestId('personal-device-location-settings')).toBeNull()
@@ -65,7 +64,7 @@ describe('setup step 1: permissions', () => {
   })
 
   it('a refusal the phone will not ask about again says what it means and opens the phone settings', () => {
-    const props = permissionsProps({ location: locationRequestView('refused', false) })
+    const props = permissionsProps({ location: locationRequestView('refused', false, true) })
     mountScreen(React.createElement(SetupPermissionsStep, props))
     expect(screen.getByText(setup.locationRefused)).toBeTruthy()
     expect(screen.queryByText(setup.locationChoices)).toBeNull()
@@ -95,24 +94,20 @@ describe('setup step 2: what to send', () => {
     set: vi.fn(),
     toggleSteps: vi.fn(),
     stepsDenied: false,
-    locationLockKey: locationLockReason(state),
   })
 
-  it('locks the location switch off with the reason when the permission was refused', () => {
-    mountScreen(React.createElement(SetupSendStep, { switches: switches('refused'), onFinish: vi.fn(), onBack: vi.fn() }))
-    expect(screen.getByTestId('sensor-location-desc').textContent).toBe(setup.lockRefused)
-    expect(switchOf('sensor-location').hasAttribute('disabled')).toBe(true)
-    expect(switchOf('sensor-location').getAttribute('aria-checked')).not.toBe('true')
-    expect(switchOf('sensor-battery').hasAttribute('disabled')).toBe(false)
-  })
-
-  it('leaves it free and on when the phone allowed location', () => {
+  it('has no switch for the position: the phone decides that one', () => {
     const props = switches('always')
     mountScreen(React.createElement(SetupSendStep, { switches: props, onFinish: vi.fn(), onBack: vi.fn() }))
-    expect(screen.getByTestId('sensor-location-desc').textContent).toBe(en.v2.personalDevice.rowLocationDesc)
-    expect(switchOf('sensor-location').hasAttribute('disabled')).toBe(false)
+    expect(screen.queryByText(en.v2.personalDevice.rowLocation)).toBeNull()
     fireEvent.click(switchOf('sensor-battery'))
     expect(props.set).toHaveBeenCalledWith('battery', false)
+  })
+
+  it('locks the Wi-Fi name while the position is refused', () => {
+    mountScreen(React.createElement(SetupSendStep, { switches: switches('refused'), onFinish: vi.fn(), onBack: vi.fn() }))
+    expect(switchOf('sensor-wifi-name').hasAttribute('disabled')).toBe(true)
+    expect(switchOf('sensor-battery').hasAttribute('disabled')).toBe(false)
   })
 
   it('Done and Back are the two ways out', () => {

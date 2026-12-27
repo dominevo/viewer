@@ -17,7 +17,13 @@ export type ReportCadence = 'move' | FixedCadenceMin
 export interface PersonalDeviceSettings {
   /** Master switch: nothing is read or sent while it is off. */
   readonly enabled: boolean
+  /**
+   * The phone's permission decides whether the position is sent. `false` = nothing goes whatever the phone allows: the
+   * person had turned "Position" off, in a version that had that switch, and has not said yes since.
+   */
   readonly location: boolean
+  /** They were asked about that `false` (`position-consent.ts`): it is not asked again. */
+  readonly locationAsked: boolean
   readonly battery: boolean
   readonly network: boolean
   /** Wi-Fi name: rides on the location permission (it is only readable with it). */
@@ -29,11 +35,6 @@ export interface PersonalDeviceSettings {
   readonly ambientLight: boolean
   readonly freeStorage: boolean
   readonly cadence: ReportCadence
-  /**
-   * "Position with the app closed": the one switch behind the OS "Always" grant. Off by default; `null` = never
-   * decided, which only a document written before this switch existed can still be (see `resolveBackgroundLocation`).
-   */
-  readonly backgroundLocation: boolean | null
   /** Ms epoch until which nothing is sent; null = not paused. */
   readonly pausedUntil: number | null
   /** The hub's id for this phone; null until it registered. */
@@ -50,6 +51,7 @@ export interface PersonalDeviceSettings {
 export const DEFAULT_SETTINGS: PersonalDeviceSettings = {
   enabled: false,
   location: true,
+  locationAsked: false,
   battery: true,
   network: true,
   wifiName: true,
@@ -59,7 +61,6 @@ export const DEFAULT_SETTINGS: PersonalDeviceSettings = {
   ambientLight: false,
   freeStorage: false,
   cadence: 'move',
-  backgroundLocation: null,
   pausedUntil: null,
   deviceId: null,
   deviceName: '',
@@ -83,16 +84,18 @@ export function isCadence(value: unknown): value is ReportCadence {
   return value === 'move' || FIXED_CADENCES_MIN.some((m) => m === value)
 }
 
-/** A stored document back into settings: anything unreadable falls back to the default for that field. */
+/** A stored document back into settings: anything else unreadable falls back to the default for that field. */
 export function parseSettings(raw: unknown): PersonalDeviceSettings {
   if (typeof raw !== 'object' || raw === null) return DEFAULT_SETTINGS
   const cadence: unknown = Reflect.get(raw, 'cadence')
   const deviceId: unknown = Reflect.get(raw, 'deviceId')
   const name: unknown = Reflect.get(raw, 'deviceName')
-  const backgroundLocation: unknown = Reflect.get(raw, 'backgroundLocation')
+  const location: unknown = Reflect.get(raw, 'location')
   return {
     enabled: bool(raw, 'enabled'),
-    location: bool(raw, 'location'),
+    // Only a missing value is the untouched default: one that makes no sense is not a yes.
+    location: location === undefined || location === true,
+    locationAsked: bool(raw, 'locationAsked'),
     battery: bool(raw, 'battery'),
     network: bool(raw, 'network'),
     wifiName: bool(raw, 'wifiName'),
@@ -102,7 +105,6 @@ export function parseSettings(raw: unknown): PersonalDeviceSettings {
     ambientLight: bool(raw, 'ambientLight'),
     freeStorage: bool(raw, 'freeStorage'),
     cadence: isCadence(cadence) ? cadence : 'move',
-    backgroundLocation: typeof backgroundLocation === 'boolean' ? backgroundLocation : null,
     pausedUntil: epoch(raw, 'pausedUntil'),
     deviceId: typeof deviceId === 'number' && Number.isInteger(deviceId) && deviceId > 0 ? deviceId : null,
     deviceName: typeof name === 'string' ? name : '',
@@ -110,4 +112,9 @@ export function parseSettings(raw: unknown): PersonalDeviceSettings {
     lastAcceptedAt: epoch(raw, 'lastAcceptedAt'),
     lastAttemptAt: epoch(raw, 'lastAttemptAt'),
   }
+}
+
+/** A device that reports, whose person had turned the position off and was not asked about it yet. */
+export function needsPositionAnswer(settings: Pick<PersonalDeviceSettings, 'enabled' | 'deviceId' | 'location' | 'locationAsked'>): boolean {
+  return settings.enabled && settings.deviceId !== null && !settings.location && !settings.locationAsked
 }

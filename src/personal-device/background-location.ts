@@ -1,10 +1,10 @@
 /**
  * What the phone does while the app is closed (planning#1120).
  *
- * Default: nothing — a position is sent while the app is open ("While using"). The operator's switch "Position with
- * the app closed" (`backgroundLocation`) is the ONLY thing that asks the OS for "Always" and starts background
- * work, and that work is deliberately small: the OS's low-power movement updates (no continuous GPS) plus
- * enter/exit monitoring of the hub's places. Pure here; the native calls live in `runtime.ts`.
+ * The phone's permission decides (planning#1317): with "Always" the position also goes while the app is closed, with
+ * anything less there is no background work at all. That work is deliberately small: the OS's low-power movement
+ * updates (no continuous GPS) plus enter/exit monitoring of the hub's places. Pure here; the native calls live in
+ * `delivery-sync.ts`.
  */
 import { canReadLocationInBackground, type LocationPermissionSnapshot } from './permission-state.js'
 import { isPaused } from './cadence.js'
@@ -96,37 +96,20 @@ export interface DeliveryPlan {
   readonly regions: boolean
 }
 
+/** The settings ask for it; whether it runs is up to the phone's permission. */
+export function wantsBackgroundDelivery(settings: PersonalDeviceSettings, now: number): boolean {
+  return settings.enabled && settings.location && settings.deviceId !== null && !isPaused(settings, now)
+}
+
 /**
- * Which background work the settings and the permission call for. Everything needs the report to be on and the
- * switch ON AND the OS "Always" grant: with the switch off nothing runs while the app is closed, whatever the OS
- * granted earlier.
+ * Which background work the settings and the permission call for. Everything needs the report to be on, a
+ * position the person lets go (`settings.location`) and the OS "Always" grant.
  */
 export function planBackgroundDelivery(
   settings: PersonalDeviceSettings,
   snapshot: LocationPermissionSnapshot | null,
   now: number,
 ): DeliveryPlan {
-  const on =
-    settings.enabled &&
-    settings.location &&
-    settings.backgroundLocation === true &&
-    settings.deviceId !== null &&
-    !isPaused(settings, now) &&
-    canReadLocationInBackground(snapshot)
+  const on = wantsBackgroundDelivery(settings, now) && canReadLocationInBackground(snapshot)
   return { updates: on, regions: on }
-}
-
-/**
- * The value of the switch for a document that never had one. A phone that already had "Always" and was reporting
- * keeps reporting with the app closed (the switch is turned ON, so nothing silently stops); everything else —
- * a fresh install, a phone with "While using" — is OFF. `null` = leave it undecided (the phone has not answered).
- */
-export function resolveBackgroundLocation(
-  settings: PersonalDeviceSettings,
-  snapshot: LocationPermissionSnapshot | null,
-): boolean | null {
-  if (settings.backgroundLocation !== null) return settings.backgroundLocation
-  if (snapshot === null) return null
-  const wasRunning = settings.enabled && settings.location && settings.deviceId !== null && canReadLocationInBackground(snapshot)
-  return wasRunning
 }

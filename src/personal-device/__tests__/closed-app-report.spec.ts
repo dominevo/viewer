@@ -151,7 +151,7 @@ beforeEach(() => {
   phase = 'background'
   world.disk.clear()
   world.keychain.clear()
-  world.disk.set('dominevo.v2.personal-device@hub-a', JSON.stringify({ ...DEFAULT_SETTINGS, enabled: true, deviceId: 7, setupDone: true, backgroundLocation: true }))
+  world.disk.set('dominevo.v2.personal-device@hub-a', JSON.stringify({ ...DEFAULT_SETTINGS, enabled: true, deviceId: 7, setupDone: true }))
   world.disk.set('dominevo.v2.personal-device.active-hub', 'hub-a')
   world.disk.set('dominevo.v2.personal-device.delivery-owner', JSON.stringify({ serverId: 'hub-a', since: START - 60 * MIN }))
   saveHub(HUB)

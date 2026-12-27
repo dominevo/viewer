@@ -25,9 +25,9 @@ export type ReportOutcome =
   /**
    * `hub-changed`: another hub's settings were loaded meanwhile, or the person signed out; this report belongs to
    * nobody any more. `settings-unknown`: the phone could not read them. `upload-under-way`: iOS has the oldest
-   * positions, and no address of the hub answers now.
+   * positions, and no address of the hub answers now. `position-not-allowed`: a wake, and the position may not go.
    */
-  | { readonly kind: 'gated'; readonly reason: GateRefusal | 'hub-changed' | 'settings-unknown' | 'upload-under-way' }
+  | { readonly kind: 'gated'; readonly reason: GateRefusal | 'hub-changed' | 'settings-unknown' | 'upload-under-way' | 'position-not-allowed' }
   | { readonly kind: 'empty' }
   | { readonly kind: 'no-hub' }
   /** It did not reach the hub, and iOS sends `carried` positions by itself now; they stay on disk until it did. */
@@ -39,6 +39,11 @@ export type ReportOutcome =
   /** The registration was another person's or another installation's; this phone has its own now. */
   | { readonly kind: 'registered-again' }
   | { readonly kind: 'failed'; readonly reason: ReportFailureReason | 'exception'; readonly retry: boolean }
+
+export interface PositionNow {
+  readonly sends: boolean
+  readonly access: PositionAccess | null
+}
 
 export interface ReporterLog {
   debug(message: string, data?: unknown): void
@@ -54,7 +59,8 @@ export interface ReporterDeps {
   readonly installationId: () => Promise<string>
   /** Read the sensors the settings ask for; the position only when `wantPosition`. */
   readonly collect: (settings: PersonalDeviceSettings, takenAt: number, wantPosition: boolean) => Promise<RawReadings>
-  readonly positionAccess: (settings: PersonalDeviceSettings) => Promise<PositionAccess | null>
+  /** Whether the position may go now, and what the hub is told about it. */
+  readonly position: (settings: PersonalDeviceSettings) => Promise<PositionNow>
   /** The way to the hub now, or null; the open app may have to wait for its connection. */
   readonly hub: () => Promise<ReportPort | null>
   readonly trail: (deviceId: number) => TrailPort
@@ -123,12 +129,16 @@ export async function runReport(deps: ReporterDeps, trigger: ReportTrigger): Pro
   // Waiting for the hub took time: a switch may have been turned off, or another hub opened.
   const now = ready(deps, trigger)
   if ('kind' in now) return now
-  const { settings, deviceId } = now
-
+  const { deviceId } = now
+  // Taken before anything is waited for: after a sign-out this one writes nothing any more (`trail-store.ts`).
   const trail = deps.trail(deviceId)
+  const position = await deps.position(now.settings)
+  // Without it nothing says where the phone is: no reading, no trail, no Wi-Fi name (`build-report.ts`).
+  const settings: PersonalDeviceSettings = position.sends ? now.settings : { ...now.settings, location: false }
+
   const readings = await readSensors(deps, trail, trigger, settings)
   const batch = await chooseBatch(deps, settings, trail)
-  const report = await compose(deps, now, readings, batch)
+  const report = await compose(deps, { settings, deviceId }, readings, batch, position.access)
   if (report === null) {
     deps.log.info('report not sent: nothing to carry', { trigger })
     return { kind: 'empty' }
@@ -171,10 +181,9 @@ async function chooseBatch(deps: ReporterDeps, settings: PersonalDeviceSettings,
   return deps.envelope.get() === 'wanted' ? PROBE : nextBatch(await trail.read())
 }
 
-async function compose(deps: ReporterDeps, { settings, deviceId }: Ready, readings: RawReadings, batch: TrailBatch): Promise<ReportInput | null> {
+async function compose(deps: ReporterDeps, { settings, deviceId }: Ready, readings: RawReadings, batch: TrailBatch, access: PositionAccess | null): Promise<ReportInput | null> {
   const installationId = await deps.installationId()
   if (batch.alone) return buildFixReport({ deviceId, installationId, at: readings.takenAt, locations: batch.fixes })
-  const access = await deps.positionAccess(settings)
   const built = buildReport({ deviceId, installationId, settings, readings, locations: batch.fixes, access })
   if (built.skipped.length > 0) deps.log.debug('readings left out', { skipped: built.skipped })
   return built.report

@@ -19,11 +19,12 @@ import { useNotificationsStore } from '../../notifications/notifications-store.j
 import { syncPushRegistration } from '../../notifications/registration/runtime.js'
 import type { OwnDevice } from '../../personal-device/hub-calls.js'
 import { openPhoneSettings } from '../../personal-device/location-permission.js'
+import { canReadLocation } from '../../personal-device/permission-state.js'
 import { sensorSupport } from '../../personal-device/native.js'
 import { adoptOwnDevice, listOwnDevices, registerThisDevice } from '../../personal-device/registration.js'
 import { registrationDeps, reportNow, syncBackgroundDelivery } from '../../personal-device/runtime.js'
 import { patchPersonalDeviceSettings, sameRegistrationHolder } from '../../personal-device/settings-store.js'
-import { locationLockReason, locationRequestView, locationSettingAfterPermissions, notificationsRequestView, type SetupStep } from '../../personal-device/setup-flow.js'
+import { locationRequestView, notificationsRequestView, type SetupStep } from '../../personal-device/setup-flow.js'
 import { agoLabel } from '../../personal-device/status.js'
 import { useLocationPermission, usePersonalDevice } from '../../personal-device/use-personal-device.js'
 import { useSensorSwitchActions } from './SensorSwitches.js'
@@ -54,7 +55,7 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
   const registeredAs = React.useRef<string | null>(null)
   // Read by Continue instead of `adoptedName`: a press may still run the handler of the render before.
   const adopted = React.useRef(false)
-  const appliedLocation = React.useRef<boolean | null>(null)
+  const started = React.useRef(false)
   const deps = registrationDeps()
   const withNotifications = notificationsSupported()
 
@@ -91,7 +92,10 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
     if (asking !== null) return
     setAsking('location')
     try {
-      await permission.request(false)
+      const stillTheirs = sameRegistrationHolder()
+      const state = await permission.request()
+      // Allowing it here is a yes of its own, also for a person who had turned the position off in this app.
+      if (canReadLocation(state) && !settings.location && stillTheirs()) await patchPersonalDeviceSettings({ location: true, locationAsked: true })
     } finally {
       setAsking(null)
     }
@@ -138,11 +142,10 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
     }
   }
 
-  // Leaving step 1: register (unless a device was taken over), then store what the phone's answer allows.
-  // Coming back from step 2 and continuing again repeats neither: the name is registered once, and the location
-  // switch is rewritten only when the phone's answer changed, so a choice made in step 2 is not undone.
+  // Leaving step 1: register (unless a device was taken over), then report where the phone is, if it may. Nothing about
+  // the position is stored here: the phone's permission decides, now and later. Coming back repeats neither.
   const continueToSend = async (): Promise<void> => {
-    // Not before the phone's first answer: an unread permission looks like "no location" and would be stored as off.
+    // Not before the phone's first answer: an unread permission looks like "no location".
     if (busy || !permission.read) return
     setBusy(true)
     setError(null)
@@ -162,14 +165,10 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
         registeredAs.current = wanted
         if (!stillTheirs()) return dropped()
       }
-      const location = locationSettingAfterPermissions(permission.state)
-      if (appliedLocation.current !== location) {
-        await patchPersonalDeviceSettings({ location })
-        appliedLocation.current = location
-        if (location) {
-          await syncBackgroundDelivery()
-          void reportNow('setup')
-        }
+      if (!started.current && settings.location && canReadLocation(permission.state)) {
+        started.current = true
+        await syncBackgroundDelivery()
+        void reportNow('setup')
       }
       setStep(2)
     } finally {
@@ -187,7 +186,7 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
           name={name}
           onNameChange={setName}
           adoptedName={adoptedName}
-          location={locationRequestView(permission.state, permission.snapshot?.canAskAgain ?? false)}
+          location={locationRequestView(permission.state, permission.snapshot?.canAskAgain ?? false, settings.location)}
           notifications={withNotifications ? notificationsRequestView(notificationPermission, notificationsEnabled) : null}
           asking={asking}
           onAskLocation={() => void askLocation()}
@@ -209,7 +208,6 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
             settings,
             permissionState: permission.state,
             support: sensorSupport(),
-            locationLockKey: locationLockReason(permission.state),
           }}
           onFinish={() => void finish()}
           onBack={() => setStep(1)}
