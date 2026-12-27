@@ -2,7 +2,7 @@
  * What the pages of the kinds read from their own capability say (planning#1422): a station, a pet feeder, a pet fountain,
  * a firmware update and an event source. Pure: no hub, no screen.
  */
-import type { HeroModel } from '@dominevo/types'
+import { hasFirmwareUpdate, type HeroModel } from '@dominevo/types'
 import { describe, expect, it } from 'vitest'
 
 import { detailKind, nativePageCovers } from '../native-page.js'
@@ -60,7 +60,7 @@ describe('a pet feeder', () => {
   const read = (part: object = {}, methods: Methods = {}): StatusAnswer => answer({ 'pet-feeder': { ...feederStatus(NOW), ...part } }, methods)
   it('offers a portion, the call and every setting', () => {
     const shown = view('pet-feeder', read({ supportsMarkRefilled: true }))
-    expect(shown.feed).toMatchObject({ portion: 20, min: 4, max: 200, dual: false, held: false })
+    expect(shown.feed).toMatchObject({ portions: { grams: 20 }, min: 4, max: 200, dual: false, held: false })
     expect(controls(shown)).toEqual(['feeder.call', 'feeder.refilled', 'feeder.child-lock', 'feeder.light', 'feeder.sound', 'feeder.volume'])
     expect(lines(shown)).toMatchObject({ food: '64%', bowl: '12 g', lastPortion: '20 g' })
   })
@@ -69,10 +69,33 @@ describe('a pet feeder', () => {
     expect(controls(shown)).toEqual([])
     expect(shown.feed).not.toBeNull()
   })
+  const cancel: HeroModel['rows'][number]['controls'][number] = { kind: 'action', action: { id: 'feeder.cancel', label: tx('Cancel'), icon: 'square', call: { cap: 'pet-feeder', method: 'cancelFeed', args: {} }, emphasis: 'primary', confirm: null } }
+  const hubFeeds: Partial<HeroModel> = { rows: [row('feeder', 'bone', [cancel])] }
   it('cancels while it dispenses, and dispenses nothing more', () => {
     const shown = view('pet-feeder', read({ feeding: true }))
-    expect(shown.feed).toBeNull()
+    expect([shown.feed, shown.dispensing]).toEqual([null, true])
     expect(controls(shown)[0]).toBe('feeder.cancel')
+  })
+  it('dispenses as soon as the hub says so, which is not yet the feeder saying it', () => {
+    for (const status of [read(), answer({ 'pet-feeder': null })]) {
+      const shown = view('pet-feeder', status, {}, hubFeeds)
+      expect([shown.headline, shown.feed, controls(shown)[0], shown.dispensing]).toEqual(['v2.devicePage.feeder.feeding', null, 'feeder.cancel', false])
+    }
+  })
+  it('claims nothing before its first read, and keeps the hoppers and the last portions', () => {
+    const cold = { lastFetchedAt: 0, foodLevel: null, bowlFood: null, volume: 0 }
+    const shown = view('pet-feeder', read({ ...cold, isDualHopper: true, lastFeedGrams: null, lastFeedHopper1: 60, lastFeedHopper2: 30 }))
+    expect([shown.headline, shown.note, shown.groups]).toEqual(['—', 'v2.devicePage.status.never', []])
+    expect(controls(shown)).toEqual(['feeder.cancel', 'feeder.call'])
+    expect(shown.feed).toMatchObject({ dual: true, portions: { hopper1: 60, hopper2: 30 }, last: '60 + 30 g', readAt: null })
+    expect(view('pet-feeder', read(cold), { mayCommand: false }).groups).toEqual([])
+  })
+  it('weighs the bowl in the unit of the person', () => {
+    expect(lines(view('pet-feeder', read({ bowlFood: 0.1 }), { units: { system: 'imperial', temperature: 'fahrenheit' } }))).toMatchObject({ bowl: '3.5 oz' })
+  })
+  it('an offline feeder does not repeat its last words', () => {
+    const shown = view('pet-feeder', read({ powerSource: 'mains' }), {}, { state: 'offline' })
+    expect([shown.headline, shown.subline, shown.note]).toEqual(['', '', null])
   })
   it('a fault is told and holds the food; the sentinel of no fault is none', () => {
     const faulty = view('pet-feeder', read({ error: 'Outlet blocked' }))
@@ -82,18 +105,18 @@ describe('a pet feeder', () => {
     expect([healthy.headline, healthy.problem, healthy.model.state]).toEqual(['v2.devicePage.feeder.ready', null, 'idle'])
   })
   it('two hoppers have a level each', () => {
-    const shown = view('pet-feeder', read({ isDualHopper: true, food1: 70, food2: null }))
-    expect(shown.feed?.dual).toBe(true)
-    expect(lines(shown)).toMatchObject({ food1: '70%', food2: null })
+    const shown = view('pet-feeder', read({ isDualHopper: true, food1: 70, food2: null, lastFeedGrams: null, lastFeedHopper1: 60 }))
+    expect(shown.feed).toMatchObject({ dual: true, portions: { hopper1: 60, hopper2: 20 } })
+    expect(lines(shown)).toMatchObject({ food1: '70%', food2: null, lastPortion: '60 + — g' })
   })
   it('a mains feeder names its battery as the backup', () => {
     expect(lines(view('pet-feeder', read({ powerSource: 'mains', batteryPower: 88 })))).toMatchObject({ backupBattery: '88%' })
   })
-  it('keeps its commands and invents no reading when its status cannot be read', () => {
+  it('keeps its other commands and invents no reading when its status was never read', () => {
     const shown = view('pet-feeder', answer({ 'pet-feeder': null }))
     expect(controls(shown)).toEqual(['feeder.cancel', 'feeder.call'])
-    expect(shown.feed).toMatchObject({ portion: 20 })
-    expect([shown.headline, shown.groups]).toEqual(['—', []])
+    // One hopper or two is not known: no amount can be named.
+    expect([shown.feed, shown.headline, shown.groups, shown.note]).toEqual([null, '—', [], 'v2.devicePage.status.unread'])
   })
   it('a person who may only look has its settings as values', () => {
     const shown = view('pet-feeder', read(), { mayCommand: false })
@@ -131,6 +154,12 @@ describe('a pet fountain', () => {
     expect(lines(shown)).toMatchObject({ waterLevel: '72%', waterVolume: '1,450 mL' })
     expect(shown.model.rows.flatMap((r) => r.controls)).toMatchObject([{ id: 'fountain.pump', on: true }, { id: 'pump-cycle.enabled', on: true }, { id: 'pump-cycle.run', value: 5 }, { id: 'pump-cycle.rest', value: 15 }])
   })
+  it('has minutes to set only while the cycle is on', () => {
+    for (const enabled of [false, null]) {
+      const shown = view('pet-fountain', answer({ 'pet-fountain': fountainStatus(NOW), 'pump-cycle': { enabled, onTime: 0, offTime: 900 } }))
+      expect(controls(shown)).toEqual(['fountain.pump', 'pump-cycle.enabled'])
+    }
+  })
   it('has no cycle without the capability, and an unknown pump is neither on nor off', () => {
     const shown = view('pet-fountain', answer({ 'pet-fountain': { ...fountainStatus(NOW), pumpRunning: null, waterLevel: null } }))
     expect(shown.headline).toBe('—')
@@ -155,6 +184,17 @@ describe('a firmware update', () => {
     expect(controls(view('update', read(), { admin: false }))).toEqual([])
     expect(controls(view('update', read({ availableVersion: '1.4.0' })))).toEqual([])
     expect(controls(view('update', read({ inProgress: true })))).toEqual([])
+  })
+  it('has nothing to install where the capability says so: 0.0.0 is no firmware file', () => {
+    const versions = [null, '0.0.0', '1.4.0', '1.5.2']
+    for (const currentVersion of versions) {
+      for (const availableVersion of versions) {
+        const shown = view('update', read({ currentVersion, availableVersion }))
+        const pending = hasFirmwareUpdate({ currentVersion, availableVersion })
+        expect([controls(shown).length > 0, shown.headline === 'v2.devicePage.update.available'], `${currentVersion} > ${availableVersion}`).toEqual([pending, pending])
+      }
+    }
+    expect(lines(view('update', read({ availableVersion: '0.0.0' })))).toMatchObject({ installed: '1.4.0', available: null })
   })
   it('unknown versions are not "up to date", and a step is said in words', () => {
     expect(view('update', read({ currentVersion: null, availableVersion: null })).headline).toBe('—')

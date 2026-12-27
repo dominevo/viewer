@@ -6205,7 +6205,8 @@
     },
     "devicePage": {
       "status": {
-        "unread": "The readings of this device could not be read."
+        "unread": "The readings of this device could not be read.",
+        "never": "This device has not reported its readings yet."
       },
       "station": {
         "climate": "Temperature and humidity",
@@ -6221,6 +6222,8 @@
         "low": "Food is low",
         "ready": "Ready",
         "feed": "Feed {{grams}} g",
+        "feedHopper1": "Feed {{grams}} g from hopper 1",
+        "feedHopper2": "Feed {{grams}} g from hopper 2",
         "cancel": "Cancel feeding",
         "call": "Call pet",
         "refilled": "Mark refilled",

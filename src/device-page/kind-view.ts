@@ -10,6 +10,7 @@ import { vocabTextFor } from '@dominevo/types/client'
 
 import type { UnitPreference } from '../account/use-unit-preference.js'
 import '../lib/framework-catalogs.js'
+import { CANCEL_FEED_ID } from './command-safety.js'
 import { eventsView } from './events-view.js'
 import { STATUS_CAPS, type StatusAnswer } from './kind-status.js'
 import { feederView, fountainView } from './pet-view.js'
@@ -31,9 +32,11 @@ export interface KindGroup {
   readonly title: string
   readonly rows: readonly KindRow[]
 }
+/** Where the food comes from, by the argument the feeder takes it under: `grams` = the one hopper it has. */
+export type FeedSource = 'grams' | 'hopper1' | 'hopper2'
 export interface FeedView {
-  /** Grams it starts at. */
-  readonly portion: number
+  /** Grams it starts at, for each hopper: its own last portion. */
+  readonly portions: Readonly<Record<FeedSource, number>>
   readonly min: number
   readonly max: number
   readonly dual: boolean
@@ -60,6 +63,7 @@ export interface KindPart {
   readonly groups: readonly KindGroup[]
   readonly rows?: readonly HeroRow[]
   readonly feed?: FeedView | null
+  /** The device itself reports it; the hub's own word may only repeat the command it was sent. */
   readonly dispensing?: boolean
   readonly held?: readonly string[]
   /** The hub calls it an alert for a fault that is none. */
@@ -97,14 +101,16 @@ function stationPart(status: unknown, { word, units, language }: KindContext): K
   return { headline: stationValue(status, STATION_LEAD, units, language) ?? DASH, since: isNumber(at) && at > 0 ? { at, kind: 'updated' } : null, groups }
 }
 
+const offers = (model: HeroModel, id: string): boolean => model.rows.some((row) => row.controls.some((c) => c.kind === 'action' && c.action.id === id))
+
 /** `undefined` = the capability has nothing readable. */
-function partOf(cap: string, answer: StatusAnswer, context: KindContext): KindPart | undefined {
+function partOf(cap: string, model: HeroModel, answer: StatusAnswer, context: KindContext): KindPart | undefined {
   const status = answer.status[cap] ?? null
   switch (cap) {
     case STATION_CAP:
       return status === null ? undefined : stationPart(status, context)
     case 'pet-feeder':
-      return feederView(status, answer, context)
+      return feederView(status, answer, context, offers(model, CANCEL_FEED_ID))
     case 'pet-fountain':
       return fountainView(status, answer, context)
     case 'update':
@@ -121,7 +127,7 @@ export function kindView(model: HeroModel, answer: StatusAnswer | null | undefin
   const cap = STATUS_CAPS[model.type]?.[0]
   if (cap === undefined) return null
   const base: HeroModel = { ...model, facts: [], sideTiles: { left: [], right: [] }, rows: [] }
-  const part = answer == null || !answer.methods.has(cap) ? undefined : partOf(cap, answer, context)
+  const part = answer == null || !answer.methods.has(cap) ? undefined : partOf(cap, model, answer, context)
   const offline = model.state === 'offline'
   if (part === undefined) {
     const unread = answer !== undefined && !offline ? context.word('v2.devicePage.status.unread') : null

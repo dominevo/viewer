@@ -3,9 +3,10 @@
  * summary: a weather station, a pet feeder, a pet fountain, a firmware update, an event source. Read with `getStatus`,
  * like every other status of the app, and with it which commands the device implements.
  *
- * A status that was not read is `null`, and the page then claims no reading; a field that is missing is `null` too.
+ * A read that failed never takes the place of an answer: the last good one stays. A status that was never read is `null`, and
+ * the page then claims no reading; a field that is missing is `null` too.
  */
-import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import type { HeroModel } from '@dominevo/types'
 import { z } from 'zod'
 
@@ -35,7 +36,7 @@ const STATUS_READS: Readonly<Record<string, (client: Client, deviceId: number) =
 }
 
 export interface StatusAnswer {
-  /** By capability, as the hub sent it; `null` = it could not be read. */
+  /** By capability, as the hub last sent it; `null` = it was never read. */
   readonly status: Readonly<Record<string, unknown>>
   /** The capabilities the device is bound to, with the methods each implements; `null` = it does not say, so all. */
   readonly methods: ReadonlyMap<string, readonly string[] | null>
@@ -75,6 +76,7 @@ async function readMethods(client: Client | null, deviceId: number): Promise<Sta
 /** Not asked for a kind the hero model describes in full. */
 export function useKindStatus({ deviceId, type }: Pick<HeroModel, 'deviceId' | 'type'>, active: boolean): UseQueryResult<StatusAnswer> {
   const { client, connected } = useClient()
+  const queryClient = useQueryClient()
   const caps = STATUS_CAPS[type]
   return useQuery<StatusAnswer>({
     queryKey: kindStatusKey(deviceId, type),
@@ -84,7 +86,10 @@ export function useKindStatus({ deviceId, type }: Pick<HeroModel, 'deviceId' | '
     queryFn: async () => {
       const methods = await readMethods(client, deviceId)
       const bound = (caps ?? []).filter((cap) => methods.has(cap))
-      const read = await Promise.all(bound.map(async (cap) => [cap, client === null ? null : ((await STATUS_READS[cap]?.(client, deviceId)) ?? null)] as const))
+      const answers = await Promise.all(bound.map(async (cap) => [cap, client === null ? null : await STATUS_READS[cap]?.(client, deviceId)] as const))
+      // Each capability on its own: the one that failed keeps its last answer, the others are as fresh as they are.
+      const last = queryClient.getQueryData<StatusAnswer>(kindStatusKey(deviceId, type))?.status
+      const read = answers.map(([cap, status]) => [cap, status ?? last?.[cap] ?? null] as const)
       return { status: Object.fromEntries(read), methods }
     },
   })
@@ -92,7 +97,7 @@ export function useKindStatus({ deviceId, type }: Pick<HeroModel, 'deviceId' | '
 
 /**
  * Whether the device reports a position: the web card then has its map and its stays, which this page does not. `null` =
- * that could not be read, `undefined` = not yet.
+ * that could not be read, `undefined` = not yet. An answer of an earlier opening counts only while it is fresh.
  */
 export function useLocates(deviceId: number, wanted: boolean): boolean | null | undefined {
   const { client, connected } = useClient()
@@ -102,7 +107,9 @@ export function useLocates(deviceId: number, wanted: boolean): boolean | null | 
     staleTime: BINDINGS_STALE_MS,
     queryFn: () => readMethods(client, deviceId),
   })
-  return query.data?.has('location') ?? (query.isError ? null : undefined)
+  if (query.isError) return null
+  const fresh = !query.isFetching && Date.now() - query.dataUpdatedAt < BINDINGS_STALE_MS
+  return fresh ? query.data?.has('location') : undefined
 }
 
 const reading = z.number().nullable().default(null)

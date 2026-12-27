@@ -7,9 +7,11 @@ import type { HeroModel } from '@dominevo/types'
 import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import React from 'react'
 
 import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
+import { forgetFeeds } from '../feed-memory.js'
 import { hubCalls, type HubResponses } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
 import { statusSamples } from '../fixtures/kind-models.js'
@@ -54,11 +56,15 @@ const yes = async (label: string): Promise<void> => {
 beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => undefined))
 afterEach(() => {
   cleanup()
+  forgetFeeds()
   vi.restoreAllMocks()
 })
 
 describe('a pet feeder', () => {
   const hub = (part: object = {}): HubResponses => ({ 'petFeeder.getStatus': { ...feederStatus(Date.now()), ...part }, 'petFeeder.feed': {}, 'petFeeder.callPet': {}, 'petFeeder.cancelFeed': {}, 'petFeeder.setChildLock': {}, 'petFeeder.setVolume': {} })
+
+  const DUAL = { isDualHopper: true, lastFeedGrams: null, lastFeedHopper1: 60, lastFeedHopper2: 30 }
+  const feedHas = (label: string): Promise<void> => waitFor(() => expect(screen.getByTestId('device-page-feeder.feed').textContent).toBe(label))
 
   it('dispenses the chosen grams once, after the answer, however often it is pressed', async () => {
     open('feeder', ['pet-feeder'], hub())
@@ -110,11 +116,82 @@ describe('a pet feeder', () => {
   })
 
   it('names the one hopper it feeds from', async () => {
-    open('feeder', ['pet-feeder'], hub({ isDualHopper: true, lastFeedGrams: null }))
+    open('feeder', ['pet-feeder'], hub(DUAL))
+    await feedHas('Feed 60 g from hopper 1')
+    await press('feeder.portion-up')
+    await feedHas('Feed 65 g from hopper 1')
+    // Each hopper starts at its own last portion.
     await pick('feeder.hopper', 'Hopper 2')
+    await feedHas('Feed 30 g from hopper 2')
+    await press('feeder.feed')
+    expect(await screen.findByText('Feed 30 g from hopper 2: Sample feeder')).toBeTruthy()
+    await yes('Feed 30 g from hopper 2')
+    await waitFor(() => expect(sent('petFeeder.feed')).toEqual([{ deviceId: 9181, hopper2: 30 }]))
+  })
+
+  it('a read that fails changes neither the hopper nor the grams', async () => {
+    let reads = true
+    open('feeder', ['pet-feeder'], {
+      ...hub(),
+      'petFeeder.getStatus': () => {
+        if (!reads) throw new Error('deadline')
+        return { ...feederStatus(Date.now()), ...DUAL }
+      },
+    })
+    await pick('feeder.hopper', 'Hopper 2')
+    await press('feeder.portion-up')
+    reads = false
+    const asked = sent('petFeeder.getStatus').length
+    await press('feeder.call')
+    await waitFor(() => expect(sent('petFeeder.getStatus').length).toBeGreaterThan(asked))
+    await settle()
+    await feedHas('Feed 35 g from hopper 2')
+    await press('feeder.feed')
+    await yes('Feed 35 g from hopper 2')
+    await waitFor(() => expect(sent('petFeeder.feed')).toEqual([{ deviceId: 9181, hopper2: 35 }]))
+  })
+
+  it('has no Feed while it is not known whether it has two hoppers', async () => {
+    open('feeder', ['pet-feeder'], { ...hub(), 'petFeeder.getStatus': fails(new Error('deadline')) })
+    await screen.findByTestId('device-page-feeder.call')
+    expect(screen.queryByTestId('device-page-feeder.feed')).toBeNull()
+  })
+
+  it('can be stopped as soon as the hub says that it dispenses', async () => {
+    open('feederFeeding', ['pet-feeder'], hub())
+    await screen.findByTestId('device-page-feeder.cancel')
+    expect(screen.getByTestId('device-page-headline').textContent).toContain('Dispensing')
+    expect(screen.queryByTestId('device-page-feeder.feed')).toBeNull()
+  })
+
+  it('a feed without an answer is known once the feeder says that it dispenses', async () => {
+    let feeding = false
+    open('feeder', ['pet-feeder'], {
+      ...hub(),
+      'petFeeder.getStatus': () => ({ ...feederStatus(Date.now()), feeding }),
+      'petFeeder.feed': () => {
+        feeding = true
+        throw new CommandOutcomeUnknownError()
+      },
+      'petFeeder.cancelFeed': () => {
+        feeding = false
+        return {}
+      },
+    })
     await press('feeder.feed')
     await yes('Feed 20 g')
-    await waitFor(() => expect(sent('petFeeder.feed')).toEqual([{ deviceId: 9181, hopper2: 20 }]))
+    await press('feeder.cancel')
+    await screen.findByTestId('device-page-feeder.feed')
+    await settle()
+    expect(screen.queryByTestId('device-page-feed-unknown')).toBeNull()
+  })
+
+  it('opened again, it still rests and still says that the food may have come out', async () => {
+    await feedOnce(fails(new CommandOutcomeUnknownError()))
+    cleanup()
+    open('feeder', ['pet-feeder'], hub())
+    expect(await screen.findByTestId('device-page-feed-unknown')).toBeTruthy()
+    expect(inert('feeder.feed')).toBe(true)
   })
 
   it('calls the pet and locks at once', async () => {
@@ -145,6 +222,36 @@ describe('a pet fountain', () => {
   })
 })
 
+describe('the minutes of a pump cycle', () => {
+  const minutes = (seconds: number): void => open('fountain', ['pet-fountain', 'pump-cycle'], { 'petFountain.getStatus': fountainStatus(Date.now()), 'pumpCycle.getStatus': { ...cycleStatus, onTime: seconds }, 'pumpCycle.setOnMinutes': {}, 'pumpCycle.setOffMinutes': {} })
+  const type = async (text: string): Promise<void> => {
+    fireEvent.click(await screen.findByTestId('hero-value-pump-cycle.run'))
+    fireEvent.change(await screen.findByTestId('hero-value-input-pump-cycle.run'), { target: { value: text } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await settle()
+  }
+  it('are sent as minutes, each by its own command', async () => {
+    minutes(300)
+    await press('pump-cycle.run-up')
+    await waitFor(() => expect(sent('pumpCycle.setOnMinutes')).toEqual([{ deviceId: 9184, minutes: 6 }]))
+    await waitFor(() => expect(inert('pump-cycle.rest-down')).toBe(false))
+    await press('pump-cycle.rest-down')
+    await waitFor(() => expect(sent('pumpCycle.setOffMinutes')).toEqual([{ deviceId: 9184, minutes: 14 }]))
+  })
+  it.each(['-3', '3.5', '241'])('%s is never sent', async (text) => {
+    minutes(300)
+    await type(text)
+    expect(sent('pumpCycle.setOnMinutes')).toEqual([])
+  })
+  it('240 is the last one, and 0 the first', async () => {
+    minutes(240 * 60)
+    await screen.findByTestId('device-page-pump-cycle.run-up')
+    expect(inert('pump-cycle.run-up')).toBe(true)
+    await type('0')
+    expect(sent('pumpCycle.setOnMinutes')).toEqual([{ deviceId: 9184, minutes: 0 }])
+  })
+})
+
 describe('a firmware update', () => {
   const hub: HubResponses = { 'update.getStatus': updateStatus, 'update.installUpdate': {} }
   it('is installed by an administrator, after the answer', async () => {
@@ -172,6 +279,89 @@ describe('a phone without a position', () => {
 })
 
 describe('a person', () => {
+  /** Lets the spec make the app read again, as a change or a return to the front does. */
+  let client: QueryClient | null = null
+  const Reader = (): null => {
+    client = useQueryClient()
+    return null
+  }
+  const readAgain = (): Promise<void> => act(async () => void (await client?.invalidateQueries()))
+  let show: (active: boolean) => void = () => undefined
+  const Host = (): React.JSX.Element => {
+    const [active, setActive] = React.useState(true)
+    show = (next) => act(() => setActive(next))
+    const { deviceId, name } = sample('presence')
+    return React.createElement(React.Fragment, null, React.createElement(Reader), React.createElement(DeviceDetailBody, { deviceId, deviceName: name, active }))
+  }
+  const openPerson = (bindings: () => unknown): void => {
+    const model = sample('presence')
+    mountScreen(React.createElement(Host), {
+      hub: {
+        'auth.me': { id: 'u2', username: 'tester', isAdmin: false },
+        'deviceManager.listAll': [{ id: model.deviceId, name: model.name, type: model.type, online: true, features: [] }],
+        'deviceManager.getBindings': bindings,
+        'heroLayout.getHeroModel': model,
+      },
+    })
+  }
+  const bound = (...caps: readonly string[]): unknown => ({ entries: caps.map((capName) => ({ capName })) })
+
+  it('keeps the page it was opened with, whatever is read later, until it is opened again', async () => {
+    let caps: readonly string[] = ['presence']
+    openPerson(() => bound(...caps))
+    await screen.findByTestId('device-page')
+    caps = ['presence', 'location']
+    await readAgain()
+    await settle()
+    expect(screen.getByTestId('device-page')).toBeTruthy()
+    expect(screen.queryByTestId('card-webview')).toBeNull()
+    show(false)
+    show(true)
+    expect(await screen.findByTestId('card-webview')).toBeTruthy()
+    expect(screen.queryByTestId('device-page')).toBeNull()
+  })
+
+  it('keeps the web card when the first read of the position failed', async () => {
+    let fails = true
+    openPerson(() => {
+      if (fails) throw new Error('deadline')
+      return bound('presence')
+    })
+    await screen.findByTestId('card-webview')
+    fails = false
+    await readAgain()
+    await settle()
+    expect(screen.getByTestId('card-webview')).toBeTruthy()
+    expect(screen.queryByTestId('device-page')).toBeNull()
+  })
+
+  it('does not open on an old answer while the new one is on its way', async () => {
+    let caps: readonly string[] = ['presence']
+    openPerson(() => bound(...caps))
+    await screen.findByTestId('device-page')
+    caps = ['presence', 'location']
+    show(false)
+    await act(async () => void (await client?.invalidateQueries({ refetchType: 'none' })))
+    show(true)
+    expect(await screen.findByTestId('card-webview')).toBeTruthy()
+    expect(screen.queryByTestId('device-page')).toBeNull()
+  })
+
+  it('has no page on an old answer that could not be read again', async () => {
+    let fails = false
+    openPerson(() => {
+      if (fails) throw new Error('deadline')
+      return bound('presence')
+    })
+    await screen.findByTestId('device-page')
+    fails = true
+    await readAgain()
+    show(false)
+    show(true)
+    expect(await screen.findByTestId('card-webview')).toBeTruthy()
+    expect(screen.queryByTestId('device-page')).toBeNull()
+  })
+
   it('keeps the web card when a position is reported, and has the page when none is', async () => {
     open('presence', ['presence', 'location'], {})
     expect(await screen.findByTestId('card-webview')).toBeTruthy()

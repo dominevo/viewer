@@ -16,6 +16,7 @@ import { forgetAppList } from '../data/app-list-cache.js'
 import { forgetCameraListCache } from '../data/camera-list-cache.js'
 import { forgetCameraOrderBoot } from '../data/camera-order-boot.js'
 import { browserStorage, clearSeededSession } from '../device-embed/seeded-session.js'
+import { forgetFeeds } from '../device-page/feed-memory.js'
 import { log } from '../lib/logger.js'
 import { forgetWidgetAnswers } from '../notifications/registration/runtime.js'
 import { useAppBuildsStore } from '../plugins/app-builds-store.js'
@@ -85,6 +86,7 @@ export function forgetPersonMemory(): void {
   useRecentDevicesStore.setState({ byField: {} })
   useTrackFlagOverlayStore.setState({ patches: {} })
   forgetClipStills()
+  forgetFeeds()
   // Which apps have an update ready names apps the next person may not be offered.
   useAppBuildsStore.getState().reset()
   // The framed device card's session is only seeded when none is there, so one

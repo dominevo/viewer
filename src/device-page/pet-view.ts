@@ -1,10 +1,12 @@
 /**
  * A pet feeder and a pet fountain on their pages (planning#1422). Each command is there only when the device implements it.
- * A feeder whose status cannot be read keeps the commands that need none, as on the web card, and claims no reading.
+ * A feeder that was never read claims no reading and keeps the commands that need none; it is fed only once it is known
+ * whether it has one hopper or two.
  */
 import type { HeroAction, HeroControl, HeroRow } from '@dominevo/types'
 
 import { CycleSchema, FeederSchema, FountainSchema, implementsMethod, type FeederStatus, type StatusAnswer } from './kind-status.js'
+import { CANCEL_FEED_ID } from './command-safety.js'
 import { actionControl, blockedRows, DASH, kindRow, percent, same, type FeedView, type KindContext, type KindPart, type KindRow } from './kind-view.js'
 
 const FEEDER = 'pet-feeder'
@@ -73,18 +75,36 @@ function feederReadings(status: FeederStatus, context: KindContext): readonly Ki
   ]
 }
 
-function feederWord({ feeding, eating, lowFood, error }: FeederStatus): 'fault' | 'feeding' | 'eating' | 'low' | 'ready' {
+function feederWord({ eating, lowFood, error }: FeederStatus, feeding: boolean): 'fault' | 'feeding' | 'eating' | 'low' | 'ready' {
   if (faultOf(error) !== null) return 'fault'
   return feeding ? 'feeding' : eating ? 'eating' : lowFood ? 'low' : 'ready'
 }
 
-export function feederView(raw: unknown, answer: StatusAnswer, context: KindContext): KindPart {
+const portionOf = (last: number | null): number => Math.min(PORTION.max, Math.max(PORTION.min, last ?? PORTION.first))
+
+function feedOf(known: FeederStatus, held: boolean): FeedView {
+  return {
+    portions: { grams: portionOf(known.lastFeedGrams), hopper1: portionOf(known.lastFeedHopper1), hopper2: portionOf(known.lastFeedHopper2) },
+    min: PORTION.min,
+    max: PORTION.max,
+    dual: known.isDualHopper,
+    held,
+    last: lastPortion(known),
+    readAt: known.lastFetchedAt > 0 ? known.lastFetchedAt : null,
+  }
+}
+
+/** `hubFeeds`: the hub says so at the command, before the feeder's own status does. */
+export function feederView(raw: unknown, answer: StatusAnswer, context: KindContext, hubFeeds: boolean): KindPart {
   const { word, mayCommand, language } = context
-  const status = FeederSchema.safeParse(raw).data ?? null
+  // Before the first read the hub has only what it keeps itself: the hoppers and the last portions.
+  const known = FeederSchema.safeParse(raw).data ?? null
+  const status = known !== null && known.lastFetchedAt > 0 ? known : null
   const has = (method: string): boolean => mayCommand && implementsMethod(answer, FEEDER, method)
   const fault = status === null ? null : faultOf(status.error)
-  const feeding = status?.feeding === true
-  const cancel = press({ id: 'feeder.cancel', icon: 'square', cap: FEEDER, method: 'cancelFeed', label: word('v2.devicePage.feeder.cancel') })
+  const dispensing = status?.feeding === true
+  const feeding = dispensing || hubFeeds
+  const cancel = press({ id: CANCEL_FEED_ID, icon: 'square', cap: FEEDER, method: 'cancelFeed', label: word('v2.devicePage.feeder.cancel') })
   const actions = [
     // Not known to be still: it can be stopped as well.
     ...((status === null || feeding) && has('cancelFeed') ? [cancel] : []),
@@ -92,19 +112,18 @@ export function feederView(raw: unknown, answer: StatusAnswer, context: KindCont
     ...(status?.supportsMarkRefilled === true && has('markFoodReplenished') ? [press({ id: 'feeder.refilled', icon: 'package', cap: FEEDER, method: 'markFoodReplenished', label: word('v2.devicePage.feeder.refilled') })] : []),
   ]
   const settings = status === null ? [] : feederSettings(status, answer, word)
-  const last = status?.lastFeedGrams ?? status?.lastFeedHopper1 ?? PORTION.first
-  const feed: FeedView = { portion: Math.min(PORTION.max, Math.max(PORTION.min, last)), min: PORTION.min, max: PORTION.max, dual: status?.isDualHopper === true, held: fault !== null, last: status === null ? null : lastPortion(status), readAt: status === null || status.lastFetchedAt <= 0 ? null : status.lastFetchedAt }
+  const state = status === null ? (feeding ? 'feeding' : null) : feederWord(status, feeding)
   const power = [...(status?.powerSource === 'mains' ? [word('v2.devicePage.feeder.mains')] : []), ...(status?.status === 'on_batteries' ? [word('v2.devicePage.feeder.onBattery')] : [])]
   return {
-    headline: status === null ? DASH : word(`v2.devicePage.feeder.${feederWord(status)}`),
+    headline: state === null ? DASH : word(`v2.devicePage.feeder.${state}`),
     subline: power.join(' · '),
     problem: fault,
-    note: status === null ? word('v2.devicePage.status.unread') : status.lowFood && feederWord(status) !== 'low' ? word('v2.devicePage.feeder.low') : null,
+    note: known === null ? word('v2.devicePage.status.unread') : status === null ? word('v2.devicePage.status.never') : status.lowFood && state !== 'low' ? word('v2.devicePage.feeder.low') : null,
     healthy: status !== null && fault === null,
     groups: status === null ? [] : [{ key: 'readings', title: word('v2.devicePage.values'), rows: [...feederReadings(status, context), ...(mayCommand ? [] : blockedRows(settings, word, language))] }],
     rows: rowOf('feeder', [...actions.map(actionControl), ...(mayCommand ? settings : [])]),
-    feed: feeding || !has('feed') ? null : feed,
-    dispensing: feeding,
+    feed: known === null || feeding || !has('feed') ? null : feedOf(known, fault !== null),
+    dispensing,
     held: fault === null ? [] : ['feeder.call'],
   }
 }
@@ -119,8 +138,11 @@ function cycleControls(answer: StatusAnswer, word: KindContext['word']): readonl
     implementsMethod(answer, cap, method) ? [{ kind: 'number', id, label: same(word(label)), value: minutesOf(seconds), step: 1, unit: 'min', call: { cap, method, args: {} }, valueArg: 'minutes' }] : []
   return [
     toggle({ id: 'pump-cycle.enabled', icon: 'timer', cap, method: 'setEnabled', label: word('v2.devicePage.fountain.cycle'), on: cycle.enabled }),
-    ...minutes('pump-cycle.run', 'setOnMinutes', 'v2.devicePage.fountain.run', cycle.onTime),
-    ...minutes('pump-cycle.rest', 'setOffMinutes', 'v2.devicePage.fountain.rest', cycle.offTime),
+    // As on the web card: a pump that runs all the time has no minutes to set.
+    ...(cycle.enabled !== true ? [] : [
+      ...minutes('pump-cycle.run', 'setOnMinutes', 'v2.devicePage.fountain.run', cycle.onTime),
+      ...minutes('pump-cycle.rest', 'setOffMinutes', 'v2.devicePage.fountain.rest', cycle.offTime),
+    ]),
   ]
 }
 

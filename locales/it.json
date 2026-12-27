@@ -6205,7 +6205,8 @@
     },
     "devicePage": {
       "status": {
-        "unread": "Non è stato possibile leggere i valori di questo dispositivo."
+        "unread": "Non è stato possibile leggere i valori di questo dispositivo.",
+        "never": "Questo dispositivo non ha ancora comunicato i suoi valori."
       },
       "station": {
         "climate": "Temperatura e umidità",
@@ -6221,6 +6222,8 @@
         "low": "Cibo in esaurimento",
         "ready": "Pronto",
         "feed": "Eroga {{grams}} g",
+        "feedHopper1": "Eroga {{grams}} g dal serbatoio 1",
+        "feedHopper2": "Eroga {{grams}} g dal serbatoio 2",
         "cancel": "Annulla erogazione",
         "call": "Chiama l'animale",
         "refilled": "Segna come rifornito",

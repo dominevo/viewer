@@ -6,7 +6,8 @@
  * `SENT_VALUE_WAIT_MS` after the hub took the command; then the device is read again and its own value is shown. A refusal
  * lets go of it at once, keeps the hub's own reason and is shown at the control it belongs to.
  *
- * A question belongs to the page on screen: leaving the page withdraws it, and it never comes back.
+ * A question belongs to the page on screen: leaving the page withdraws it, and it never comes back. A feed does not: what is
+ * known of the last one outlives the page (`feed-memory.ts`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,8 +19,10 @@ import type { CommandOutcome } from '../data/use-accessory-controls.js'
 import { heroLocale, heroText } from '../hero/hero-view.js'
 import { useHeroCaller } from '../hero/use-hero.js'
 import { log } from '../lib/logger.js'
+import { useActiveServerId } from '../store/server-scope.js'
 import { commandRule, dispensesFood, type CommandedCall } from './command-safety.js'
 import { BAND_ID, type BandEnds } from './climate-part.js'
+import { claimFeed, endFeed, feedIsKnown, feedIsSent, feedKey, useFeedMemory } from './feed-memory.js'
 import { callWithValue, type ValueControl } from './hero-args.js'
 import { asReported } from './page-compose.js'
 import type { Reading } from './page-parts.js'
@@ -28,9 +31,6 @@ import { isAwaited, reportedValue, switchedBy, withSentValues, type SentValue } 
 
 /** A motor or a cloud needs a few seconds to say where it is. */
 export const SENT_VALUE_WAIT_MS = 5_000
-
-/** Food was dispensed, or may have been: the feeder needs this long to say so, and until then nothing more is. */
-export const FEED_REST_MS = 10_000
 
 export interface PageCommands {
   /** The control whose command is running; the others wait. */
@@ -73,7 +73,7 @@ export interface PageCommandsInput {
   readonly reading?: Reading | null
   /** On screen: a question is asked only then. */
   readonly active: boolean
-  /** A feeder that says it is dispensing: the feed whose end was not known did go through. */
+  /** The feeder itself says it is dispensing: the feed whose end was not known did go through. */
   readonly dispensing?: boolean
 }
 
@@ -98,13 +98,21 @@ export function usePageCommands({ model, name, reading = null, active, dispensin
   const [lastId, setLastId] = useState<string | null>(null)
   const [sent, setSent] = useState<readonly SentValue[]>([])
   const busy = useRef(false)
-  // From the tap to the end of the rest, the question included.
-  const feeding = useRef(false)
-  const [resting, setResting] = useState(false)
-  const [feedUnknown, setFeedUnknown] = useState(false)
+  const feeder = feedKey(useActiveServerId(), deviceId)
+  const fed = useFeedMemory(({ feeds }) => feeds[feeder])
+  const feedUnknown = fed?.unknown === true
+  // A feed sent by a page that was closed meanwhile is still on its way.
+  const resting = fed?.stage === 'resting' || (fed?.stage === 'sending' && runningId === null)
+  // The feeder may say so before the feed has ended here: both orders clear it.
   useEffect(() => {
-    if (dispensing) setFeedUnknown(false)
-  }, [dispensing])
+    if (dispensing && feedUnknown) feedIsKnown(feeder)
+  }, [dispensing, feedUnknown, feeder])
+  // After the rest the feeder has had the time to say what it did.
+  const wasResting = useRef(resting)
+  useEffect(() => {
+    if (wasResting.current && !resting) void refresh()
+    wasResting.current = resting
+  }, [refresh, resting])
   const latest = useRef(model)
   latest.current = model
 
@@ -142,17 +150,6 @@ export function usePageCommands({ model, name, reading = null, active, dispensin
     },
     [letGo, refresh],
   )
-
-  const rest = useCallback((): void => {
-    if (waits.current === null) return
-    setResting(true)
-    const wait = setTimeout(() => {
-      feeding.current = false
-      setResting(false)
-      void refresh()
-    }, FEED_REST_MS)
-    waits.current = new Set([...waits.current, wait])
-  }, [refresh])
 
   /** `null` = nothing to ask. */
   const questionOf = useCallback(
@@ -209,30 +206,27 @@ export function usePageCommands({ model, name, reading = null, active, dispensin
   const run = useCallback(
     async (id: string, action: HeroAction, linked = false): Promise<void> => {
       const label = heroText(action.label, locale)
-      const press = async (): Promise<CommandOutcome> => {
+      const press = async (onSend?: () => void): Promise<CommandOutcome> => {
         const question = questionOf({ label, call: action.call, confirm: action.confirm, linked, yes: label })
         if (question !== null && !(await ask(question))) return 'not-sent'
         fireControlHaptic('action')
+        onSend?.()
         const switched = switchedBy(latest.current, action.id)
         // A button that turns on becomes the one that turns off: not under the spinner of the first.
         return send(id, action.call, switched === null ? null : { ...switched, at: 'after' })
       }
       if (!dispensesFood(action.call)) return void (await press())
-      if (feeding.current) return
-      feeding.current = true
-      setFeedUnknown(false)
-      // Only a feed that certainly did not happen may be asked again at once.
+      const claim = claimFeed(feeder)
+      if (claim === null) return
       let outcome: CommandOutcome = 'unanswered'
       try {
-        outcome = await press()
+        outcome = await press(() => feedIsSent(feeder, claim))
       } finally {
-        setFeedUnknown(outcome === 'failed' || outcome === 'unanswered')
         if (outcome === 'unanswered') setLastId(null)
-        if (outcome === 'not-sent') feeding.current = false
-        else rest()
+        endFeed(feeder, claim, outcome)
       }
     },
-    [ask, locale, questionOf, rest, send],
+    [ask, feeder, locale, questionOf, send],
   )
 
   const set = useCallback(

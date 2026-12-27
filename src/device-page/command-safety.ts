@@ -27,6 +27,8 @@ export interface CommandedCall extends Pick<HeroCall, 'cap' | 'method'> {
 
 /** The one command of a feeder that puts food in the bowl. */
 export const FEED_ID = 'feeder.feed'
+/** The hub offers it exactly while the feeder dispenses. */
+export const CANCEL_FEED_ID = 'feeder.cancel'
 export const dispensesFood = ({ cap, method }: Pick<CommandedCall, 'cap' | 'method'>): boolean => cap === 'pet-feeder' && method === 'feed'
 
 const isSiren = ({ type, role }: CommandedDevice): boolean => type === 'siren' || role === 'siren'
