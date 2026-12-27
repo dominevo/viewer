@@ -27,6 +27,7 @@ struct SystemPaint {
   var pill: Color { oneHue ? .white.opacity(DrawInk.neutralFill.level) : (palette == .light ? palette.border : palette.neutralFill).swiftUI }
 }
 
+@available(iOS 16.0, *)
 struct SystemWidgetView: View {
   let face: SystemFace
   let size: WidgetSizeClass
@@ -143,6 +144,7 @@ struct SystemWidgetView: View {
 
 // MARK: Header
 
+@available(iOS 16.0, *)
 struct SystemHeaderView: View {
   let header: SystemHeader
   let paint: SystemPaint
@@ -167,6 +169,7 @@ struct SystemHeaderView: View {
 
 // MARK: Rows
 
+@available(iOS 16.0, *)
 struct SystemRowsView: View {
   let lines: [SystemLine]
   let plan: SystemPlan
@@ -183,6 +186,7 @@ struct SystemRowsView: View {
 }
 
 /// The rows of a page across its columns, read left to right.
+@available(iOS 16.0, *)
 struct SystemColumnsView: View {
   let lines: [SystemLine]
   let columns: Int
@@ -211,6 +215,7 @@ struct SystemColumnsView: View {
   }
 }
 
+@available(iOS 16.0, *)
 struct SystemRowView: View {
   let line: SystemLine
   let points: CGFloat
@@ -241,6 +246,7 @@ struct SystemRowView: View {
 
 // MARK: Everything together
 
+@available(iOS 16.0, *)
 struct SystemSectionsView: View {
   let sections: [SystemSection]
   let paint: SystemPaint
@@ -270,6 +276,7 @@ struct SystemSectionsView: View {
 
 // MARK: Summary
 
+@available(iOS 16.0, *)
 struct SystemTilesView: View {
   let tiles: [SystemTile]
   let columns: Int
@@ -306,6 +313,7 @@ struct SystemTilesView: View {
   }
 }
 
+@available(iOS 16.0, *)
 struct SystemDetailsView: View {
   let tiles: [SystemTile]
   let paint: SystemPaint
@@ -336,6 +344,7 @@ struct SystemDetailsView: View {
 
 // MARK: Cluster and recordings
 
+@available(iOS 16.0, *)
 struct SystemBarView: View {
   let bar: SystemBar
   let paint: SystemPaint
@@ -355,6 +364,7 @@ struct SystemBarView: View {
   }
 }
 
+@available(iOS 16.0, *)
 struct SystemFigureView: View {
   let figure: SystemFigure
   let paint: SystemPaint
@@ -385,6 +395,7 @@ struct SystemFigureView: View {
   }
 }
 
+@available(iOS 16.0, *)
 struct SystemNodesView: View {
   let nodes: [SystemNodeLine]
   let plan: SystemPlan
@@ -426,6 +437,7 @@ struct SystemNodesView: View {
   }
 }
 
+@available(iOS 16.0, *)
 struct SystemFactsView: View {
   let facts: [SystemFact]
   let paint: SystemPaint
@@ -438,6 +450,7 @@ struct SystemFactsView: View {
   }
 }
 
+@available(iOS 16.0, *)
 struct SystemFactRow: View {
   let label: String
   let value: String
@@ -455,6 +468,7 @@ struct SystemFactRow: View {
 }
 
 /// Every storage under the cameras: one line and one bar each, in two columns once there are more than two.
+@available(iOS 16.0, *)
 struct SystemStoragesView: View {
   let storages: [SystemStorageLine]
   let paint: SystemPaint
@@ -480,6 +494,7 @@ struct SystemStoragesView: View {
 
 // MARK: Lock Screen and watch
 
+@available(iOS 16.0, *)
 struct SystemCircleView: View {
   let face: SystemFace
   let icon: String?
@@ -506,6 +521,7 @@ struct SystemCircleView: View {
   }
 }
 
+@available(iOS 16.0, *)
 struct SystemRectangleView: View {
   let icon: String
   let title: SystemRun
@@ -529,6 +545,7 @@ struct SystemRectangleView: View {
 }
 
 /// The line over the clock takes a text and one picture: the catalog icon is drawn into one.
+@available(iOS 16.0, *)
 struct SystemInlineView: View {
   let icon: String
   let text: String
