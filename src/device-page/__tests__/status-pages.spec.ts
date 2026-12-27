@@ -11,6 +11,8 @@ import { modelOf, row, tx } from '../fixtures/device-models.js'
 import { eventStatus, feederStatus, fountainStatus, stationStatus, updateStatus } from '../fixtures/status-answers.js'
 import { kindView, type KindContext, type KindView } from '../kind-view.js'
 import type { StatusAnswer } from '../kind-status.js'
+import { withPhoneWords } from '../phone-view.js'
+import { portionStep } from '../pet-view.js'
 
 const NOW = 1_800_000_000_000
 const context: KindContext = { word: (key) => key, language: 'en', units: { system: 'metric', temperature: 'celsius' }, now: NOW, mayCommand: true, admin: true }
@@ -97,6 +99,28 @@ describe('a pet feeder', () => {
     const shown = view('pet-feeder', read(), { mayCommand: false })
     expect([controls(shown), shown.feed]).toEqual([[], null])
     expect(lines(shown)).toMatchObject({ 'feeder.child-lock': 'v2.devicePage.off', 'feeder.volume': '4' })
+  })
+})
+
+describe('the portion', () => {
+  it('moves by the 5 g of the web card, and stops at both ends', () => {
+    expect([portionStep(20, 1), portionStep(20, -1), portionStep(6, -1), portionStep(4, -1), portionStep(198, 1), portionStep(200, 1)]).toEqual([25, 15, 4, null, 200, null])
+  })
+})
+
+describe('a phone', () => {
+  const battery: HeroModel['facts'][number] = { id: 'battery', icon: 'battery', text: { en: 'Battery 82%', it: 'Batteria 82%' }, tone: 'success' }
+  const phone = (part: Partial<HeroModel>): HeroModel => ({ ...model('personal-device'), role: 'phone', state: 'unknown', title: tx('—'), look: { ...model('sensor').look, icon: 'power' }, ...part })
+  const word = (key: string): string => key
+  it('says its battery, or that it is online, instead of a dash', () => {
+    const shown = withPhoneWords(phone({ facts: [battery] }), word)
+    expect([shown.title, shown.look.icon]).toEqual([battery.text, 'smartphone'])
+    expect(withPhoneWords(phone({ facts: [] }), word).title.en).toBe('v2.common.online')
+  })
+  it('leaves an offline phone and every other kind as the hub says', () => {
+    expect(withPhoneWords(phone({ state: 'offline', title: tx('Offline') }), word).title.en).toBe('Offline')
+    const person = { ...phone({}), type: 'presence' }
+    expect(withPhoneWords(person, word)).toBe(person)
   })
 })
 

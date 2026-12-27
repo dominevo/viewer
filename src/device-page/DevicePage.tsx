@@ -36,6 +36,7 @@ import { FeedBlock } from './FeedBlock.js'
 import { useKindStatus, STATUS_CAPS } from './kind-status.js'
 import { kindView } from './kind-view.js'
 import { partKind } from './native-page.js'
+import { withPhoneWords } from './phone-view.js'
 import { PageArtwork } from './PageArtwork.js'
 import { ActionButtons, PowerButtons } from './PageButtons.js'
 import { PageCard, ValueLine } from './PageCard.js'
@@ -91,9 +92,9 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
   const status = useKindStatus(model, active)
   const answer = status.data ?? (status.isError ? null : undefined)
   const kind = useMemo(() => kindView(model, answer, { word: (key) => t(key), language: i18n.language, units, now, mayCommand: canActuate, admin }), [admin, answer, canActuate, i18n.language, model, now, t, units])
-  const composed = useMemo(() => kind?.model ?? withPageParts(model, (key) => t(key), units), [kind, model, t, units])
+  const composed = useMemo(() => kind?.model ?? withPageParts(withPhoneWords(model, (key) => t(key)), (key) => t(key), units), [kind, model, t, units])
   const reading = useMemo(() => settingReading(model, units), [model, units])
-  const commands = usePageCommands({ model: composed, name: deviceName, reading, active })
+  const commands = usePageCommands({ model: composed, name: deviceName, reading, active, dispensing: kind?.dispensing })
   const mayRemote = useHasFeature('device.remote') && canActuate && model.remote !== null && !model.gated.includes('remote')
   const view = useMemo(() => pageView(commands.shown, locale, (key) => t(key)), [commands.shown, locale, t])
   const disarmAsked = useLinkedConfirm(model, active, commands)
@@ -132,7 +133,7 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
       {view.seek === null ? null : <SeekBlock {...shared} seek={view.seek} />}
       {view.climate === null ? null : <ClimateDial {...shared} held={held} view={view.climate} icon={view.icon} />}
       <PowerButtons {...shared} power={view.power} timerDeviceId={view.timer ? deviceId : null} />
-      {kind?.feed == null ? null : <FeedBlock {...shared} feed={kind.feed} />}
+      {kind?.feed == null ? null : <FeedBlock {...shared} feed={kind.feed} now={now} />}
       {view.actions.map((row) => (
         <ActionButtons key={row.key} {...shared} held={held} actions={row.actions} />
       ))}

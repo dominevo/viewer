@@ -4,6 +4,8 @@ import { StyleSheet, View } from 'react-native'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { HeroModel } from '@dominevo/types'
 
+import { CommandOutcomeUnknownError } from '@dominevo/sdk'
+
 import { useServer } from '../../app/ServerProvider.js'
 import { ConnectionContext } from '../../connection/ConnectionProvider.js'
 import { SystemController } from '../../connection/system-controller.js'
@@ -17,6 +19,9 @@ import { heatPump } from './device-models.js'
 import { earlierSamples, kindSamples, statusSamples } from './kind-models.js'
 import { seedDevicePage } from './seed-device-page.js'
 
+/** The feeder, on a hub that never answers a feed. */
+const UNANSWERED = 'feederUnanswered'
+const NEVER_ANSWERS = { trpcClient: { petFeeder: { feed: { mutate: () => Promise.reject(new CommandOutcomeUnknownError()) } } } }
 const noop = (): void => undefined
 
 const SAMPLES: ReadonlyMap<string, HeroModel> = new Map([...earlierSamples(), ['heatPump', heatPump], ...kindSamples(), ...statusSamples()])
@@ -32,7 +37,8 @@ export interface DevicePageShotScreenProps {
 export function DevicePageShotScreen({ sample, width, admin }: DevicePageShotScreenProps): React.JSX.Element {
   const { server, sessionToken } = useServer()
   const { colors } = useTheme()
-  const model = SAMPLES.get(sample) ?? null
+  const unanswered = sample === UNANSWERED
+  const model = SAMPLES.get(unanswered ? 'feeder' : sample) ?? null
   const [client] = useState(() => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Number.POSITIVE_INFINITY } } })
     queryClient.setQueryData(meQueryKey(server?.serverUrl ?? null, sessionToken), toSessionUser({ id: 'u1', username: 'tester', isAdmin: admin }))
@@ -40,7 +46,10 @@ export function DevicePageShotScreen({ sample, width, admin }: DevicePageShotScr
     return queryClient
   })
   // Never told to connect: the page draws the seeded answers, and a command is refused as on a phone with no hub.
-  const [controller] = useState(() => new SystemController({ serverUrl: 'http://hub.invalid', candidates: [] }))
+  const [controller] = useState(() => {
+    const idle = new SystemController({ serverUrl: 'http://hub.invalid', candidates: [] })
+    return unanswered ? Object.assign(idle, { getSystem: () => NEVER_ANSWERS }) : idle
+  })
   const connection = useMemo(() => ({ controller, state: model === null ? ('connecting' as const) : ('disconnected' as const), startingUp: false }), [controller, model])
   return (
     <ConnectionContext.Provider value={connection}>

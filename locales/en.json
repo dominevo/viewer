@@ -6236,7 +6236,9 @@
         "hopper2": "Hopper 2",
         "mains": "Mains",
         "onBattery": "On battery",
-        "backupBattery": "Backup battery"
+        "backupBattery": "Backup battery",
+        "lastKnown": "Last portion on record: {{portion}}, read {{age}}.",
+        "unknown": "It is not known whether the food came out. Look in the bowl before you feed again."
       },
       "fountain": {
         "fault": "Fault",

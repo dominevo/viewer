@@ -4,6 +4,7 @@
  * What the pages of a feeder, a fountain and an update send, against a stand-in hub: food is asked for and never twice.
  */
 import type { HeroModel } from '@dominevo/types'
+import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
@@ -64,16 +65,48 @@ describe('a pet feeder', () => {
     await press('feeder.portion-up')
     fireEvent.click(await screen.findByTestId('device-page-feeder.feed'))
     fireEvent.click(screen.getByTestId('device-page-feeder.feed'))
-    expect(await screen.findByText('Feed 21 g: Sample feeder')).toBeTruthy()
+    expect(await screen.findByText('Feed 25 g: Sample feeder')).toBeTruthy()
     expect(sent('petFeeder.feed')).toEqual([])
-    await yes('Feed 21 g')
-    await waitFor(() => expect(sent('petFeeder.feed')).toEqual([{ deviceId: 9181, grams: 21 }]))
+    await yes('Feed 25 g')
+    await waitFor(() => expect(sent('petFeeder.feed')).toEqual([{ deviceId: 9181, grams: 25 }]))
     await settle()
     expect(inert('feeder.feed')).toBe(true)
     fireEvent.click(screen.getByTestId('device-page-feeder.feed'))
     await settle()
-    expect(screen.queryByText('Feed 21 g: Sample feeder')).toBeNull()
+    expect(screen.queryByText('Feed 25 g: Sample feeder')).toBeNull()
     expect(sent('petFeeder.feed')).toHaveLength(1)
+  })
+
+  const feedOnce = async (feed: () => unknown): Promise<void> => {
+    open('feeder', ['pet-feeder'], { ...hub(), 'petFeeder.feed': feed })
+    await press('feeder.feed')
+    await yes('Feed 20 g')
+    await waitFor(() => expect(sent('petFeeder.feed')).toHaveLength(1))
+    await settle()
+  }
+  const fails = (error: Error) => (): never => {
+    throw error
+  }
+
+  it.each([
+    ['no answer', new CommandOutcomeUnknownError(), null],
+    ['an error nobody can place', new Error('cloud request timed out'), 'cloud request timed out'],
+  ])('%s may have dispensed: it rests, reads again and says so', async (_name, error, reason) => {
+    await feedOnce(fails(error))
+    expect(inert('feeder.feed')).toBe(true)
+    expect(screen.getByTestId('device-page-feed-unknown').textContent).toMatch(/not known whether the food came out.*Last portion on record: 20 g, read 2 min ago/)
+    expect(screen.queryByTestId('device-page-failed-feeder.feed')?.textContent ?? null).toBe(reason)
+    expect(sent('petFeeder.getStatus').length).toBeGreaterThan(1)
+  })
+
+  it.each([
+    ['no connection', new HubNotConnectedError()],
+    ['not allowed', Object.assign(new Error('no'), { data: { code: 'FORBIDDEN' } })],
+  ])('%s was never sent: it may be asked again at once', async (_name, error) => {
+    await feedOnce(fails(error))
+    expect(inert('feeder.feed')).toBe(false)
+    expect(screen.queryByTestId('device-page-feed-unknown')).toBeNull()
+    expect(screen.getByTestId('device-page-failed-feeder.feed')).toBeTruthy()
   })
 
   it('names the one hopper it feeds from', async () => {
@@ -126,6 +159,15 @@ describe('a firmware update', () => {
     open('update', ['update'], hub)
     expect(await screen.findByText('1.5.2')).toBeTruthy()
     expect(screen.queryByTestId('device-page-update.install')).toBeNull()
+  })
+})
+
+describe('a phone without a position', () => {
+  it('leads with its battery, under its own icon', async () => {
+    open('phone', ['personal-device', 'battery'], {})
+    expect((await screen.findByTestId('device-page-headline')).textContent).toBe('Battery 82%')
+    // Said once.
+    expect(screen.queryByTestId('device-page-values')).toBeNull()
   })
 })
 

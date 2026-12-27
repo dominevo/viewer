@@ -6236,7 +6236,9 @@
         "hopper2": "Serbatoio 2",
         "mains": "Rete elettrica",
         "onBattery": "A batteria",
-        "backupBattery": "Batteria di riserva"
+        "backupBattery": "Batteria di riserva",
+        "lastKnown": "Ultima porzione registrata: {{portion}}, dato letto {{age}}.",
+        "unknown": "Non si sa se il cibo è uscito. Guarda nella ciotola prima di erogare di nuovo."
       },
       "fountain": {
         "fault": "Guasto",

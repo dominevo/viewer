@@ -38,6 +38,9 @@ export interface FeedView {
   readonly max: number
   readonly dual: boolean
   readonly held: boolean
+  /** The last portion the feeder names, and when that was read; `null` = it names none. */
+  readonly last: string | null
+  readonly readAt: number | null
 }
 export interface KindContext {
   readonly word: (key: string) => string
@@ -57,6 +60,7 @@ export interface KindPart {
   readonly groups: readonly KindGroup[]
   readonly rows?: readonly HeroRow[]
   readonly feed?: FeedView | null
+  readonly dispensing?: boolean
   readonly held?: readonly string[]
   /** The hub calls it an alert for a fault that is none. */
   readonly healthy?: boolean
@@ -122,7 +126,7 @@ export function kindView(model: HeroModel, answer: StatusAnswer | null | undefin
   if (part === undefined) {
     const unread = answer !== undefined && !offline ? context.word('v2.devicePage.status.unread') : null
     // The hub's own words stay: they are what is known.
-    return { model: base, headline: '', subline: '', problem: null, note: unread, since: null, groups: [], feed: null, held: new Set() }
+    return { model: base, headline: '', subline: '', problem: null, note: unread, since: null, groups: [], feed: null, dispensing: false, held: new Set() }
   }
   const { healthy = false, rows = [], held = [], ...said } = part
   const calm = healthy && model.state === 'alert' ? { state: 'idle' as const, look: { ...model.look, tone: 'muted' as const } } : {}
@@ -131,6 +135,7 @@ export function kindView(model: HeroModel, answer: StatusAnswer | null | undefin
     problem: null,
     since: null,
     feed: null,
+    dispensing: false,
     ...said,
     note: offline ? null : (said.note ?? null),
     // An offline device says so; its last words are not what it does now.

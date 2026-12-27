@@ -129,6 +129,7 @@ export const FeederSchema = z.object({
   lastFeedGrams: reading,
   lastFeedHopper1: reading,
   lastFeedHopper2: reading,
+  lastFetchedAt: z.number().default(0),
 })
 export type FeederStatus = z.infer<typeof FeederSchema>
 

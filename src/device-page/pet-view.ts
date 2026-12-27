@@ -8,8 +8,8 @@ import { CycleSchema, FeederSchema, FountainSchema, implementsMethod, type Feede
 import { actionControl, blockedRows, DASH, kindRow, percent, same, type FeedView, type KindContext, type KindPart, type KindRow } from './kind-view.js'
 
 const FEEDER = 'pet-feeder'
-/** What the feeder takes for one portion, in grams, and what is offered before it has ever fed. */
-const PORTION = { min: 4, max: 200, first: 20 } as const
+/** What the feeder takes for one portion, in grams, the step of the web card, and what is offered before it has ever fed. */
+const PORTION = { min: 4, max: 200, step: 5, first: 20 } as const
 const GRAMS_PER_KG = 1000
 const GRAMS_PER_OUNCE = 28.349523125
 const ML_PER_LITRE = 1000
@@ -51,15 +51,24 @@ function bowlText(kilograms: number | null, { units, language }: KindContext): s
   return units.system === 'imperial' ? `${new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(grams / GRAMS_PER_OUNCE)} oz` : `${Math.round(grams)} g`
 }
 
+function lastPortion(status: FeederStatus): string | null {
+  const { lastFeedHopper1: last1, lastFeedHopper2: last2 } = status
+  return status.lastFeedGrams !== null ? `${status.lastFeedGrams} g` : last1 === null && last2 === null ? null : `${last1 ?? DASH} + ${last2 ?? DASH} g`
+}
+
+/** Where a press of minus (-1) or plus (1) takes the portion; `null` = no further that way. */
+export function portionStep(grams: number, direction: -1 | 1): number | null {
+  const next = Math.min(PORTION.max, Math.max(PORTION.min, grams + direction * PORTION.step))
+  return next === grams ? null : next
+}
+
 function feederReadings(status: FeederStatus, context: KindContext): readonly KindRow[] {
   const { word } = context
   const food = word('v2.devicePage.feeder.food')
-  const { lastFeedHopper1: last1, lastFeedHopper2: last2 } = status
-  const last = status.lastFeedGrams !== null ? `${status.lastFeedGrams} g` : last1 === null && last2 === null ? null : `${last1 ?? DASH} + ${last2 ?? DASH} g`
   return [
     ...(status.isDualHopper ? [kindRow('food1', `${food} 1`, percent(status.food1)), kindRow('food2', `${food} 2`, percent(status.food2))] : [kindRow('food', food, percent(status.foodLevel))]),
     kindRow('bowl', word('v2.devicePage.feeder.bowl'), bowlText(status.bowlFood, context)),
-    kindRow('lastPortion', word('v2.devicePage.feeder.lastPortion'), last),
+    kindRow('lastPortion', word('v2.devicePage.feeder.lastPortion'), lastPortion(status)),
     ...(status.batteryPower === null ? [] : [status.powerSource === 'mains' ? kindRow('backupBattery', word('v2.devicePage.feeder.backupBattery'), percent(status.batteryPower)) : kindRow('battery', word('v2.devicePage.battery'), percent(status.batteryPower))]),
   ]
 }
@@ -84,7 +93,7 @@ export function feederView(raw: unknown, answer: StatusAnswer, context: KindCont
   ]
   const settings = status === null ? [] : feederSettings(status, answer, word)
   const last = status?.lastFeedGrams ?? status?.lastFeedHopper1 ?? PORTION.first
-  const feed: FeedView = { portion: Math.min(PORTION.max, Math.max(PORTION.min, last)), min: PORTION.min, max: PORTION.max, dual: status?.isDualHopper === true, held: fault !== null }
+  const feed: FeedView = { portion: Math.min(PORTION.max, Math.max(PORTION.min, last)), min: PORTION.min, max: PORTION.max, dual: status?.isDualHopper === true, held: fault !== null, last: status === null ? null : lastPortion(status), readAt: status === null || status.lastFetchedAt <= 0 ? null : status.lastFetchedAt }
   const power = [...(status?.powerSource === 'mains' ? [word('v2.devicePage.feeder.mains')] : []), ...(status?.status === 'on_batteries' ? [word('v2.devicePage.feeder.onBattery')] : [])]
   return {
     headline: status === null ? DASH : word(`v2.devicePage.feeder.${feederWord(status)}`),
@@ -95,6 +104,7 @@ export function feederView(raw: unknown, answer: StatusAnswer, context: KindCont
     groups: status === null ? [] : [{ key: 'readings', title: word('v2.devicePage.values'), rows: [...feederReadings(status, context), ...(mayCommand ? [] : blockedRows(settings, word, language))] }],
     rows: rowOf('feeder', [...actions.map(actionControl), ...(mayCommand ? settings : [])]),
     feed: feeding || !has('feed') ? null : feed,
+    dispensing: feeding,
     held: fault === null ? [] : ['feeder.call'],
   }
 }

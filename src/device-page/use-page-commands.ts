@@ -14,6 +14,7 @@ import type { HeroAction, HeroCall, HeroModel } from '@dominevo/types'
 
 import { fireControlHaptic } from '../components/camera/accessory-controls/control-atoms.js'
 import { useConfirm, type ConfirmOptions } from '../components/ui/confirm.js'
+import type { CommandOutcome } from '../data/use-accessory-controls.js'
 import { heroLocale, heroText } from '../hero/hero-view.js'
 import { useHeroCaller } from '../hero/use-hero.js'
 import { log } from '../lib/logger.js'
@@ -28,7 +29,7 @@ import { isAwaited, reportedValue, switchedBy, withSentValues, type SentValue } 
 /** A motor or a cloud needs a few seconds to say where it is. */
 export const SENT_VALUE_WAIT_MS = 5_000
 
-/** Food was just dispensed: the feeder needs this long to say so, and until then nothing more is. */
+/** Food was dispensed, or may have been: the feeder needs this long to say so, and until then nothing more is. */
 export const FEED_REST_MS = 10_000
 
 export interface PageCommands {
@@ -44,8 +45,10 @@ export interface PageCommands {
   readonly setBand: (label: string, call: HeroCall, ends: BandEnds) => Promise<void>
   /** Whether a command this sender does not send itself (the timer's) may go: asks where it has to. */
   readonly allow: (label: string, call: CommandedCall) => Promise<boolean>
-  /** Food was asked for or just dispensed: no more can be. */
+  /** Food was just dispensed, or may have been: no more can be. */
   readonly resting: boolean
+  /** The last feed ended without the hub saying that it was done: the food may have come out. */
+  readonly feedUnknown: boolean
   /** Reads the device again, after a command this sender did not send itself. */
   readonly refresh: () => Promise<void>
 }
@@ -70,6 +73,8 @@ export interface PageCommandsInput {
   readonly reading?: Reading | null
   /** On screen: a question is asked only then. */
   readonly active: boolean
+  /** A feeder that says it is dispensing: the feed whose end was not known did go through. */
+  readonly dispensing?: boolean
 }
 
 interface Request {
@@ -83,12 +88,12 @@ interface Request {
   readonly yes: string
 }
 
-export function usePageCommands({ model, name, reading = null, active }: PageCommandsInput): PageCommands {
+export function usePageCommands({ model, name, reading = null, active, dispensing = false }: PageCommandsInput): PageCommands {
   const { t, i18n } = useTranslation()
   const locale = heroLocale(i18n.language)
   const confirm = useConfirm()
   const { deviceId, type, role } = model
-  const { runCall, refresh, error } = useHeroCaller(deviceId)
+  const { sendCall, refresh, error } = useHeroCaller(deviceId)
   const [runningId, setRunningId] = useState<string | null>(null)
   const [lastId, setLastId] = useState<string | null>(null)
   const [sent, setSent] = useState<readonly SentValue[]>([])
@@ -96,6 +101,10 @@ export function usePageCommands({ model, name, reading = null, active }: PageCom
   // From the tap to the end of the rest, the question included.
   const feeding = useRef(false)
   const [resting, setResting] = useState(false)
+  const [feedUnknown, setFeedUnknown] = useState(false)
+  useEffect(() => {
+    if (dispensing) setFeedUnknown(false)
+  }, [dispensing])
   const latest = useRef(model)
   latest.current = model
 
@@ -140,9 +149,10 @@ export function usePageCommands({ model, name, reading = null, active }: PageCom
     const wait = setTimeout(() => {
       feeding.current = false
       setResting(false)
+      void refresh()
     }, FEED_REST_MS)
     waits.current = new Set([...waits.current, wait])
-  }, [])
+  }, [refresh])
 
   /** `null` = nothing to ask. */
   const questionOf = useCallback(
@@ -172,36 +182,36 @@ export function usePageCommands({ model, name, reading = null, active }: PageCom
   )
 
   const send = useCallback(
-    async (id: string, call: HeroCall, value: { readonly id: string; readonly value: SentValue['value']; readonly at: 'once' | 'after' } | null): Promise<boolean> => {
-      if (busy.current) return false
+    async (id: string, call: HeroCall, value: { readonly id: string; readonly value: SentValue['value']; readonly at: 'once' | 'after' } | null): Promise<CommandOutcome> => {
+      if (busy.current) return 'not-sent'
       busy.current = true
       setRunningId(id)
       setLastId(id)
       const kept: SentValue | null = value === null ? null : { id: value.id, value: value.value, over: reportedValue(latest.current, value.id) }
       if (kept !== null && value?.at === 'once') hold(kept)
       try {
-        const taken = await runCall(call)
-        if (kept === null) return taken
-        if (!taken) letGo(kept)
+        const outcome = await sendCall(call)
+        if (kept === null) return outcome
+        if (outcome !== 'done') letGo(kept)
         else {
           if (value?.at === 'after') hold(kept)
           letGoLater(kept)
         }
-        return taken
+        return outcome
       } finally {
         busy.current = false
         setRunningId(null)
       }
     },
-    [hold, letGo, letGoLater, runCall],
+    [hold, letGo, letGoLater, sendCall],
   )
 
   const run = useCallback(
     async (id: string, action: HeroAction, linked = false): Promise<void> => {
       const label = heroText(action.label, locale)
-      const press = async (): Promise<boolean> => {
+      const press = async (): Promise<CommandOutcome> => {
         const question = questionOf({ label, call: action.call, confirm: action.confirm, linked, yes: label })
-        if (question !== null && !(await ask(question))) return false
+        if (question !== null && !(await ask(question))) return 'not-sent'
         fireControlHaptic('action')
         const switched = switchedBy(latest.current, action.id)
         // A button that turns on becomes the one that turns off: not under the spinner of the first.
@@ -210,12 +220,16 @@ export function usePageCommands({ model, name, reading = null, active }: PageCom
       if (!dispensesFood(action.call)) return void (await press())
       if (feeding.current) return
       feeding.current = true
-      let fed = false
+      setFeedUnknown(false)
+      // Only a feed that certainly did not happen may be asked again at once.
+      let outcome: CommandOutcome = 'unanswered'
       try {
-        fed = await press()
+        outcome = await press()
       } finally {
-        if (fed) rest()
-        else feeding.current = false
+        setFeedUnknown(outcome === 'failed' || outcome === 'unanswered')
+        if (outcome === 'unanswered') setLastId(null)
+        if (outcome === 'not-sent') feeding.current = false
+        else rest()
       }
     },
     [ask, locale, questionOf, rest, send],
@@ -250,5 +264,5 @@ export function usePageCommands({ model, name, reading = null, active }: PageCom
   )
 
   const shown = useMemo(() => withSentValues(model, sent), [model, sent])
-  return { runningId, failed: error !== null && lastId !== null ? { id: lastId, reason: error } : null, shown, resting, run, set, setBand, allow, refresh }
+  return { runningId, failed: error !== null && lastId !== null ? { id: lastId, reason: error } : null, shown, resting, feedUnknown, run, set, setBand, allow, refresh }
 }

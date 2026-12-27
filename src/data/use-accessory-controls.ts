@@ -39,6 +39,9 @@ import {
 } from './quantity-fields.js'
 import { NcLocalizedError, ncNotConnectedError } from './nc-errors.js'
 import { refusalOf } from './command-refusal.js'
+import { isHubNotConnectedError } from '@dominevo/sdk'
+import { isForbiddenError } from '../auth/forbidden.js'
+import { isCommandOutcomeUnknown } from '../lib/command-error-text.js'
 import { useNcErrorText } from '../components/notifications/use-nc-error-text.js'
 
 // ── status shapes (UI subset of the server *StatusSchema) ────────────────────
@@ -298,6 +301,12 @@ export function useSensorValue(feature: string, deviceId: number, enabled: boole
 
 // ── mutation runner ───────────────────────────────────────────────────────────
 
+/**
+ * How a command ended. `not-sent`: it certainly did nothing (no connection, a method this hub does not have, an account that
+ * may not). `failed`: the hub answered with an error, and the device may still have acted. `unanswered`: no answer came.
+ */
+export type CommandOutcome = 'done' | 'not-sent' | 'failed' | 'unanswered'
+
 /** A cap mutation invoker bound to the live tRPC client. Resolves the router by
  *  camelCase key and calls `<method>.mutate(args)`. */
 export interface CapMutator {
@@ -312,6 +321,8 @@ export interface CapMutator {
   /** Invoke `<capKey>.<method>.mutate({ deviceId, ...args })`. Never rethrows:
    *  a failure lands in `error` and answers `false`; the caller refetches status either way. */
   readonly run: (capKey: string, method: string, args: Record<string, unknown>) => Promise<boolean>
+  /** `run`, for a caller to whom "failed" and "may have happened" are not the same. */
+  readonly send: (capKey: string, method: string, args: Record<string, unknown>) => Promise<CommandOutcome>
 }
 
 /** The hub has no such router / method — the call was never sent. */
@@ -333,35 +344,37 @@ export function useCapMutator(deviceId: number): CapMutator {
   const { t } = useTranslation()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const run = useCallback(
-    async (capKey: string, method: string, args: Record<string, unknown>): Promise<boolean> => {
+  const send = useCallback(
+    async (capKey: string, method: string, args: Record<string, unknown>): Promise<CommandOutcome> => {
       setError(null)
       const system = controller.getSystem()
       if (!system) {
         setError(errorText(ncNotConnectedError()))
-        return false
+        return 'not-sent'
       }
       const router = (system.trpcClient as Record<string, unknown>)[capKey]
       const fn = resolveMutate(router, method)
       if (!fn) {
         setError(errorText(capUnsupportedError(capKey, method)))
-        return false
+        return 'not-sent'
       }
       setPending(true)
       try {
         const refused = refusalOf(await fn({ deviceId, ...args }), t)
         if (refused !== null) setError(refused)
-        return refused === null
+        return refused === null ? 'done' : 'failed'
       } catch (err: unknown) {
         setError(errorText(err instanceof Error ? err : new Error(String(err))))
-        return false
+        if (isHubNotConnectedError(err) || isForbiddenError(err)) return 'not-sent'
+        return isCommandOutcomeUnknown(err) ? 'unanswered' : 'failed'
       } finally {
         setPending(false)
       }
     },
     [controller, deviceId, errorText, t],
   )
-  return { pending, error, run }
+  const run = useCallback(async (...call: Parameters<CapMutator['send']>): Promise<boolean> => (await send(...call)) === 'done', [send])
+  return { pending, error, run, send }
 }
 
 /** True when a value is a navigable node: a plain object OR a tRPC v11 client

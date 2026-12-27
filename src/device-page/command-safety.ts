@@ -48,8 +48,6 @@ export function commandRule(device: CommandedDevice, call: CommandedCall): Comma
   if (soundsSiren(device, call)) return 'ask'
   // Food in the bowl cannot be taken back.
   if (dispensesFood(call)) return 'ask'
-  // The device restarts, and is not to be cut off meanwhile.
-  if (cap === 'update' && method === 'installUpdate') return 'ask'
   // Ends the robot's task: it cannot be resumed from where it was.
   if (cap === 'vacuum-control' && method === 'stop') return 'ask'
   // The cycle is lost: it starts again from the beginning.
