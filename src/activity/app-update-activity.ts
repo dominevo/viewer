@@ -59,7 +59,7 @@ export function appUpdateDraft(status: AppUpdateStatus, manual: boolean, apps: r
     return { state: 'downloading', progress: status.downloadProgress ?? null, updates: [], error: null }
   }
   const itself: readonly ReadyUpdate[] = status.isUpdatePending && !downloadFailed ? [{ label: null, version: updateVersionOf(status.downloadedManifest) }] : []
-  const updates: readonly ReadyUpdate[] = [...itself, ...apps.map(({ label, next }) => ({ label, version: splitPluginVersion(next).version }))]
+  const updates: readonly ReadyUpdate[] = [...itself, ...apps.map(({ label, version }) => ({ label, version: version === null ? null : splitPluginVersion(version).version }))]
   if (updates.length > 0) return { state: 'ready', progress: null, updates, error: null }
   if (hasError(status.downloadError)) return failed(status.downloadError)
   if (manual && hasError(status.checkError)) return failed(status.checkError)

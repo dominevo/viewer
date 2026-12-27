@@ -26,8 +26,11 @@ import { useGrantedFeatures } from './use-me.js'
 /** The list moves with addon installs, not by the second. */
 const APPS_STALE_MS = 60_000
 
+/** Every key of the hub's list. */
+export const APPS_QUERY_SCOPE = ['v2', 'apps'] as const
+
 export function appsQueryKey(serverUrl: string | null, token: string | null): readonly unknown[] {
-  return ['v2', 'apps', serverUrl, sessionDiscriminator(token)]
+  return [...APPS_QUERY_SCOPE, serverUrl, sessionDiscriminator(token)]
 }
 
 function savedAppsQueryKey(serverId: string | null, token: string | null): readonly unknown[] {

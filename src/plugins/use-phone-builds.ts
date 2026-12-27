@@ -13,6 +13,8 @@ import { pluginRefOf } from './plugin-loader.js'
 
 export interface PhoneBuild extends HeldBuild {
   readonly phase: AppBuildPhase
+  /** The copy that runs is the build the hub's list names. */
+  readonly listed: boolean
 }
 
 const NONE: Readonly<Record<string, PhoneBuild>> = {}
@@ -29,9 +31,10 @@ export function usePhoneBuilds(apps: readonly AppInfo[]): Readonly<Record<string
     let alive = true
     const read = async (): Promise<void> => {
       const entries: [string, PhoneBuild][] = []
-      for (const { addonId, app } of pluginApps(apps)) {
-        const { family } = pluginRefOf({ hubId, addonId, entry: app.entry, platform: Platform.OS, serverUrl: '', token: null })
-        entries.push([app.id, { ...(await phoneBuilds().inspect(family)), phase: reported[family]?.phase ?? 'idle' }])
+      for (const { addonId, app, assets } of pluginApps(apps)) {
+        const { family, build, identified } = pluginRefOf({ hubId, addonId, entry: app.entry, assets, platform: Platform.OS, serverUrl: '', token: null })
+        const held = await phoneBuilds().inspect(family)
+        entries.push([app.id, { ...held, listed: identified && held.running === build, phase: reported[family]?.phase ?? 'idle' }])
       }
       if (alive) setBuilds(Object.fromEntries(entries))
     }

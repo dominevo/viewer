@@ -9,7 +9,7 @@ import type { AppInfo, RnPluginEntry } from '../apps/app-catalog.js'
 import { log } from '../lib/logger.js'
 import type { AppBuildPhase, AppBuildStatus } from './app-builds-store.js'
 import type { HeldBuilds } from './held-builds.js'
-import { sourceProblem, type BuildVerdict, type PluginRef } from './plugin-loader.js'
+import { BuildMovedError, sourceProblem, type BuildVerdict, type PluginRef } from './plugin-loader.js'
 
 /** A download that says nothing for this long is given up, so one app never blocks the others. */
 export const APP_DOWNLOAD_TIMEOUT_MS = 120_000
@@ -25,7 +25,10 @@ export interface AppBuildUpdaterDeps {
   /** Read when the app's turn comes: the token and the route may have moved since the round started. */
   readonly refOf: (info: PluginAppInfo) => PluginRef
   readonly download: (ref: PluginRef) => Promise<string>
-  readonly confirm: (info: PluginAppInfo, ref: PluginRef) => Promise<BuildVerdict>
+  readonly confirm: (info: PluginAppInfo, ref: PluginRef, source: string) => Promise<BuildVerdict>
+  readonly digest: (source: string) => Promise<string>
+  /** The hub has another build than its list said: read the list again. */
+  readonly moved: () => void
   readonly report: (family: string, status: AppBuildStatus) => void
   /** False once the round belongs to nobody (signed out, another hub, connection down). */
   readonly alive: () => boolean
@@ -50,9 +53,10 @@ async function fetchBuild(info: PluginAppInfo, ref: PluginRef, deps: AppBuildUpd
   const source = await within(deps.download(ref), APP_DOWNLOAD_TIMEOUT_MS)
   const problem = sourceProblem(source)
   if (problem !== null) throw new Error(problem)
-  const verdict = await deps.confirm(info, ref)
-  if (verdict !== 'same') throw new Error(verdict === 'changed' ? 'the hub lists another build now' : 'the hub did not confirm the build') // i18n-ok: logged diagnostic, never drawn
-  if (!(await deps.held.store(ref.family, ref.build, source))) throw new Error('the copy could not be stored') // i18n-ok: logged diagnostic, never drawn
+  const verdict = await deps.confirm(info, ref, source)
+  if (verdict === 'changed') throw new BuildMovedError('the download is another build than the one listed') // i18n-ok: logged diagnostic, never drawn
+  if (verdict !== 'same') throw new Error('nothing confirmed the build') // i18n-ok: logged diagnostic, never drawn
+  if (!(await deps.held.store(ref.family, ref.build, source, ref.version))) throw new Error('the copy could not be stored') // i18n-ok: logged diagnostic, never drawn
 }
 
 async function checkOne(info: PluginAppInfo, deps: AppBuildUpdaterDeps): Promise<boolean> {
@@ -62,8 +66,14 @@ async function checkOne(info: PluginAppInfo, deps: AppBuildUpdaterDeps): Promise
     const held = await deps.held.inspect(family)
     if (deps.alive()) deps.report(family, { ...held, label: info.app.label, phase })
   }
+  // The hub could not read the file: nothing says it is another build, and what is held stays.
+  if (!ref.identified) {
+    await tell('idle')
+    return true
+  }
+  if (ref.sha256 !== null) await deps.held.adopt(family, build, deps.digest)
   // Built for a newer app than this one: the copy held stays, and nothing is downloaded that could not run.
-  const wanted = ref.hostApi > deps.hostApi || deps.held.refused(family, build) ? 'held' : await deps.held.want(family, build)
+  const wanted = ref.hostApi > deps.hostApi || deps.held.refused(family, build) ? 'held' : await deps.held.want(family, build, ref.version)
   if (wanted === 'held') {
     await tell('idle')
     return true
@@ -75,6 +85,13 @@ async function checkOne(info: PluginAppInfo, deps: AppBuildUpdaterDeps): Promise
     await tell('idle')
     return true
   } catch (e) {
+    if (e instanceof BuildMovedError) {
+      // Not a failure to tell: the hub moved on, and its next list says to what.
+      log.info('plugin', 'the hub has another build than it listed', { app: info.app.id, build, reason: e.message })
+      deps.moved()
+      await tell('idle')
+      return false
+    }
     log.warn('plugin', 'an app build could not be fetched in the background', { app: info.app.id, build, error: e instanceof Error ? e.message : String(e) })
     await tell('failed')
     return false

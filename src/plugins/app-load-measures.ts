@@ -12,6 +12,7 @@ export const APP_LOAD_SCOPE = 'apps:load'
 
 export interface AppLoadMeasure extends PluginLoadCost {
   readonly build: string
+  readonly version: string | null
   readonly from: 'cache' | 'network'
   /** From the start of the load to the app's first render on screen, reading and evaluation included. */
   readonly firstRenderMs: number

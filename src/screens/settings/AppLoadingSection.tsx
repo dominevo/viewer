@@ -25,7 +25,7 @@ export function AppLoadingSection(): React.JSX.Element | null {
           <Row
             key={appId}
             testID={`app-loading-${appId}`}
-            label={`${label === undefined ? appId : t(label.key, { defaultValue: label.fallback })} ${splitPluginVersion(measure.build).version}`}
+            label={`${label === undefined ? appId : t(label.key, { defaultValue: label.fallback })}${measure.version === null ? '' : ` ${splitPluginVersion(measure.version).version}`}`}
             value={from}
             description={t('v2.settings.appLoadingValue', { size: formatBytes(measure.bytes), read: measure.readMs, evaluation: measure.evalMs, first: measure.firstRenderMs })}
             last={index === measures.length - 1}

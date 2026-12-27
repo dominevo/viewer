@@ -6,6 +6,7 @@
  * ask, so the app row is read-only (installed version, no actions).
  */
 import React from 'react'
+import { Platform } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import Constants from 'expo-constants'
 
@@ -20,6 +21,7 @@ import { useServer } from '../../app/ServerProvider.js'
 import { useUpdateTrack } from '../../app/update-track-native.js'
 import { useNativeRelease } from '../../data/use-native-release.js'
 import { HOST_API } from '../../plugins/host-registry.js'
+import { listedBuildOf } from '../../plugins/plugin-loader.js'
 import { usePhoneBuilds } from '../../plugins/use-phone-builds.js'
 import { runningVersionRows, versionValue } from './running-version.js'
 import { useBundleControl, VersionsList } from './VersionsList.js'
@@ -64,7 +66,7 @@ function usePhoneAppRows(catalog: AppCatalog, onOpenApp: (appId: string) => void
       return phoneAppRowModel({
         ...row,
         phone: builds[app.id] ?? null,
-        listed: hubSaid ? app.entry.version : null,
+        listed: hubSaid && listedBuildOf(app.entry, info.assets, Platform.OS).identified ? app.entry.version : null,
         needsAppUpdate: appCompat(app.entry, HOST_API) === 'needs-app-update',
         notDownloaded: t('v2.versions.notDownloaded'),
       })

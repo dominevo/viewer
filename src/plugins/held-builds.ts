@@ -18,11 +18,16 @@ export interface HeldBuild {
   readonly running: string | null
   /** The newer copy that opens at the next start; `null` when there is none. */
   readonly next: string | null
+  /** What a person reads as the version of each; `null` when there is no copy or nothing says it. */
+  readonly runningVersion: string | null
+  readonly nextVersion: string | null
 }
 
 interface IndexEntry {
   readonly proven: string | null
   readonly next: string | null
+  /** The version each held build was listed as: a build that is a checksum does not say it. */
+  readonly versions: Readonly<Record<string, string>>
 }
 type BuildIndex = Readonly<Record<string, IndexEntry>>
 
@@ -38,9 +43,16 @@ export interface HeldBuilds {
   /** The copies to try, best first: the one this runtime opens, then the proven one, then any other. */
   candidates(family: string): Promise<readonly string[]>
   /** `held`: the wanted build is on the phone (running, or now set to open next). `missing`: it must be downloaded. */
-  want(family: string, build: string): Promise<'held' | 'missing'>
+  want(family: string, build: string, version?: string): Promise<'held' | 'missing'>
   /** Keep a downloaded copy beside the running one. `false` when it could not be written. */
-  store(family: string, build: string, source: string): Promise<boolean>
+  store(family: string, build: string, source: string, version?: string): Promise<boolean>
+  /** The version a held build was listed as. */
+  version(family: string, build: string): string | null
+  /**
+   * The hub now names builds by checksum: a copy kept under its version whose bytes hash to `build` takes that name,
+   * so the change of naming downloads nothing and announces no update.
+   */
+  adopt(family: string, build: string, digest: (source: string) => Promise<string>): Promise<void>
   /** The copy `build` is the one on screen. */
   opened(family: string, build: string): void
   /** The copy showed its first screen and stayed up: it is the one to fall back to, and older ones go. */
@@ -51,7 +63,9 @@ export interface HeldBuilds {
   refused(family: string, build: string): boolean
 }
 
-const EMPTY: IndexEntry = { proven: null, next: null }
+const EMPTY: IndexEntry = { proven: null, next: null, versions: {} }
+
+const CHECKSUM = /^[0-9a-f]{64}$/
 
 function parseIndex(text: string | null): BuildIndex {
   if (text === null) return {}
@@ -59,7 +73,8 @@ function parseIndex(text: string | null): BuildIndex {
     const raw: unknown = JSON.parse(text)
     if (!isRecord(raw)) return {}
     const id = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
-    return Object.fromEntries(Object.entries(raw).flatMap(([family, entry]) => (isRecord(entry) ? [[family, { proven: id(entry.proven), next: id(entry.next) }]] : [])))
+    const names = (v: unknown): Record<string, string> => (isRecord(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string')) : {})
+    return Object.fromEntries(Object.entries(raw).flatMap(([family, entry]) => (isRecord(entry) ? [[family, { proven: id(entry.proven), next: id(entry.next), versions: names(entry.versions) }]] : [])))
   } catch {
     // Unreadable: the copies are still on disk, and any of them opens.
     return {}
@@ -110,6 +125,7 @@ export function createHeldBuilds({ cache, storage }: { readonly cache: PluginCac
       return []
     }
   }
+  const versionOf = (family: string, build: string | null): string | null => (build === null ? null : (index?.[family]?.versions[build] ?? (CHECKSUM.test(build) ? null : build)))
   const pick = async (family: string): Promise<string | null> => {
     const chosen = running.get(family)
     if (chosen !== undefined) return chosen
@@ -121,9 +137,11 @@ export function createHeldBuilds({ cache, storage }: { readonly cache: PluginCac
     return first
   }
   const prune = async (family: string): Promise<void> => {
-    const { proven, next } = await entryOf(family)
-    const keep = [proven, next, running.get(family)]
+    const entry = await entryOf(family)
+    const keep = [entry.proven, entry.next, running.get(family)]
     for (const id of await heldOf(family)) if (!keep.includes(id)) await cache.remove(buildKey(family, id))
+    const versions = Object.fromEntries(Object.entries(entry.versions).filter(([id]) => keep.includes(id)))
+    if (Object.keys(versions).length !== Object.keys(entry.versions).length) await save(family, { ...entry, versions })
   }
 
   return {
@@ -131,7 +149,8 @@ export function createHeldBuilds({ cache, storage }: { readonly cache: PluginCac
       inTurn(async () => {
         const current = await pick(family)
         const { next } = await entryOf(family)
-        return { running: current, next: next === current ? null : next }
+        const waiting = next === current ? null : next
+        return { running: current, next: waiting, runningVersion: versionOf(family, current), nextVersion: versionOf(family, waiting) }
       }),
     candidates: (family) =>
       inTurn(async () => {
@@ -140,20 +159,35 @@ export function createHeldBuilds({ cache, storage }: { readonly cache: PluginCac
         const held = await heldOf(family)
         return [...new Set([current, proven, ...held])].filter((id): id is string => id !== null && held.includes(id))
       }),
-    want: (family, build) =>
+    want: (family, build, version = build) =>
       inTurn(async () => {
         const current = await pick(family)
         const entry = await entryOf(family)
-        if (current === build) {
-          // The hub went back to what runs: a copy waiting to replace it is no longer wanted.
-          if (entry.next !== null && entry.next !== build) await save(family, { ...entry, next: null })
-          return 'held'
-        }
-        if (!(await heldOf(family)).includes(build)) return 'missing'
-        if (entry.next !== build) await save(family, { ...entry, next: build })
+        if (current !== build && !(await heldOf(family)).includes(build)) return 'missing'
+        // The hub went back to what runs: a copy waiting to replace it is no longer wanted.
+        const next = current !== build ? build : entry.next === build ? build : null
+        // The same bytes under another version are the same copy: only what it is called moves.
+        if (next !== entry.next || versionOf(family, build) !== version) await save(family, { ...entry, next, versions: { ...entry.versions, [build]: version } })
         return 'held'
       }),
-    store: (family, build, source) =>
+    version: versionOf,
+    adopt: (family, build, digest) =>
+      inTurn(async () => {
+        const held = await heldOf(family)
+        if (held.includes(build)) return
+        for (const old of held.filter((id) => !CHECKSUM.test(id))) {
+          const source = await cache.get(buildKey(family, old))
+          if (source === null || (await digest(source)) !== build) continue
+          const renamed = (id: string | null): string | null => (id === old ? build : id)
+          await cache.set(buildKey(family, build), source)
+          const entry = await entryOf(family)
+          await save(family, { proven: renamed(entry.proven), next: renamed(entry.next), versions: { ...entry.versions, [build]: versionOf(family, old) ?? old } })
+          if (running.get(family) === old) running.set(family, build)
+          await cache.remove(buildKey(family, old))
+          return
+        }
+      }).catch((e: unknown) => log.warn('plugin', 'an app copy could not be named by its checksum', { family, error: String(e) })),
+    store: (family, build, source, version = build) =>
       inTurn(async () => {
         if (!runtimeQuiesce.admit()) return false
         const done = runtimeQuiesce.begin()
@@ -161,7 +195,8 @@ export function createHeldBuilds({ cache, storage }: { readonly cache: PluginCac
           await pick(family)
           await cache.set(buildKey(family, build), source)
           dropped.delete(buildKey(family, build))
-          await save(family, { ...(await entryOf(family)), next: build })
+          const entry = await entryOf(family)
+          await save(family, { ...entry, next: build, versions: { ...entry.versions, [build]: version } })
           await prune(family)
           return true
         } catch (e) {
@@ -178,7 +213,7 @@ export function createHeldBuilds({ cache, storage }: { readonly cache: PluginCac
       inTurn(async () => {
         const entry = await entryOf(family)
         if (entry.proven === build || !(await heldOf(family)).includes(build)) return
-        await save(family, { proven: build, next: entry.next === build ? null : entry.next })
+        await save(family, { ...entry, proven: build, next: entry.next === build ? null : entry.next })
         await prune(family)
       }).catch((e: unknown) => log.warn('plugin', 'a healthy app copy could not be recorded', { family, build, error: String(e) })),
     drop: (family, build) =>
@@ -186,7 +221,7 @@ export function createHeldBuilds({ cache, storage }: { readonly cache: PluginCac
         dropped.add(buildKey(family, build))
         if (running.get(family) === build) running.delete(family)
         const entry = await entryOf(family)
-        await save(family, { proven: entry.proven === build ? null : entry.proven, next: entry.next === build ? null : entry.next })
+        await save(family, { ...entry, proven: entry.proven === build ? null : entry.proven, next: entry.next === build ? null : entry.next })
         await cache.remove(buildKey(family, build))
       }).catch((e: unknown) => log.warn('plugin', 'an app copy could not be removed', { family, build, error: String(e) })),
     refused: (family, build) => dropped.has(buildKey(family, build)),

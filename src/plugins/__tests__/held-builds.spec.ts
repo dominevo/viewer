@@ -28,12 +28,12 @@ describe('a newer copy', () => {
     await first.proved(F, '1')
 
     await first.store(F, '2', 'two')
-    expect(await first.inspect(F)).toEqual({ running: '1', next: '2' })
+    expect(await first.inspect(F)).toMatchObject({ running: '1', next: '2' })
     // Closed and opened again in the same run: still the one that ran.
     expect((await first.candidates(F))[0]).toBe('1')
 
     const second = p.start()
-    expect(await second.inspect(F)).toEqual({ running: '2', next: null })
+    expect(await second.inspect(F)).toMatchObject({ running: '2', next: null })
   })
 
   it('does not take the previous one away until its own first screen was healthy', async () => {
@@ -79,7 +79,7 @@ describe('what the phone holds', () => {
     const held = phone().start()
     expect(await held.want(F, '1')).toBe('missing')
     await held.store(F, '1', 'one')
-    expect(await held.inspect(F)).toEqual({ running: '1', next: null })
+    expect(await held.inspect(F)).toMatchObject({ running: '1', next: null })
   })
 
   it('a copy that does not open is dropped, falls back to the proven one, and is not fetched again in this run', async () => {

@@ -16,7 +16,7 @@ import { appUpdateDraft, updateVersionOf, type AppUpdateStatus } from '../app-up
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
 
 const idle: AppUpdateStatus = { isChecking: false, isDownloading: false, isUpdatePending: false, downloadProgress: undefined, checkError: null, downloadError: null }
-const held = (name: string, next: string | null): AppBuildStatus => ({ label: { key: `none.${name}`, fallback: name }, running: '0.0.1', next, phase: 'idle' })
+const held = (name: string, next: string | null): AppBuildStatus => ({ label: { key: `none.${name}`, fallback: name }, running: '0.0.1', runningVersion: '0.0.1', next, nextVersion: next, phase: 'idle' })
 const apps = (...names: readonly string[]) => readyAppUpdates(Object.fromEntries(names.map((n) => [n, held(n, '0.2.4+abcdef')])))
 const manifest = { extra: { expoClient: { version: '1.0.9' } } }
 

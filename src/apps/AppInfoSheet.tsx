@@ -20,7 +20,7 @@ import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { shown } from '../screens/settings/VersionSections.js'
 import { findApp, type AppInfo } from './app-catalog.js'
 import { useAppInfoStore } from './app-info-store.js'
-import { appCompat, appVersionRows, type AppVersionRowId, type LoadedFrom } from './app-versions.js'
+import { appCompat, appVersionRows, type AppVersionRowId, type LoadedFrom, type RunningCopy } from './app-versions.js'
 
 const NO_APPS: readonly AppInfo[] = []
 
@@ -38,8 +38,8 @@ export interface AppInfoSheetViewProps {
   readonly info: AppInfo
   readonly shellVersion: string | null
   readonly loadedFrom: LoadedFrom | null
-  /** The build that runs on this phone, when it is known. */
-  readonly running?: string | null
+  /** The copy that runs on this phone, when it is known. */
+  readonly running?: RunningCopy | null
   readonly onClose: () => void
 }
 
@@ -92,7 +92,8 @@ export function AppInfoSheet(): React.JSX.Element | null {
   const shown = useMemo(() => (info === null ? NO_APPS : [info]), [info])
   const builds = usePhoneBuilds(shown)
   if (info === null) return null
-  return <AppInfoSheetView info={info} shellVersion={Constants.expoConfig?.version ?? null} loadedFrom={loadedFrom} running={builds[info.app.id]?.running ?? null} onClose={close} />
+  const copy = builds[info.app.id]
+  return <AppInfoSheetView info={info} shellVersion={Constants.expoConfig?.version ?? null} loadedFrom={loadedFrom} running={copy === undefined || copy.running === null ? null : { version: copy.runningVersion, listed: copy.listed }} onClose={close} />
 }
 
 const styles = StyleSheet.create({

@@ -13,7 +13,8 @@ import { setTestPlatform } from '../../../testing/platform-control.js'
 import { VIEWER_WEB_MOUNT, parseAppInfos, type AppCatalog } from '../../../apps/app-catalog.js'
 import { appVersionRows } from '../../../apps/app-versions.js'
 import type { HeldBuild } from '../../../plugins/held-builds.js'
-import { useAppBuildsStore } from '../../../plugins/app-builds-store.js'
+import type { PhoneBuild } from '../../../plugins/use-phone-builds.js'
+import { useAppBuildsStore, type AppBuildPhase } from '../../../plugins/app-builds-store.js'
 import { useAppLoadMeasures } from '../../../plugins/app-load-measures.js'
 import { DEVICE_SETTINGS_DEFAULTS, useDeviceSettingsStore } from '../../../store/device-settings-store.js'
 import { DiagnosticsSection } from '../AdvancedSegment.js'
@@ -31,8 +32,8 @@ vi.mock('../../../app/ServerProvider.js', async (orig) => {
   const m = await orig<typeof import('../../../app/ServerProvider.js')>()
   return { ...m, useServer: () => ({ ...m.useServer(), server: { id: 'h', serverUrl: 'http://hub.test:8080' } as never }) }
 })
-const phone = vi.hoisted(() => ({ held: {} as Record<string, HeldBuild> }))
-vi.mock('../../../plugins/phone-builds.js', () => ({ phoneBuilds: () => ({ inspect: async (family: string) => phone.held[family] ?? { running: null, next: null } }) }))
+const phone = vi.hoisted(() => ({ held: {} as Record<string, Pick<HeldBuild, 'running' | 'next'>> }))
+vi.mock('../../../plugins/phone-builds.js', () => ({ phoneBuilds: () => ({ inspect: async (family: string) => { const { running, next } = phone.held[family] ?? { running: null, next: null }; return { running, next, runningVersion: running, nextVersion: next } } }) }))
 
 const entryOf = (id: string, entry: Record<string, unknown>): unknown => ({ addonId: `addon-${id}`, app: { id, label: { key: `none.${id}`, fallback: id }, icon: { kind: 'glyph', name: 'layers' }, entry, reach: { kind: 'hub' }, adminOnly: false, nav: [], settings: null } })
 const plugin = (id: string, version: string): unknown => entryOf(id, { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi: 1, version })
@@ -82,14 +83,15 @@ describe('the rows', () => {
 })
 
 describe('phoneAppRowModel', () => {
-  const of = (over: Partial<PhoneAppRowInput>) => phoneAppRowModel({ id: 'a', label: 'A', sub: '', onOpen: () => undefined, phone: { running: '1.0.0+aaaaaaaaaa', next: null, phase: 'idle' }, listed: '1.0.0+aaaaaaaaaa', needsAppUpdate: false, notDownloaded: 'none', ...over })
+  const copy = (running: string | null, phase: AppBuildPhase, listed = false): PhoneBuild => ({ running, runningVersion: running, next: null, nextVersion: null, phase, listed })
+  const of = (over: Partial<PhoneAppRowInput>) => phoneAppRowModel({ id: 'a', label: 'A', sub: '', onOpen: () => undefined, phone: copy('1.0.0+aaaaaaaaaa', 'idle', over.listed === undefined), listed: '1.0.0+aaaaaaaaaa', needsAppUpdate: false, notDownloaded: 'none', ...over })
   it('says where each app stands', () => {
     expect(of({}).state.kind).toBe('upToDate')
     expect(of({ listed: '1.1.0+b' })).toMatchObject({ state: { kind: 'available' }, installed: '1.0.0', available: '1.1.0' })
     expect(of({ listed: '1.1.0+b', needsAppUpdate: true }).state.kind).toBe('needsAppUpdate')
-    expect(of({ listed: '1.1.0+b', phone: { running: '1.0.0+a', next: null, phase: 'downloading' } }).state).toEqual({ kind: 'downloading', progress: null })
-    expect(of({ listed: '1.1.0+b', phone: { running: '1.0.0+a', next: null, phase: 'failed' } }).state.kind).toBe('failed')
-    expect(of({ phone: { running: null, next: null, phase: 'idle' } })).toMatchObject({ installed: 'none', state: { kind: 'none' } })
+    expect(of({ listed: '1.1.0+b', phone: copy('1.0.0+a', 'downloading') }).state).toEqual({ kind: 'downloading', progress: null })
+    expect(of({ listed: '1.1.0+b', phone: copy('1.0.0+a', 'failed') }).state.kind).toBe('failed')
+    expect(of({ phone: copy(null, 'idle') })).toMatchObject({ installed: 'none', state: { kind: 'none' } })
     expect(of({ phone: null })).toMatchObject({ installed: '—', state: { kind: 'none' } })
   })
   it('tells two builds of one version apart', () => {
@@ -101,7 +103,7 @@ describe('About this app', () => {
   it('shows the build that runs, and does not lend it the host API of another build', () => {
     const info = apps.find((a) => a.app.id === 'Calendar')
     if (info === undefined) throw new Error('no app')
-    const rows = appVersionRows({ info, shellVersion: null, hostApi: 1, loadedFrom: 'cache', running: '0.2.3+a' })
+    const rows = appVersionRows({ info, shellVersion: null, hostApi: 1, loadedFrom: 'cache', running: { version: '0.2.3+a', listed: false } })
     expect(rows.slice(0, 3)).toEqual([{ id: 'version', value: '0.2.3' }, { id: 'build', value: 'a' }, { id: 'builtFor', value: '—' }])
   })
 })
@@ -130,7 +132,7 @@ describe('App loading in Diagnostics', () => {
     mountScreen(React.createElement(DiagnosticsSection), { hub: {} })
     expect(screen.queryByTestId('app-loading')).toBeNull()
     cleanup()
-    useAppLoadMeasures.setState({ last: { Media: { bytes: 2048, readMs: 3, evalMs: 40, firstRenderMs: 120, build: '1.1.0+a', from: 'cache' } } })
+    useAppLoadMeasures.setState({ last: { Media: { bytes: 2048, readMs: 3, evalMs: 40, firstRenderMs: 120, build: '1.1.0+a', version: '1.1.0+a', from: 'cache' } } })
     mountScreen(React.createElement(DiagnosticsSection), { hub: {} })
     expect(screen.getByText('Media 1.1.0')).toBeTruthy()
     expect(screen.getByText(/read 3 ms · evaluation 40 ms · first screen 120 ms/)).toBeTruthy()

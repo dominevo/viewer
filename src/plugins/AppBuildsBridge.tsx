@@ -21,6 +21,8 @@ import { confirmBuild } from './confirm-build.js'
 import { HOST_API } from './host-registry.js'
 import { phoneBuilds } from './phone-builds.js'
 import { downloadOnce, fetchPluginText, pluginRefOf } from './plugin-loader.js'
+import { sha256Hex } from './sha256.js'
+import { verifyBuild } from './verify-build.js'
 
 /** From "the hub answered and the app is in front" to the first download. */
 export const APP_BUILDS_CHECK_DELAY_MS = 10_000
@@ -65,13 +67,16 @@ function PhoneBridge(): null {
       hostApi: HOST_API,
       alive: () => alive,
       report: useAppBuildsStore.getState().report,
-      refOf: ({ addonId, app }) => pluginRefOf({ hubId, addonId, entry: app.entry, platform: Platform.OS, serverUrl: reach.current.serverUrl ?? '', token: reach.current.token }),
-      download: (ref) => downloadOnce(ref, (uri, headers) => fetchPluginText(uri, ref.build, headers, fetch)),
-      confirm: async ({ addonId, app }, ref) => {
-        const verdict = await confirmBuild({ addonId, appId: app.id }, ref.build, () => fetchAppInfos(controller.getSystem()?.trpcClient))
-        if (verdict === 'changed') reach.current.refetch()
-        return verdict
-      },
+      refOf: ({ addonId, app, assets }) => pluginRefOf({ hubId, addonId, entry: app.entry, assets, platform: Platform.OS, serverUrl: reach.current.serverUrl ?? '', token: reach.current.token }),
+      download: (ref) => downloadOnce(ref, (uri, headers) => fetchPluginText(uri, ref, headers, fetch)),
+      digest: sha256Hex,
+      moved: () => reach.current.refetch(),
+      confirm: ({ addonId, app }, ref, source) =>
+        verifyBuild(ref, source, {
+          digest: sha256Hex,
+          canAlwaysHash: true,
+          ask: ({ build }) => confirmBuild({ addonId, appId: app.id, platform: Platform.OS }, build, () => fetchAppInfos(controller.getSystem()?.trpcClient)),
+        }),
     }
     const round = async (): Promise<void> => {
       const complete = await updateAppBuilds(apps, deps)

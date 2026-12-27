@@ -74,7 +74,8 @@ export function appRowModel(input: AppRowInput): VersionRowModel {
 }
 
 /** Two builds as a person tells them apart: by version, and with the build when the version is the same. */
-function shownBuilds(a: string, b: string | null): readonly [string, string] {
+function shownBuilds(a: string | null, b: string | null): readonly [string, string] {
+  if (a === null) return [UNKNOWN_VERSION, b === null ? UNKNOWN_VERSION : splitPluginVersion(b).version]
   const one = splitPluginVersion(a)
   if (b === null) return [one.version, UNKNOWN_VERSION]
   const two = splitPluginVersion(b)
@@ -87,7 +88,7 @@ const SHORT_BUILD = 7
 export interface PhoneAppRowInput extends Omit<AppRowInput, 'installed'> {
   /** What the phone holds; `null` until it was read. */
   readonly phone: PhoneBuild | null
-  /** The build the hub lists; `null` when the hub has not answered (the saved list says nothing about updates). */
+  /** The version the hub lists; `null` when nothing says which build it is (the saved list, a file the hub could not read). */
   readonly listed: string | null
   readonly needsAppUpdate: boolean
   /** Said in place of a version when the phone holds no copy. */
@@ -102,7 +103,7 @@ function phoneAppState({ phone, listed, needsAppUpdate }: PhoneAppRowInput): Row
   // No copy yet: the row says so in place of a version, and nothing is out of date.
   if (phone.running === null && !needsAppUpdate && phone.phase !== 'failed') return { kind: 'none' }
   if (listed === null) return { kind: 'unknown' }
-  if (phone.running === listed) return { kind: 'upToDate' }
+  if (phone.listed) return { kind: 'upToDate' }
   if (needsAppUpdate) return { kind: 'needsAppUpdate' }
   if (phone.phase === 'failed') return { kind: 'failed', reason: null }
   return { kind: 'available' }
@@ -112,7 +113,7 @@ function phoneAppState({ phone, listed, needsAppUpdate }: PhoneAppRowInput): Row
 export function phoneAppRowModel(input: PhoneAppRowInput): VersionRowModel {
   const { id, label, sub, onOpen, phone, listed, notDownloaded } = input
   const state = phoneAppState(input)
-  const newest = phone?.next ?? listed
-  const [installed, available] = phone === null ? [UNKNOWN_VERSION, UNKNOWN_VERSION] : phone.running === null ? [notDownloaded, newest === null ? UNKNOWN_VERSION : splitPluginVersion(newest).version] : shownBuilds(phone.running, newest)
+  const newest = phone !== null && phone.next !== null ? phone.nextVersion : listed
+  const [installed, available] = phone === null ? [UNKNOWN_VERSION, UNKNOWN_VERSION] : phone.running === null ? [notDownloaded, newest === null ? UNKNOWN_VERSION : splitPluginVersion(newest).version] : shownBuilds(phone.runningVersion, newest)
   return { id, label, sub, onOpen, installed, available, state, actions: state.kind === 'restart' ? ['restart'] : [] }
 }

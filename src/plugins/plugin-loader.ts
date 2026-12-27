@@ -13,6 +13,7 @@
 import type { ComponentType } from 'react'
 
 import { isRecord } from '../data/cap-query.js'
+import type { AppInfo } from '../apps/app-catalog.js'
 import { addonAssetRequest } from '../apps/app-icons.js'
 import { log } from '../lib/logger.js'
 import { HOST_API, type HostRequire } from './host-registry.js'
@@ -28,8 +29,14 @@ export interface PluginRootProps {
 export interface PluginRef {
   /** `hub|addon|asset` — what a cached bundle is a version OF; older versions of one family are evicted. */
   readonly family: string
-  /** Which build of it the hub lists ({@link buildIdOf}). */
+  /** Which build of it the hub lists ({@link listedBuildOf}). */
   readonly build: string
+  /** What the hub calls that build; a label, never compared. */
+  readonly version: string
+  /** The checksum of its bytes, from a hub that gives one. */
+  readonly sha256: string | null
+  /** `false`: the hub could not read the file, so nothing says which build it is. Never an update. */
+  readonly identified: boolean
   /** `<family>@<build>` — a new build is a new key. */
   readonly cacheKey: string
   readonly request: { readonly uri: string; readonly headers?: Record<string, string> }
@@ -47,8 +54,8 @@ export interface PluginLoadCost {
 }
 
 export type PluginLoad =
-  | { readonly status: 'ok'; readonly component: ComponentType<PluginRootProps>; readonly from: 'cache' | 'network'; readonly build: string; readonly cost: PluginLoadCost }
-  | { readonly status: 'network'; readonly message: string }
+  | { readonly status: 'ok'; readonly component: ComponentType<PluginRootProps>; readonly from: 'cache' | 'network'; readonly build: string; readonly version: string | null; readonly cost: PluginLoadCost }
+  | { readonly status: 'network'; readonly message: string; /** The hub no longer has the build that was asked: its list is out of date here. */ readonly moved?: true }
   | { readonly status: 'eval-error'; readonly message: string }
   | { readonly status: 'host-mismatch'; readonly required: number; readonly host: number }
 
@@ -56,15 +63,16 @@ export interface PluginLoaderDeps {
   readonly fetchText: (uri: string, headers?: Record<string, string>) => Promise<string>
   readonly cache: PluginCache
   readonly require: HostRequire
-  /** Asks the hub again, after a download, which build it lists ({@link BuildVerdict}). */
-  readonly confirm: (ref: PluginRef) => Promise<BuildVerdict>
+  /** After a download: is it the build that was asked ({@link BuildVerdict}, `verify-build.ts`)? */
+  readonly confirm: (ref: PluginRef, source: string) => Promise<BuildVerdict>
   /** A phone's copies; absent in a browser. */
   readonly held?: HeldBuilds
 }
 
 /**
- * The file of every build has one address, so what a download brought is the listed build only if the hub still lists
- * it AFTERWARDS: an update in between would store the new bytes under the old name. `unknown`: the hub did not say.
+ * The file of every build has one address, so what a download brought is not the listed build for sure: an update in
+ * between would store the new bytes under the old name. Its checksum tells, and with a hub that gives none, whether
+ * the build is still listed AFTERWARDS. `unknown`: nothing said it.
  */
 export type BuildVerdict = 'same' | 'changed' | 'unknown'
 
@@ -156,19 +164,19 @@ function timedEvaluate(source: string, hostRequire: HostRequire): Timed<Evaluate
 type Attempt = Extract<PluginLoad, { status: 'ok' }> | Exclude<Evaluated, { status: 'ok' }> | null
 
 /** One cached copy: `null` when it is not there. */
-async function tryCached(deps: PluginLoaderDeps, key: string, build: string): Promise<Attempt> {
+async function tryCached(deps: PluginLoaderDeps, key: string, build: string, version: string | null): Promise<Attempt> {
   const from = clock()
   const source = await cached(deps, key)
   if (source === null) return null
   const readMs = clock() - from
   const { value, ms } = timedEvaluate(source, deps.require)
-  return value.status === 'ok' ? { ...value, from: 'cache', build, cost: { bytes: source.length, readMs, evalMs: ms } } : value
+  return value.status === 'ok' ? { ...value, from: 'cache', build, version, cost: { bytes: source.length, readMs, evalMs: ms } } : value
 }
 
 /** The best copy the phone holds, or `null` when none opens. A copy that does not evaluate goes. */
 async function openHeld(ref: PluginRef, deps: PluginLoaderDeps, held: HeldBuilds): Promise<PluginLoad | null> {
   for (const build of await held.candidates(ref.family)) {
-    const result = await tryCached(deps, buildKey(ref.family, build), build)
+    const result = await tryCached(deps, buildKey(ref.family, build), build, held.version(ref.family, build))
     if (result?.status === 'ok') {
       held.opened(ref.family, build)
       return result
@@ -199,7 +207,7 @@ async function keep(ref: PluginRef, deps: PluginLoaderDeps, source: string, verd
     return
   }
   if (deps.held !== undefined) {
-    await deps.held.store(ref.family, ref.build, source)
+    await deps.held.store(ref.family, ref.build, source, ref.version)
     return
   }
   await store(deps, ref.cacheKey, source)
@@ -214,7 +222,7 @@ export async function loadPlugin(ref: PluginRef, deps: PluginLoaderDeps): Promis
   if (ref.hostApi > HOST_API) return { status: 'host-mismatch', required: ref.hostApi, host: HOST_API }
 
   if (deps.held === undefined) {
-    const result = await tryCached(deps, ref.cacheKey, ref.build)
+    const result = await tryCached(deps, ref.cacheKey, ref.build, ref.version)
     if (result !== null && result.status !== 'eval-error') return result
     if (result !== null) {
       log.warn('plugin', 'cached bundle no longer evaluates; fetching it again', { key: ref.cacheKey, error: result.message })
@@ -227,7 +235,7 @@ export async function loadPlugin(ref: PluginRef, deps: PluginLoaderDeps): Promis
   try {
     source = await downloadOnce(ref, deps.fetchText)
   } catch (e) {
-    return { status: 'network', message: messageOf(e) }
+    return { status: 'network', message: messageOf(e), ...(e instanceof BuildMovedError ? { moved: true } : {}) }
   }
   const readMs = clock() - from
   const { value: result, ms } = timedEvaluate(source, deps.require)
@@ -238,8 +246,8 @@ export async function loadPlugin(ref: PluginRef, deps: PluginLoaderDeps): Promis
   if (result.status !== 'ok') return result
   deps.held?.opened(ref.family, ref.build)
   // Behind the app's back: it opens now, and the hub is asked meanwhile.
-  void keep(ref, deps, source, deps.confirm(ref))
-  return { ...result, from: 'network', build: ref.build, cost: { bytes: source.length, readMs, evalMs: ms } }
+  void keep(ref, deps, source, deps.confirm(ref, source))
+  return { ...result, from: 'network', build: ref.build, version: ref.version, cost: { bytes: source.length, readMs, evalMs: ms } }
 }
 
 /** Drops the other versions of this bundle: a stored version is never asked for again once a newer one runs. */
@@ -255,43 +263,54 @@ async function evictOlder(deps: PluginLoaderDeps, ref: PluginRef): Promise<void>
 
 type FetchLike = (uri: string, init?: { readonly headers?: Record<string, string>; readonly cache?: 'no-store' }) => Promise<{ readonly ok: boolean; readonly status: number; text(): Promise<string> }>
 
+/** The hub's file is not the build that was asked (HTTP 409): its list has to be read again. */
+export class BuildMovedError extends Error {}
+
 /**
  * Downloads a bundle. The hub serves it at one URL per build with a day of HTTP caching, so a rebuild
  * could come back as the OLD source and be stored under the NEW version: the URL carries the version
- * and the request bypasses the HTTP cache. The version cache is ours.
+ * and the request bypasses the HTTP cache. The version cache is ours. With a checksum the URL asks for
+ * those very bytes, and the hub refuses when its file is another one.
  */
-export async function fetchPluginText(uri: string, version: string, headers: Record<string, string> | undefined, doFetch: FetchLike): Promise<string> {
-  const url = `${uri}${uri.includes('?') ? '&' : '?'}v=${encodeURIComponent(version)}`
+export async function fetchPluginText(uri: string, { version, sha256 }: Pick<PluginRef, 'version' | 'sha256'>, headers: Record<string, string> | undefined, doFetch: FetchLike): Promise<string> {
+  const url = `${uri}${uri.includes('?') ? '&' : '?'}${sha256 === null ? `v=${encodeURIComponent(version)}` : `sha256=${sha256}`}`
   const response = await doFetch(url, { cache: 'no-store', ...(headers !== undefined ? { headers } : {}) })
+  if (sha256 !== null && response.status === 409) throw new BuildMovedError('the hub has another build now') // i18n-ok: logged diagnostic, never drawn
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   return response.text()
 }
 
+type EntryFiles = { readonly native: string; readonly web: string; readonly version: string }
+
+const assetOf = (entry: EntryFiles, platform: string): string => (platform === 'web' ? entry.web : entry.native)
+
 /**
- * What identifies ONE build of an app: the only place that decides it. Today the hub gives a version and nothing else;
- * when it gives a hash of the content, that is what this returns, and equal bytes are then one copy.
+ * What identifies the build the hub lists for a platform: the only place that decides it. The checksum of its bytes
+ * where the hub gives checksums (equal bytes are then one copy, whatever the version says), the version where it gives none.
  */
-export function buildIdOf(entry: { readonly version: string }): string {
-  return entry.version
+export function listedBuildOf(entry: EntryFiles, assets: AppInfo['assets'], platform: string): Pick<PluginRef, 'build' | 'version' | 'sha256' | 'identified'> {
+  const sha256 = assets?.[assetOf(entry, platform)]?.sha256 ?? null
+  return { build: sha256 ?? entry.version, version: entry.version, sha256, identified: assets === undefined || sha256 !== null }
 }
 
 /** What to download for this platform, and under which cache key (per hub, per addon, per asset, per version). */
 export function pluginRefOf(input: {
   readonly hubId: string
   readonly addonId: string
-  readonly entry: { readonly native: string; readonly web: string; readonly version: string; readonly hostApi: number }
+  readonly entry: EntryFiles & { readonly hostApi: number }
+  readonly assets: AppInfo['assets']
   readonly platform: string
   readonly serverUrl: string
   readonly token: string | null
 }): PluginRef {
-  const { hubId, addonId, entry, platform, serverUrl, token } = input
-  const asset = platform === 'web' ? entry.web : entry.native
+  const { hubId, addonId, entry, assets, platform, serverUrl, token } = input
+  const asset = assetOf(entry, platform)
   const family = `${hubId}|${addonId}|${asset}`
-  const build = buildIdOf(entry)
+  const listed = listedBuildOf(entry, assets, platform)
   return {
     family,
-    build,
-    cacheKey: buildKey(family, build),
+    ...listed,
+    cacheKey: buildKey(family, listed.build),
     request: addonAssetRequest(platform, serverUrl, addonId, asset, token),
     hostApi: entry.hostApi,
   }

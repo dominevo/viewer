@@ -28,7 +28,7 @@ export const useAppBuildsStore = create<AppBuildsState>((set) => ({
   report: (family, status) =>
     set((s) => {
       const held = s.byFamily[family]
-      const same = held !== undefined && held.running === status.running && held.next === status.next && held.phase === status.phase && held.label.key === status.label.key && held.label.fallback === status.label.fallback
+      const same = held !== undefined && held.running === status.running && held.next === status.next && held.runningVersion === status.runningVersion && held.nextVersion === status.nextVersion && held.phase === status.phase && held.label.key === status.label.key && held.label.fallback === status.label.fallback
       return same ? s : { byFamily: { ...s.byFamily, [family]: status } }
     }),
   reset: () => set({ byFamily: {} }),
@@ -36,13 +36,13 @@ export const useAppBuildsStore = create<AppBuildsState>((set) => ({
 
 export interface ReadyAppUpdate {
   readonly label: AppLabel
-  /** The build id that opens at the next start. */
-  readonly next: string
+  /** The version of the copy that opens at the next start, when it is known. */
+  readonly version: string | null
 }
 
 /** The apps with a newer copy waiting for a restart, in a stable order. */
 export function readyAppUpdates(byFamily: AppBuildsState['byFamily']): readonly ReadyAppUpdate[] {
   return Object.values(byFamily)
-    .flatMap(({ label, next }) => (next === null ? [] : [{ label, next }]))
+    .flatMap(({ label, next, nextVersion }) => (next === null ? [] : [{ label, version: nextVersion }]))
     .sort((a, b) => a.label.fallback.localeCompare(b.label.fallback))
 }

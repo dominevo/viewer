@@ -1,14 +1,18 @@
 /** The background check of the hub's apps (planning#909): one at a time, verified, confirmed, stored beside. */
+import { createHash } from 'node:crypto'
+
 import { describe, expect, it, vi } from 'vitest'
 
-import type { AppInfo } from '../../apps/app-catalog.js'
+import { parseAppInfos, type AppInfo } from '../../apps/app-catalog.js'
 import { updateAppBuilds, type AppBuildUpdaterDeps } from '../app-build-updater.js'
 import type { AppBuildStatus } from '../app-builds-store.js'
 import { confirmBuild } from '../confirm-build.js'
 import { createHeldBuilds, type HeldBuilds } from '../held-builds.js'
 import { createMemoryPluginCache, type PluginCache } from '../plugin-cache.js'
-import { pluginRefOf } from '../plugin-loader.js'
+import { fetchPluginText, pluginRefOf } from '../plugin-loader.js'
+import { verifyBuild } from '../verify-build.js'
 
+const sha = (source: string): string => createHash('sha256').update(source).digest('hex')
 const GOOD = 'module.exports.hostApi = 1'
 const app = (id: string, version: string, hostApi = 1): AppInfo => ({
   addonId: `addon-${id}`,
@@ -25,9 +29,11 @@ function rig(over: Partial<AppBuildUpdaterDeps> = {}, held?: HeldBuilds) {
     hostApi: 5,
     alive: () => true,
     report: (f, status) => { seen[f] = status; phases.push(`${status.label.fallback}:${status.phase}`) },
-    refOf: ({ addonId, app: { entry } }) => pluginRefOf({ hubId: 'h', addonId, entry, platform: 'ios', serverUrl: 'https://hub', token: null }),
+    refOf: ({ addonId, app: { entry }, assets }) => pluginRefOf({ hubId: 'h', addonId, entry, assets, platform: 'ios', serverUrl: 'https://hub', token: null }),
     download: vi.fn(async () => GOOD),
     confirm: async () => 'same',
+    digest: async (source) => sha(source),
+    moved: vi.fn(),
     ...over,
   }
   return { cache, deps, seen, phases }
@@ -82,12 +88,20 @@ describe('a round', () => {
     let listed = app('a', '1')
     const { deps, cache } = rig({
       download: async () => { listed = app('a', '2'); return 'module.exports.build = 2' },
-      confirm: ({ addonId, app: { id } }, ref) => confirmBuild({ addonId, appId: id }, ref.build, async () => [listed]),
+      confirm: ({ addonId, app: { id } }, ref) => confirmBuild({ addonId, appId: id, platform: 'ios' }, ref.build, async () => [listed]),
     })
     expect(await updateAppBuilds([app('a', '1')], deps)).toBe(false)
     expect(await cache.keys()).toEqual([])
     await updateAppBuilds([listed], deps)
     expect(await cache.keys()).toEqual([`${family('a')}@2`])
+  })
+
+  it('stores nothing that nobody could confirm: the round is tried again later', async () => {
+    const { deps, cache, seen } = rig({ confirm: async () => 'unknown' })
+    expect(await updateAppBuilds([app('a', '1')], deps)).toBe(false)
+    expect(await cache.keys()).toEqual([])
+    expect(seen[family('a')]).toMatchObject({ next: null, phase: 'failed' })
+    expect(deps.moved).not.toHaveBeenCalled()
   })
 
   it('leaves an app built for a newer host alone: the copy held stays', async () => {
@@ -107,9 +121,81 @@ describe('a round', () => {
   })
 })
 
+describe('a hub that gives checksums', () => {
+  const NEWER = 'module.exports.hostApi = 1; module.exports.n = 2'
+  const stamped = (version: string, source: string | null): AppInfo => ({ ...app('a', version), assets: source === null ? {} : { 'n.js': { sha256: sha(source), bytes: source.length } } })
+  const verify: AppBuildUpdaterDeps['confirm'] = (_info, ref, source) => verifyBuild(ref, source, { digest: async (s) => sha(s), canAlwaysHash: true, ask: async () => 'same' })
+
+  it('keeps the copy under the checksum of its bytes, and names it by the version', async () => {
+    const { deps, cache, seen } = rig({ confirm: verify })
+    await updateAppBuilds([stamped('1', GOOD)], deps)
+    expect(await cache.keys()).toEqual([`${family('a')}@${sha(GOOD)}`])
+    expect(seen[family('a')]).toMatchObject({ runningVersion: '1', next: null })
+  })
+  it('the same bytes under another version are not an update; other bytes under the same version are', async () => {
+    const { deps, seen } = rig({ confirm: verify })
+    await updateAppBuilds([stamped('1', GOOD)], deps)
+    await updateAppBuilds([stamped('2', GOOD)], deps)
+    expect(deps.download).toHaveBeenCalledTimes(1)
+    expect(seen[family('a')]).toMatchObject({ next: null, runningVersion: '2' })
+    await updateAppBuilds([stamped('2', NEWER)], { ...deps, download: async () => NEWER })
+    expect(seen[family('a')]).toMatchObject({ next: sha(NEWER), nextVersion: '2' })
+  })
+  it('stores nothing whose bytes hash to something else, and reads the list again', async () => {
+    const { deps, cache, seen } = rig({ confirm: verify, download: async () => NEWER })
+    expect(await updateAppBuilds([stamped('1', GOOD)], deps)).toBe(false)
+    expect(await cache.keys()).toEqual([])
+    expect(deps.moved).toHaveBeenCalledTimes(1)
+    expect(seen[family('a')]?.phase).toBe('idle')
+  })
+  it('a refusal of the hub (409) keeps the copy that runs and reads the list again', async () => {
+    const { deps, seen } = rig({ confirm: verify })
+    await updateAppBuilds([stamped('1', GOOD)], deps)
+    const refused = { ...deps, download: () => fetchPluginText('https://hub/n.js', { version: '2', sha256: sha(NEWER) }, undefined, async () => ({ ok: false, status: 409, text: async () => '' })) }
+    expect(await updateAppBuilds([stamped('2', NEWER)], refused)).toBe(false)
+    expect(deps.moved).toHaveBeenCalledTimes(1)
+    expect(seen[family('a')]).toMatchObject({ running: sha(GOOD), next: null, phase: 'idle' })
+  })
+  it('a file the hub could not read is not an update', async () => {
+    const { deps, seen } = rig({ confirm: verify })
+    await updateAppBuilds([stamped('1', GOOD)], deps)
+    expect(await updateAppBuilds([stamped('2', null)], deps)).toBe(true)
+    expect(deps.download).toHaveBeenCalledTimes(1)
+    expect(seen[family('a')]).toMatchObject({ running: sha(GOOD), next: null })
+  })
+  it('a copy kept under its version takes the checksum as its name: no download, no update to announce', async () => {
+    const { deps, cache, seen } = rig({ confirm: verify })
+    await updateAppBuilds([app('a', '1')], deps)
+    await updateAppBuilds([stamped('1', GOOD)], deps)
+    expect(deps.download).toHaveBeenCalledTimes(1)
+    expect(await cache.keys()).toEqual([`${family('a')}@${sha(GOOD)}`])
+    expect(seen[family('a')]).toMatchObject({ running: sha(GOOD), next: null, runningVersion: '1' })
+  })
+  it('a phone that cannot hash stores nothing; a browser asks the hub instead', async () => {
+    const ref = pluginRefOf({ hubId: 'h', addonId: 'x', entry: { native: 'n.js', web: 'w.js', version: '1', hostApi: 1 }, assets: { 'n.js': { sha256: sha(GOOD), bytes: 1 } }, platform: 'ios', serverUrl: 'https://hub', token: null })
+    const check = { digest: async () => { throw new Error('no crypto') }, ask: async () => 'same' as const }
+    expect(await verifyBuild(ref, GOOD, { ...check, canAlwaysHash: true })).toBe('unknown')
+    expect(await verifyBuild(ref, GOOD, { ...check, canAlwaysHash: false })).toBe('same')
+  })
+  it('the file is asked by checksum, and by version from a hub that gives none', async () => {
+    const urls: string[] = []
+    const get = async (uri: string) => { urls.push(uri); return { ok: true, status: 200, text: async () => '' } }
+    await fetchPluginText('https://hub/n.js', { version: '1', sha256: sha(GOOD) }, undefined, get)
+    await fetchPluginText('https://hub/n.js', { version: '1', sha256: null }, undefined, get)
+    expect(urls).toEqual([`https://hub/n.js?sha256=${sha(GOOD)}`, 'https://hub/n.js?v=1'])
+  })
+  it('the list carries the checksums that can be read, and tells "none given" from "file not read"', () => {
+    const good = { sha256: sha(GOOD), bytes: 4 }
+    const parse = (assets?: unknown) => parseAppInfos([{ ...app('a', '1'), ...(assets === undefined ? {} : { assets }) }])?.[0]?.assets
+    expect(parse()).toBeUndefined()
+    expect(parse({})).toEqual({})
+    expect(parse({ 'n.js': good, 'w.js': { ...good, sha256: sha(GOOD).toUpperCase() }, 'x.js': { sha256: good.sha256, bytes: -1 }, 'y.js': null })).toEqual({ 'n.js': good })
+  })
+})
+
 describe('confirmBuild', () => {
   it('an app no longer listed is changed; a hub that cannot be asked is unknown', async () => {
-    expect(await confirmBuild({ addonId: 'addon-a', appId: 'a' }, '1', async () => [])).toBe('changed')
-    expect(await confirmBuild({ addonId: 'addon-a', appId: 'a' }, '1', async () => { throw new Error('down') })).toBe('unknown')
+    expect(await confirmBuild({ addonId: 'addon-a', appId: 'a', platform: 'ios' }, '1', async () => [])).toBe('changed')
+    expect(await confirmBuild({ addonId: 'addon-a', appId: 'a', platform: 'ios' }, '1', async () => { throw new Error('down') })).toBe('unknown')
   })
 })

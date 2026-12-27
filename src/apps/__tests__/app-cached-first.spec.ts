@@ -8,7 +8,10 @@
  * `useAppCatalog` over the hub stub. Faked: the wire, the connection context, the clock and the bundle. A START of the
  * app is a new mount over the same storage and the same files, with nothing left in memory.
  */
+import { createHash } from 'node:crypto'
+
 import { act, cleanup, type RenderResult } from '@testing-library/react'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import React from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -41,6 +44,7 @@ vi.mock('../../plugins/host-modules.js', async () => {
   const react = await import('react')
   return { hostRequire: () => (name: string) => (name === 'react' ? react : null) }
 })
+vi.mock('../../plugins/sha256.js', () => ({ sha256Hex: async (text: string) => createHash('sha256').update(text).digest('hex') }))
 const phone = vi.hoisted(() => ({ held: null as HeldBuilds | null, files: null as PluginCache | null }))
 vi.mock('../../plugins/plugin-cache.js', async (orig) => ({ ...(await orig<typeof import('../../plugins/plugin-cache.js')>()), pluginCache: () => phone.files }))
 vi.mock('../../plugins/phone-builds.js', () => ({ phoneBuilds: () => phone.held }))
@@ -50,9 +54,11 @@ const bundle = (version: string): string => `
   module.exports = { hostApi: 1, default: function Root() { return React.createElement('div', { 'data-testid': 'plugin-root', 'data-version': '${version}' }) } };
 `
 const FAMILY = 'hub-a|addon-p1|n.js'
-const hub = { version: '1', listed: true, serve: (v: string): string => bundle(v), fetches: 0 }
+const sha = (source: string): string => createHash('sha256').update(source).digest('hex')
+const hub = { version: '1', stamp: null as string | null, listed: true, serve: (v: string): string => bundle(v), fetches: 0 }
 const app = (): Record<string, unknown> => ({
   addonId: 'addon-p1',
+  ...(hub.stamp === null ? {} : { assets: hub.stamp === '' ? {} : { 'n.js': { sha256: hub.stamp, bytes: 1 }, 'w.js': { sha256: hub.stamp, bytes: 1 } } }),
   app: { id: 'p1', label: { key: 'apps.p1', fallback: 'p1' }, icon: { kind: 'glyph', name: 'layers' }, entry: { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi: 1, version: hub.version }, reach: { kind: 'hub' }, adminOnly: false, nav: [], settings: null },
 })
 const HUB = { 'auth.me': () => ({ id: 'u1', username: 'user', isAdmin: true }), 'apps.listApps': () => (hub.listed ? [app()] : []) }
@@ -69,7 +75,9 @@ async function pass(ms: number): Promise<void> {
 }
 
 const bump = { run: (): void => undefined }
+const client: { current: QueryClient | null } = { current: null }
 function Tree(): React.ReactElement {
+  client.current = useQueryClient()
   const [, setN] = React.useState(0)
   bump.run = () => setN((n) => n + 1)
   return React.createElement(React.Fragment, null, React.createElement(AppHost), React.createElement(AppFrames), React.createElement(AppBuildsBridge))
@@ -101,12 +109,14 @@ beforeEach(async () => {
   await AsyncStorage.clear()
   cache = createMemoryPluginCache()
   index = null
-  Object.assign(hub, { version: '1', listed: true, serve: bundle, fetches: 0 })
+  Object.assign(hub, { version: '1', stamp: null, listed: true, serve: bundle, fetches: 0 })
   session.token = tokenOf('u1')
   resetStubConnection()
   setTestPlatform('ios')
-  vi.stubGlobal('fetch', async () => {
+  vi.stubGlobal('fetch', async (url: string) => {
     hub.fetches += 1
+    const asked = new URL(url).searchParams.get('sha256')
+    if (asked !== null && asked !== sha(hub.serve(hub.version))) return { ok: false, status: 409, text: async () => '' }
     return { ok: true, status: 200, text: async () => hub.serve(hub.version) }
   })
 })
@@ -181,7 +191,7 @@ describe('a newer build on the hub', () => {
     await pass(2_000)
     expect(hub.fetches).toBe(1)
     expect(view.getByTestId('plugin-root')).toBe(root)
-    expect(readyAppUpdates(useAppBuildsStore.getState().byFamily).map((u) => u.next)).toEqual(['2'])
+    expect(readyAppUpdates(useAppBuildsStore.getState().byFamily).map((u) => u.version)).toEqual(['2'])
     // Closed and opened again in the same run: still the copy that ran.
     act(() => useAppStore.getState().open({ appId: null }))
     await pass(200)
@@ -213,6 +223,35 @@ describe('a newer build on the hub', () => {
     expect([...(await cache.keys())].sort()).toEqual([`${FAMILY}@1`, `${FAMILY}@2`])
     await pass(1_500)
     expect(await cache.keys()).toEqual([`${FAMILY}@2`])
+  })
+})
+
+describe('a hub that gives checksums', () => {
+  it('a list out of date is read again and the app opens (first opening, no copy)', async () => {
+    hub.stamp = sha(bundle('0'))
+    let answers = 0
+    const view = await start({ ...HUB, 'apps.listApps': () => { answers += 1; if (answers > 1) hub.stamp = sha(bundle('1')); return [app()] } })
+    await pass(1_000)
+    expect(shown(view)).toBe('1')
+    expect(await cache.keys()).toEqual([`${FAMILY}@${sha(bundle('1'))}`])
+  })
+  it('a browser keeps the app while the hub cannot read its file, and loads other bytes under the same version', async () => {
+    setTestPlatform('web')
+    hub.stamp = sha(bundle('1'))
+    const view = await start()
+    const root = view.getByTestId('plugin-root')
+    const list = async (): Promise<void> => {
+      act(() => bump.run())
+      await act(async () => { await client.current?.invalidateQueries({ queryKey: ['v2', 'apps'] }) })
+      await pass(200)
+    }
+    hub.stamp = ''
+    await list()
+    expect(view.getByTestId('plugin-root')).toBe(root)
+    hub.serve = () => bundle('other')
+    hub.stamp = sha(bundle('other'))
+    await list()
+    expect(shown(view)).toBe('other')
   })
 })
 

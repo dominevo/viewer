@@ -53,10 +53,19 @@ export type AppDeclaration = Omit<WireAppDeclaration, 'icon' | 'takesSharedSearc
   /** The landing target kinds the app parses (planning#1441). Absent: none declared. */
   readonly acceptsTargets?: readonly string[]
 }
+/** What the hub says of one file it serves. */
+export interface AppAsset {
+  /** 64 lowercase hex digits. */
+  readonly sha256: string
+  readonly bytes: number
+}
+
 export interface AppInfo {
   readonly addonId: string
   /** The version of the addon that ships the app; absent when the hub predates the field. */
   readonly addonVersion?: string
+  /** The app's files by asset path. Absent: a hub that gives no checksums. A path missing from it: a file the hub could not read. */
+  readonly assets?: Readonly<Record<string, AppAsset>>
   readonly app: AppDeclaration
 }
 
@@ -218,6 +227,21 @@ function parseDeclaration(raw: unknown): AppDeclaration | null {
   }
 }
 
+const SHA256_HEX = /^[0-9a-f]{64}$/
+
+/** A file whose checksum cannot be read is left out, which is how the hub itself says it could not read it. */
+function parseAssets(raw: unknown): AppInfo['assets'] {
+  if (!isRecord(raw)) return undefined
+  return Object.fromEntries(
+    Object.entries(raw).flatMap(([path, asset]): [string, AppAsset][] => {
+      if (!isRecord(asset)) return []
+      const { sha256, bytes } = asset
+      if (typeof sha256 !== 'string' || !SHA256_HEX.test(sha256) || typeof bytes !== 'number' || !Number.isInteger(bytes) || bytes < 0) return []
+      return [[path, { sha256, bytes }]]
+    }),
+  )
+}
+
 /** The list as the hub sent it, field by field; `null` when it is not a list at all. */
 export function parseAppInfos(raw: unknown): readonly AppInfo[] | null {
   if (!Array.isArray(raw)) return null
@@ -227,7 +251,8 @@ export function parseAppInfos(raw: unknown): readonly AppInfo[] | null {
     const addonId = str(entry.addonId)
     const app = parseDeclaration(entry.app)
     const addonVersion = str(entry.addonVersion)
-    if (addonId !== null && app !== null) infos.push({ addonId, ...(addonVersion !== null && addonVersion !== '' ? { addonVersion } : {}), app })
+    const assets = parseAssets(entry.assets)
+    if (addonId !== null && app !== null) infos.push({ addonId, ...(addonVersion !== null && addonVersion !== '' ? { addonVersion } : {}), ...(assets !== undefined ? { assets } : {}), app })
   }
   return infos
 }
