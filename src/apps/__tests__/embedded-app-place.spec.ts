@@ -240,6 +240,30 @@ describe('in an iframe on the hub origin', () => {
     say('ready', '/')
     expect(navigated()).toEqual(['/history'])
   })
+
+  it('a link that comes while the page is starting wins over the remembered one, though the page says ready twice', async () => {
+    await wasOn('/devices/7')
+    const view = await open()
+    act(() => useAppStore.getState().open({ appId: 'admin' }, '/devices'))
+    say('ready', '/devices/7')
+    say('path', '/devices/7')
+    say('ready', '/devices/7')
+    expect(navigated()).toEqual(['/devices', '/devices'])
+    say('path', '/devices')
+    view.unmount()
+    await open()
+    expect(env.frame?.uri).toContain('/devices')
+    expect(env.frame?.uri).not.toContain('/devices/7')
+  })
+
+  it('and one that comes between the two', async () => {
+    await wasOn('/devices/7')
+    await open()
+    say('ready', '/devices/7')
+    act(() => useAppStore.getState().open({ appId: 'admin' }, '/devices'))
+    say('ready', '/devices/7')
+    expect(navigated()).toEqual(['/devices', '/devices'])
+  })
 })
 
 describe('in the desktop view, which reports no path', () => {

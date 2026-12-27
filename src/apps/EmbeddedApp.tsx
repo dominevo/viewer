@@ -93,7 +93,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
   const [note, setNote] = useState<string | null>(null)
   const appId = info.app.id
   const generation = useRef(0)
-  const readyNavigator = useRef(createReadyNavigator()).current
+  const [readyNavigator] = useState(createReadyNavigator)
   const places = usePlaceSession()
   const mount = entry?.path ?? '/'
   const place = useMemo(() => createFramePlace(places?.frame(appId) ?? null, mount), [places, appId, mount])
@@ -221,6 +221,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
           break
         }
         case 'path':
+          readyNavigator.moved(event.path)
           // The page announces its current path right after `ready`; only a different one is a move.
           if (store.framePath !== null && event.path !== store.framePath) frameController.markNavigated()
           place.report(event.path)
@@ -249,9 +250,10 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
       return
     }
     place.sentTo(store.entryPath)
+    readyNavigator.linkSent(store.entryPath)
     bridgeChannel.send(navigateMessage(store.entryPath))
     store.clearEntryPath()
-  }, [launchSeq, planKind, place])
+  }, [launchSeq, planKind, place, readyNavigator])
 
   // The shell frame draws the strip above this app; what only this host knows goes to it.
   usePublishWebStrip({
