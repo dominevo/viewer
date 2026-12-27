@@ -90,6 +90,8 @@ private struct CountCrownPage: View {
         focused = true
       }
       .onChange(of: turned) { _, value in
+        let held = review.crown(at: value)
+        guard held == value else { return turned = held }
         let index = Int(value.rounded())
         if index != review.numberIndex { actions.turn(index) }
       }

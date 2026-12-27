@@ -130,8 +130,8 @@ public struct WatchReview: Equatable {
     next.stage = .ready(ReviewState(review: set))
     // The hub kept no picture for this count: none is awaited.
     if set.frame == nil { next.picture = .shown }
-    // Answered before: what is left are the objects.
-    if set.count?.answered != nil, !set.boxes.isEmpty { return next.goingToObjects() }
+    // Answered before: what is left are the objects, or its answer to read when none waits.
+    if set.count?.answered != nil, next.nextBox != nil { return next.goingToObjects() }
     return next
   }
 
@@ -396,6 +396,9 @@ public struct WatchReview: Equatable {
     next.trouble = nil
     return next
   }
+
+  /// Where the crown belongs once it was turned to `value`: a number on its way does not move, so the crown goes back to it.
+  public func crown(at value: Double) -> Double { isSending ? Double(numberIndex) : value }
 
   public var numberText: String { count.flatMap { $0.choices.indices.contains(numberIndex) ? $0.choices[numberIndex].text : nil } ?? "" }
 

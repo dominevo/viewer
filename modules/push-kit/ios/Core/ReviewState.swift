@@ -77,6 +77,8 @@ public struct ReviewState: Equatable {
   public private(set) var notSent = false
   /// Set by the send that found it out.
   public private(set) var ended: ReviewEnd?
+  /// The hub's own words for that end, when it sent some.
+  private(set) var endText: String?
   public private(set) var results: [String: ReviewBoxResult] = [:]
   /// Every answer of the last send stands at the hub: saved now, or by an earlier send whose reply was lost. One that
   /// somebody else answered otherwise was not saved, and says so before anything closes.
@@ -293,7 +295,10 @@ public struct ReviewState: Equatable {
       }
       if countInFlight != nil {
         next.countProgress = countProgress.receiving(count)
-        if case .refused(reason: "expired", _)? = count { next.ended = .expired }
+        if case .refused(reason: "expired", let text)? = count {
+          next.ended = .expired
+          next.endText = text
+        }
       }
       next.fullySaved =
         !(inFlight.isEmpty && countInFlight == nil) && inFlight.allSatisfy(next.stands) && (countInFlight == nil || next.countStanding()?.isOwn == true)

@@ -15,17 +15,18 @@ final class WatchReviewCountTests: XCTestCase {
       choices: ids.map { ReviewCount.Choice(id: $0, text: $0, isCounted: $0 == (counted >= 6 ? "6+" : String(counted))) }, answered: answered)
   }
 
-  private func box(_ id: String) -> ReviewBox {
+  private func box(_ id: String, answered: Bool = false) -> ReviewBox {
     ReviewBox(
       id: id, className: "vehicle", score: 0.87, bbox: ReviewBBox(x: 0.1, y: 0.1, w: 0.2, h: 0.3),
-      answers: [ReviewAnswerOption(id: "correct", text: "Correct"), ReviewAnswerOption(id: "wrong", text: "Nothing there")])
+      answers: [ReviewAnswerOption(id: "correct", text: "Correct"), ReviewAnswerOption(id: "wrong", text: "Nothing there")],
+      answered: answered ? ReviewAnswered(answerID: "correct", text: "Correct") : nil)
   }
 
-  private func opened(_ count: ReviewCount, boxes: [String] = ["b1", "b2"], frame: Bool = true) -> WatchReview {
+  private func opened(_ count: ReviewCount, boxes: [String] = ["b1", "b2"], settled: Set<String> = [], frame: Bool = true) -> WatchReview {
     WatchReview().ready(
       ReviewSet(
         deviceID: 7, frame: frame ? ReviewFrame(path: "\(reference)/frame", width: 1600, height: 900) : nil, subjectBoxID: boxes.first,
-        boxes: boxes.map(box), zones: [], count: count))
+        boxes: boxes.map { box($0, answered: settled.contains($0)) }, zones: [], count: count))
   }
 
   private func reply(_ count: String) -> WatchReview.Reply { .response(status: 200, body: Data(#"{"results":[],"count":\#(count)}"#.utf8)) }
@@ -120,6 +121,29 @@ final class WatchReviewCountTests: XCTestCase {
     XCTAssertEqual(opened(count(answered: answered)).screen, .question)
     XCTAssertEqual(opened(count(answered: answered)).box?.id, "b1")
     XCTAssertEqual(opened(count(0, answered: answered), boxes: [], frame: false).screen, .counted(saved: true))
+  }
+
+  /// Everything was answered on another device: there is no object to open, so what stands is shown.
+  func testAReviewWithNothingLeftShowsTheCountThatStands() {
+    let answered = ReviewCountAnswered(right: false, text: "Reported: there were 3")
+    let all = opened(count(answered: answered), settled: ["b1", "b2"]).pictureShown()
+    XCTAssertEqual(all.screen, .counted(saved: true))
+    XCTAssertNil(all.nextBox)
+    XCTAssertEqual(WatchReviewText.countDone(all, preferredLanguages: italian).title, "Reported: there were 3")
+    let one = opened(count(answered: answered), settled: ["b1"])
+    XCTAssertEqual(one.screen, .question)
+    XCTAssertEqual(one.box?.id, "b2")
+  }
+
+  /// The crown keeps turning under the finger while a send runs: its own value goes back to the number on its way.
+  func testTheCrownStaysOnTheNumberWhileASendRuns() throws {
+    let asked = opened(count()).pictureShown().disputingCount().turning(to: 3)
+    XCTAssertEqual(asked.crown(at: 3.4), 3.4, "between two detents it moves freely")
+    XCTAssertEqual(asked.crown(at: 5), 5)
+    let sent = try XCTUnwrap(asked.reportingCount()).review
+    XCTAssertEqual(sent.crown(at: 5), 3)
+    let failed = sent.finishing(.unreachable)
+    XCTAssertEqual(failed.turning(to: Int(failed.crown(at: sent.crown(at: 5) + 1))).numberText, "4", "the next detent is the next number")
   }
 
   func testTheWordsAreShortAndNoneSaysTheZoneChanges() throws {

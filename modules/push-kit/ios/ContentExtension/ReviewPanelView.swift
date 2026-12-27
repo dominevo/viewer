@@ -112,7 +112,7 @@ final class ReviewPanelView: UIView {
         if !chips.isEmpty { blocks.append(.chips(chips)) }
       }
     }
-    if let end = state.ended { blocks.append(.line(note(ReviewText.ended(end)))) }
+    if let end = state.endNote() { blocks.append(.line(note(end))) }
     if state.notSent { blocks.append(.line(note(ReviewText.text(.notSent)))) }
     if let action = state.sendAction { blocks.append(.line(sendButton(action, enabled: state.canSend, quiet: state.sendIsQuiet))) }
     return blocks

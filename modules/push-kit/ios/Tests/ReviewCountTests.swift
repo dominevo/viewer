@@ -272,6 +272,37 @@ final class ReviewCountTests: XCTestCase {
     XCTAssertNil(expired.sendAction)
   }
 
+  func testAnExpiredCountIsSaidInOneLine() throws {
+    let begun = try XCTUnwrap(Fix.state().confirmingCount())
+    func lines(_ count: String) -> [String] {
+      let state = begun.state.finishing(Fix.outcome(#"{"results":[],"count":\#(count)}"#))
+      return [state.countNote(preferredLanguages: italian), state.endNote(preferredLanguages: italian)].compactMap { $0 }
+    }
+    XCTAssertEqual(lines(#"{"status":"refused","reason":"expired","text":"Gone"}"#), ["Gone"], "the hub's own words")
+    let own = ReviewText.ended(.expired, preferredLanguages: italian)
+    XCTAssertEqual(lines(#"{"status":"refused","reason":"expired"}"#), [own])
+    XCTAssertEqual(begun.state.finishing(.unavailable).endNote(preferredLanguages: italian), own)
+  }
+
+  // MARK: what VoiceOver hears
+
+  func testWhatCameBackForTheCountIsAnnouncedSavedOrNot() throws {
+    let asked = try Fix.state().disputingCount().choosingNumber("3")
+    let sent = try XCTUnwrap(asked.beginningSend()).state
+    XCTAssertNil(sent.announcement(after: asked))
+    XCTAssertEqual(sent.finishing(Fix.outcome(Fix.saved)).announcement(after: sent), "Reported: there were 3. The picture goes to the Library.")
+    let failed = sent.finishing(.notSent)
+    XCTAssertEqual(failed.announcement(after: sent, preferredLanguages: italian), ReviewText.count(.notSent, preferredLanguages: italian))
+    XCTAssertNil(failed.disputingCount().announcement(after: failed), "only what came back is announced")
+    let again = try XCTUnwrap(failed.beginningSend()).state
+    XCTAssertNotNil(again.finishing(.notSent).announcement(after: again), "the same failure again is said again")
+    let refused = sent.finishing(Fix.outcome(#"{"results":[],"count":{"status":"refused","reason":"frame","text":"Try again"}}"#))
+    XCTAssertEqual(refused.announcement(after: sent), "Try again")
+    let gone = sent.finishing(Fix.outcome(#"{"results":[],"count":{"status":"refused","reason":"expired","text":"Gone"}}"#))
+    XCTAssertEqual(gone.announcement(after: sent), "Gone")
+    XCTAssertEqual(sent.finishing(.credentialRefused).announcement(after: sent), ReviewText.ended(.credentialRefused))
+  }
+
   func testAReplyThatSaysNothingOfTheCountIsNotASave() throws {
     let done = try XCTUnwrap(Fix.state().confirmingCount()).state.finishing(Fix.outcome(#"{"results":[]}"#))
     XCTAssertNil(done.countStanding())
@@ -300,7 +331,13 @@ final class ReviewCountDrawingTests: XCTestCase {
     XCTAssertEqual(ReviewPanelLayout.numberColumns(widest: 60, width: 360), 4)
   }
 
-  func testTheControllerShowsTheNotificationsOwnPictureWhenTheCountHasNone() throws {
+  func testOnlyACountWithoutAFrameTakesTheNotificationsOwnPicture() throws {
+    XCTAssertTrue(try ReviewCountFixtures.state(ReviewCountFixtures.freed).takesStandIn)
+    XCTAssertFalse(try ReviewCountFixtures.state().takesStandIn)
+  }
+
+  /// The controller is UIKit, which this package does not build: its call alone is read from the source.
+  func testTheControllerHandsThatPictureOver() throws {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     let code = try String(contentsOf: root.appendingPathComponent("ContentExtension/NotificationViewController.swift"), encoding: .utf8)
     XCTAssertTrue(code.contains("review?.standIn("))

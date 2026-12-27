@@ -159,7 +159,9 @@ struct ReviewCountProgress: Equatable {
     case nil: return ReviewCountProgress(draft: draft, trouble: .retry(text: nil))
     case .refused(let reason, let text)?:
       switch reason {
-      case "no-count"?, "expired"?: return ReviewCountProgress(trouble: .closed(text: text))
+      case "no-count"?: return ReviewCountProgress(trouble: .closed(text: text))
+      // The whole review ended, which says so itself (`ReviewState.endNote`).
+      case "expired"?: return ReviewCountProgress(draft: draft)
       // The number cannot be taken as it is: it is asked again.
       case "counted-number"?: return ReviewCountProgress(draft: .wrong(number: nil), trouble: .retry(text: text))
       default: return ReviewCountProgress(draft: draft, trouble: .retry(text: text))
@@ -211,6 +213,24 @@ extension ReviewState {
     case .closed(let text)?: return text ?? ReviewText.text(.refused, preferredLanguages: preferredLanguages)
     case nil: return nil
     }
+  }
+
+  /// Why nothing can be sent any more, in the hub's words when it sent some.
+  public func endNote(preferredLanguages: [String] = Locale.preferredLanguages) -> String? {
+    if let endText { return endText }
+    return ended.map { ReviewText.ended($0, preferredLanguages: preferredLanguages) }
+  }
+
+  /// The hub kept no frame for this count: the notification's own picture stands in.
+  public var takesStandIn: Bool { review.frame == nil }
+
+  /// What VoiceOver says when a send of the count came back: the answer that stands, or why it is not saved. nil otherwise.
+  public func announcement(after previous: ReviewState?, preferredLanguages: [String] = Locale.preferredLanguages) -> String? {
+    if let standing = countStanding(preferredLanguages: preferredLanguages), standing != previous?.countStanding(preferredLanguages: preferredLanguages) {
+      return [standing.title, standing.note].compactMap { $0 }.joined(separator: ". ")
+    }
+    guard previous?.sending == true, !sending, sentCount else { return nil }
+    return endNote(preferredLanguages: preferredLanguages) ?? countNote(preferredLanguages: preferredLanguages)
   }
 
   /// Confirming the objects as they are is not what the panel asks first: its button is neutral beside the question.

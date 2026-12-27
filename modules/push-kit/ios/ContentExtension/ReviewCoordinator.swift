@@ -52,7 +52,6 @@ final class ReviewCoordinator {
     generation.advance()
     self.phase = phase
     state = nil
-    isFrameless = false
     panel.render(nil)
     path = nil
     credentials = nil
@@ -91,14 +90,13 @@ final class ReviewCoordinator {
   }
 
   /// The hub kept no frame for this count: the notification's own picture stays in the pane (`standIn`).
-  private(set) var isFrameless = false
+  var isFrameless: Bool { state?.takesStandIn == true }
 
   func standIn(_ picture: UIImage) { canvas.standIn(picture) }
 
   private func open(_ set: ReviewSet, image: UIImage?) {
     let initial = ReviewState(review: set)
     state = initial
-    isFrameless = set.frame == nil
     canvas.show(image: image, state: initial)
     panel.render(initial)
     log.info("review ready", ["boxes": set.boxes.count, "zones": set.zones.count, "count": set.count != nil, "frame": set.frame != nil])
@@ -156,17 +154,14 @@ final class ReviewCoordinator {
   private func set(_ next: ReviewState) {
     let moved = next.selectedBoxID != state?.selectedBoxID || next.asksNumber != state?.asksNumber || next.asksCount != state?.asksCount
       || next.showsObjects != state?.showsObjects
-    let standing = next.countStanding()
-    let answered = standing != nil && standing != state?.countStanding()
+    let announcement = next.announcement(after: state)
     state = next
     canvas.update(next)
     panel.render(next)
     if moved { onObjectChange?() }
     onChange?()
-    // The question gave way to what the hub answered.
-    if answered, let standing {
-      UIAccessibility.post(notification: .announcement, argument: [standing.title, standing.note].compactMap { $0 }.joined(separator: ". "))
-    }
+    // Saved or not, what came back for the count is said.
+    if let announcement { UIAccessibility.post(notification: .announcement, argument: announcement) }
   }
 
   /// One request at a time: `begin` gives nothing while one runs, so a double tap never sends twice.

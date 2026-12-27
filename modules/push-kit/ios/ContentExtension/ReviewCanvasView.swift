@@ -57,7 +57,7 @@ final class ReviewCanvasView: UIView {
 
   /// The notification's own picture, for a count that has no frame. Nothing is drawn on it.
   func standIn(_ picture: UIImage) {
-    guard state != nil, state?.review.frame == nil else { return }
+    guard state?.takesStandIn == true else { return }
     image = picture
     setNeedsDisplay()
   }
