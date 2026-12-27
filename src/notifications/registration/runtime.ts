@@ -4,6 +4,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import Constants from 'expo-constants'
+import { Platform } from 'react-native'
 import { create } from 'zustand'
 import { ServerStore, secretKeySafe } from '../../connection/server-store.js'
 import { secureKvStore } from '../../app/kv-secure-storage.js'
@@ -109,6 +110,8 @@ export async function registeredSlotHubKey(hubKey: string): Promise<string | nul
  * previous person's. Both go; the next registration pass stores the new person's.
  */
 export async function forgetWidgetAnswers(hubKey: string): Promise<void> {
+  // A browser has no native widgets, and a sign-in there must not wait for the module to load.
+  if (Platform.OS === 'web') return
   if (!(await lazyPushKitSink().isAvailable())) return
   const slot = await registeredSlotHubKey(hubKey)
   // First, so a pass still running for the previous person does not store his credential after the purge.
