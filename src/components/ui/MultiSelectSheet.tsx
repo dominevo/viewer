@@ -5,7 +5,7 @@
  * each label; a search or grouping is `PickerSheet`'s job, not this one's.
  */
 import React, { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { hapticTap } from '../../lib/haptics.js'
@@ -54,7 +54,7 @@ function OpenMultiSelect({ title, options, selected, onDone, onClose, testID }: 
       sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated, paddingBottom: insets.bottom + SPACING.xl }]}
     >
       <SheetHeader title={title} onClose={onClose} />
-      <View>
+      <ScrollView>
         {options.map((option, index) => {
           const on = staged.includes(option.id)
           return (
@@ -77,7 +77,7 @@ function OpenMultiSelect({ title, options, selected, onDone, onClose, testID }: 
             </Pressable>
           )
         })}
-      </View>
+      </ScrollView>
       <Button label={t('v2.common.done')} onPress={() => onDone(staged)} />
     </SheetModal>
   )
