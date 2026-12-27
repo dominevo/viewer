@@ -42,6 +42,15 @@ describe('the file cache', () => {
     expect(await cache.keys()).toEqual([KEY])
     expect(await FileSystem.readDirectoryAsync(DIR)).toEqual([name])
   })
+  it('a copy takes another name without being written again', async () => {
+    const cache = createFilePluginCache(ROOT)
+    await cache.set(KEY, 'one')
+    const write = vi.spyOn(FileSystem, 'writeAsStringAsync')
+    await cache.move(KEY, 'hub|addon|app:n@1')
+    expect(write).not.toHaveBeenCalled()
+    expect(await cache.keys()).toEqual(['hub|addon|app:n@1'])
+    expect(await cache.get('hub|addon|app:n@1')).toBe('one')
+  })
   it('a write that fails leaves nothing behind, and the caller knows', async () => {
     vi.spyOn(FileSystem, 'moveAsync').mockRejectedValue(new Error('no space'))
     const cache = createFilePluginCache(ROOT)

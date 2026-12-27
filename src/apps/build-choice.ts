@@ -14,7 +14,7 @@
  */
 import { listedBuildOf } from '../plugins/plugin-ref.js'
 import type { UpdateTrack } from '../app/update-track.js'
-import { compareVersions } from '../app/native-release.js'
+import { compareBuildVersions } from '../plugins/build-version.js'
 import type { AppCatalog, AppInfo, PluginBuildFiles, RnPluginEntry, UnfitBuild } from './app-catalog.js'
 
 export interface OfferOptions {
@@ -40,21 +40,6 @@ function unfit({ version, hostApi, nativeModules = [] }: PluginBuildFiles, optio
   return hostApi > options.hostApi || missing.length > 0 ? { version, hostApi, missing } : null
 }
 
-/** `0.3.0-beta.2+hash` → `['0.3.0', 'beta.2']`. */
-function versionParts(raw: string): readonly [string, string | null] {
-  const plain = raw.split('+', 1)[0] ?? raw
-  const dash = plain.indexOf('-')
-  return dash < 0 ? [plain, null] : [plain.slice(0, dash), plain.slice(dash + 1)]
-}
-
-/** The stable build came after the beta: a higher version, or the release the beta was made for. */
-function overtook(stable: PluginBuildFiles, beta: PluginBuildFiles): boolean {
-  const [stableCore, stablePre] = versionParts(stable.version)
-  const [betaCore, betaPre] = versionParts(beta.version)
-  const order = compareVersions(stableCore, betaCore)
-  return order > 0 || (order === 0 && stablePre === null && betaPre !== null)
-}
-
 /** The builds this install may follow, best first. */
 function candidates({ assets }: AppInfo, entry: RnPluginEntry, { beta: wantsBeta, platform }: OfferOptions): readonly Candidate[] {
   const stable: Candidate | null = entry.betaOnly === true ? null : { files: filesOf(entry), track: 'stable' }
@@ -63,7 +48,8 @@ function candidates({ assets }: AppInfo, entry: RnPluginEntry, { beta: wantsBeta
   const [a, b] = [listedBuildOf(stable.files, assets, platform), listedBuildOf(beta.files, assets, platform)]
   // Promoted: the same bytes under two names are the stable build.
   if (a.sha256 !== null && a.sha256 === b.sha256) return [stable]
-  return overtook(stable.files, beta.files) ? [stable, beta] : [beta, stable]
+  // The stable build came after the beta: a higher version, or the release the beta was made for.
+  return compareBuildVersions(stable.files.version, beta.files.version) > 0 ? [stable, beta] : [beta, stable]
 }
 
 function offer(info: AppInfo, options: OfferOptions): readonly AppInfo[] {

@@ -237,6 +237,31 @@ describe('a beta that does not work', () => {
   })
 })
 
+describe('a build refused when it was evaluated', () => {
+  it('is not asked for again at later starts, until the hub lists other bytes', async () => {
+    turnBeta(true)
+    const bad = (): void => {
+      serve('0.2.3', '0.3.0')
+      hub.files['b.js'] = 'throw new Error("bad beta")'
+    }
+    bad()
+    await start()
+    await pass(APP_HEALTHY_AFTER_MS + 100)
+    hub.asked = []
+    for (let run = 0; run < 2; run += 1) {
+      expect(shown(await start())).toBe('0.2.3')
+      await round()
+      expect(ready()).toEqual([])
+    }
+    expect(hub.asked).toEqual([])
+    serve('0.2.3', '0.3.0')
+    await listAgain()
+    await round()
+    expect(hub.asked).toEqual(['b.js'])
+    expect(ready()).toEqual([['0.3.0', true]])
+  })
+})
+
 describe('at a cold start', () => {
   it('no build is fetched before the settings of the phone are read', async () => {
     serve('0.2.3', '0.3.0')

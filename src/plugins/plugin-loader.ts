@@ -142,13 +142,18 @@ function timedEvaluate(source: string, hostRequire: HostRequire): Timed<Evaluate
 type Attempt = Extract<PluginLoad, { status: 'ok' }> | Exclude<Evaluated, { status: 'ok' }> | null
 
 /** One cached copy: `null` when it is not there. */
-async function tryCached(deps: PluginLoaderDeps, key: string, build: string, version: string | null): Promise<Attempt> {
+async function tryCached(deps: PluginLoaderDeps, read: () => Promise<string | null>, build: string, version: string | null): Promise<Attempt> {
   const from = clock()
-  const source = await cached(deps, key)
+  const source = await read()
   if (source === null) return null
   const readMs = clock() - from
   const { value, ms } = timedEvaluate(source, deps.require)
   return value.status === 'ok' ? { ...value, from: 'cache', build, version, cost: { bytes: source.length, readMs, evalMs: ms } } : value
+}
+
+/** Whether these are the very bytes the hub lists: one cut short, or damaged on the phone, says nothing about the build. */
+async function isListed(ref: PluginRef, deps: PluginLoaderDeps, source: string | null): Promise<boolean> {
+  return ref.sha256 !== null && source !== null && (await deps.confirm(ref, source).catch((): BuildVerdict => 'unknown')) === 'same'
 }
 
 /** The first of these copies that opens, or `null`. A copy that does not evaluate goes. */
@@ -156,7 +161,7 @@ async function openHeld(ref: PluginRef, deps: PluginLoaderDeps, held: HeldBuilds
   for (const build of builds) {
     // On disk before the copy runs: one that takes the process with it can only be known by what it left (`held-builds.ts`).
     const ticket = await held.opening(ref.family, build)
-    const result = await tryCached(deps, buildKey(ref.family, build), build, held.version(ref.family, build))
+    const result = await tryCached(deps, () => held.read(ref.family, build), build, held.version(ref.family, build))
     if (result?.status === 'ok') {
       held.opened(ref.family, build)
       return { ...result, ticket }
@@ -166,7 +171,8 @@ async function openHeld(ref: PluginRef, deps: PluginLoaderDeps, held: HeldBuilds
       continue
     }
     log.warn('plugin', 'a copy on the phone no longer evaluates; trying another', { key: buildKey(ref.family, build), error: result.message })
-    await held.drop(ref.family, build)
+    const listed = [ref, ref.fallback].find((r) => r?.build === build) ?? null
+    await held.drop(ref.family, build, listed !== null && (await isListed(listed, deps, await held.read(ref.family, build))))
   }
   return null
 }
@@ -219,7 +225,7 @@ async function loadListed(ref: PluginRef, deps: PluginLoaderDeps, patienceMs: nu
   if (ref.hostApi > HOST_API || ref.unfit !== null) return { status: 'host-mismatch', required: ref.hostApi, host: HOST_API, ...(ref.unfit === null ? {} : { missing: ref.unfit.missing }) }
 
   if (deps.held === undefined) {
-    const result = await tryCached(deps, ref.cacheKey, ref.build, ref.version)
+    const result = await tryCached(deps, () => cached(deps, ref.cacheKey), ref.build, ref.version)
     if (result !== null && result.status !== 'eval-error') return result
     if (result !== null) {
       log.warn('plugin', 'cached bundle no longer evaluates; fetching it again', { key: ref.cacheKey, error: result.message })
@@ -240,6 +246,7 @@ async function loadListed(ref: PluginRef, deps: PluginLoaderDeps, patienceMs: nu
   if (result.status === 'eval-error') {
     // What arrived, so a refusal can be told apart from a body that is not the bundle (an HTML page, an error).
     log.warn('plugin', 'downloaded bundle did not evaluate', { key: ref.cacheKey, error: result.message, bytes: source.length, head: source.slice(0, 80) })
+    if (deps.held !== undefined && (await isListed(ref, deps, source))) await deps.held.drop(ref.family, ref.build, true)
   }
   if (result.status !== 'ok') {
     if (ticket !== undefined) await deps.held?.closed(ref.family, ticket)

@@ -116,7 +116,7 @@ describe('copies kept under the name of their file', () => {
     await held.store(F, '2', 'two')
     await held.store(OLD, '1', 'one')
     await held.rehome(OLD, F)
-    expect(await p.files()).toEqual([`${F}@2`])
+    expect(await p.files()).toEqual([`${F}@1`, `${F}@2`])
     expect((await held.candidates(F))[0]).toBe('2')
   })
 })

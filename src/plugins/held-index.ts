@@ -3,6 +3,7 @@
  * they serve are told in `held-builds.ts`.
  */
 import { isRecord } from '../data/cap-query.js'
+import { compareBuildVersions } from './build-version.js'
 
 export interface IndexEntry {
   readonly proven: string | null
@@ -84,6 +85,30 @@ export function afterStart(entry: IndexEntry, now: number): IndexEntry {
     return forGood ? marked : { ...marked, struck: { ...marked.struck, [opening]: now } }
   }
   return { ...closed, strikes: Object.fromEntries(Object.entries({ ...without(entry.strikes, opening), [opening]: strikes }).slice(-MAX_MARKS)) }
+}
+
+/**
+ * What is known of the copies kept under the name of the app (`here`) and under the one it had before, as one. Both
+ * exist when an older version of this app ran in between: the side with the newer copy decides what opens, and of two
+ * copies of one version the older app's, which ran last. Every copy stays held.
+ */
+export function joined(here: IndexEntry, before: IndexEntry, held: readonly string[]): IndexEntry {
+  const best = ({ next, proven, failed }: IndexEntry): string | null => [next, proven].find((id) => id !== null && held.includes(id) && !failed.includes(id)) ?? null
+  const label = ({ versions }: IndexEntry, id: string): string | null => versions[id] ?? (CHECKSUM.test(id) ? null : id)
+  const [a, b] = [best(here), best(before)]
+  const [versionA, versionB] = [a === null ? null : label(here, a), b === null ? null : label(before, b)]
+  const newerHere = a !== null && (b === null || (versionA !== null && versionB !== null && compareBuildVersions(versionA, versionB) > 0))
+  const [side, other] = newerHere ? [here, before] : [before, here]
+  return {
+    proven: side.proven ?? other.proven,
+    next: side.next,
+    opening: here.opening,
+    versions: { ...other.versions, ...side.versions },
+    betas: [...new Set([...other.betas, ...side.betas])],
+    failed: [...new Set([...other.failed.filter((id) => id !== side.proven), ...side.failed])].slice(-MAX_MARKS),
+    strikes: { ...other.strikes, ...side.strikes },
+    struck: { ...other.struck, ...side.struck },
+  }
 }
 
 export const buildKey = (family: string, build: string): string => `${family}@${build}`

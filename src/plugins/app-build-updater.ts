@@ -49,7 +49,11 @@ async function fetchBuild(info: PluginAppInfo, ref: PluginRef, deps: AppBuildUpd
   const source = await deps.download(ref)
   // A copy stored without this check that does not evaluate is dropped when it is opened, for the proven one (`loadPlugin`).
   const problem = deps.busy() ? null : sourceProblem(source)
-  if (problem !== null) throw new Error(problem)
+  if (problem !== null) {
+    // The very bytes the hub lists: they will not compile at the next start either.
+    if (ref.sha256 !== null && (await deps.confirm(info, ref, source)) === 'same') await deps.held.drop(ref.family, ref.build, true)
+    throw new Error(problem)
+  }
   const verdict = await deps.confirm(info, ref, source)
   if (verdict === 'changed') throw new BuildMovedError('the download is another build than the one listed') // i18n-ok: logged diagnostic, never drawn
   if (verdict !== 'same') throw new Error('nothing confirmed the build') // i18n-ok: logged diagnostic, never drawn
@@ -78,7 +82,8 @@ async function checkBuild(info: PluginAppInfo, ref: PluginRef, deps: AppBuildUpd
   }
   if (ref.sha256 !== null) await deps.held.adopt(family, build, deps.digest)
   // Built for a newer app than this one: the copy held stays, and nothing is downloaded that could not run.
-  const wanted = ref.hostApi > deps.hostApi || ref.unfit !== null || deps.held.refused(family, build) ? 'held' : await deps.held.want(family, build, ref.version, ref.beta)
+  const asked = ref.hostApi > deps.hostApi || ref.unfit !== null ? 'held' : await deps.held.want(family, build, ref.version, ref.beta)
+  const wanted = asked === 'missing' && deps.held.refused(family, build) ? 'held' : asked
   // The listed build does not work here: the other one is kept up to date meanwhile, and the row still says so.
   if ((wanted === 'failed' || deps.held.refused(family, build)) && ref.fallback !== null && (await needsOther(ref, deps))) return checkBuild(info, { ...ref.fallback, fallback: null }, deps, 'failed')
   if (wanted === 'failed') {

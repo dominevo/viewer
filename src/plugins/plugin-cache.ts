@@ -1,6 +1,7 @@
 /**
  * plugin-cache — where a downloaded plugin source is kept between launches, keyed by
- * `hub|addon|asset@build`. A new build is a new key, so nothing is ever invalidated. Which copy opens and which
+ * `<family>@<build>`: on a phone `hub|addon|app:<id>@build` (up to 0.1.239 `hub|addon|asset@build`, moved at
+ * the first start after it), in a browser `hub|addon|asset@build`. A new build is a new key, so nothing is ever invalidated. Which copy opens and which
  * go is decided above it: `held-builds.ts` on a phone, `plugin-loader.ts` in a browser.
  *
  * Native: a file under the document directory. Web: memory, backed by the Cache API where the
@@ -15,6 +16,8 @@ export interface PluginCache {
   get(key: string): Promise<string | null>
   set(key: string, source: string): Promise<void>
   remove(key: string): Promise<void>
+  /** Give what is kept as `from` the name `to`, which nothing has. On a phone it needs no space. */
+  move(from: string, to: string): Promise<void>
   /** Every key held. */
   keys(): Promise<readonly string[]>
 }
@@ -28,6 +31,12 @@ export function createMemoryPluginCache(): PluginCache {
     },
     remove: async (key) => {
       store.delete(key)
+    },
+    move: async (from, to) => {
+      const source = store.get(from)
+      if (source === undefined) throw new Error('nothing is kept under that name') // i18n-ok: logged diagnostic, never drawn
+      store.set(to, source)
+      store.delete(from)
     },
     keys: async () => [...store.keys()],
   }
@@ -86,6 +95,7 @@ export function createFilePluginCache(root: string): PluginCache {
     remove: async (key) => {
       await FileSystem.deleteAsync(pathOf(key), { idempotent: true })
     },
+    move: (from, to) => FileSystem.moveAsync({ from: pathOf(from), to: pathOf(to) }),
     keys: async () => {
       await (swept ??= sweep())
       const info = await FileSystem.getInfoAsync(dir)
@@ -102,7 +112,7 @@ function createWebPluginCache(): PluginCache {
   const memory = createMemoryPluginCache()
   const storage = (): Promise<Cache> | null => (typeof caches === 'undefined' ? null : caches.open(WEB_CACHE_NAME))
   const requestOf = (key: string): string => `/__plugin-cache/${encodeURIComponent(key)}`
-  return {
+  const self: PluginCache = {
     get: async (key) => {
       const hit = await memory.get(key)
       if (hit !== null) return hit
@@ -123,12 +133,20 @@ function createWebPluginCache(): PluginCache {
       const cache = await storage()
       if (cache !== null) await cache.delete(requestOf(key))
     },
+    // Nothing in a browser is ever renamed; kept whole all the same.
+    move: async (from, to) => {
+      const source = await self.get(from)
+      if (source === null) throw new Error('nothing is kept under that name') // i18n-ok: logged diagnostic, never drawn
+      await self.set(to, source)
+      await self.remove(from)
+    },
     keys: async () => {
       const cache = await storage()
       const stored = cache === null ? [] : (await cache.keys()).map((r) => decodeURIComponent(new URL(r.url, 'http://x').pathname.replace('/__plugin-cache/', '')))
       return [...new Set([...(await memory.keys()), ...stored])]
     },
   }
+  return self
 }
 
 let shared: PluginCache | null = null

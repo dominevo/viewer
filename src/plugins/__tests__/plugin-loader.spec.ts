@@ -146,7 +146,7 @@ describe('loadPlugin', () => {
     const cache = {
       get: vi.fn(async () => { throw new Error('disk') }),
       set: vi.fn(async () => { throw new Error('disk') }),
-      remove: vi.fn(async () => undefined),
+      remove: vi.fn(async () => undefined), move: vi.fn(async () => undefined),
       keys: vi.fn(async () => { throw new Error('disk') }),
     }
     const r = await loadPlugin(ref, deps({ cache }))
@@ -442,5 +442,33 @@ describe('when the listed build does not work here and the app has another one',
     d.fetchText.mockRejectedValue(new Error('offline'))
     expect(await loadPlugin(beta, d)).toMatchObject({ status: 'network' })
     expect(d.fetchText).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a build whose bytes did not evaluate here', () => {
+  const sha = 'a'.repeat(64)
+  const named: PluginRef = { ...ref, build: sha, sha256: sha, cacheKey: `${ref.family}@${sha}` }
+  const rig = (confirm: PluginLoaderDeps['confirm']) => {
+    const cache = createMemoryPluginCache()
+    let text: string | null = null
+    const start = () => createHeldBuilds({ cache, storage: { read: async () => text, write: async (next) => { text = next } } })
+    const load = (held: ReturnType<typeof start>, source: string) => loadPlugin(named, deps({ cache, held, confirm, fetchText: async () => source }))
+    return { start, load }
+  }
+  it('is not wanted at a later start, does not open by itself, and a person who opens it still tries it', async () => {
+    const { start, load } = rig(async () => 'same')
+    expect(await load(start(), 'throw new Error("bad")')).toMatchObject({ status: 'eval-error' })
+    const held = start()
+    expect(await held.want(ref.family, sha)).toBe('failed')
+    expect(await held.mayOpenByItself(ref.family, sha)).toBe(false)
+    expect(await load(held, GOOD)).toMatchObject({ status: 'ok', build: sha })
+    await settled()
+    await held.proved(ref.family, sha)
+    expect(await start().want(ref.family, sha)).toBe('held')
+  })
+  it('other bytes under that name say nothing about it', async () => {
+    const { start, load } = rig(async () => 'changed')
+    await load(start(), '<html></html>')
+    expect(await start().want(ref.family, sha)).toBe('missing')
   })
 })

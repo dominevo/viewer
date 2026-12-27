@@ -42,6 +42,15 @@ describe('beta means the newer of the two', () => {
   it('the same version with other bytes is the beta: it was built to be tried', () => {
     expect(offered({ ...STABLE, beta: { ...BETA, version: '0.2.3+bbb' } }, true)?.track).toBe('beta')
   })
+  it('a prerelease has an order too: numbers by value, the release after all of them', () => {
+    const track = (stable: string, beta: string): string | undefined => offered({ ...STABLE, version: stable, beta: { ...BETA, version: beta } }, true)?.track
+    expect(track('0.3.0-beta.5', '0.3.0-beta.4')).toBe('stable')
+    expect(track('0.3.0-beta.10+x', '0.3.0-beta.9+y')).toBe('stable')
+    expect(track('0.3.0-beta.4', '0.3.0-beta.5')).toBe('beta')
+    expect(track('0.3.0-rc.1', '0.3.0-beta.5')).toBe('stable')
+    expect(track('0.3.0-beta', '0.3.0-beta.1')).toBe('beta')
+    expect(track('0.3.0', '0.3.0-beta.5')).toBe('stable')
+  })
   it('a promoted beta is the stable build: the same bytes', () => {
     const same = { sha256: SHA('a'), bytes: 1 }
     expect(offered({ ...STABLE, beta: BETA }, true, { 's/n.js': same, 'b/n.js': same })?.track).toBe('stable')

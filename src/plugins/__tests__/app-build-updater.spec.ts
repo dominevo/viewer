@@ -236,6 +236,19 @@ describe('a hub that gives checksums', () => {
     expect(deps.moved).toHaveBeenCalledTimes(1)
     expect(seen[family('a')]?.phase).toBe('idle')
   })
+  it('listed bytes that do not compile are not downloaded again, at this start or a later one', async () => {
+    const BAD = 'module.exports = {'
+    const cache = createMemoryPluginCache()
+    let text: string | null = null
+    const start = (): HeldBuilds => createHeldBuilds({ cache, storage: { read: async () => text, write: async (next) => { text = next } } })
+    const download = vi.fn(async () => BAD)
+    for (let run = 0; run < 2; run += 1) {
+      const { deps, seen } = rig({ confirm: verify, download }, start())
+      await updateAppBuilds([stamped('1', BAD)], deps)
+      expect(seen[family('a')]?.phase).toBe('failed')
+    }
+    expect(download).toHaveBeenCalledTimes(1)
+  })
   it('a refusal of the hub (409) keeps the copy that runs and reads the list again', async () => {
     const { deps, seen } = rig({ confirm: verify })
     await updateAppBuilds([stamped('1', GOOD)], deps)
