@@ -60,7 +60,7 @@ const settle = async (ms: number): Promise<void> => {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: new Date(2026, 9, 14, 12, 0, 0).getTime() })
+  vi.useFakeTimers({ now: Date.UTC(2026, 9, 14, 10, 0, 0) })
   resetWebViewStub()
 })
 afterEach(() => {
