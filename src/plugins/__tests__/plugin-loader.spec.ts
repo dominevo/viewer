@@ -7,7 +7,7 @@ import { evaluatePlugin, HELD_PATIENCE_MS, loadPlugin, type PluginLoaderDeps } f
 import { pluginRefOf, type PluginRef } from '../plugin-ref.js'
 
 const GOOD = 'module.exports.default = function Root() { return null }; module.exports.hostApi = 1'
-const ref: PluginRef = { family: 'hub1|media|native.js', build: '1.0.0', version: '1.0.0', sha256: null, bytes: null, identified: true, cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
+const ref: PluginRef = { family: 'hub1|media|native.js', formerly: 'hub1|media|native.js', beta: false, build: '1.0.0', version: '1.0.0', sha256: null, bytes: null, identified: true, cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
 
 function deps(over: Partial<PluginLoaderDeps> = {}): PluginLoaderDeps {
   return {
@@ -256,15 +256,16 @@ describe('fetchPluginText — a rebuilt bundle must not come from the HTTP cache
 
 describe('pluginRefOf', () => {
   const entry = { native: 'rn/native.js', web: 'rn/web.js', version: '3', hostApi: 1 }
-  it('keys per hub, addon, asset and version, with the platform asset', () => {
-    const r = pluginRefOf({ hubId: 'h', addonId: 'media', entry, assets: undefined, platform: 'ios', serverUrl: 'https://hub', token: null })
-    expect(r.cacheKey).toBe('h|media|rn/native.js@3')
+  it('keys per hub, addon, app and version on a phone, per asset in a browser, and asks for the platform asset', () => {
+    const r = pluginRefOf({ hubId: 'h', addonId: 'media', appId: 'media', entry, assets: undefined, platform: 'ios', serverUrl: 'https://hub', token: null })
+    expect(r.cacheKey).toBe('h|media|app:media@3')
+    expect(r.formerly).toBe('h|media|rn/native.js')
     expect(r.request.uri).toBe('https://hub/api/addon-assets/media/rn/native.js')
-    expect(pluginRefOf({ hubId: 'h', addonId: 'media', entry, assets: undefined, platform: 'web', serverUrl: 'https://hub', token: null }).family).toBe('h|media|rn/web.js')
+    expect(pluginRefOf({ hubId: 'h', addonId: 'media', appId: 'media', entry, assets: undefined, platform: 'web', serverUrl: 'https://hub', token: null }).family).toBe('h|media|rn/web.js')
   })
   it('two hubs never share a key', () => {
-    const a = pluginRefOf({ hubId: 'a', addonId: 'm', entry, assets: undefined, platform: 'ios', serverUrl: 'https://x', token: null })
-    const b = pluginRefOf({ hubId: 'b', addonId: 'm', entry, assets: undefined, platform: 'ios', serverUrl: 'https://x', token: null })
+    const a = pluginRefOf({ hubId: 'a', addonId: 'm', appId: 'm', entry, assets: undefined, platform: 'ios', serverUrl: 'https://x', token: null })
+    const b = pluginRefOf({ hubId: 'b', addonId: 'm', appId: 'm', entry, assets: undefined, platform: 'ios', serverUrl: 'https://x', token: null })
     expect(a.cacheKey).not.toBe(b.cacheKey)
   })
 })

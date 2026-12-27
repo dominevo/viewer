@@ -60,7 +60,7 @@ const crashing = (version: string): string => `
   var React = require('react');
   module.exports = { hostApi: 1, default: function Root() { React.createElement('div', { 'data-version': '${version}' }); throw new Error('render boom') } };
 `
-const FAMILY = 'hub-a|addon-p1|n.js'
+const FAMILY = 'hub-a|addon-p1|app:p1'
 const sha = (source: string): string => createHash('sha256').update(source).digest('hex')
 const hub = { version: '1', stamp: null as string | null, listed: true, serve: (v: string): string => bundle(v), fetches: 0 }
 const app = (): Record<string, unknown> => ({

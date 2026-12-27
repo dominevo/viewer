@@ -21,7 +21,7 @@ const app = (id: string, version: string, hostApi = 1): AppInfo => ({
   addonId: `addon-${id}`,
   app: { id, label: { key: `apps.${id}`, fallback: id }, icon: { kind: 'glyph', name: 'layers' }, entry: { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi, version }, reach: { kind: 'hub' }, adminOnly: false, nav: [], settings: null },
 })
-const family = (id: string): string => `h|addon-${id}|n.js`
+const family = (id: string): string => `h|addon-${id}|app:${id}`
 
 function rig(over: Partial<AppBuildUpdaterDeps> = {}, held?: HeldBuilds) {
   const cache: PluginCache = createMemoryPluginCache()
@@ -32,7 +32,7 @@ function rig(over: Partial<AppBuildUpdaterDeps> = {}, held?: HeldBuilds) {
     hostApi: 5,
     alive: () => true,
     report: (f, status) => { seen[f] = status; phases.push(`${status.label.fallback}:${status.phase}`) },
-    refOf: ({ addonId, app: { entry }, assets }) => pluginRefOf({ hubId: 'h', addonId, entry, assets, platform: 'ios', serverUrl: 'https://hub', token: null }),
+    refOf: ({ addonId, app: { id, entry }, assets }) => pluginRefOf({ hubId: 'h', addonId, appId: id, entry, assets, platform: 'ios', serverUrl: 'https://hub', token: null }),
     download: vi.fn(async () => GOOD),
     confirm: async () => 'same',
     digest: async (source) => sha(source),
@@ -288,7 +288,7 @@ describe('a hub that gives checksums', () => {
     expect(seen[family('a')]).toMatchObject({ running: sha(GOOD), next: null, runningVersion: '1' })
   })
   it('a phone that cannot hash stores nothing; a browser asks the hub instead', async () => {
-    const ref = pluginRefOf({ hubId: 'h', addonId: 'x', entry: { native: 'n.js', web: 'w.js', version: '1', hostApi: 1 }, assets: { 'n.js': { sha256: sha(GOOD), bytes: 1 } }, platform: 'ios', serverUrl: 'https://hub', token: null })
+    const ref = pluginRefOf({ hubId: 'h', addonId: 'x', appId: 'x', entry: { native: 'n.js', web: 'w.js', version: '1', hostApi: 1 }, assets: { 'n.js': { sha256: sha(GOOD), bytes: 1 } }, platform: 'ios', serverUrl: 'https://hub', token: null })
     const check = { digest: async () => { throw new Error('no crypto') }, ask: async () => 'same' as const }
     expect(await verifyBuild(ref, GOOD, { ...check, canAlwaysHash: true })).toBe('unknown')
     expect(await verifyBuild(ref, GOOD, { ...check, canAlwaysHash: false })).toBe('same')

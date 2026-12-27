@@ -33,7 +33,7 @@ vi.mock('../../../app/ServerProvider.js', async (orig) => {
   return { ...m, useServer: () => ({ ...m.useServer(), server: { id: 'h', serverUrl: 'http://hub.test:8080' } as never }) }
 })
 const phone = vi.hoisted(() => ({ held: {} as Record<string, Pick<HeldBuild, 'running' | 'next'>> }))
-vi.mock('../../../plugins/phone-builds.js', () => ({ phoneBuilds: () => ({ inspect: async (family: string) => { const { running, next } = phone.held[family] ?? { running: null, next: null }; return { running, next, runningVersion: running, nextVersion: next } } }) }))
+vi.mock('../../../plugins/phone-builds.js', () => ({ phoneBuilds: () => ({ rehome: async () => undefined, inspect: async (family: string) => { const { running, next } = phone.held[family] ?? { running: null, next: null }; return { running, next, runningVersion: running, nextVersion: next } } }) }))
 
 const entryOf = (id: string, entry: Record<string, unknown>): unknown => ({ addonId: `addon-${id}`, app: { id, label: { key: `none.${id}`, fallback: id }, icon: { kind: 'glyph', name: 'layers' }, entry, reach: { kind: 'hub' }, adminOnly: false, nav: [], settings: null } })
 const plugin = (id: string, version: string): unknown => entryOf(id, { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi: 1, version })
@@ -47,7 +47,7 @@ const row = (id: string): HTMLElement => screen.getByTestId(`about-app-${id}`)
 const mount = (catalog: AppCatalog = { status: 'answered', apps }): void => void mountScreen(React.createElement(NativeVersionsSection, { catalog, onOpenApp: vi.fn() }), { hub: {} })
 
 beforeEach(() => {
-  phone.held = { 'h|addon-Calendar|n.js': { running: '0.2.3+a', next: '0.2.4+b' }, 'h|addon-Media|n.js': { running: '1.1.0+a', next: null } }
+  phone.held = { 'h|addon-Calendar|app:Calendar': { running: '0.2.3+a', next: '0.2.4+b' }, 'h|addon-Media|app:Media': { running: '1.1.0+a', next: null } }
   useAppBuildsStore.getState().reset()
   useDeviceSettingsStore.setState({ settings: DEVICE_SETTINGS_DEFAULTS, hydrated: true })
 })

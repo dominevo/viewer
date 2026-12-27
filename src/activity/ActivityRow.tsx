@@ -260,9 +260,10 @@ export const ActivityRow = memo(function ActivityRow({
 })
 
 /** One thing that is ready, by name and version: an app of the hub, or the app itself. */
-function updateName({ label, version }: ReadyUpdate, t: Translate): string {
+function updateName({ label, version, beta }: ReadyUpdate, t: Translate): string {
   const name = label === null ? t('v2.activity.appUpdate.itself') : t(label.key, { defaultValue: label.fallback })
-  return version === null || version === '' ? name : `${name} ${version}`
+  const named = version === null || version === '' ? name : `${name} ${version}`
+  return beta === true ? t('v2.activity.appUpdate.beta', { name: named }) : named
 }
 
 /** The heading: what is ready, by name when it is one thing; the app itself while its own update is on its way. */

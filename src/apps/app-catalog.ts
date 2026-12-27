@@ -9,6 +9,7 @@
  * failed read are their own states.
  */
 import type { AppDeclaration as WireAppDeclaration, AppEntry, AppLabel, AppNavItem, AppNavSection } from '@dominevo/types'
+import type { UpdateTrack } from '../app/update-track.js'
 import type { ViewerFeatureId } from '../hooks/viewer-features.js'
 
 import { isRecord } from '../data/cap-query.js'
@@ -28,24 +29,36 @@ export type AppIcon =
 /** The glyph an app gets when its icon cannot be read: an icon never hides an app. */
 export const DEFAULT_APP_ICON: AppIcon = { kind: 'glyph', name: 'layers' }
 
-/**
- * An app the shell runs from a React Native bundle the hub serves (`kind: 'rn-plugin'`, issue
- * planning#908). `native` / `web` are asset paths under `/api/addon-assets/<addonId>/`; `hostApi` is
- * the host contract the bundle was built for; `version` is the cache key. Defined here until the
- * published types carry it.
- */
-export interface RnPluginEntry {
-  readonly kind: 'rn-plugin'
+/** One build of an app. */
+export interface PluginBuildFiles {
   readonly native: string
   readonly web: string
   readonly hostApi: number
   readonly version: string
+}
+
+/**
+ * An app the shell runs from a React Native bundle the hub serves (`kind: 'rn-plugin'`, issue
+ * planning#908). `native` / `web` are asset paths under `/api/addon-assets/<addonId>/`; `hostApi` is
+ * the host contract the bundle was built for; `version` is what a person reads. Defined here because
+ * the shell adds what it chose, and reads fields the pinned types release does not have.
+ */
+export interface RnPluginEntry extends PluginBuildFiles {
+  readonly kind: 'rn-plugin'
+  /** A second build of the same app, as the hub listed it. Gone once `build-choice.ts` chose. */
+  readonly beta?: PluginBuildFiles
+  /** The hub lists no stable build: the fields above are the beta's. */
+  readonly betaOnly?: true
+  /** Which build the fields above are. Set by `build-choice.ts`, as is `home`. */
+  readonly track?: UpdateTrack
+  /** The asset of the stable build, which copies of the app were kept under before they went by app id. */
+  readonly home?: string
   /** Takes files from the share sheet (planning#1264). PROPOSED server field: absent or invalid means the app is not offered. */
   readonly acceptsFiles?: AcceptsFiles
 }
 
-/** What an app's entry can be: the published kinds, and the plugin. */
-export type ShellAppEntry = AppEntry | RnPluginEntry
+/** What an app's entry can be: the published kinds, the plugin as the shell reads it. */
+export type ShellAppEntry = Exclude<AppEntry, { readonly kind: 'rn-plugin' }> | RnPluginEntry
 
 export type AppDeclaration = Omit<WireAppDeclaration, 'icon' | 'takesSharedSearch' | 'entry'> & {
   readonly icon: AppIcon
@@ -139,6 +152,16 @@ function parseLabel(raw: unknown): AppLabel | null {
   return key !== null && key !== '' && fallback !== null ? { key, fallback } : null
 }
 
+function parseBuildFiles(raw: unknown): PluginBuildFiles | null {
+  if (!isRecord(raw)) return null
+  const native = str(raw.native)
+  const web = str(raw.web)
+  const version = str(raw.version)
+  const hostApi = typeof raw.hostApi === 'number' && Number.isInteger(raw.hostApi) ? raw.hostApi : null
+  if (native === null || native === '' || web === null || web === '' || version === null || version === '' || hostApi === null) return null
+  return { native, web, hostApi, version }
+}
+
 function parseEntry(raw: unknown): ShellAppEntry | null {
   if (!isRecord(raw)) return null
   if (raw.kind === 'native') {
@@ -155,13 +178,14 @@ function parseEntry(raw: unknown): ShellAppEntry | null {
     return pageId === null ? null : { kind: 'addon-page', pageId }
   }
   if (raw.kind === 'rn-plugin') {
-    const native = str(raw.native)
-    const web = str(raw.web)
-    const version = str(raw.version)
-    const hostApi = typeof raw.hostApi === 'number' && Number.isInteger(raw.hostApi) ? raw.hostApi : null
-    if (native === null || native === '' || web === null || web === '' || version === null || version === '' || hostApi === null) return null
+    // A list this app wrote is read again (`app-list-cache.ts`): there the fields of an app with only a beta are the beta's.
+    const stable = raw.betaOnly === true ? null : parseBuildFiles(raw)
+    // The hub passes the beta on as the addon wrote it: one that cannot be read is none.
+    const beta = parseBuildFiles(raw.beta)
+    const files = stable ?? beta
+    if (files === null) return null
     const acceptsFiles = parseAcceptsFiles(raw.acceptsFiles)
-    return { kind: 'rn-plugin', native, web, hostApi, version, ...(acceptsFiles !== null ? { acceptsFiles } : {}) }
+    return { kind: 'rn-plugin', ...files, ...(beta !== null ? { beta } : {}), ...(stable === null ? { betaOnly: true } : {}), ...(acceptsFiles !== null ? { acceptsFiles } : {}) }
   }
   return null
 }

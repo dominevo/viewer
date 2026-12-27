@@ -53,7 +53,7 @@ async function fetchBuild(info: PluginAppInfo, ref: PluginRef, deps: AppBuildUpd
   const verdict = await deps.confirm(info, ref, source)
   if (verdict === 'changed') throw new BuildMovedError('the download is another build than the one listed') // i18n-ok: logged diagnostic, never drawn
   if (verdict !== 'same') throw new Error('nothing confirmed the build') // i18n-ok: logged diagnostic, never drawn
-  if (!(await deps.held.store(ref.family, ref.build, source, ref.version))) throw new Error('the copy could not be stored') // i18n-ok: logged diagnostic, never drawn
+  if (!(await deps.held.store(ref.family, ref.build, source, ref.version, ref.beta))) throw new Error('the copy could not be stored') // i18n-ok: logged diagnostic, never drawn
 }
 
 async function checkOne(info: PluginAppInfo, deps: AppBuildUpdaterDeps): Promise<boolean> {
@@ -63,6 +63,7 @@ async function checkOne(info: PluginAppInfo, deps: AppBuildUpdaterDeps): Promise
     const held = await deps.held.inspect(family)
     if (deps.alive()) deps.report(family, { ...held, label: info.app.label, phase })
   }
+  await deps.held.rehome(ref.formerly, family)
   // The hub could not read the file: nothing says it is another build, and what is held stays.
   if (!ref.identified) {
     await tell('idle')
@@ -70,7 +71,7 @@ async function checkOne(info: PluginAppInfo, deps: AppBuildUpdaterDeps): Promise
   }
   if (ref.sha256 !== null) await deps.held.adopt(family, build, deps.digest)
   // Built for a newer app than this one: the copy held stays, and nothing is downloaded that could not run.
-  const wanted = ref.hostApi > deps.hostApi || deps.held.refused(family, build) ? 'held' : await deps.held.want(family, build, ref.version)
+  const wanted = ref.hostApi > deps.hostApi || deps.held.refused(family, build) ? 'held' : await deps.held.want(family, build, ref.version, ref.beta)
   if (wanted === 'failed') {
     await tell('failed')
     return true

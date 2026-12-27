@@ -182,7 +182,7 @@ async function keep(ref: PluginRef, deps: PluginLoaderDeps, source: string, verd
     return
   }
   if (deps.held !== undefined) {
-    await deps.held.store(ref.family, ref.build, source, ref.version)
+    await deps.held.store(ref.family, ref.build, source, ref.version, ref.beta)
     return
   }
   await store(deps, ref.cacheKey, source)
@@ -192,6 +192,7 @@ async function keep(ref: PluginRef, deps: PluginLoaderDeps, source: string, verd
 export async function loadPlugin(ref: PluginRef, deps: PluginLoaderDeps): Promise<PluginLoad> {
   const { held } = deps
   if (held === undefined) return loadListed(ref, deps)
+  await held.rehome(ref.formerly, ref.family)
   const good = await openHeld(ref, deps, held, await held.candidates(ref.family))
   if (good !== null) return good
   const last = async (): Promise<PluginLoad | null> => openHeld(ref, deps, held, await held.lastResort(ref.family))

@@ -4319,6 +4319,7 @@
         "one": "Pronto: {{name}}",
         "several_one": "{{count}} aggiornamento pronto",
         "several_other": "{{count}} aggiornamenti pronti",
+        "beta": "{{name}} (beta)",
         "checking": "Controllo aggiornamenti…",
         "downloading": "Download aggiornamento",
         "downloadingPct": "Download aggiornamento {{pct}}%",

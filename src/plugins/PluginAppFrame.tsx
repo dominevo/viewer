@@ -96,7 +96,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
   const [attempt, setAttempt] = useState(0)
 
   const ref = useMemo(
-    () => (serverUrl === null || hubId === null ? null : pluginRefOf({ hubId, addonId: info.addonId, entry, assets: info.assets, platform: Platform.OS, serverUrl, token })),
+    () => (serverUrl === null || hubId === null ? null : pluginRefOf({ hubId, addonId: info.addonId, appId: info.app.id, entry, assets: info.assets, platform: Platform.OS, serverUrl, token })),
     [info.addonId, entry, info.assets, serverUrl, hubId, token],
   )
 

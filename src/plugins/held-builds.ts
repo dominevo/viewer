@@ -14,12 +14,15 @@
  *    that run; the second marks the copy `failed`, for {@link STRUCK_FOR_MS} only: two quits in a row look the same.
  *    After it the copy has one more try, with one strike left. No app with a strike opens by itself.
  *
+ * A copy knows whether it was fetched as beta. While this install does not follow the beta builds, one that waits is not
+ * told and one that is held opens only when there is no other: what is already open is left alone (planning#909).
+ *
  * A `failed` copy is never picked, wanted or announced. It is deleted once another is held, and is opened again only
  * when the phone has nothing else and a person asks ({@link HeldBuilds.lastResort}). Staying up clears its marks.
  */
 import { log } from '../lib/logger.js'
 import { runtimeQuiesce } from '../lib/runtime-quiesce.js'
-import { afterStart, buildKey, CHECKSUM, EMPTY, forgiven, markFailed, parseIndex, without, type BuildIndex, type IndexEntry } from './held-index.js'
+import { afterStart, buildKey, CHECKSUM, EMPTY, forgiven, markedBeta, markFailed, parseIndex, without, type BuildIndex, type IndexEntry } from './held-index.js'
 import type { PluginCache } from './plugin-cache.js'
 
 export interface HeldBuild {
@@ -30,6 +33,9 @@ export interface HeldBuild {
   /** What a person reads as the version of each; `null` when there is no copy or nothing says it. */
   readonly runningVersion: string | null
   readonly nextVersion: string | null
+  /** That copy is a beta. */
+  readonly runningBeta?: true
+  readonly nextBeta?: true
   /** What is held is only a copy marked `failed`. */
   readonly broken?: true
 }
@@ -41,6 +47,8 @@ export interface IndexStorage {
 }
 
 export interface HeldBuilds {
+  /** The copies kept as `from` belong to `to` from now on. Asked before anything else about `to`; done once. */
+  rehome(from: string, to: string): Promise<void>
   /** What is held of a family; the first question fixes what this runtime opens. */
   inspect(family: string): Promise<HeldBuild>
   /** The copies to try, best first: the one this runtime opens, then the proven one, then any other. Never a failed one. */
@@ -48,7 +56,7 @@ export interface HeldBuilds {
   /** The failed copies still on the phone: all there is to open when nothing better can be had. */
   lastResort(family: string): Promise<readonly string[]>
   /** `held`: the wanted build is on the phone (running, or now set to open next). `missing`: it must be downloaded. `failed`: it does not work here. */
-  want(family: string, build: string, version?: string): Promise<'held' | 'missing' | 'failed'>
+  want(family: string, build: string, version?: string, beta?: boolean): Promise<'held' | 'missing' | 'failed'>
   /** Whether the app may open with nobody asking: not when the copy it would open (`listed` when none is held; `null` when the hub does not say it) has a strike or failed. */
   mayOpenByItself(family: string, listed: string | null): Promise<boolean>
   /** Written before a copy is evaluated. Answers the ticket {@link closed} takes. */
@@ -61,8 +69,8 @@ export interface HeldBuilds {
   crashed(family: string, build: string): Promise<void>
   /** Whether nothing says this build can be opened now: marked failed, or crashed in this runtime. */
   bad(family: string, build: string): Promise<boolean>
-  /** Keep a downloaded copy beside the running one. `false` when it could not be written. */
-  store(family: string, build: string, source: string, version?: string): Promise<boolean>
+  /** Keep a downloaded copy beside the running one. `false` when it could not be written, or is a beta nobody follows any more. */
+  store(family: string, build: string, source: string, version?: string, beta?: boolean): Promise<boolean>
   /** The version a held build was listed as. */
   version(family: string, build: string): string | null
   /**
@@ -80,10 +88,19 @@ export interface HeldBuilds {
   refused(family: string, build: string): boolean
 }
 
-export function createHeldBuilds({ cache, storage, now = Date.now }: { readonly cache: PluginCache; readonly storage: IndexStorage; readonly now?: () => number }): HeldBuilds {
+export interface HeldBuildsDeps {
+  readonly cache: PluginCache
+  readonly storage: IndexStorage
+  readonly now?: () => number
+  /** Whether this install follows the beta builds now. */
+  readonly followsBeta?: () => Promise<boolean>
+}
+
+export function createHeldBuilds({ cache, storage, now = Date.now, followsBeta = async () => true }: HeldBuildsDeps): HeldBuilds {
   let index: BuildIndex | null = null
   const running = new Map<string, string>()
   const dropped = new Set<string>()
+  const rehomed = new Set<string>()
   /** Crashed in this runtime, whatever they did before. */
   const crashedNow = new Set<string>()
   /** By family: the build whose unfinished opening this start found. Stepped over during this run. */
@@ -141,13 +158,16 @@ export function createHeldBuilds({ cache, storage, now = Date.now }: { readonly 
   }
   const versionOf = (family: string, build: string | null): string | null => (build === null ? null : (index?.[family]?.versions[build] ?? (CHECKSUM.test(build) ? null : build)))
   const isBad = (family: string, entry: IndexEntry, build: string): boolean => entry.failed.includes(build) || crashedNow.has(buildKey(family, build))
+  /** The betas among the held builds, while this install does not follow them. */
+  const unfollowed = async ({ betas }: IndexEntry): Promise<readonly string[]> => (betas.length === 0 || (await followsBeta()) ? [] : betas)
   /** The copies that may open, best first. Copies stored before there was an index: the last one listed. */
   const usable = async (family: string): Promise<readonly string[]> => {
     const held = await heldOf(family)
     const entry = await entryOf(family)
     const good = [...new Set([entry.next, entry.proven, ...[...held].reverse()])].filter((id): id is string => id !== null && held.includes(id) && !isBad(family, entry, id))
-    const doubtful = unfinished.get(family)
-    return [...good.filter((id) => id !== doubtful), ...good.filter((id) => id === doubtful)]
+    const last = (ids: readonly string[], these: (id: string) => boolean): readonly string[] => [...ids.filter((id) => !these(id)), ...ids.filter(these)]
+    const strayed = await unfollowed(entry)
+    return last(last(good, (id) => strayed.includes(id)), (id) => id === unfinished.get(family))
   }
   const lastOnes = async (family: string): Promise<readonly string[]> => {
     const held = await heldOf(family)
@@ -170,17 +190,40 @@ export function createHeldBuilds({ cache, storage, now = Date.now }: { readonly 
     if (!held.some((id) => keep.includes(id))) return
     for (const id of held) if (!keep.includes(id)) await cache.remove(buildKey(family, id))
     const versions = Object.fromEntries(Object.entries(entry.versions).filter(([id]) => keep.includes(id)))
-    if (Object.keys(versions).length !== Object.keys(entry.versions).length) await save(family, { ...entry, versions })
+    const betas = entry.betas.filter((id) => keep.includes(id))
+    if (Object.keys(versions).length !== Object.keys(entry.versions).length || betas.length !== entry.betas.length) await save(family, { ...entry, versions, betas })
   }
 
   return {
+    rehome: (from, to) =>
+      inTurn(async () => {
+        if (from === to || rehomed.has(from)) return
+        rehomed.add(from)
+        const entries = await load()
+        const old = entries[from]
+        const held = await heldOf(from)
+        if (old === undefined && held.length === 0) return
+        // The index last: a phone that dies half way does it again.
+        if (entries[to] === undefined) {
+          for (const build of held) {
+            const source = await cache.get(buildKey(from, build))
+            if (source !== null) await cache.set(buildKey(to, build), source)
+          }
+          const left = unfinished.get(from)
+          if (left !== undefined) unfinished.set(to, left)
+        }
+        index = { ...without(entries, from), [to]: entries[to] ?? old ?? EMPTY }
+        await persist(index)
+        for (const build of held) await cache.remove(buildKey(from, build))
+      }).catch((e: unknown) => log.warn('plugin', 'the app copies could not be moved to the name of the app', { from, to, error: String(e) })),
     inspect: (family) =>
       inTurn(async () => {
         const current = await pick(family)
-        const { next } = await entryOf(family)
+        const entry = await entryOf(family)
+        const { next, betas } = entry
         const shown = current ?? (await lastOnes(family))[0] ?? null
-        const waiting = next === shown ? null : next
-        return { running: shown, next: waiting, runningVersion: versionOf(family, shown), nextVersion: versionOf(family, waiting), ...(current === null && shown !== null ? { broken: true } : {}) }
+        const waiting = next === null || next === shown || (await unfollowed(entry)).includes(next) ? null : next
+        return { running: shown, next: waiting, runningVersion: versionOf(family, shown), nextVersion: versionOf(family, waiting), ...(shown !== null && betas.includes(shown) ? { runningBeta: true } : {}), ...(waiting !== null && betas.includes(waiting) ? { nextBeta: true } : {}), ...(current === null && shown !== null ? { broken: true } : {}) }
       }),
     candidates: (family) =>
       inTurn(async () => {
@@ -229,7 +272,7 @@ export function createHeldBuilds({ cache, storage, now = Date.now }: { readonly 
         await save(family, condemned ? markFailed(entry, build) : entry)
         if (condemned) await prune(family)
       }).catch((e: unknown) => log.warn('plugin', 'a crashed app copy could not be marked', { family, build, error: String(e) })),
-    want: (family, build, version = build) =>
+    want: (family, build, version = build, beta = false) =>
       inTurn(async () => {
         const current = await pick(family)
         const entry = await entryOf(family)
@@ -239,7 +282,10 @@ export function createHeldBuilds({ cache, storage, now = Date.now }: { readonly 
         // The hub went back to what runs: a copy waiting to replace it is no longer wanted.
         const next = current !== build ? build : entry.next === build ? build : null
         // The same bytes under another version are the same copy: only what it is called moves.
-        if (next !== entry.next || versionOf(family, build) !== version) await save(family, { ...entry, next, versions: { ...entry.versions, [build]: version } })
+        const betas = markedBeta(entry, build, beta)
+        if (next !== entry.next || versionOf(family, build) !== version || betas !== entry.betas) await save(family, { ...entry, next, versions: { ...entry.versions, [build]: version }, betas })
+        // A copy that waited and is not wanted any more goes.
+        if (entry.next !== null && entry.next !== next) await prune(family)
         return 'held'
       }),
     version: versionOf,
@@ -260,6 +306,7 @@ export function createHeldBuilds({ cache, storage, now = Date.now }: { readonly 
             next: renamed(entry.next),
             opening: renamed(entry.opening),
             versions: { ...entry.versions, [build]: versionOf(family, old) ?? old },
+            betas: entry.betas.map((id) => (id === old ? build : id)),
             failed: entry.failed.map((id) => (id === old ? build : id)),
             strikes: strikes === undefined ? entry.strikes : { ...without(entry.strikes, old), [build]: strikes },
             struck: struck === undefined ? entry.struck : { ...without(entry.struck, old), [build]: struck },
@@ -271,8 +318,9 @@ export function createHeldBuilds({ cache, storage, now = Date.now }: { readonly 
           return
         }
       }).catch((e: unknown) => log.warn('plugin', 'an app copy could not be named by its checksum', { family, error: String(e) })),
-    store: (family, build, source, version = build) =>
+    store: (family, build, source, version = build, beta = false) =>
       inTurn(async () => {
+        if (beta && !(await followsBeta())) return false
         if (!runtimeQuiesce.admit()) return false
         const done = runtimeQuiesce.begin()
         try {
@@ -280,7 +328,7 @@ export function createHeldBuilds({ cache, storage, now = Date.now }: { readonly 
           await cache.set(buildKey(family, build), source)
           dropped.delete(buildKey(family, build))
           const entry = await entryOf(family)
-          await save(family, { ...entry, next: entry.failed.includes(build) ? entry.next : build, versions: { ...entry.versions, [build]: version } })
+          await save(family, { ...entry, next: entry.failed.includes(build) ? entry.next : build, versions: { ...entry.versions, [build]: version }, betas: markedBeta(entry, build, beta) })
           await prune(family)
           return true
         } catch (e) {

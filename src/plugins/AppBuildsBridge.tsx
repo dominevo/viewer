@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 
 import { isPersonBusy } from '../activity/busy-work.js'
+import { useUpdateTrack } from '../app/update-track-native.js'
 import { useServer } from '../app/ServerProvider.js'
 import { hubAnswer } from '../apps/app-catalog.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
@@ -61,8 +62,24 @@ function PhoneBridge(): null {
   // At once, not with a round: the Activity must not offer a restart for an app the hub no longer gives.
   useEffect(() => {
     if (apps === null || hubId === null) return
-    useAppBuildsStore.getState().retain(pluginApps(apps).map(({ addonId, app, assets }) => pluginRefOf({ hubId, addonId, entry: app.entry, assets, platform: Platform.OS, serverUrl: '', token: null }).family))
+    useAppBuildsStore.getState().retain(pluginApps(apps).map(({ addonId, app, assets }) => pluginRefOf({ hubId, addonId, appId: app.id, entry: app.entry, assets, platform: Platform.OS, serverUrl: '', token: null }).family))
   }, [apps, hubId])
+
+  // At once too: with "Beta updates" just turned off, a beta that waits for a restart must not be offered any more.
+  const { track } = useUpdateTrack()
+  useEffect(() => {
+    let alive = true
+    const tell = async (): Promise<void> => {
+      for (const [family, { label, phase }] of Object.entries(useAppBuildsStore.getState().byFamily)) {
+        const held = await phoneBuilds().inspect(family)
+        if (alive && useAppBuildsStore.getState().byFamily[family] !== undefined) useAppBuildsStore.getState().report(family, { ...held, label, phase })
+      }
+    }
+    void tell().catch((e: unknown) => log.warn('plugin', 'the app copies could not be read after the switch', { error: String(e) }))
+    return () => {
+      alive = false
+    }
+  }, [track])
 
   const known = apps !== null
   useEffect(() => {
@@ -80,7 +97,7 @@ function PhoneBridge(): null {
       hostApi: HOST_API,
       alive: () => alive,
       report: useAppBuildsStore.getState().report,
-      refOf: ({ addonId, app, assets }) => pluginRefOf({ hubId, addonId, entry: app.entry, assets, platform: Platform.OS, serverUrl: reach.current.serverUrl ?? '', token: reach.current.token }),
+      refOf: ({ addonId, app, assets }) => pluginRefOf({ hubId, addonId, appId: app.id, entry: app.entry, assets, platform: Platform.OS, serverUrl: reach.current.serverUrl ?? '', token: reach.current.token }),
       download: (ref) => downloadOnce(ref, (uri, headers, signal, watch) => fetchPluginText(uri, ref, headers, fetch, signal, watch)),
       backoff,
       busy: isPersonBusy,

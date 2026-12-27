@@ -37,6 +37,10 @@ describe('the entry', () => {
     fireEvent.click(screen.getByText('Restart now'))
     expect(onRestart).toHaveBeenCalledTimes(1)
   })
+  it('says that a build is a beta', () => {
+    show(idle, readyAppUpdates({ a: { ...held('Calendar', '0.3.0+abcdef'), nextBeta: true } }))
+    expect(screen.getByText('Calendar 0.3.0 (beta) is ready')).toBeTruthy()
+  })
   it('says the app itself for its own update, with its version when the update says it', () => {
     show({ ...idle, isUpdatePending: true, downloadedManifest: manifest }, [])
     expect(screen.getByText('Dominevo app 1.0.9 is ready')).toBeTruthy()

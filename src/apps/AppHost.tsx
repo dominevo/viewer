@@ -93,9 +93,10 @@ export function AppHost(): React.JSX.Element {
         return
       }
       const { label, entry } = info.app
-      const { family, build, identified } = pluginRefOf({ hubId: serverId, addonId: info.addonId, entry, assets: info.assets, platform: Platform.OS, serverUrl: '', token: null })
-      void phoneBuilds()
-        .mayOpenByItself(family, identified ? build : null)
+      const { family, formerly, build, identified } = pluginRefOf({ hubId: serverId, addonId: info.addonId, appId: info.app.id, entry, assets: info.assets, platform: Platform.OS, serverUrl: '', token: null })
+      const held = phoneBuilds()
+      void held.rehome(formerly, family)
+        .then(() => held.mayOpenByItself(family, identified ? build : null))
         .then((may) => {
           if (!current || useAppStore.getState().launchSettled) return
           open(may ? launched : DEFAULT_APP)

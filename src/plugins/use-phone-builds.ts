@@ -32,7 +32,8 @@ export function usePhoneBuilds(apps: readonly AppInfo[]): Readonly<Record<string
     const read = async (): Promise<void> => {
       const entries: [string, PhoneBuild][] = []
       for (const { addonId, app, assets } of pluginApps(apps)) {
-        const { family, build, identified } = pluginRefOf({ hubId, addonId, entry: app.entry, assets, platform: Platform.OS, serverUrl: '', token: null })
+        const { family, formerly, build, identified } = pluginRefOf({ hubId, addonId, appId: app.id, entry: app.entry, assets, platform: Platform.OS, serverUrl: '', token: null })
+        await phoneBuilds().rehome(formerly, family)
         const held = await phoneBuilds().inspect(family)
         entries.push([app.id, { ...held, listed: identified && held.running === build, phase: reported[family]?.phase ?? 'idle' }])
       }

@@ -2,13 +2,21 @@
  * plugin-ref — which build of an app a phone or a browser asks for, and under which name its copy is kept
  * (planning#909). Pure.
  */
-import type { AppInfo } from '../apps/app-catalog.js'
+import type { AppInfo, PluginBuildFiles, RnPluginEntry } from '../apps/app-catalog.js'
 import { addonAssetRequest } from '../apps/app-icons.js'
 import { buildKey } from './held-index.js'
 
 export interface PluginRef {
-  /** `hub|addon|asset` — what a cached bundle is a version OF; older versions of one family are evicted. */
+  /**
+   * What a cached bundle is a build OF; older builds of one family are evicted. On a phone `hub|addon|app:<id>`: both
+   * tracks of an app are one family whatever their files are called, so bytes held as beta are held as stable. In a
+   * browser, which follows one track, `hub|addon|asset`.
+   */
   readonly family: string
+  /** Where a phone kept the copies of this app before: `hub|addon|asset` of its stable build. */
+  readonly formerly: string
+  /** The beta build. */
+  readonly beta: boolean
   /** Which build of it the hub lists ({@link listedBuildOf}). */
   readonly build: string
   /** What the hub calls that build; a label, never compared. */
@@ -33,7 +41,7 @@ export interface PluginRef {
  */
 export type BuildVerdict = 'same' | 'changed' | 'unknown'
 
-type EntryFiles = { readonly native: string; readonly web: string; readonly version: string }
+type EntryFiles = Pick<PluginBuildFiles, 'native' | 'web' | 'version'>
 
 const assetOf = (entry: EntryFiles, platform: string): string => (platform === 'web' ? entry.web : entry.native)
 
@@ -47,22 +55,26 @@ export function listedBuildOf(entry: EntryFiles, assets: AppInfo['assets'], plat
   return { build: sha256 ?? entry.version, version: entry.version, sha256, bytes: asset?.bytes ?? null, identified: assets === undefined || sha256 !== null }
 }
 
-/** What to download for this platform, and under which cache key (per hub, per addon, per asset, per version). */
+/** What to download for this platform, and under which cache key (per hub, per addon, per app, per build). */
 export function pluginRefOf(input: {
   readonly hubId: string
   readonly addonId: string
-  readonly entry: EntryFiles & { readonly hostApi: number }
+  readonly appId: string
+  readonly entry: PluginBuildFiles & Pick<RnPluginEntry, 'track' | 'home'>
   readonly assets: AppInfo['assets']
   readonly platform: string
   readonly serverUrl: string
   readonly token: string | null
 }): PluginRef {
-  const { hubId, addonId, entry, assets, platform, serverUrl, token } = input
+  const { hubId, addonId, appId, entry, assets, platform, serverUrl, token } = input
   const asset = assetOf(entry, platform)
-  const family = `${hubId}|${addonId}|${asset}`
+  const byAsset = (path: string): string => `${hubId}|${addonId}|${path}`
+  const family = platform === 'web' ? byAsset(asset) : byAsset(`app:${appId}`)
   const listed = listedBuildOf(entry, assets, platform)
   return {
     family,
+    formerly: byAsset(entry.home ?? asset),
+    beta: entry.track === 'beta',
     ...listed,
     cacheKey: buildKey(family, listed.build),
     request: addonAssetRequest(platform, serverUrl, addonId, asset, token),

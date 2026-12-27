@@ -4319,6 +4319,7 @@
         "one": "{{name}} is ready",
         "several_one": "{{count}} update is ready",
         "several_other": "{{count}} updates are ready",
+        "beta": "{{name}} (beta)",
         "checking": "Checking for updates…",
         "downloading": "Downloading update",
         "downloadingPct": "Downloading update {{pct}}%",

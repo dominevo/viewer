@@ -9,6 +9,8 @@ export interface IndexEntry {
   readonly next: string | null
   /** The version each held build was listed as: a build that is a checksum does not say it. */
   readonly versions: Readonly<Record<string, string>>
+  /** Which held builds were fetched as beta and are not (yet) the stable one. */
+  readonly betas: readonly string[]
   /** Builds that crashed or never came up; the latest {@link MAX_MARKS}. */
   readonly failed: readonly string[]
   /** Openings of a build that a start found unfinished. */
@@ -20,7 +22,7 @@ export interface IndexEntry {
 }
 export type BuildIndex = Readonly<Record<string, IndexEntry>>
 
-export const EMPTY: IndexEntry = { proven: null, next: null, versions: {}, failed: [], strikes: {}, struck: {}, opening: null }
+export const EMPTY: IndexEntry = { proven: null, next: null, versions: {}, betas: [], failed: [], strikes: {}, struck: {}, opening: null }
 
 /** Marks kept per app: enough for the builds a hub can go back to, without growing for ever. */
 const MAX_MARKS = 10
@@ -43,7 +45,7 @@ export function parseIndex(text: string | null): BuildIndex {
     return Object.fromEntries(
       Object.entries(raw).flatMap(([family, entry]) =>
         isRecord(entry)
-          ? [[family, { proven: id(entry.proven), next: id(entry.next), versions: names(entry.versions), failed: ids(entry.failed), strikes: counts(entry.strikes), struck: counts(entry.struck), opening: id(entry.opening) }]]
+          ? [[family, { proven: id(entry.proven), next: id(entry.next), versions: names(entry.versions), betas: ids(entry.betas), failed: ids(entry.failed), strikes: counts(entry.strikes), struck: counts(entry.struck), opening: id(entry.opening) }]]
           : [],
       ),
     )
@@ -85,3 +87,6 @@ export function afterStart(entry: IndexEntry, now: number): IndexEntry {
 }
 
 export const buildKey = (family: string, build: string): string => `${family}@${build}`
+
+/** A build is beta only while the hub lists it as beta: promoted, the same copy is the stable one. */
+export const markedBeta = ({ betas }: IndexEntry, build: string, beta: boolean): readonly string[] => (betas.includes(build) === beta ? betas : beta ? [...betas, build] : betas.filter((id) => id !== build))

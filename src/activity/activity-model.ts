@@ -119,6 +119,8 @@ export interface ReadyUpdate {
   readonly label: AppLabel | null
   /** What the operator reads as its version; `null` when nothing says it. */
   readonly version: string | null
+  /** A beta build of an app. */
+  readonly beta?: true
 }
 
 /**
@@ -545,7 +547,7 @@ const BLANK_UPDATE: AppUpdateActivityItem = {
 }
 
 function sameReady(a: ReadyUpdate, b: ReadyUpdate): boolean {
-  return a.label?.key === b.label?.key && a.label?.fallback === b.label?.fallback && a.version === b.version
+  return a.label?.key === b.label?.key && a.label?.fallback === b.label?.fallback && a.version === b.version && a.beta === b.beta
 }
 
 function sameUpdate(a: AppUpdateActivityItem, b: AppUpdateActivityItem): boolean {
