@@ -35,14 +35,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     date: '2026-12-28',
     notes: {
       en: [
-        'Chat: you can choose which model answers you. It needs an updated hub.',
-        'Chat asks you before a photo or the data of your home goes online.',
-        'Chat tells you which model answered.',
+        'Chat asks you before the data of your home goes to an online assistant.',
+        'If several online assistants may answer, the request names all of them.',
       ],
       it: [
-        'Chat: puoi scegliere quale modello ti risponde. Serve un hub aggiornato.',
-        'Chat ti chiede il permesso prima di mandare online una foto o i dati di casa.',
-        'Chat ti dice quale modello ha risposto.',
+        'Chat ti chiede il permesso prima di mandare i dati di casa a un assistente online.',
+        'Se possono rispondere più assistenti online, la richiesta li nomina tutti.',
       ],
     },
   },
