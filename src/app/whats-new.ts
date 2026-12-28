@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.245',
+    date: '2026-12-28',
+    notes: {
+      en: [
+        'A camera opened at a moment without a recording goes live and tells you, with a way to try again.',
+        'The names of the apps follow the language of the app, offline too.',
+        'Android: Back no longer reaches an app that is not on screen.',
+        'Ready for Chat answers that open the camera at the moment of an event.',
+      ],
+      it: [
+        'Una telecamera aperta in un momento senza registrazione va in diretta, te lo dice e ti fa riprovare.',
+        'I nomi delle app seguono la lingua dell’app, anche senza rete.',
+        'Android: Indietro non arriva più a un’app che non è sullo schermo.',
+        'Pronta per le risposte della Chat che aprono la telecamera al momento di un evento.',
+      ],
+    },
+  },
+  {
     version: '0.1.244',
     date: '2026-12-28',
     notes: {
