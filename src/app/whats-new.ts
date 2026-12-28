@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.248',
+    date: '2026-12-28',
+    notes: {
+      en: [
+        'New native page for cameras: last picture, state and "Open the camera".',
+        'On that page you can take a new picture or save the one you see.',
+        'A privacy mask at rest is no longer counted as a function switched off.',
+      ],
+      it: [
+        'Nuova pagina nativa delle telecamere: ultima immagine, stato e "Apri la telecamera".',
+        'Da quella pagina puoi aggiornare l’immagine o salvare quella che vedi.',
+        'Una maschera privacy a riposo non conta più come funzione disattivata.',
+      ],
+    },
+  },
+  {
     version: '0.1.247',
     date: '2026-12-28',
     notes: {
