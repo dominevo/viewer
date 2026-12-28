@@ -41,6 +41,9 @@ export const earlierSamples = (): ReadonlyMap<string, HeroModel> => new Map(Obje
 /** The kinds the page reads from their own capability, and a person and a phone with no position. */
 export const statusSamples = (): ReadonlyMap<string, HeroModel> => new Map(Object.entries(recorded.status).map(([name, raw]) => [name, read(name, raw)]))
 
+/** A camera in the states its page tells apart; whether it sleeps or is switched off is not in its model. */
+export const cameraSamples = (): ReadonlyMap<string, HeroModel> => new Map(Object.entries(recorded.cameras).map(([name, raw]) => [name, read(name, raw)]))
+
 /** What the capabilities of one of them answer; `null` = it is not such a device. */
 export function sampleAnswer(model: HeroModel, now: number): StatusAnswer | null {
   const feeder = feederStatus(now)

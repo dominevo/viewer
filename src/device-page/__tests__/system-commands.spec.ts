@@ -15,7 +15,7 @@ import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
 import { log } from '../../lib/logger.js'
 import { hubCalls, type HubResponses } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
-import { statusSamples } from '../fixtures/kind-models.js'
+import { cameraSamples, statusSamples } from '../fixtures/kind-models.js'
 import { CONTAINER_CHILDREN, deviceRow, energyStatus, GATEWAY_FACTS, GATEWAY_PAGE, HOST_CAN, hostStatus, linkedPump, notifierStatus, WORKLOAD_CAN, workloadStatus } from '../fixtures/status-answers.js'
 
 vi.mock('react-native-webview', async () => {
@@ -267,13 +267,25 @@ describe('a container', () => {
     expect(screen.queryByTestId('device-page-group-parts')).toBeNull()
   })
   it('opens the part that is pressed, the web card where that is its look, and goes back', async () => {
-    const part: HeroModel = { ...sample('events'), deviceId: 9323, name: 'Sample thermometer', type: 'camera' }
+    const part: HeroModel = { ...sample('events'), deviceId: 9323, name: 'Sample thermometer', type: 'a-kind-of-a-newer-hub' }
     open('container', [], hub, { others: [part] })
     await press('device-page-open-part-9323')
     expect(await screen.findByTestId('card-webview')).toBeTruthy()
     expect(sent('heroLayout.getHeroModel').map((i) => idIn(i))).toContain(9323)
     await press('device-part-back')
     expect(await screen.findByTestId('device-page-part-9323')).toBeTruthy()
+  })
+})
+
+describe('a camera among the parts of a container', () => {
+  const camera = cameraSamples().get('camera')
+  if (camera === undefined) throw new Error('no sample')
+  it.each([true, false])('opens as its own page in place, administrator: %s', async (isAdmin) => {
+    const part: HeroModel = { ...camera, deviceId: 9323, name: 'Sample thermometer' }
+    open('container', [], { 'deviceManager.getChildren': CONTAINER_CHILDREN }, { isAdmin, others: [part] })
+    await press('device-page-open-part-9323')
+    expect(await screen.findByTestId('device-page-open-camera')).toBeTruthy()
+    expect(screen.queryByTestId('card-webview')).toBeNull()
   })
 })
 

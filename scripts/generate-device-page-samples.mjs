@@ -332,5 +332,30 @@ const earlier = {
   }),
 }
 
+// A camera, in the states its page tells apart. Whether it sleeps or is switched off is not in the model.
+const RING_MS = 10_000
+const camera = (deviceId, name, { detected = false, lastMotion = now - 12 * 60_000, rungAt, battery = null, link, supply = false, ...more }) =>
+  sample(deviceId, 'camera', name, {
+    caps: ['snapshot', 'motion', ...(rungAt === undefined ? [] : ['doorbell']), ...(battery === null ? [] : ['battery']), 'network-link', ...(supply ? ['power-source'] : [])],
+    slices: {
+      motion: { detected, lastDetectedAt: lastMotion, autoClearAfterMs: null, lastChangedAt: ago },
+      ...(rungAt === undefined ? {} : { doorbell: { lastPressedAt: rungAt, pressCountSinceStart: rungAt === null ? 0 : 3 } }),
+      ...(battery === null ? {} : { battery: { level: battery, voltage: 3.9, charging: 'none', sleeping: false, lastUpdated: ago } }),
+      'network-link': { ...link, lastUpdated: now },
+      ...(supply ? { 'power-source': { switchOn: true, offSeconds: 5, lastFetchedAt: now } } : {}),
+    },
+    ...more,
+  })
+const WIRED = { type: 'ethernet', signal: null }
+const WIFI = { type: 'wifi', signal: 71 }
+const cameras = {
+  camera: camera(9401, 'Sample camera', { link: WIRED, supply: true }),
+  cameraMotion: camera(9402, 'Sample camera', { detected: true, lastMotion: now, link: WIRED }),
+  cameraDoorbell: camera(9403, 'Sample doorbell', { rungAt: now - 2 * 3_600_000, battery: 64, link: WIFI, lastMotion: now - 18 * 60_000 }),
+  cameraRinging: camera(9404, 'Sample doorbell', { rungAt: now - RING_MS / 2, battery: 64, link: WIFI, detected: true, lastMotion: now }),
+  cameraNeverRung: camera(9405, 'Sample doorbell', { rungAt: null, battery: 64, link: WIFI, lastMotion: null }),
+  cameraOffline: camera(9406, 'Sample camera', { link: WIRED, supply: true, online: false, lastMotion: now - 2 * 3_600_000 }),
+}
+
 const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/device-page/fixtures/hub-models.generated.json')
-writeFileSync(out, `${JSON.stringify({ now, samples, earlier, status, recorded: Object.fromEntries(recorded) }, null, 1)}\n`)
+writeFileSync(out, `${JSON.stringify({ now, samples, earlier, status, cameras, recorded: Object.fromEntries(recorded) }, null, 1)}\n`)

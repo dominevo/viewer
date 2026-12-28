@@ -6666,6 +6666,21 @@
         "code": "Panel code",
         "notReady": "Not sent: the panel is not ready to take a command yet. Try again in a moment.",
         "offline": "The panel cannot be reached, so it was not disarmed."
+      },
+      "camera": {
+        "open": "Open the camera",
+        "refresh": "Refresh",
+        "save": "Save",
+        "off": "Switched off",
+        "lastMotion": "Last motion {{age}}",
+        "pictureAge": "Picture from {{age}}",
+        "noPicture": "No picture available",
+        "refreshFailed": "The picture could not be refreshed.",
+        "doorbell": "Doorbell",
+        "wakes": "Opening it or refreshing the picture wakes it.",
+        "liveBack": "Live is back when the camera can be reached again.",
+        "switchOn": "Switch it back on from Camera functions, on its screen.",
+        "saveFailed": "The picture could not be saved."
       }
     }
   },

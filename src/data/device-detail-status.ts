@@ -28,6 +28,8 @@ export interface DeviceIdentity extends AccessoryDevice {
   readonly seenAt: DeviceSeenAt | null
   /** The row's provider-declared `identifiers`, raw — parsed where they are shown. */
   readonly identifiers: unknown
+  /** An administrator took it out of service. */
+  readonly disabled: boolean
 }
 
 /** A tRPC client proxy is a callable node (typeof 'function'), a plain client an object. */
@@ -67,6 +69,7 @@ export function useDeviceIdentity(deviceId: number | null, active = true): UseQu
           reachability: reachabilityOf(isRecord(row) ? row.online : undefined),
           seenAt: deviceSeenAt(row),
           identifiers: isRecord(row) ? row.identifiers : undefined,
+          disabled: isRecord(row) && row.disabled === true,
         }
       }
       return null

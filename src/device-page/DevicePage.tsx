@@ -22,12 +22,12 @@ import { log } from '../lib/logger.js'
 import { ExternalLink, Gamepad2, History, Package, Plug, Server, SlidersHorizontal } from '../lib/icons.js'
 import { POWER_STATE_KEYS } from '../power-source/use-power-source-control.js'
 import { remoteRoute } from '../remote/remote-route.js'
-import { agoLabel } from '../personal-device/status.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { TYPOGRAPHY } from '../theme/tokens.js'
 import { Adjustments } from './Adjustments.js'
 import { AlarmBlock } from './AlarmBlock.js'
 import { sinceText, useClock } from './age.js'
+import { CameraBlock } from './camera/CameraBlock.js'
 import { ClimateDial } from './ClimateDial.js'
 import { FEED_ID } from './command-safety.js'
 import { ConsumptionCard } from './ConsumptionCard.js'
@@ -44,13 +44,13 @@ import { MOTION_ROW, partKind } from './native-page.js'
 import { withPhoneWords } from './phone-view.js'
 import { PageArtwork } from './PageArtwork.js'
 import { ActionButtons, PowerButtons } from './PageButtons.js'
-import { PageCard, ValueLine } from './PageCard.js'
 import { HEADLINE_GLYPH, PageHeadline } from './PageHeadline.js'
 import { controlIds, linkedAction, pageView, type PageLabel } from './page-model.js'
 import { CycleProgress } from './CycleProgress.js'
 import { SeekBlock } from './SeekBlock.js'
 import { PageScroll } from './PageScroll.js'
 import { PartSections } from './PartSections.js'
+import { ValuesCard } from './ValuesCard.js'
 import { usePageCommands, type PageCommands } from './use-page-commands.js'
 
 /** The pages a device page opens in its own place. */
@@ -137,6 +137,8 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOpen
   // An energy system is read day by day, and its last 24 hours are in that; until it answers neither is drawn.
   const energy = model.type === 'energy-system'
   const byDay = energy && answer != null && groups.length > 0
+  const camera = model.type === 'camera'
+  const consumption = model.consumption === null ? null : <ConsumptionCard consumption={model.consumption} locale={locale} now={now} />
   const supply = model.powerSupply
   const attention = model.consumables?.attention ?? 0
   const links: readonly (RowProps & { readonly key: string })[] = [
@@ -159,16 +161,24 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOpen
 
   return (
     <PageScroll testID="device-page">
-      {view.artworkUrl === null ? null : <PageArtwork url={view.artworkUrl} icon={view.icon} label={deviceName} />}
-      <PageHeadline
-        icon={(ink) => <CatalogIcon iconKey={view.icon} size={HEADLINE_GLYPH} color={ink} />}
-        tone={view.tone}
-        lit={view.lit}
-        offline={view.offline}
-        title={kind?.headline || view.headline}
-        subtitle={[kind?.subline ?? '', view.subline, since].filter((part) => part !== '').join(', ')}
-        problem={kind?.problem ?? view.problem}
-      />
+      {camera ? (
+        <CameraBlock deviceId={deviceId} name={deviceName} model={model} view={view} locale={locale} now={now} admin={admin} active={active}>
+          {consumption}
+        </CameraBlock>
+      ) : (
+        <>
+          {view.artworkUrl === null ? null : <PageArtwork url={view.artworkUrl} icon={view.icon} label={deviceName} />}
+          <PageHeadline
+            icon={(ink) => <CatalogIcon iconKey={view.icon} size={HEADLINE_GLYPH} color={ink} />}
+            tone={view.tone}
+            lit={view.lit}
+            offline={view.offline}
+            title={kind?.headline || view.headline}
+            subtitle={[kind?.subline ?? '', view.subline, since].filter((part) => part !== '').join(', ')}
+            problem={kind?.problem ?? view.problem}
+          />
+        </>
+      )}
       {view.progress === null ? null : <CycleProgress percent={view.progress} tone={view.tone} />}
       {view.seek === null ? null : <SeekBlock {...shared} seek={view.seek} />}
       {view.climate === null ? null : <ClimateDial {...shared} held={held} view={view.climate} icon={view.icon} />}
@@ -190,18 +200,12 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOpen
       <KindGroups groups={byDay ? groups.filter((group) => !isOfTheDay(group)) : groups} now={now} />
       {byDay ? <EnergyDay key={deviceId} deviceId={deviceId} now={now} tone={view.tone} answer={answer} today={groups.filter(isOfTheDay)} /> : null}
       <PartSections parts={kind?.parts ?? []} onOpen={onOpenDevice} />
-      {model.consumption === null ? null : <ConsumptionCard consumption={model.consumption} locale={locale} now={now} />}
-      {view.values.length === 0 ? null : (
-        <PageCard title={t('v2.devicePage.values')} testID="device-page-values">
-          {view.values.map((row) => (
-            <ValueLine key={row.key} label={words(row.label)} value={row.at === null ? row.value : agoLabel(row.at, now, i18n.language)} />
-          ))}
-        </PageCard>
-      )}
-      {byDay || (energy && answer === undefined) ? null : <DayChartCard deviceId={deviceId} tone={view.tone} now={now} />}
+      {camera ? null : consumption}
+      {camera ? null : <ValuesCard values={view.values} now={now} />}
+      {camera || byDay || (energy && answer === undefined) ? null : <DayChartCard deviceId={deviceId} tone={view.tone} now={now} />}
       <Section sunken testID="device-page-links">
         {links.map(({ key, ...row }, index) => (
-          <Row key={key} {...row} tall={kind !== null} last={index === links.length - 1} testID={`device-page-open-${key}`} />
+          <Row key={key} {...row} tall={kind !== null || camera} last={index === links.length - 1} testID={`device-page-open-${key}`} />
         ))}
       </Section>
     </PageScroll>

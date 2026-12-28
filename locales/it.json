@@ -6666,6 +6666,21 @@
         "code": "Codice della centrale",
         "notReady": "Non inviato: la centrale non è ancora pronta a ricevere un comando. Riprova tra poco.",
         "offline": "La centrale non è raggiungibile, quindi non è stata disinserita."
+      },
+      "camera": {
+        "open": "Apri la telecamera",
+        "refresh": "Aggiorna",
+        "save": "Salva",
+        "off": "Spenta",
+        "lastMotion": "Ultimo movimento {{age}}",
+        "pictureAge": "Immagine di {{age}}",
+        "noPicture": "Nessuna immagine disponibile",
+        "refreshFailed": "Non è stato possibile aggiornare l'immagine.",
+        "doorbell": "Campanello",
+        "wakes": "Aprirla o aggiornare l'immagine la sveglia.",
+        "liveBack": "La diretta torna quando la telecamera è di nuovo raggiungibile.",
+        "switchOn": "Si riaccende dalle Funzioni telecamera, nella sua schermata.",
+        "saveFailed": "Non è stato possibile salvare l'immagine."
       }
     }
   },

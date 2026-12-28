@@ -9,10 +9,8 @@ import { router } from 'expo-router'
 import { useCallback, useContext } from 'react'
 
 import { useDeviceCatalogue } from '../accessories/use-device-catalogue.js'
-import { useAppStore } from '../apps/app-store.js'
-import { noteLiveOpen } from '../live/live-open-intent.js'
 import { log } from '../lib/logger.js'
-import { cameraRoute } from '../navigation/last-camera.js'
+import { openCameraFromApp } from '../navigation/open-camera.js'
 import { atParam, type ViewedInstant } from '../recording/viewed-instant.js'
 import { deviceRoute } from '../remote/device-route.js'
 import { KitFrameContext } from './kit-frame.js'
@@ -53,10 +51,8 @@ export function useKitOpenDevice(): KitOpenDevice {
         return devices === undefined ? 'pending' : 'unavailable'
       }
       if (device.type === CAMERA_TYPE) {
-        noteLiveOpen(deviceId, 'app')
         // The camera page is a screen of the Viewer, under the frame. A device's sheet is drawn over it.
-        if (appId !== null) useAppStore.getState().beginViewerVisit(appId)
-        router.push(`${cameraRoute(deviceId)}${atParam(instantOf(options?.atMs))}`)
+        openCameraFromApp(deviceId, appId, atParam(instantOf(options?.atMs)))
       } else {
         router.push(deviceRoute(deviceId, device.name, device.type))
       }
