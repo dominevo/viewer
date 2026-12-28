@@ -1,17 +1,19 @@
 /**
  * answer-ticket-request: the host's half of `page-ticket.ts`. It asks the hub for one ticket, for the live socket and
- * nothing else, and tells the page. A "no" is an answer too, and says which: a hub without tickets, one that does not
- * allow it, or one that may give a ticket the next time.
+ * nothing else, and tells the page. A "no" is an answer too, and says which.
+ *
+ * A hub whose live connection is switched off gives tickets all the same and refuses the socket, which cannot tell a
+ * page why. So a page that asks after a refused connection has the hub asked first (`live-plane.ts`).
  */
 import type { System } from '@dominevo/sdk'
 
 import { log } from '../lib/logger.js'
-import { isLivePlaneOff, learnNoRoute, LIVE_SOCKET, useLivePlaneStore } from './live-plane.js'
-import type { TicketAnswer, TicketRequest } from './page-ticket.js'
+import { askLivePlaneAgain, LIVE_PLANE_WAIT_MS, LIVE_SOCKET, type LivePlane, useLivePlaneStore } from './live-plane.js'
+import { SWITCHED_OFF, type TicketAnswer, type TicketRequest } from './page-ticket.js'
 
 export const TICKET_SCOPE = 'live:ticket'
 
-/** The hub has no such route. The page then takes the other way. */
+/** The hub has no such route: not yet, after a restart. */
 const NO_ROUTE = 'NOT_FOUND'
 
 /** The code and nothing more, for the page and the log: a message of the hub's could name an address. */
@@ -33,6 +35,17 @@ async function mint(system: Pick<System, 'trpcClient'>): Promise<Minted> {
   }
 }
 
+/** `null`: it did not say in time. */
+async function hubSays(): Promise<LivePlane | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), LIVE_PLANE_WAIT_MS)
+  })
+  const said = await Promise.race([askLivePlaneAgain(), limit])
+  clearTimeout(timer)
+  return said
+}
+
 export async function answerTicketRequest(
   { requestId, reason }: TicketRequest,
   system: Pick<System, 'trpcClient'> | null,
@@ -43,11 +56,9 @@ export async function answerTicketRequest(
     send({ requestId, refused })
   }
   if (system === null) return refuse('no-hub')
-  if (useLivePlaneStore.getState().plane === 'off') return refuse(NO_ROUTE)
-  // Together: a hub that offers the connection costs the first picture no wait.
-  const [isOff, minted] = await Promise.all([isLivePlaneOff(), mint(system)])
-  if ('refused' in minted && minted.refused === NO_ROUTE) return refuse(learnNoRoute() ? NO_ROUTE : 'restarting')
-  if (isOff) return refuse(NO_ROUTE)
-  if ('refused' in minted) return refuse(minted.refused)
+  const isDoubted = reason === 'reconnect' || useLivePlaneStore.getState().plane === 'off'
+  const [said, minted] = await Promise.all([isDoubted ? hubSays() : null, mint(system)])
+  if (said === 'off') return refuse(SWITCHED_OFF)
+  if ('refused' in minted) return refuse(minted.refused === NO_ROUTE ? 'restarting' : minted.refused)
   send({ requestId, ticket: minted.ticket })
 }

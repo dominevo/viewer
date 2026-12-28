@@ -13,6 +13,7 @@ import { resetStubConnection, setStubConnection } from '../../testing/connection
 import { answerTicketRequest } from '../answer-ticket-request.js'
 import {
   askLivePlane,
+  askLivePlaneAgain,
   forgetLivePlane,
   learnLivePlane,
   LIVE_PLANE_ASK_MAX_MS,
@@ -20,7 +21,7 @@ import {
   type LivePlane,
   useLivePlaneStore,
 } from '../live-plane.js'
-import type { TicketAnswer } from '../page-ticket.js'
+import type { TicketAnswer, TicketRequestReason } from '../page-ticket.js'
 import { useLivePlaneQuestion } from '../use-live-plane-question.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
@@ -148,73 +149,167 @@ describe('when it is asked', () => {
   })
 })
 
-describe('a view that opens', () => {
+describe('what is remembered of a hub', () => {
+  const settle = (ms = 0): Promise<unknown> => vi.advanceTimersByTimeAsync(ms)
+  /** The hub answers these, one after the other, and then the last one for ever. */
+  const answering = (...answers: readonly LivePlane[]) => {
+    let asked = 0
+    return vi.fn(async (): Promise<LivePlane> => answers[Math.min(asked++, answers.length - 1)] ?? 'unknown')
+  }
+
+  it('a hub that offered it and does not say so now is starting: it is asked again, ever more slowly', async () => {
+    learnLivePlane(async () => 'offered')
+    await settle()
+    // The app is connected again before the hub has all of its routes.
+    const ask = answering('unknown')
+    learnLivePlane(ask)
+    await settle()
+    expect(plane()).toBe('offered')
+    await settle(31_000)
+    // At once, and after 1, 2, 4, 8 and 16 seconds.
+    expect(ask).toHaveBeenCalledTimes(6)
+    // Nobody needs it: it is not asked for ever.
+    await settle(600_000)
+    expect(ask).toHaveBeenCalledTimes(7)
+    expect(plane()).toBe('offered')
+  })
+
+  it('a hub that was still starting when the app connected is known as soon as it says so', async () => {
+    const ask = answering('unknown', 'unknown', 'offered')
+    learnLivePlane(ask)
+    await settle()
+    expect(plane()).toBe('unknown')
+    await settle(3_000)
+    expect(plane()).toBe('offered')
+    await settle(600_000)
+    expect(ask).toHaveBeenCalledTimes(3)
+  })
+
+  it('one that is switched off is believed at once, and asked again only by a view that needs it', async () => {
+    const ask = answering('off', 'offered')
+    learnLivePlane(ask)
+    await settle(600_000)
+    expect(plane()).toBe('off')
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(await askLivePlaneAgain()).toBe('offered')
+    expect(plane()).toBe('offered')
+  })
+
+  it('all views share one question, and one pace', async () => {
+    const ask = vi.fn((): Promise<LivePlane> => new Promise((resolve) => setTimeout(() => resolve('off'), 50)))
+    learnLivePlane(ask)
+    await settle(2_000)
+    const views = [askLivePlaneAgain(), askLivePlaneAgain(), askLivePlaneAgain()]
+    await settle(50)
+    expect(await Promise.all(views)).toEqual(['off', 'off', 'off'])
+    expect(ask).toHaveBeenCalledTimes(2)
+    // Too soon: what it said is what it says.
+    expect(await askLivePlaneAgain()).toBe('off')
+    expect(ask).toHaveBeenCalledTimes(2)
+    for (let second = 0; second < 600; second++) {
+      void askLivePlaneAgain()
+      await settle(1_000)
+    }
+    expect(ask.mock.calls.length).toBeLessThan(40)
+  })
+
+  it('without a connection nobody is asked', async () => {
+    const ask = answering('unknown')
+    learnLivePlane(ask)()
+    await settle(60_000)
+    expect(await askLivePlaneAgain()).toBe('unknown')
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a ticket for a view', () => {
   const mint = vi.fn(async (): Promise<unknown> => ({ ticket: 'the-ticket' }))
   type Hub = Parameters<typeof answerTicketRequest>[1]
   const hub: Hub = Object.create(null, { trpcClient: { value: { auth: { mintSocketTicket: { mutate: mint } } } } })
   const NO_ROUTE = { data: { code: 'NOT_FOUND' } }
-  let sent: TicketAnswer[] = []
-  const open = (): void =>
-    void answerTicketRequest({ type: 'ticketRequest', requestId: 'p', reason: 'open' }, hub, (answer) => sent.push(answer))
+  const TICKET: TicketAnswer = { requestId: 'p', ticket: 'the-ticket' }
   const flush = (ms = 0): Promise<unknown> => vi.advanceTimersByTimeAsync(ms)
+  const asked = async (reason: TicketRequestReason = 'open'): Promise<TicketAnswer | undefined> => {
+    const sent: TicketAnswer[] = []
+    void answerTicketRequest({ type: 'ticketRequest', requestId: 'p', reason }, hub, (answer) => sent.push(answer))
+    await flush()
+    return sent[0]
+  }
+  const refused = (word: string): TicketAnswer => ({ requestId: 'p', refused: word })
   beforeEach(() => {
-    sent = []
-    mint.mockClear()
+    mint.mockReset().mockResolvedValue({ ticket: 'the-ticket' })
     vi.spyOn(log, 'warn').mockImplementation(() => undefined)
   })
 
-  it('does not wait when nothing was asked', async () => {
-    open()
+  it('costs no question to a hub that offers it', async () => {
+    const ask = vi.fn(async (): Promise<LivePlane> => 'offered')
+    learnLivePlane(ask)
+    await flush(5_000)
+    expect(await asked()).toEqual(TICKET)
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+
+  it('after a refused connection the hub is asked: switched off since, it says so', async () => {
+    let says: LivePlane = 'offered'
+    learnLivePlane(async () => says)
+    await flush(5_000)
+    says = 'off'
+    // The hub gives tickets all the same, and refuses only the socket.
+    expect(await asked()).toEqual(TICKET)
+    expect(await asked('reconnect')).toEqual(refused('switched-off'))
+    expect(plane()).toBe('off')
+    // Known by now, so also a connection that did not fail before is not tried in vain.
+    expect(await asked('open')).toEqual(refused('switched-off'))
+  })
+
+  it('switched on again: the view that is open gets its ticket by itself', async () => {
+    let says: LivePlane = 'off'
+    learnLivePlane(async () => says)
     await flush()
-    expect(sent).toEqual([{ requestId: 'p', ticket: 'the-ticket' }])
+    says = 'offered'
+    await flush(30_000)
+    expect(await asked('reconnect')).toEqual(TICKET)
+    expect(plane()).toBe('offered')
   })
 
-  it('waits for an answer that is on its way, and is told that the hub cannot', async () => {
-    learnLivePlane(() => new Promise((resolve) => setTimeout(() => resolve('off'), 200)))
-    open()
-    await flush(199)
-    expect(sent).toEqual([])
-    // The ticket is asked for meanwhile: the wait costs nothing when the hub offers it.
-    expect(mint).toHaveBeenCalledTimes(1)
-    await flush(1)
-    expect(sent).toEqual([{ requestId: 'p', refused: 'NOT_FOUND' }])
+  it('a hub that is restarting has no route yet: that is never the last word', async () => {
+    let says: LivePlane = 'offered'
+    learnLivePlane(async () => says)
+    await flush()
+    says = 'unknown'
+    mint.mockRejectedValue(NO_ROUTE)
+    learnLivePlane(async () => says)
+    await flush()
+    for (let n = 0; n < 5; n++) {
+      expect(await asked('reconnect')).toEqual(refused('restarting'))
+      await flush(10_000)
+    }
+    expect(plane()).toBe('offered')
+    says = 'offered'
+    mint.mockResolvedValue({ ticket: 'the-ticket' })
+    expect(await asked('reconnect')).toEqual(TICKET)
   })
 
-  it('waits under a limit, and then opens', async () => {
-    learnLivePlane(() => new Promise(() => undefined))
-    open()
+  it('a hub that was off and restarts is not said to be off', async () => {
+    let says: LivePlane = 'off'
+    learnLivePlane(async () => says)
+    await flush()
+    says = 'unknown'
+    mint.mockRejectedValue(NO_ROUTE)
+    await flush(5_000)
+    expect(await asked('reconnect')).toEqual(refused('restarting'))
+  })
+
+  it('does not wait long for the hub’s word', async () => {
+    let isSilent = false
+    learnLivePlane(() => (isSilent ? new Promise(() => undefined) : Promise.resolve('offered')))
+    await flush(5_000)
+    isSilent = true
+    const sent: TicketAnswer[] = []
+    void answerTicketRequest({ type: 'ticketRequest', requestId: 'p', reason: 'reconnect' }, hub, (answer) => sent.push(answer))
     await flush(LIVE_PLANE_WAIT_MS - 1)
     expect(sent).toEqual([])
     await flush(1)
-    expect(sent).toEqual([{ requestId: 'p', ticket: 'the-ticket' }])
-  })
-
-  it('asks for no ticket where the plane is known to be off', async () => {
-    learnLivePlane(async () => 'off')
-    await flush()
-    open()
-    await flush()
-    expect(sent).toEqual([{ requestId: 'p', refused: 'NOT_FOUND' }])
-    expect(mint).not.toHaveBeenCalled()
-  })
-
-  it('a hub without the route is remembered, also when the question ends without an answer', async () => {
-    mint.mockRejectedValue(NO_ROUTE)
-    learnLivePlane(() => new Promise((resolve) => setTimeout(() => resolve('unknown'), LIVE_PLANE_WAIT_MS + 1)))
-    open()
-    await flush(LIVE_PLANE_WAIT_MS)
-    expect(sent).toEqual([{ requestId: 'p', refused: 'NOT_FOUND' }])
-    await flush(1)
-    expect(plane()).toBe('off')
-  })
-
-  it('a hub that offers it and has no route now is restarting: that is a failure', async () => {
-    mint.mockRejectedValue(NO_ROUTE)
-    learnLivePlane(async () => 'offered')
-    await flush()
-    open()
-    await flush()
-    expect(sent).toEqual([{ requestId: 'p', refused: 'restarting' }])
-    expect(plane()).toBe('offered')
+    expect(sent).toEqual([TICKET])
   })
 })

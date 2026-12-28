@@ -20,8 +20,16 @@ it.each<[LiveViewState, object]>([
     { state: 'error', message: 'no-source', retry: 'page' },
   ],
   [{ state: 'error', reason: 'scope', isFinal: true }, { state: 'error', message: 'scope', retry: 'never' }],
-  // A sleeping camera: the host does with it what it has always done.
-  [{ state: 'error', reason: 'battery-asleep', isFinal: false }, { state: 'error', message: 'battery-asleep' }],
+  // Waiting changes nothing about a switch, so the way to the setting is there at once.
+  [
+    { state: 'trying-again', reason: 'switched-off', isLong: false },
+    { state: 'error', message: 'switched-off', retry: 'page', isLong: true },
+  ],
+  // A sleeping camera is woken by a person. A host that loaded the page again would wake it by itself.
+  [
+    { state: 'error', reason: 'battery-asleep', isFinal: false },
+    { state: 'error', message: 'battery-asleep', retry: 'never' },
+  ],
 ])('tells the host who tries again: %o', (state, report) => {
   expect(stateReportOf(state)).toEqual(report)
 })

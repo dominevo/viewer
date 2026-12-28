@@ -3,7 +3,7 @@
  * limit of its own. A page has one, so an answer finds its question also when the camera has changed meanwhile.
  */
 import type { Ticket, TicketReason, TicketRefusal } from '@dominevo/ui-library/media-player'
-import { coerceTicketAnswer, TICKET_REQUEST_MESSAGE, type TicketRequest } from '../../../src/live/page-ticket'
+import { coerceTicketAnswer, SWITCHED_OFF, TICKET_REQUEST_MESSAGE, type TicketRequest } from '../../../src/live/page-ticket'
 
 export interface TicketClient {
   readonly ask: (reason: TicketReason) => Promise<Ticket>
@@ -13,7 +13,7 @@ export interface TicketClient {
 
 /** The hub's own word for a "no". Whatever else went wrong may go right the next time. */
 function refusalOf(refused: string): TicketRefusal {
-  if (refused === 'NOT_FOUND') return 'not-offered'
+  if (refused === SWITCHED_OFF) return 'switched-off'
   return refused === 'FORBIDDEN' ? 'forbidden' : 'failed'
 }
 

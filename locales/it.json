@@ -2737,7 +2737,8 @@
         "lost": "Collegamento perso. Riprovo.",
         "noPicture": "L'immagine non arriva. Riprovo.",
         "frozen": "L'immagine si è fermata. Riprovo.",
-        "decoder": "Problema nel mostrare l'immagine. Riprovo."
+        "decoder": "Problema nel mostrare l'immagine. Riprovo.",
+        "switchedOff": "Il protocollo live è spento sull'hub."
       },
       "changeProtocol": "Cambia protocollo live"
     },

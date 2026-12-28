@@ -1,7 +1,9 @@
 /**
- * live-plane: whether the connected hub offers the live connection of its own (planning#1368), known before the first
- * view opens. One question per connection to a hub (`use-live-plane-question.ts`), remembered until the next one. Not
- * known is not a "no": the view then opens there, and tries again when it fails.
+ * live-plane: whether the connected hub offers the live connection of its own (planning#1368), known before a view opens
+ * and asked again when one is refused. A view opens there only on a hub that is known to offer it, and else on WebRTC.
+ *
+ * The hub answers a signed GET on the route of the socket: 204, or 404 with `{"reason":"switched-off"}`. Anything else
+ * is no answer: the route is not there yet after a restart, or the hub is older. What is known then stays.
  */
 import { create } from 'zustand'
 
@@ -14,9 +16,10 @@ const SCOPE = 'live:plane'
 export const LIVE_SOCKET = { addonId: 'stream-broker', prefix: 'live-ws' } as const
 
 export const LIVE_PLANE_ASK_MAX_MS = 5_000
-/** How long a view that opens waits for an answer on its way. The page gives its ticket 1.5 s in all. */
+/** How long a ticket waits for the hub's word. The page gives it 1.5 s in all. */
 export const LIVE_PLANE_WAIT_MS = 1_000
 
+/** `off`: the hub's own word. `unknown`: it did not say, as one that is starting, or older. */
 export type LivePlane = 'offered' | 'off' | 'unknown'
 
 interface LivePlaneState {
@@ -24,9 +27,18 @@ interface LivePlaneState {
 }
 export const useLivePlaneStore = create<LivePlaneState>(() => ({ plane: 'unknown' }))
 
-let asking: Promise<void> | null = null
-/** A ticket was refused on this connection because the hub has no such route. */
-let hasNoRoute = false
+/** Between two questions, one for all views, until the hub offers it. */
+const PAUSES_MS = [1_000, 2_000, 4_000, 8_000, 16_000] as const
+const PAUSE_MAX_MS = 20_000
+
+/** How this hub is asked. `null`: the app is not connected to one. */
+let question: (() => Promise<LivePlane>) | null = null
+let asking: Promise<LivePlane> | null = null
+/** What the hub said last, also where that does not change what is known. */
+let said: LivePlane = 'unknown'
+let withoutIt = 0
+let notBefore = 0
+let timer: ReturnType<typeof setTimeout> | null = null
 
 async function planeOf(response: Response): Promise<LivePlane> {
   // Only 204: a hub without the route answers a page of its own, with 200.
@@ -55,46 +67,64 @@ export async function askLivePlane(
   }
 }
 
-/** A connection to the hub begins. @returns says that it ended: what is known stays, an answer on its way is dropped. */
-export function learnLivePlane(ask: () => Promise<LivePlane>): () => void {
-  hasNoRoute = false
-  const question = ask().then((plane) => {
-    if (asking !== question) return
+function stopWaiting(): void {
+  if (timer !== null) clearTimeout(timer)
+  timer = null
+}
+
+function heard(plane: LivePlane): void {
+  said = plane
+  const pauseMs = PAUSES_MS[withoutIt] ?? PAUSE_MAX_MS
+  // A hub that starts has all of its routes within the minute. After that, whoever needs it asks.
+  const isStarting = plane === 'unknown' && withoutIt <= PAUSES_MS.length
+  withoutIt = plane === 'offered' ? 0 : withoutIt + 1
+  notBefore = Date.now() + (plane === 'offered' ? PAUSES_MS[0] : pauseMs)
+  if (isStarting) timer = setTimeout(() => void askNow(), pauseMs)
+  // Not said is not a "no": a hub that offered it is starting again.
+  if (plane === 'unknown' && useLivePlaneStore.getState().plane === 'offered') return
+  useLivePlaneStore.setState({ plane })
+}
+
+function askNow(): Promise<LivePlane> {
+  stopWaiting()
+  if (question === null) return Promise.resolve(said)
+  const answer = question().then((plane) => {
+    if (asking !== answer) return said
     asking = null
     log.info(SCOPE, 'what the hub says of its live connection', { plane })
-    if (plane !== 'unknown' || !hasNoRoute) useLivePlaneStore.setState({ plane })
+    heard(plane)
+    return plane
   })
-  asking = question
+  asking = answer
+  return answer
+}
+
+/** A connection to the hub begins. @returns says that it ended: what is known stays, an answer on its way is dropped. */
+export function learnLivePlane(ask: () => Promise<LivePlane>): () => void {
+  question = ask
+  withoutIt = 0
+  void askNow()
   return () => {
-    if (asking === question) asking = null
+    if (question !== ask) return
+    question = null
+    asking = null
+    stopWaiting()
   }
 }
 
 /** Another hub, or WebRTC chosen. */
 export function forgetLivePlane(): void {
+  question = null
   asking = null
-  hasNoRoute = false
+  said = 'unknown'
+  withoutIt = 0
+  notBefore = 0
+  stopWaiting()
   useLivePlaneStore.setState({ plane: 'unknown' })
 }
 
-/** A ticket was refused for want of a route. @returns whether that is this hub's word, and not one that restarts. */
-export function learnNoRoute(): boolean {
-  if (useLivePlaneStore.getState().plane === 'offered') return false
-  hasNoRoute = true
-  useLivePlaneStore.setState({ plane: 'off' })
-  return true
-}
-
-/** For a view that opens. It waits for an answer on its way, and not long. */
-export async function isLivePlaneOff(): Promise<boolean> {
-  const known = useLivePlaneStore.getState().plane
-  if (known === 'unknown' && asking !== null) {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const limit = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, LIVE_PLANE_WAIT_MS)
-    })
-    await Promise.race([asking, limit])
-    clearTimeout(timer)
-  }
-  return useLivePlaneStore.getState().plane === 'off'
+/** A view needs it. All of them share the question, and the pause before it. @returns what the hub said last. */
+export function askLivePlaneAgain(): Promise<LivePlane> {
+  if (asking !== null) return asking
+  return Date.now() < notBefore ? Promise.resolve(said) : askNow()
 }

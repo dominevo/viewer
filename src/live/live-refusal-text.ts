@@ -18,6 +18,7 @@ const KEYS: Readonly<Record<string, string>> = {
   busy: 'v2.live.refused.busy',
   'ticket-late': 'v2.live.trouble.noAnswer',
   'no-connection': 'v2.live.trouble.noAnswer',
+  'switched-off': 'v2.live.trouble.switchedOff',
   'connection-lost': 'v2.live.trouble.lost',
   'ticket-refused': 'v2.live.trouble.noPicture',
   'no-picture': 'v2.live.trouble.noPicture',
@@ -25,6 +26,9 @@ const KEYS: Readonly<Record<string, string>> = {
   frozen: 'v2.live.trouble.frozen',
   'buffer-error': 'v2.live.trouble.decoder',
 }
+
+/** The hub's words for a person without the right to see the camera. */
+export const isDeniedWord = (message: string): boolean => message === 'scope' || message === 'revoked'
 
 export function liveRefusalText(t: (key: string) => string, message: string): string {
   const key = Object.hasOwn(KEYS, message) ? KEYS[message] : undefined

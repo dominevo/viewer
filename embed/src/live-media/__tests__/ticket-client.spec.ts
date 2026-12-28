@@ -19,11 +19,13 @@ it('gives each question its own answer, whatever order they come in', async () =
 })
 
 it.each([
-  ['NOT_FOUND', 'not-offered'],
+  ['switched-off', 'switched-off'],
+  ['restarting', 'failed'],
+  ['NOT_FOUND', 'failed'],
   ['FORBIDDEN', 'forbidden'],
   ['INTERNAL_SERVER_ERROR', 'failed'],
   ['no-hub', 'failed'],
-])('tells a hub that cannot from one that will not, and both from bad luck: %s', async (refused, why) => {
+])('tells a switch from a missing right, and both from bad luck: %s', async (refused, why) => {
   const { asked, client } = setup()
   const answer = client.ask('open')
   client.answer({ requestId: asked[0]?.requestId, refused })

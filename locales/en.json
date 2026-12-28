@@ -2737,7 +2737,8 @@
         "lost": "Connection lost. Trying again.",
         "noPicture": "No picture yet. Trying again.",
         "frozen": "The picture stopped. Trying again.",
-        "decoder": "The picture could not be shown. Trying again."
+        "decoder": "The picture could not be shown. Trying again.",
+        "switchedOff": "The live protocol is switched off on the hub."
       },
       "changeProtocol": "Change live protocol"
     },

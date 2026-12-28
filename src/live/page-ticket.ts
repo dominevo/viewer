@@ -22,9 +22,12 @@ export interface TicketRequest {
   readonly reason: TicketRequestReason
 }
 
+/** The refusal of a hub whose live connection is switched off. The page says so, and asks again slowly. */
+export const SWITCHED_OFF = 'switched-off'
+
 export type TicketAnswer =
   | { readonly requestId: string; readonly ticket: string }
-  /** `refused`: a tRPC code of the hub's, or the host's own word. The page tells a hub that cannot from a "no". */
+  /** `refused`: a tRPC code of the hub's, or the host's own word. The page tells a "no" from a failure. */
   | { readonly requestId: string; readonly refused: string }
 
 /** The answer as a command for the page in a browser frame. */

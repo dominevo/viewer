@@ -48,8 +48,8 @@ describe('the answer', () => {
     expect(await answered(null)).toEqual([{ requestId: 'p-1', refused: 'no-hub' }])
     mint.mockRejectedValueOnce(new Error('wss://192.0.2.1 said no'))
     expect(await answered(hub)).toEqual([{ requestId: 'p-1', refused: 'failed' }])
-    mint.mockRejectedValueOnce(Object.assign(new Error('wss://192.0.2.1 said no'), { data: { code: 'NOT_FOUND' } }))
-    expect(await answered(hub)).toEqual([{ requestId: 'p-1', refused: 'NOT_FOUND' }])
+    mint.mockRejectedValueOnce(Object.assign(new Error('wss://192.0.2.1 said no'), { data: { code: 'FORBIDDEN' } }))
+    expect(await answered(hub)).toEqual([{ requestId: 'p-1', refused: 'FORBIDDEN' }])
   })
 
   it('leaves no ticket in the log', async () => {

@@ -44,7 +44,6 @@ export type LiveTransportKind = (typeof TRANSPORTS)[number]
 const FALLBACKS = [
   'no-media-source',
   'insecure-address',
-  'hub-cannot',
   'sound',
   'talk',
   'picture-in-picture',
@@ -57,6 +56,7 @@ export type LiveFallback = (typeof FALLBACKS)[number]
 const FAILURES = [
   'ticket-late',
   'ticket-refused',
+  'switched-off',
   'no-connection',
   'connection-lost',
   'no-picture',
