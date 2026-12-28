@@ -45,9 +45,9 @@ import {
 } from './polygon-draw.js'
 
 /** Fixed light content over the (dark) stage, independent of theme. */
-const OVERLAY_FG = '#ffffff'
-const OVERLAY_BACKDROP = 'rgba(0, 0, 0, 0.92)'
-const OVERLAY_PILL_BG = 'rgba(0, 0, 0, 0.55)'
+const OVERLAY_FG = '#ffffff' // ui-check-ok: over a camera picture, the same in both themes
+const OVERLAY_BACKDROP = 'rgba(0, 0, 0, 0.92)' // ui-check-ok: over a camera picture, the same in both themes
+const OVERLAY_PILL_BG = 'rgba(0, 0, 0, 0.55)' // ui-check-ok: over a camera picture, the same in both themes
 /** Touch radius (px) for grabbing an existing vertex / hitting vertex 0. */
 const VERTEX_HIT_RADIUS = 22
 /** Default frame aspect used before the snapshot reports its natural size. */
@@ -369,7 +369,7 @@ const styles = StyleSheet.create({
   },
   button: {
     backgroundColor: OVERLAY_PILL_BG,
-    borderColor: 'rgba(255, 255, 255, 0.35)',
+    borderColor: 'rgba(255, 255, 255, 0.35)', // ui-check-ok: over a camera picture, the same in both themes
     borderWidth: 1,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.sm + 2,

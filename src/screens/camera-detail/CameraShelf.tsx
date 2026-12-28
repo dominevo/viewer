@@ -480,7 +480,7 @@ function makeStyles(colors: ColorTokens) {
       aspectRatio: 16 / 9,
       borderRadius: RADIUS.sm,
       overflow: 'hidden',
-      backgroundColor: '#000',
+      backgroundColor: '#000', // ui-check-ok: the black behind a camera picture, the same in both themes
     },
     thumb: { width: '100%', height: '100%' },
     footer: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
