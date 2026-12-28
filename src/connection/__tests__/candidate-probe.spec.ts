@@ -1,10 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   HEALTH_PATH,
+  isUnfinishedProbe,
   probeCandidate,
   probeCandidates,
   probeFailureHint,
   raceCandidates,
+  SECURE_TWIN_GRACE_MS,
   summariseProbe,
 } from '../candidate-probe.js'
 
@@ -139,6 +141,59 @@ describe('raceCandidates', () => {
   it('is empty and winnerless for an empty candidate set', async () => {
     const out = await raceCandidates([], 1000, { fetchImpl: async () => ({ status: 200 }), now: () => 0 })
     expect(out).toEqual({ winner: null, results: [] })
+  })
+})
+
+describe('raceCandidates with addresses this phone cannot reach', () => {
+  const [LAN, MESH, TUNNEL] = ['http://192.0.2.10:4480', 'http://100.64.0.7:4480', 'https://hub.example.com']
+  const TIMEOUT_MS = 1500
+
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+
+  /** Answers after so many ms; `null` never does, until the probe is aborted. */
+  const deps = (answers: Readonly<Record<string, number | null>>) => ({
+    now: () => Date.now(),
+    fetchImpl: (url: string, { signal }: { signal: AbortSignal }) =>
+      new Promise<{ status: number }>((resolve, reject) => {
+        const after = answers[url.replace('/health', '')] ?? null
+        if (after !== null) setTimeout(() => resolve({ status: 200 }), after)
+        signal.addEventListener('abort', () => reject(new Error('Aborted')))
+      }),
+  })
+
+  it('decides one grace after the first answer, and tells the rest when it settled', async () => {
+    const late = vi.fn()
+    const decided = vi.fn()
+    void raceCandidates([LAN, MESH, TUNNEL], TIMEOUT_MS, deps({ [TUNNEL]: 120 }), late).then(decided)
+    await vi.advanceTimersByTimeAsync(120 + SECURE_TWIN_GRACE_MS)
+    expect(decided).toHaveBeenCalledOnce()
+    const outcome = decided.mock.calls[0]?.[0]
+    expect(outcome.winner).toBe(TUNNEL)
+    expect(outcome.results.map(isUnfinishedProbe)).toEqual([true, true, false])
+    expect(late).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS)
+    expect(late).toHaveBeenCalledOnce()
+    expect(late.mock.calls[0]?.[0].map((r: { error: string | null }) => r.error)).toEqual(['Error: Aborted', 'Error: Aborted', null])
+  })
+
+  it('does not wait at all once everybody answered, and has nothing to add', async () => {
+    const late = vi.fn()
+    const decided = vi.fn()
+    void raceCandidates([LAN, TUNNEL], TIMEOUT_MS, deps({ [LAN]: 20, [TUNNEL]: 90 }), late).then(decided)
+    await vi.advanceTimersByTimeAsync(90)
+    expect(decided.mock.calls[0]?.[0].winner).toBe(LAN)
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS)
+    expect(late).not.toHaveBeenCalled()
+  })
+
+  it('waits for the slowest when the caller chooses by priority', async () => {
+    const decided = vi.fn()
+    void raceCandidates([LAN, TUNNEL], TIMEOUT_MS, deps({ [LAN]: 900, [TUNNEL]: 90 })).then(decided)
+    await vi.advanceTimersByTimeAsync(90 + SECURE_TWIN_GRACE_MS)
+    expect(decided).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS)
+    expect(decided.mock.calls[0]?.[0].results.every((r: { ok: boolean }) => r.ok)).toBe(true)
   })
 })
 

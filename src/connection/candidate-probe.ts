@@ -315,14 +315,24 @@ function pickWinner(results: readonly CandidateProbeResult[]): CandidateProbeRes
  * {@link secureTwinUrls}) once something has answered: it gets
  * {@link SECURE_TWIN_GRACE_MS} to answer too, so it can win the tie, and is
  * reported as unfinished otherwise.
+ *
+ * With `onLate` EVERY candidate is treated so: the fastest wins, and one that
+ * has not answered by then is slower than the winner whatever it says. An
+ * address this phone cannot reach (the LAN away from home, a private mesh it is
+ * not on) then costs the connection the grace and not the whole timeout. The
+ * probes left behind run on, and `onLate` gets every result once the last has
+ * settled; it is not called when none was left behind. A caller that chooses by
+ * PRIORITY rather than speed must not pass it.
  */
 export async function raceCandidates(
   urls: readonly string[],
   timeoutMs: number,
   deps: CandidateProbeDeps,
+  onLate?: (results: readonly CandidateProbeResult[]) => void,
 ): Promise<CandidateRaceOutcome> {
   if (urls.length === 0) return { winner: null, results: [] }
   const twins = secureTwinUrls(urls)
+  const mayLeave = (url: string): boolean => onLate !== undefined || twins.has(url)
   const startedAt = Date.now()
   const settled: (CandidateProbeResult | null)[] = urls.map(() => null)
   return new Promise<CandidateRaceOutcome>((resolve) => {
@@ -345,17 +355,20 @@ export async function raceCandidates(
       )
       resolve({ winner: pickWinner(results)?.url ?? null, results })
     }
-    const onlyTwinsPending = (): boolean =>
-      urls.every((url, i) => settled[i] !== null || twins.has(url))
+    const restMayBeLeft = (): boolean => urls.every((url, i) => settled[i] !== null || mayLeave(url))
     const maybeFinish = (): void => {
       if (settled.every((r) => r !== null)) finish()
-      else if (graceOver && onlyTwinsPending()) finish()
+      else if (graceOver && restMayBeLeft()) finish()
     }
     urls.forEach((url, i) => {
       const bound = twins.has(url) ? Math.min(timeoutMs, SECURE_TWIN_TIMEOUT_MS) : timeoutMs
       void probeCandidate(url, bound, deps).then((result) => {
-        if (done) return
         settled[i] = result
+        if (done) {
+          const all = settled.filter((r) => r !== null)
+          if (all.length === urls.length) onLate?.(all)
+          return
+        }
         if (result.ok && graceTimer === null) {
           graceTimer = setTimeout(() => {
             graceOver = true

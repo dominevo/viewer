@@ -32,6 +32,7 @@ import { judgeProfileAddress, type ProfileAddressVerdict } from './profile-addre
 import { hubLanguage } from './hub-language.js'
 import {
   classifySecureTwinFailure,
+  isUnfinishedProbe,
   probeCandidates,
   raceCandidates,
   type CandidateProbeDeps,
@@ -133,6 +134,7 @@ export interface SystemControllerConfig {
   readonly raceCandidatesImpl?: (
     urls: readonly string[],
     timeoutMs: number,
+    onLate?: (results: readonly CandidateProbeResult[]) => void,
   ) => Promise<CandidateRaceOutcome>
   /** Test seam. Production uses `Date.now`. */
   readonly now?: () => number
@@ -187,6 +189,8 @@ export class SystemController {
    *  candidate won it — the evidence `judgeProfileAddress` needs. */
   private serverUrlProbe: CandidateProbeResult | null = null
   private raceReachedHub = false
+  /** Counts the races: a late answer belongs to the last one or to nothing. */
+  private raceSeq = 0
   /** What the hub announced on the last discovery. */
   private lastAnnounced: readonly DiscoveredEndpoint[] = []
   /** Operator pin; `null` means the usual fastest-wins race. */
@@ -450,21 +454,26 @@ export class SystemController {
     // every probe rejects and the race has been returning null for every client
     // on every channel. `raceCandidates` asks `/health` — which exists — and
     // keeps the losers, which ARE the diagnosis. See `candidate-probe.ts`.
-    const outcome = await this.runRace(urls, RACE_TIMEOUT_MS)
+    const seq = ++this.raceSeq
+    const running = this.runRace(urls, RACE_TIMEOUT_MS, (all) => {
+      void running.then(({ results }) => {
+        const left = new Set(results.filter(isUnfinishedProbe).map((r) => r.url))
+        this.traceProbes(all.filter((r) => left.has(r.url)), all, reason)
+        // A later race has its own evidence, and a pass still running reports when it ends.
+        if (seq !== this.raceSeq || this.system === null) return
+        this.serverUrlProbe = this.configuredProbe(all)
+        if (this.routePass === null) this.reportProfileAddress()
+      })
+    })
+    const outcome = await running
     const winner = outcome.winner
     // Every probe, including the winner. Skipping the winner hid the TestFlight
     // shape "health 200 then the WebSocket dies" — Settings then reads as
     // "IPv6 doesn't work" with no line saying /health actually answered.
-    for (const r of outcome.results) {
-      traceCandidateResult(r, {
-        trigger: reason,
-        pinned: this.pinnedRouteUrl,
-        channel: describeRoute(r.url, this.lastEndpoints, 'initial').channel,
-      })
-    }
-    this.traceSecureTwinFailures(outcome.results)
+    // One still in flight is named when it settles.
+    this.traceProbes(outcome.results.filter((r) => !isUnfinishedProbe(r)), outcome.results, reason)
     const configured = normaliseBaseUrl(this.config.serverUrl)
-    this.serverUrlProbe = outcome.results.find((r) => normaliseBaseUrl(r.url) === configured) ?? null
+    this.serverUrlProbe = this.configuredProbe(outcome.results)
     this.raceReachedHub = winner !== null && normaliseBaseUrl(winner) !== configured
     // Re-check `this.system`: dispose() may have nulled it during the await.
     if (winner && this.system) {
@@ -509,6 +518,24 @@ export class SystemController {
     this.adoptRoute(system.serverUrl, 'no-winner')
   }
 
+  private traceProbes(settled: readonly CandidateProbeResult[], all: readonly CandidateProbeResult[], reason: string): void {
+    for (const r of settled) {
+      traceCandidateResult(r, {
+        trigger: reason,
+        pinned: this.pinnedRouteUrl,
+        channel: describeRoute(r.url, this.lastEndpoints, 'initial').channel,
+      })
+    }
+    this.traceSecureTwinFailures(all)
+  }
+
+  /** What a race measured for the profile's own URL. Not answered YET is no evidence against it. */
+  private configuredProbe(results: readonly CandidateProbeResult[]): CandidateProbeResult | null {
+    const configured = normaliseBaseUrl(this.config.serverUrl)
+    const own = results.find((r) => normaliseBaseUrl(r.url) === configured)
+    return own === undefined || isUnfinishedProbe(own) ? null : own
+  }
+
   /**
    * Say, ONCE per session and candidate, why a secure twin (the hub's LAN
    * `https://` address, D859) lost: `tls-untrusted` (the host answers, the
@@ -538,10 +565,14 @@ export class SystemController {
     return { fetchImpl: (url, init) => fetch(url, init), now: () => Date.now() }
   }
 
-  private runRace(urls: readonly string[], timeoutMs: number): Promise<CandidateRaceOutcome> {
+  private runRace(
+    urls: readonly string[],
+    timeoutMs: number,
+    onLate: (results: readonly CandidateProbeResult[]) => void,
+  ): Promise<CandidateRaceOutcome> {
     const injected = this.config.raceCandidatesImpl
-    if (injected) return injected(urls, timeoutMs)
-    return raceCandidates(urls, timeoutMs, this.probeDeps())
+    if (injected) return injected(urls, timeoutMs, onLate)
+    return raceCandidates(urls, timeoutMs, this.probeDeps(), onLate)
   }
 
 
