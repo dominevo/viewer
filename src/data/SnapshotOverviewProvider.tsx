@@ -90,6 +90,7 @@ interface OverviewContextValue {
    * when it unmounts.
    */
   readonly registerDemand: (deviceId: number, width: number | undefined) => () => void
+  readonly forgetLinks: (deviceId: number) => void
 }
 
 const OverviewContext = createContext<OverviewContextValue | null>(null)
@@ -107,6 +108,15 @@ export interface SnapshotOverviewProviderProps {
    *  which is what `react/no-children-prop` asks for. */
   readonly children?: React.ReactNode
 }
+
+/** Without the rows of a camera that the hub said before that camera was forgotten. */
+const namedSince = (
+  rows: Readonly<Record<string, SnapshotLinkRow>>,
+  forgottenAt: Readonly<Record<number, number>>,
+): Readonly<Record<string, SnapshotLinkRow>> =>
+  Object.fromEntries(
+    Object.entries(rows).filter(([, row]) => row.observedAt > (forgottenAt[row.deviceId] ?? Number.NEGATIVE_INFINITY)),
+  )
 
 export function SnapshotOverviewProvider({
   deviceIds,
@@ -199,6 +209,12 @@ export function SnapshotOverviewProvider({
     enabled,
     skippableKeys,
   )
+  // When a camera was forgotten: an answer from before may come back out of the query cache.
+  const [forgottenAt, setForgottenAt] = useState<Readonly<Record<number, number>>>({})
+  const forgetLinks = useCallback((deviceId: number): void => {
+    setForgottenAt((prev) => ({ ...prev, [deviceId]: Date.now() }))
+    setAcceptedLinks((prev) => Object.fromEntries(Object.entries(prev).filter(([, row]) => row.deviceId !== deviceId)))
+  }, [])
   const [processedLinks, setProcessedLinks] = useState(links)
   if (processedLinks !== links) {
     setProcessedLinks(links)
@@ -212,7 +228,7 @@ export function SnapshotOverviewProvider({
     }
     setAcceptedLinks(
       links?.supported === true
-        ? keepNewestSnapshotLinks(acceptedLinks, links.byTarget, linksUpdatedAt)
+        ? keepNewestSnapshotLinks(acceptedLinks, namedSince(links.byTarget, forgottenAt), linksUpdatedAt)
         : {},
     )
   }
@@ -225,8 +241,9 @@ export function SnapshotOverviewProvider({
       linksSupported: links?.supported === true,
       linksByTarget: acceptedLinks,
       registerDemand,
+      forgetLinks,
     }),
-    [data, links, acceptedLinks, registerDemand],
+    [data, links, acceptedLinks, registerDemand, forgetLinks],
   )
   return <OverviewContext.Provider value={value}>{children}</OverviewContext.Provider>
 }
@@ -264,6 +281,13 @@ export function useSnapshotLink(
       ? (ctx.linksByTarget[snapshotLinkTargetKey({ deviceId, width })] ?? null)
       : null,
   }
+}
+
+const nothingToForget = (): void => undefined
+
+/** Drops every link of a camera, until the hub names it again. */
+export function useForgetSnapshotLinks(): (deviceId: number) => void {
+  return useContext(OverviewContext)?.forgetLinks ?? nothingToForget
 }
 
 /** This device's cached-frame identity from the app-wide overview. */

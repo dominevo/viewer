@@ -87,6 +87,7 @@ import { howOfMedia, howOfPeer } from '../live-media/opening-words'
 import { missingForQuality } from '../live-media/missing-for-quality'
 import type { PageMedia } from '../live-media/page-media'
 import type { EmbedPlayerState, PlayerStateMessage } from '../../../src/live/embed-player-messages'
+import { isDeniedWord } from '../../../src/live/live-refusal-text'
 import { type PlayerStateReport, stateReportOf } from '../live-media/state-report'
 import { useLiveTransport } from '../live-media/use-live-transport'
 
@@ -380,6 +381,8 @@ function EmbedPlayer({
   const [stats, setStats] = useState(initialStats)
   const [highlight, setHighlight] = useState<GridHighlightConfig | undefined>(initialHighlight)
   const [snapshot, setSnapshot] = useState<string | undefined>(initialSnapshot)
+  /** The person may not see this camera: until a picture comes no player gets a snapshot, not even one pushed later. */
+  const [isDenied, setDenied] = useState(false)
   // The overlay contract: WHAT (config), WHERE the client's own chrome already
   // is (reserved slots). Recorded-playback values are the embed's own.
   const [overlayConfig, setOverlayConfig] = useState<TileOverlayConfig | undefined>(initialOverlay)
@@ -1300,8 +1303,9 @@ function EmbedPlayer({
           getIceCandidates={getIceCandidates}
           closeSession={closeSession}
           reconnectSignal={reconnectNonce}
-          posterUrl={transport.still ?? snapshot}
+          posterUrl={isDenied ? undefined : (transport.still ?? snapshot)}
           onStateChange={(s) => {
+            if (s === 'playing') setDenied(false)
             setPlayerState(s)
             postState(emitHost, deviceId, toReportState(s))
           }}
@@ -1508,7 +1512,7 @@ function EmbedPlayer({
           token={probeAuthToken}
           reconnectSignal={reconnectNonce}
           isAsked={isAsked}
-          {...(snapshot === undefined ? {} : { posterUrl: snapshot })}
+          {...(snapshot === undefined || isDenied ? {} : { posterUrl: snapshot })}
           onVideoElement={holdVideoElement}
           onSession={(session) => {
             mediaSessionRef.current = session
@@ -1516,6 +1520,10 @@ function EmbedPlayer({
           }}
           onState={(s) => {
             const report = stateReportOf(s)
+            if (report.message !== undefined && isDeniedWord(report.message)) {
+              setDenied(true)
+              setSnapshot(undefined)
+            } else if (s.state === 'playing') setDenied(false)
             setPlayerState(report.state)
             postStateReport(emitHost, { ...report, deviceId })
             if (s.state !== 'playing' || failuresRef.current === 0) return

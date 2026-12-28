@@ -10,11 +10,13 @@
  * with, or the network would move it to the other player.
  *
  * Who asked: a person opens a view, and that may wake a camera on battery, once: when the hub says that it wakes it, or
- * opens a stream. A page that is loaded again by its host alone after that must be told that nobody asked.
+ * opens a stream. A page that is loaded again by its host alone after that, or some time after the person asked, must be
+ * told that nobody asked.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 
+import { useForgetSnapshots } from '../data/use-forget-snapshots.js'
 import { useDeviceSettingsStore } from '../store/device-settings-store.js'
 import { askLivePlaneAgain, useLivePlaneStore } from './live-plane.js'
 import type { PlayerStateMessage } from './embed-player-messages.js'
@@ -89,29 +91,34 @@ export interface OpeningPass {
 export const isAbout = (message: { readonly deviceId?: number }, deviceId: number): boolean =>
   message.deviceId === undefined || message.deviceId === deviceId
 
+/** The player's own `WAKE_MAX_MS`: that module draws in a page, and is not for the app. A spec holds the two together. */
+export const WAKE_MAX_MS = 30_000
+
 export function useOpeningPass(deviceId: number): OpeningPass {
-  const isUsed = useRef(false)
+  const [openedAt] = useState(() => Date.now())
+  /** `null`: the wake was used. */
+  const askedAt = useRef<number | null>(openedAt)
   useEffect(() => {
     // What is opened when the app is back is nobody's action.
     const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'background') isUsed.current = true
+      if (next === 'background') askedAt.current = null
     })
     return () => sub.remove()
   }, [])
   return useMemo(
     () => ({
       asked: () => {
-        isUsed.current = false
+        askedAt.current = Date.now()
       },
       pageSaid: (message) => {
         if (!isAbout(message, deviceId)) return
-        if (message.isWaking === true || message.state === 'playing') isUsed.current = true
+        if (message.isWaking === true || message.state === 'playing') askedAt.current = null
       },
       pageReported: (report) => {
         if (!isAbout(report, deviceId)) return
-        if (report.step === 'connected' || report.step === 'drawn') isUsed.current = true
+        if (report.step === 'connected' || report.step === 'drawn') askedAt.current = null
       },
-      isUsed: () => isUsed.current,
+      isUsed: () => askedAt.current === null || Date.now() - askedAt.current > WAKE_MAX_MS,
     }),
     [deviceId],
   )
@@ -126,12 +133,22 @@ export interface DeniedView {
 
 export function useDeniedView(deviceId: number): DeniedView {
   const [denied, setDenied] = useState<number | null>(null)
+  const forgetSnapshots = useForgetSnapshots()
+  /** The page says it again after each question. */
+  const forgotten = useRef<number | null>(null)
   const heard = useCallback(
     (status: PlayerStatus): void => {
-      if (status.isDenied === true) setDenied(deviceId)
-      else if (status.state === 'playing') setDenied(null)
+      if (status.isDenied === true) {
+        setDenied(deviceId)
+        // Also for the next opening, which knows nothing of this one.
+        if (forgotten.current !== deviceId) forgetSnapshots(deviceId)
+        forgotten.current = deviceId
+      } else if (status.state === 'playing') {
+        setDenied(null)
+        forgotten.current = null
+      }
     },
-    [deviceId],
+    [deviceId, forgetSnapshots],
   )
   return { isDenied: denied === deviceId, heard }
 }

@@ -206,6 +206,8 @@ export class SnapshotFileStore {
   /** Per surface: the URL whose request already settled in this process. */
   private readonly settled = new Map<string, string>()
   private readonly inFlight = new Map<string, Promise<void>>()
+  /** Per device: how often it was forgotten. A download that began before the last time is dropped. */
+  private readonly forgotten = new Map<number, number>()
   private readonly listeners = new Set<() => void>()
   private hydrating: Promise<void> | null = null
   /** Rule 6. Per store rather than per module so a test cannot inherit another
@@ -264,6 +266,29 @@ export class SnapshotFileStore {
     }
   }
 
+  /**
+   * The person may not see this camera: every frame of it goes, from memory and disk, also one that is being
+   * downloaded. What a surface asks for later is asked of the hub as if there had never been one.
+   */
+  forget = async (deviceId: number): Promise<void> => {
+    this.forgotten.set(deviceId, this.timesForgotten(deviceId) + 1)
+    await this.hydrate()
+    const held = [...this.entries].filter(([, entry]) => entry.deviceId === deviceId)
+    for (const key of this.settled.keys()) {
+      if (key.startsWith(surfaceKey(deviceId, ''))) this.settled.delete(key)
+    }
+    for (const [key] of held) {
+      this.entries.delete(key)
+      this.publish(key, { uri: null, capturedAt: null })
+    }
+    for (const [, entry] of held) await this.remove(entry.fileName)
+    log.info('media:snapshot', 'snapshots of a camera forgotten', { files: held.length, tags: { deviceId } })
+  }
+
+  private timesForgotten(deviceId: number): number {
+    return this.forgotten.get(deviceId) ?? 0
+  }
+
   private async runHydrate(): Promise<void> {
     try {
       await this.fs.ensureDirectory()
@@ -297,11 +322,16 @@ export class SnapshotFileStore {
   ): Promise<void> {
     const tmp = snapshotCacheTmpFileName(req.deviceId, widthKey)
     this.publish(key, { fetching: true, failed: false })
+    const forgottenBefore = this.timesForgotten(req.deviceId)
     let promoted = false
     try {
       const headers: Record<string, string> = { ...req.headers }
       if (ifNoneMatch !== null) headers['If-None-Match'] = ifNoneMatch
       const result = await this.download(req.deviceId, widthKey, url, tmp, headers)
+      if (this.timesForgotten(req.deviceId) !== forgottenBefore) {
+        this.dropForgotten(key, req.deviceId, widthKey)
+        return
+      }
       // Settled includes a 304 and a refusal: the identity is the retry driver,
       // and a schedule of our own would be a second refresh mechanism.
       this.settled.set(key, url)
@@ -344,6 +374,12 @@ export class SnapshotFileStore {
       }
       await this.fs.move(tmp, next.fileName)
       promoted = true
+      if (this.timesForgotten(req.deviceId) !== forgottenBefore) {
+        await this.remove(next.fileName)
+        this.settled.delete(key)
+        this.dropForgotten(key, req.deviceId, widthKey)
+        return
+      }
       this.entries.set(key, next)
       this.publish(key, {
         uri: this.uriFor(next),
@@ -409,6 +445,14 @@ export class SnapshotFileStore {
       // whole plane on the first camera that refuses.
       this.gate.release()
     }
+  }
+
+  private dropForgotten(key: string, deviceId: number, widthKey: string): void {
+    log.info('media:snapshot', 'snapshot bytes discarded (the camera was forgotten meanwhile)', {
+      widthKey,
+      tags: { deviceId },
+    })
+    this.publish(key, { fetching: false })
   }
 
   /** Attempt finished with nothing new: fail only if there is nothing to paint. */

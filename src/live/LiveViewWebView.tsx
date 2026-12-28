@@ -522,7 +522,7 @@ go();})(); true;`
   // decoded frame rather than reverting to a snapshot.
   const snapshotLink = useSnapshotLink(deviceId, undefined, !hasPlayed)
   const snapshot =
-    serverUrl && snapshotLink.row?.url
+    !isDenied && serverUrl && snapshotLink.row?.url
       ? resolveSnapshotUri({
           serverUrl,
           deviceId,

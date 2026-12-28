@@ -3,11 +3,12 @@
  *
  * planning#1368: what both real hosts tell a page about the media connection. With WebRTC chosen: nothing at all.
  */
-import { act, cleanup } from '@testing-library/react'
+import { act, cleanup, waitFor } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '../../app/i18n.js'
+import { SnapshotOverviewProvider } from '../../data/SnapshotOverviewProvider.js'
 import { log } from '../../lib/logger.js'
 import { type LiveProtocol, useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { hubCalls } from '../../testing/hub-stub.js'
@@ -263,6 +264,27 @@ describe.each(HOSTS)('the $name host', (host) => {
     }
   })
 
+  it('and is over some time after the person asked, when no page ever said a word', async () => {
+    vi.useFakeTimers()
+    try {
+      const player = React.createRef<LiveViewHandle>()
+      mount({ ref: player })
+      const isUnasked = async (): Promise<boolean> => Object.hasOwn(Object(await host.config()), 'unasked')
+      await act(async () => vi.advanceTimersByTimeAsync(STUCK_MS))
+      expect(await isUnasked()).toBe(false)
+      // The page fails, and the host loads it again by itself, without a word from the hub.
+      for (let loads = 0; loads < 3; loads += 1) {
+        await host.say({ type: 'state', state: 'error', message: 'boom' })
+        await act(async () => vi.advanceTimersByTimeAsync(STUCK_MS))
+        expect(await isUnasked()).toBe(true)
+      }
+      act(() => player.current?.retry())
+      expect(await isUnasked()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('hears nothing from a page about another camera', async () => {
     const said: PlayerStatus[] = []
     mount({ onPlayerState: (status) => said.push(status) })
@@ -294,6 +316,19 @@ describe.each(HOSTS)('the $name host', (host) => {
     expect(hasPoster()).toBe(false)
     await host.say({ type: 'state', state: 'connecting', retry: 'page' })
     expect(hasPoster()).toBe(false)
+  })
+
+  it('loads a page again without the snapshot of a camera the person may not see', async () => {
+    if (host.name !== 'app') return
+    const row = { deviceId: 7, url: '/addon/snapshot/link/7.jpg?sig=x', capturedAt: 1_000, expiresAt: Date.now() + 120_000 }
+    mountScreen(
+      React.createElement(SnapshotOverviewProvider, { deviceIds: [7], enabled: true }, host.element({ deviceId: 7 })),
+      { hub: { 'snapshot.getSnapshotLinks': [row], 'snapshot.getSnapshotOverview': [] } },
+    )
+    const snapshot = async (): Promise<unknown> => Reflect.get(Object(await host.config()), 'snapshot')
+    await waitFor(async () => expect(await snapshot()).toContain('/addon/snapshot/link/7.jpg'))
+    await host.say({ type: 'state', state: 'error', message: 'not-found', retry: 'page' })
+    expect(await snapshot()).toBeUndefined()
   })
 
   it('does not offer it where the hub said that it is switched off', async () => {

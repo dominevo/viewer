@@ -224,6 +224,32 @@ describe('a page that was offered it', () => {
     expect(player()).toMatchObject({ camera: A, isAsked: true })
   })
 
+  it('a person without the right keeps no snapshot, on whichever player the page goes to', async () => {
+    const OLD = 'https://hub.example/old.jpg'
+    const isDrawn = (): boolean => [...document.querySelectorAll('img')].some(({ src }) => src === OLD)
+    await openPage(media(A, { snapshot: OLD }))
+    expect(player().posterUrl).toBe(OLD)
+    act(() => player().onState({ state: 'error', reason: 'not-found', isFinal: false }))
+    expect(player().posterUrl).toBeUndefined()
+    // Asked again, and pushed again by the host: still no picture came.
+    act(() => player().onState({ state: 'connecting', waitingFor: null }))
+    act(() => controls().setSnapshot(OLD))
+    expect(player().posterUrl).toBeUndefined()
+    act(() => controls().setMuted(false))
+    await settle()
+    expect(isMedia()).toBe(false)
+    expect(isDrawn()).toBe(false)
+  })
+
+  it('a picture that comes after a denial brings the snapshot of the host back', async () => {
+    const NEW = 'https://hub.example/new.jpg'
+    await openPage(media())
+    act(() => player().onState({ state: 'error', reason: 'scope', isFinal: true }))
+    shows()
+    act(() => controls().setSnapshot(NEW))
+    expect(player().posterUrl).toBe(NEW)
+  })
+
   it('a swap says for itself which player the new camera opens on', async () => {
     await openPage(media())
     shows()
