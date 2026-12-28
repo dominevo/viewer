@@ -27,6 +27,12 @@ const { withEasExtension } = createRequire(import.meta.url)('../index')
 
 const ios = { bundleIdentifier: 'app.example.viewer', appleTeamId: 'TEAM123456' }
 
+/** Plain HTTP on the LAN and on a private mesh, nowhere else. */
+const LAN_AND_MESH = {
+  NSAllowsLocalNetworking: true,
+  NSExceptionDomains: { '100.64.0.0/10': { NSExceptionAllowsInsecureHTTPLoads: true } },
+}
+
 describe('Live Activity (planning#1596)', () => {
   it('is declared by the app exactly when the widget extension that draws it is built', () => {
     expect(liveActivityInfoPlistKeys(resolveOptions({ ios }, { widgets: true }))).toEqual({ NSSupportsLiveActivities: true })
@@ -121,7 +127,7 @@ describe('push kit plugin options', () => {
     ])
     const plist = extensionInfoPlist(options)
     expect(plist.NSUserActivityTypes).toEqual(['INSendMessageIntent'])
-    expect(plist.NSAppTransportSecurity).toEqual({ NSAllowsLocalNetworking: true })
+    expect(plist.NSAppTransportSecurity).toEqual(LAN_AND_MESH)
     expect(plist.PushKitTeamId).toBe('TEAM123456')
   })
 
@@ -183,7 +189,7 @@ describe('push kit plugin options', () => {
       expect(plist.PushKitAppGroup).toBe('group.app.example.viewer')
       expect(plist.PushKitKeychainGroup).toBe('app.example.viewer.pushkit')
       expect(plist.PushKitCategoryId).toBe('app-dynamic')
-      expect(plist.NSAppTransportSecurity).toEqual({ NSAllowsLocalNetworking: true })
+      expect(plist.NSAppTransportSecurity).toEqual(LAN_AND_MESH)
       expect(plist).not.toHaveProperty('NSUserActivityTypes')
     })
 

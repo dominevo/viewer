@@ -208,9 +208,12 @@ function baseExtensionPlist(options, displayName) {
     CFBundlePackageType: "$(PRODUCT_BUNDLE_PACKAGE_TYPE)",
     CFBundleShortVersionString: "$(MARKETING_VERSION)",
     CFBundleVersion: "$(CURRENT_PROJECT_VERSION)",
-    // Same exception the app carries: a hub on the LAN is plain HTTP, and an
-    // extension calls the hub that sent the notification.
-    NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
+    // Same exceptions the app carries: a hub on the LAN or on a private mesh is
+    // plain HTTP, and an extension calls the hub that sent the notification.
+    NSAppTransportSecurity: {
+      NSAllowsLocalNetworking: true,
+      NSExceptionDomains: { "100.64.0.0/10": { NSExceptionAllowsInsecureHTTPLoads: true } },
+    },
     ...infoPlistKeys(options),
   };
 }

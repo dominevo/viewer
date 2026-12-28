@@ -93,6 +93,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         // LAN HTTP sibling (Network → Local access). Remove when a
         // publicly-trusted LAN name ships (option D).
         NSAllowsLocalNetworking: true,
+        // A private mesh (100.64.0.0/10) is not local to iOS, which refuses plain
+        // HTTP there; the mesh itself encrypts it. Ranges are read from iOS 17.
+        // The two extensions carry the same (`modules/push-kit/plugin/options.js`).
+        NSExceptionDomains: { "100.64.0.0/10": { NSExceptionAllowsInsecureHTTPLoads: true } },
       },
     },
   },

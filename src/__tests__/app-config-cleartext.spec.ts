@@ -19,4 +19,11 @@ describe('app.config cleartext traffic', () => {
     const src = readFileSync(join(root, 'app.config.ts'), 'utf8')
     expect(src).toContain('./plugins/withCleartextTraffic')
   })
+
+  it('lets iOS use plain http on the LAN and on a private mesh only', () => {
+    const src = readFileSync(join(root, 'app.config.ts'), 'utf8')
+    expect(src).toContain('NSAllowsLocalNetworking: true')
+    expect(src).toContain('"100.64.0.0/10": { NSExceptionAllowsInsecureHTTPLoads: true }')
+    expect(src).not.toContain('NSAllowsArbitraryLoads')
+  })
 })
