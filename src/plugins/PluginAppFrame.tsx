@@ -42,6 +42,7 @@ import { pluginCache } from './plugin-cache.js'
 import { createSectionScope, SectionScopeContext } from './app-sections-scope.js'
 import { createKitPlaceScope, KitPlaceContext, nextLinkLaunch } from './kit-place-scope.js'
 import { PluginNavMemoryContext } from './remembering-navigation.js'
+import { usePersonActs } from './person-acts.js'
 import { fetchPluginText } from './plugin-download.js'
 import { loadPlugin, type PluginLoad, type PluginLoaderDeps } from './plugin-loader.js'
 import { pluginRefOf } from './plugin-ref.js'
@@ -233,10 +234,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     () => (navTrial === null ? null : { memory: navTrial.memory, restore: initialPath === '/', acted }),
     [navTrial, initialPath, acted],
   )
-  const noteTouch = useCallback((): boolean => {
-    acted.current = true
-    return false
-  }, [acted])
+  const personActs = usePersonActs(acted)
 
   const sectionTrial = useMemo(() => (places === null ? null : createPlaceTrial(places.section(info.addonId, info.app.id))), [places, info.addonId, info.app.id])
   // One per run of the bundle, which starts its section keys over, and per launch: the same link opened twice asks twice.
@@ -251,7 +249,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
   const linkLaunch = nextLinkLaunch(lastLink, initialPath, visible, launchSeq)
   if (linkLaunch !== lastLink) setLastLink(linkLaunch)
   const placeScope = useMemo(
-    () => createKitPlaceScope(places === null ? null : { loaded: places.loaded, ready: places.ready, of: (name) => places.place(info.addonId, info.app.id, name) }, { restore: initialPath === '/', acted }),
+    () => createKitPlaceScope(places === null ? null : { loaded: places.loaded, ready: places.ready, of: (name) => places.place(info.addonId, info.app.id, name) }, { appId: info.app.id, restore: initialPath === '/', acted }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [places, info.addonId, info.app.id, acted, linkLaunch],
   )
@@ -358,7 +356,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
       <KitLaunchContext.Provider value={launch.current.params}>
       <TopInsetSpentContext.Provider value={spent}>
       <SafeAreaInsetsContext.Provider value={pluginInsets}>
-        <View style={styles.fill} onStartShouldSetResponderCapture={noteTouch}>
+        <View style={styles.fill} {...personActs}>
           <PluginNavMemoryContext.Provider value={navMemory}>
           <SectionScopeContext.Provider value={sectionScope}>
           <KitPlaceContext.Provider value={placeScope}>

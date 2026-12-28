@@ -121,6 +121,8 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
     let loaded = userId === null
     let dirty = false
     let timer: ReturnType<typeof setTimeout> | undefined
+    /** A write asked for at once is on its way: what else changes in the same moment goes with it. */
+    let writing = false
     // Moved or dropped by this session: what is on disk for them is older, or another window's.
     const touched = new Set<string>()
     const live = new Map<string, LiveNav>()
@@ -174,12 +176,22 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
     }
     const reading = userId === null ? Promise.resolve() : read(userId)
 
+    // An app that shows several places counts them all in one moment: one write, not one of the whole document for each.
+    const writeSoon = (): void => {
+      if (writing) return
+      writing = true
+      void Promise.resolve().then(() => {
+        writing = false
+        return write()
+      })
+    }
+
     const change = (next: PlacesDoc, at: string, soon: boolean): void => {
       if (closed) return
       doc = next
       touched.add(at)
       dirty = true
-      if (soon) void write()
+      if (soon) writeSoon()
       else timer ??= setTimeout(() => void write(), PLACES_WRITE_DELAY_MS)
     }
 

@@ -53,9 +53,13 @@ export function isCredentialName(name: string): boolean {
     .some((word) => SECRET_WORDS.has(word.toLowerCase()))
 }
 
+/** A signed token, or a keychain reference. */
+const isKnownCredential = (value: string): boolean => /^eyJ[\w-]+\./.test(value) || value.startsWith('secret://')
+const isLongOpaqueRun = (value: string): boolean => /^[\w+/=-]{64,}$/.test(value)
+
 /** A value that is a credential by its look: a signed token, a keychain reference, one long opaque run, or a URL with a query of its own. */
 function isCredentialValue(value: string): boolean {
-  return /^eyJ[\w-]+\./.test(value) || value.startsWith('secret://') || /^[\w+/=-]{64,}$/.test(value) || value.includes('?') || value.includes('#')
+  return isKnownCredential(value) || isLongOpaqueRun(value) || value.includes('?') || value.includes('#')
 }
 
 /** The search part of a path without the parameters that look like credentials; `''` when none is left. */
@@ -113,32 +117,41 @@ export function framePlaceOf(path: string, mount: string): FramePlaceVerdict {
 
 /** A text of a screen's params that carries a credential: a signed token, a keychain reference, or a URL with one in its query, fragment or address. */
 function carriesCredential(text: string): boolean {
-  if (/^eyJ[\w-]+\./.test(text) || text.startsWith('secret://') || /^[a-z][\w+.-]*:\/\/[^/?#]*@/i.test(text)) return true
+  if (isKnownCredential(text) || /^[a-z][\w+.-]*:\/\/[^/?#]*@/i.test(text)) return true
   return [...text.matchAll(/[?&#]([^=&#?\s]+)=/g)].some(([, name]) => name !== undefined && isCredentialName(name))
 }
 
+/** What reads as a credential in the JSON an app hands over. */
+interface CredentialRules {
+  readonly member: (name: string) => boolean
+  readonly text: (text: string) => boolean
+}
+
+/** A screen's params: the host does not know what they are, so a doubtful name is enough. */
+const SCREEN_PARAMS: CredentialRules = { member: isCredentialName, text: carriesCredential }
+
 /** A copy of `value` when it is plain JSON within the depth allowed and holds no credential, else `undefined`. */
-function plainJson(value: unknown, depth: number): unknown {
-  if (typeof value === 'string') return carriesCredential(value) ? undefined : value
+function plainJson(value: unknown, depth: number, rules: CredentialRules): unknown {
+  if (typeof value === 'string') return rules.text(value) ? undefined : value
   if (value === null || typeof value === 'boolean') return value
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined
   if (typeof value !== 'object' || depth <= 0) return undefined
   if (Array.isArray(value)) {
-    const items = value.map((item: unknown) => plainJson(item, depth - 1))
+    const items = value.map((item: unknown) => plainJson(item, depth - 1, rules))
     return items.includes(undefined) ? undefined : items
   }
-  return plainRecord(value, depth)
+  return plainRecord(value, depth, rules)
 }
 
 /** A plain object with only plain values; an absent (`undefined`) member is left out, any other foreign one refuses the whole. */
-function plainRecord(value: object, depth: number): object | undefined {
+function plainRecord(value: object, depth: number, rules: CredentialRules): object | undefined {
   const proto: unknown = Object.getPrototypeOf(value)
   if (proto !== Object.prototype && proto !== null) return undefined
   const entries: [string, unknown][] = []
   for (const [key, member] of Object.entries(value)) {
     if (member === undefined) continue
-    const copy = plainJson(member, depth - 1)
-    if (copy === undefined || isCredentialName(key)) return undefined
+    const copy = plainJson(member, depth - 1, rules)
+    if (copy === undefined || rules.member(key)) return undefined
     entries.push([key, copy])
   }
   return Object.fromEntries(entries)
@@ -146,7 +159,7 @@ function plainRecord(value: object, depth: number): object | undefined {
 
 function storableRoute(route: NavigationStateLike['routes'][number], playing: ReadonlySet<string>, depth: number): StoredRoute | undefined {
   if (playing.has(route.name)) return undefined
-  const params = route.params === undefined ? undefined : plainRecord(route.params, MAX_DEPTH)
+  const params = route.params === undefined ? undefined : plainRecord(route.params, MAX_DEPTH, SCREEN_PARAMS)
   // Without a param it was given, a screen is not the screen the person left.
   if (route.params !== undefined && params === undefined) return undefined
   const nested = route.state === undefined ? undefined : storableRoutes(route.state, playing, depth - 1)
@@ -205,14 +218,47 @@ export function isSectionId(id: string): boolean {
   return id !== '' && id.length <= MAX_SECTION_ID_LENGTH
 }
 
+/** Words that plainly name a secret; `key`, `state` or `session` alone do not: apps have node keys and session numbers. */
+const PLAIN_SECRET_WORDS: ReadonlySet<string> = new Set([
+  'password', 'passwd', 'passphrase', 'passcode', 'pwd', 'pin', 'secret', 'token', 'credential', 'authorization', 'bearer', 'cookie', 'jwt', 'otp', 'totp', 'nonce', 'signature',
+  'apikey', 'accesskey', 'privatekey', 'secretkey', 'authcode', 'authtoken', 'accesstoken', 'refreshtoken',
+])
+
+/** Whether a name plainly says that what it holds is a secret, by its whole words (`apiKey`, `client_secret`). */
+function namesSecret(name: string): boolean {
+  const words = name
+    .replace(/([a-z0-9])([A-Z])|([A-Z])(?=[A-Z][a-z])/g, '$1$3 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .map((word) => word.replace(/s$/, ''))
+  return words.some((word, at) => PLAIN_SECRET_WORDS.has(word) || PLAIN_SECRET_WORDS.has(`${word}${words[at + 1] ?? ''}`))
+}
+
+/** How the tokens of well-known services begin. */
+const TOKEN_PREFIX = /^(?:gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|npm_\w{30,}|xox[abeprs]-[\w-]{10,}|sk-(?:ant|proj|svcacct)-[\w-]{16,}|sk-[A-Za-z0-9]{32,}|[rs]k_(?:live|test)_\w{16,}|AIza[\w-]{30,}|A[KS]IA[0-9A-Z]{16}$)/
+
+/**
+ * A text of a place an app names itself that looks like a credential. Its ids are its own and stay: a uuid, a hexadecimal
+ * id of up to 64 characters, a long number, an address with `#` or `?`.
+ */
+function looksLikeCredential(text: string): boolean {
+  if (carriesCredential(text) || TOKEN_PREFIX.test(text) || /\bbearer\s+[\w.~+/=-]{8,}/i.test(text)) return true
+  if (isLongOpaqueRun(text) && !/^[0-9a-f]{64}$/i.test(text)) return true
+  // `password=…`, `Authorization: …`
+  return [...text.matchAll(/(?:^|[^\w.-])([\w.-]+)(?:=|:\s)/g)].some(([, name]) => name !== undefined && namesSecret(name))
+}
+
+/** A place an app names itself holds the app's own ids: judged by what a value looks like, and only by a plain name. */
+const OWN_PLACES: CredentialRules = { member: namesSecret, text: looksLikeCredential }
+
 /**
  * What an app put under `name`, when it may be written: plain JSON with no credential in it, short. The answer is a copy.
  * It judges what an app hands over and what is read back, so it answers `null` to anything, and never throws.
  */
 export function storableKitPlace(name: string, value: unknown): { readonly value: unknown } | null {
-  if (name === '' || name.length > MAX_KIT_PLACE_NAME_LENGTH || isCredentialName(name)) return null
+  if (name === '' || name.length > MAX_KIT_PLACE_NAME_LENGTH || namesSecret(name)) return null
   try {
-    const copy = plainJson(value, MAX_DEPTH)
+    const copy = plainJson(value, MAX_DEPTH, OWN_PLACES)
     if (copy === undefined || copy === null) return null
     return JSON.stringify(copy).length <= MAX_KIT_PLACE_LENGTH ? { value: copy } : null
   } catch {

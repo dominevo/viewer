@@ -5,13 +5,14 @@
  * through the real frame and the real memory. Only the loader and the hub-facing providers are faked.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { act, cleanup, fireEvent, waitFor, type RenderResult } from '@testing-library/react'
+import { act, cleanup, fireEvent, renderHook, waitFor, type RenderResult } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { APP_PLACES_STORAGE_KEY, PLACES_READ_WAIT_MS, placeMemory } from '../../apps/place-memory.js'
 import { scopedStorageKey } from '../../store/server-scope.js'
 import { mountScreen } from '../../testing/mount.js'
+import { setTestPlatform } from '../../testing/platform-control.js'
 import type { PluginLoad } from '../plugin-loader.js'
 
 const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad }))
@@ -30,6 +31,7 @@ vi.mock('../../app/ServerProvider.js', async (orig) => ({
 }))
 
 import { useKitPlace } from '../kit-place.js'
+import { usePersonActs } from '../person-acts.js'
 import { PluginAppFrame } from '../PluginAppFrame.js'
 
 const KEY = scopedStorageKey(APP_PLACES_STORAGE_KEY, 'hub-1')
@@ -86,6 +88,7 @@ beforeEach(async () => {
 })
 afterEach(() => {
   cleanup()
+  setTestPlatform('ios')
   vi.restoreAllMocks()
 })
 
@@ -248,6 +251,31 @@ describe('a slow disk', () => {
     await at(view, 'attic')
     await placeMemory.flush()
     expect(await stored()).not.toContain('kitchen')
+  })
+
+  // The click alone is what a screen reader sends.
+  it.each(['keyDown', 'click'] as const)('in a browser a %s is the person too, without a touch', async (how) => {
+    setTestPlatform('web')
+    await onDisk('room', 'kitchen')
+    slowDisk()
+    const Keys = (): React.JSX.Element => {
+      const { ready, value, set } = useKitPlace('room')
+      const press = (): void => set('attic')
+      return React.createElement('button', { 'data-testid': 'at', ...(how === 'click' ? { onClick: press } : { onKeyDown: press }) }, ready ? String(value) : 'pending')
+    }
+    const view = open({}, Keys)
+    await wait(PLACES_READ_WAIT_MS + 50)
+    await at(view, 'pending')
+    fireEvent[how](view.getByTestId('at'), { key: 'Enter' })
+    await at(view, 'attic')
+  })
+
+  it('on a phone the click a screen reader sends is the person too', () => {
+    const acted = { current: false }
+    const { result } = renderHook(() => usePersonActs(acted))
+    expect(acted.current).toBe(false)
+    Reflect.apply(result.current.onClickCapture ?? (() => undefined), undefined, [{}])
+    expect(acted.current).toBe(true)
   })
 
   it('that never answers does not hold the app for ever', async () => {

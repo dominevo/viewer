@@ -125,6 +125,35 @@ describe('a place an app names itself', () => {
     expect(storableKitPlace('open', value)).toBeNull()
   })
 
+  it.each([
+    '550e8400-e29b-41d4-a716-446655440000', '0x00158d0001a2b3c4', '3014F711A0000FDBE9925F2F', 'a1'.repeat(32), '1234567890123456', 1234567890123456,
+    'homematic:CCU#1?ch=2', 'BidCos-RF.ABC1234567:1.PRESS_SHORT', 'what is this?', 'mode=night',
+    { nodeKey: '0x1' }, { key: 'a' }, { state: 'on' }, { session: 7, code: 'IT' }, { keyboard: true, secretary: 'x' },
+  ])('an ordinary id or word is kept: %j', (value) => {
+    expect(storableKitPlace('open', value)).toEqual({ value })
+  })
+
+  it.each(['nodeKey', 'key', 'state', 'session'])('and so is the name "%s"', (name) => {
+    expect(storableKitPlace(name, 'x')).toEqual({ value: 'x' })
+  })
+
+  it.each([
+    'Bearer abcdefghijkl', 'Authorization: Basic dXNlcjp3b3Jk', 'password=hunter2', 'mode=night&api_key=abc', `ghp_${'a1'.repeat(18)}`, `github_pat_${'a1'.repeat(18)}`, `AKIA${'ABCD'.repeat(4)}`,
+    `xoxb-${'1a'.repeat(10)}`, `glpat-${'1a'.repeat(10)}`, `sk-ant-${'1a'.repeat(20)}`, `AIza${'Ab1_-'.repeat(7)}`, `npm_${'1a'.repeat(18)}`, 'secret://x', 'a'.repeat(200), 'f'.repeat(65),
+  ])('a value that looks like a credential is not kept: %s', (value) => {
+    expect(storableKitPlace('open', value)).toBeNull()
+    expect(storableKitPlace('open', { list: [value] })).toBeNull()
+  })
+
+  it.each(['password', 'clientSecret', 'authorization', 'apiKey', 'api_key', 'APIKey', 'apikey', 'private-key', 'refreshTokens', 'authCode', 'pin'])('nor one under a member that names a secret: %s', (name) => {
+    expect(storableKitPlace('open', { [name]: 'x' })).toBeNull()
+    expect(storableKitPlace(name, 'x')).toBeNull()
+  })
+
+  it('a page of a framed app is judged as before', () => {
+    expect(safeSearch(`?key=a&state=on&session=x&q=what%3F&hex=${'a1'.repeat(32)}&tab=nodes`)).toBe('?tab=nodes')
+  })
+
   it.each(['', 'x'.repeat(65), 'accessToken'])('nor under the name "%s"', (name) => {
     expect(storableKitPlace(name, 'kitchen')).toBeNull()
   })
