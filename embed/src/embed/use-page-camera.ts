@@ -19,6 +19,7 @@ import {
   onHostCommand,
   type ConfigResult,
 } from './host-bridge'
+import { createPageMedia, type PageMedia } from '../live-media/page-media'
 import { createPlayerAttachment, type PlayerAttachment } from './player-attachment'
 import { parseTakeCamera, requestOf, type PlayerPageConfig } from './player-config'
 import { parseSetDeviceCommand, type SetDeviceCommand } from './set-device-command'
@@ -73,6 +74,8 @@ export interface PageCamera {
   /** The in-place swap inside this attachment, if any. */
   readonly swap: SetDeviceCommand | null
   readonly authToken: string | null
+  /** The hub's media connection. It stays when the camera changes, and is made when a camera first uses it. */
+  readonly media: PageMedia
 }
 
 export function usePageCamera(configResult: ConfigResult<PlayerPageConfig> | null): PageCamera {
@@ -92,6 +95,7 @@ export function usePageCamera(configResult: ConfigResult<PlayerPageConfig> | nul
   // Live access token — boot config, then every host `setToken` push (D812).
   // Kept on the PAGE so a camera swap never reverts to the expired boot JWT.
   const [authToken, setAuthToken] = useState<string | null>(null)
+  const [media] = useState(() => createPageMedia(emitHost))
   const systemRef = useRef<System | null>(null)
   const authTokenRef = useRef<string | null>(null)
   authTokenRef.current = authToken
@@ -210,7 +214,13 @@ export function usePageCamera(configResult: ConfigResult<PlayerPageConfig> | nul
       release()
       answer(request, null)
     }
-    window.__dominevoEmbedPage = { setDevice: applyDevice, setToken: applyToken, takeCamera, giveBackCamera }
+    window.__dominevoEmbedPage = {
+      setDevice: applyDevice,
+      setToken: applyToken,
+      takeCamera,
+      giveBackCamera,
+      ticketAnswer: media.ticketAnswer,
+    }
     // Web (iframe) path: the same commands arrive as `embed-command`
     // messages. Dormant on native (commands are injected JS there).
     const offWeb = onHostCommand((command) => {
@@ -225,13 +235,15 @@ export function usePageCamera(configResult: ConfigResult<PlayerPageConfig> | nul
     const offCamera = onEmbeddingHostCommand((command) => {
       if (command.kind === 'takeCamera') takeCamera(command.value)
       else if (command.kind === 'giveBackCamera') giveBackCamera(command.value)
+      else if (command.kind === 'ticketAnswer') media.ticketAnswer(command.value)
     })
     return () => {
       if (window.__dominevoEmbedPage) delete window.__dominevoEmbedPage
       offWeb()
       offCamera()
+      media.close()
     }
-  }, [])
+  }, [media])
 
   const boot = bootRef.current
   useEffect(() => {
@@ -267,5 +279,5 @@ export function usePageCamera(configResult: ConfigResult<PlayerPageConfig> | nul
     emitHost(report)
   }, [waitsFromBoot])
 
-  return { spoken: taken !== undefined, attachment, swap, authToken }
+  return { spoken: taken !== undefined, attachment, swap, authToken, media }
 }

@@ -518,3 +518,23 @@ describe('without the switch', () => {
     expect(onScreen()).toHaveLength(0)
   })
 })
+
+describe('the tickets of the ready page', () => {
+  const answers = (page: Page): string[] => page.scripts.filter((script) => script.includes('.ticketAnswer('))
+  const ask = async (page: Page, requestId: string): Promise<void> => {
+    say(page, { type: 'ticketRequest', requestId, reason: 'open' })
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)))
+  }
+
+  it('are given by its host, with a camera page and without one', async () => {
+    prepare()
+    const page = readyPage()
+    open(7)
+    answer(page)
+    await ask(page, 'p-1')
+    leave()
+    answer(page)
+    await ask(page, 'p-2')
+    expect(answers(page).map((script) => /p-\d/.exec(script)?.[0])).toEqual(['p-1', 'p-2'])
+  })
+})

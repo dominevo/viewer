@@ -50,7 +50,7 @@ function openMicrophone(): FakeTrack {
 }
 
 /** Nothing of a camera is running: what is asked, listened to, drawn or timed. */
-async function expectIdle(libraryPolls = 0): Promise<void> {
+async function expectIdle(): Promise<void> {
   const calls = hubs.flatMap((hub) => hub.calls).length
   const connections = FakePeer.all.length
   const messages = said.length
@@ -62,7 +62,7 @@ async function expectIdle(libraryPolls = 0): Promise<void> {
   expect(hubs.flatMap((hub) => [...hub.listeners])).toEqual([])
   expect(hubs.flatMap((hub) => hub.calls)).toHaveLength(calls)
   expect(said).toHaveLength(messages)
-  expect(vi.getTimerCount()).toBe(libraryPolls)
+  expect(vi.getTimerCount()).toBe(0)
 }
 
 describe('waiting', () => {
@@ -193,10 +193,7 @@ describe('giving it back', () => {
     const messages = said.length
     act(() => channel.hubSays({ t: 'position', epochMs: 1_700_000_001_000 }))
     expect(said).toHaveLength(messages)
-    // KNOWN GAP, in the library's player and not in the page: "playing" makes it read the statistics, and when the
-    // player goes during that read it starts its 250 ms first-picture poll afterwards, which nothing stops. The poll
-    // finds no connection and says nothing. Make this 0 with the library version that cancels it.
-    await expectIdle(1)
+    await expectIdle()
   })
 
   it('with the microphone open: it is closed, and the hub is told', async () => {

@@ -1,0 +1,70 @@
+/**
+ * page-media: what the player page keeps for the media connection from one camera to the next (planning#1368): the one
+ * connection to the hub, and what the device's decoder has answered. Nothing is made before a camera asks for it, so a
+ * page that was not offered the media connection has none, and neither has one that waits for its first camera.
+ */
+import {
+  DecoderAnswers,
+  dialWebSocket,
+  findMediaSource,
+  HubLink,
+  mediaSocketUrl,
+} from '@dominevo/ui-library/media-player'
+import type { TicketRequest } from '../../../src/live/page-ticket'
+import { createTicketClient } from './ticket-client'
+
+export interface PageMedia {
+  /** The connection to the hub at this address. The same one as long as the address is the same. */
+  readonly linkTo: (hubUrl: string) => HubLink
+  readonly answers: DecoderAnswers
+  readonly ticketAnswer: (raw: unknown) => void
+  readonly close: () => void
+}
+
+/** A page from a file, or over https, may open a socket to an https hub only. At home on plain http it is WebRTC. */
+export function canReach(hubUrl: string): boolean {
+  return /^https:/i.test(hubUrl)
+}
+
+function isWatchedOutside(): boolean {
+  if (document.pictureInPictureElement != null) return true
+  return Array.from(document.querySelectorAll('video')).some(
+    (video) => video.webkitPresentationMode === 'picture-in-picture',
+  )
+}
+
+export function createPageMedia(post: (request: TicketRequest) => void): PageMedia {
+  const tickets = createTicketClient(post)
+  const choice = findMediaSource()
+  const answers = new DecoderAnswers((mime) => choice?.canPlay(mime) === true)
+  let link: HubLink | null = null
+  const onVisibility = (): void => {
+    if (document.hidden) link?.hidden(isWatchedOutside())
+    else link?.visible()
+  }
+  return {
+    answers,
+    ticketAnswer: tickets.answer,
+    linkTo: (hubUrl) => {
+      if (link === null) {
+        document.addEventListener('visibilitychange', onVisibility)
+        link = new HubLink(
+          {
+            mintTicket: tickets.ask,
+            dialerOf: (address, ticket) => {
+              const url = canReach(address) ? mediaSocketUrl({ hubUrl: address, ticket }) : null
+              return url === null ? null : (events) => dialWebSocket(url, events)
+            },
+          },
+          hubUrl,
+        )
+      } else link.moveTo(hubUrl)
+      return link
+    },
+    close: () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      link?.close()
+      link = null
+    },
+  }
+}

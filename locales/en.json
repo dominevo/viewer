@@ -887,6 +887,8 @@
       "cameraPageNoLive": "not measured",
       "readyLiveView": "Keep the live view ready (trial)",
       "readyLiveViewHint": "After the first camera, the next ones open faster. Uses more memory while the app is open. This phone only",
+      "directLive": "Direct live picture (trial)",
+      "directLiveHint": "Live pictures come straight from your hub and may open faster. Sound, talk and recordings still use the usual player. This device only.",
       "hubUpdatesState": "Source: {{source}} · {{launch}} · update {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "embedded build",
       "hubUpdatesDownloaded": "downloaded update",
@@ -2717,7 +2719,14 @@
       "retry": "Retry",
       "noConnection": "No connection to the server",
       "failed": "Connection failed",
-      "errorPageLoad": "The player page failed to load."
+      "errorPageLoad": "The player page failed to load.",
+      "refused": {
+        "notFound": "The hub does not know this camera.",
+        "scope": "You are not allowed to see this camera.",
+        "asleep": "The camera is asleep and did not wake up.",
+        "camera": "The camera is not sending pictures.",
+        "busy": "The hub is busy. Trying again shortly."
+      }
     },
     "ptz": {
       "title": "PTZ",

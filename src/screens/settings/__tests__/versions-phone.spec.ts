@@ -168,6 +168,19 @@ describe('the ready live view switch', () => {
   })
 })
 
+describe('the direct live picture switch', () => {
+  const LABEL = 'Direct live picture (trial)'
+  afterEach(() => useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, directLive: false } })))
+  it.each(['ios', 'web'] as const)('is one row of the Cameras settings on %s, off until it is turned on', (platform) => {
+    setTestPlatform(platform)
+    mountScreen(React.createElement(ViewingSegment), { hub: {} })
+    const row = screen.getByText(LABEL).parentElement!.parentElement!
+    expect(useDeviceSettingsStore.getState().settings.directLive).toBe(false)
+    fireEvent.click(within(row).getByRole('switch'))
+    expect(useDeviceSettingsStore.getState().settings.directLive).toBe(true)
+  })
+})
+
 describe('App loading in Diagnostics', () => {
   it('shows the last values of each app, and nothing before one was opened', () => {
     useAppLoadMeasures.setState({ last: {} })

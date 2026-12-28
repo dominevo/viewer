@@ -1,0 +1,13 @@
+import { expect, it } from 'vitest'
+
+import en from '../../../locales/en.json'
+import { liveRefusalText } from '../live-refusal-text.js'
+
+const text = (message: string): string => liveRefusalText((key) => `<${key}>`, message)
+
+it('turns the hub’s words into a text that exists, and leaves a sentence alone', () => {
+  expect(text('battery-asleep')).toBe('<v2.live.refused.asleep>')
+  expect(text('Connection failed: 502')).toBe('Connection failed: 502')
+  expect(text('constructor')).toBe('constructor')
+  expect(Object.keys(en.v2.live.refused).sort()).toEqual(['asleep', 'busy', 'camera', 'notFound', 'scope'])
+})

@@ -42,10 +42,10 @@ const webView = (): SurfaceProps => surface.props
 
 const T0 = new Date(2026, 9, 14, 12, 0, 0).getTime()
 const KEYS = [
-  'clock', 'connectedMs', 'deviceId', 'drawnBy', 'drawnMs', 'hostMountedMs', 'iceLocal', 'iceProtocol', 'iceRemote',
-  'origin', 'outcome', 'pageLoadedMs', 'path', 'power', 'profileRequested', 'profileServed', 'retries', 'shownMs', 'totalMs',
-  'view',
-  'warmPage',
+  'attach', 'carrier', 'clock', 'codec', 'codecPath', 'connectedMs', 'deviceId', 'drawnBy', 'drawnMs', 'fallback',
+  'hostMountedMs', 'iceLocal', 'iceProtocol', 'iceRemote', 'mediaSource', 'origin', 'outcome', 'pageLoadedMs', 'path',
+  'power', 'profileRequested', 'profileServed', 'reduced', 'retries', 'shownMs', 'totalMs', 'transport', 'view', 'waitedFor',
+  'warmConnection', 'warmPage',
 ]
 
 let info: ReturnType<typeof vi.spyOn>
@@ -176,6 +176,16 @@ describe.each(HOSTS)('the $name host', (host) => {
         profileServed: 'mid',
         power: 'battery',
         retries: 0,
+        transport: 'webrtc',
+        fallback: null,
+        codec: null,
+        codecPath: null,
+        reduced: null,
+        carrier: null,
+        warmConnection: null,
+        attach: null,
+        waitedFor: null,
+        mediaSource: null,
       },
     ])
     expect(Object.keys(lines()[0] ?? {}).sort()).toEqual(KEYS)

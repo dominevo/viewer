@@ -26,6 +26,9 @@ export interface EmbedConfig {
   readonly initialClipId?: string
   readonly initialClipProvider?: string
   readonly initialClipProfile?: string
+  /** The page may play over the hub's media connection: this host answers its ticket questions (`page-ticket.ts`).
+   *  Absent without the setting, and the page then plays as it always did. */
+  readonly media?: true
 }
 
 /** The clip a player is asked to open on, as the page's configuration names it. */
@@ -57,5 +60,6 @@ export function buildPlayerEmbedConfig(input: BuildPlayerEmbedConfigInput): Embe
     ...(input.initialClipId !== undefined ? { initialClipId: input.initialClipId } : {}),
     ...(input.initialClipProvider !== undefined ? { initialClipProvider: input.initialClipProvider } : {}),
     ...(input.initialClipProfile !== undefined ? { initialClipProfile: input.initialClipProfile } : {}),
+    ...(input.media === true ? { media: true } : {}),
   }
 }

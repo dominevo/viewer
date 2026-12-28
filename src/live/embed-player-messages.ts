@@ -11,6 +11,7 @@ import {
   type HighlightSoundVolume,
   type HighlightVibrationIntensity,
 } from '../../shared/highlight-actions.js'
+import type { TicketAnswerCommand } from './page-ticket.js'
 import type { WebrtcTarget } from './signaling-types.js'
 import type { GridHighlightEmbedConfig, TileOverlayEmbedConfig } from '../grid-embed/embed-config.js'
 import type { DeviceInfoEmbed, ReservedSlotsEmbed } from './overlay-bridge.js'
@@ -33,6 +34,8 @@ export type PlayerCommand =
   | { readonly kind: 'reconnect' }
   /** Host pushed a renewed access token (D812). Page: `__dominevoEmbedPage.setToken`. */
   | { readonly kind: 'setToken'; readonly value: string }
+  /** Page: `__dominevoEmbedPage.ticketAnswer`. */
+  | TicketAnswerCommand
 
 // `setDevice` is deliberately NOT here. The in-place camera swap (D483) lives
 // in the SHARED `PlaybackCommand` vocabulary (`live-control-map.ts`) with the

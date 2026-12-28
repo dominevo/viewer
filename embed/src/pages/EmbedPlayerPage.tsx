@@ -20,7 +20,7 @@
  * The page may also be loaded WITHOUT a camera, take one later and give it back (planning#1368): the messages are in
  * `src/live/page-camera.ts`, what must not outlive a camera in `embed/player-attachment.ts`.
  */
-import { useCallback, useEffect, useMemo, useRef, useState} from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createClipOfferIntent, opensInRecorded } from './clip-offer-intent'
 import { useStallWatchdog } from '../embed/use-stall-watchdog'
 import {
@@ -35,6 +35,7 @@ import {
   type PlayerWebrtcTarget,
   type WebrtcTarget,
 } from '@dominevo/ui-library'
+import type { LiveSession } from '@dominevo/ui-library/media-player'
 import { QueryClientProvider } from '@tanstack/react-query'
 import {
   embedTargetSchema,
@@ -81,6 +82,10 @@ import {
 import { useAutoReceiverDiagnostics } from '../embed/use-auto-receiver-diagnostics.js'
 import { useHostBox } from '../embed/use-host-box.js'
 import { createLiveOpenReporter } from '../embed/live-open-reporter'
+import { MediaPicture } from '../live-media/MediaPicture'
+import { howOfMedia, howOfPeer } from '../live-media/opening-words'
+import type { PageMedia } from '../live-media/page-media'
+import { useLiveTransport } from '../live-media/use-live-transport'
 
 // ── Outbound state contract (page → WebView) ───────────────────────────────
 
@@ -123,6 +128,8 @@ declare global {
       takeCamera: (raw: unknown) => void
       /** Take the camera away; the page waits. Untrusted input. */
       giveBackCamera: (raw: unknown) => void
+      /** The answer to a `ticketRequest` of this page (`src/live/page-ticket.ts`). Untrusted input. */
+      ticketAnswer: (raw: unknown) => void
     }
     __dominevoEmbed?: {
       setMuted: (muted: boolean) => void
@@ -138,6 +145,8 @@ declare global {
       setDeviceInfo: (info: unknown) => void
       setSnapshot: (snapshot: string) => void
       setMic: (on: boolean) => void
+      /** The system refused the small window; the media connection's picture then makes room for the WebRTC one. */
+      pictureInPictureRefused: () => void
       fit: (w: number, h: number) => void
       reconnect: () => void
       // Recorded-playback timeline control (D42): pointer moves on the
@@ -327,6 +336,8 @@ interface EmbedPlayerProps {
    *  from `file://` in the native app, so no session cookie reaches the hub.
    *  Never logged. */
   readonly probeAuthToken: string
+  /** The hub's media connection; `null` when the host did not offer it, and the player is then the WebRTC one. */
+  readonly media: PageMedia | null
 }
 
 function EmbedPlayer({
@@ -343,6 +354,7 @@ function EmbedPlayer({
   initialClipProvider,
   initialClipProfile,
   probeAuthToken,
+  media,
 }: EmbedPlayerProps) {
   const { system } = attachment
   // Shadows the page's own `emitHost` on purpose: nothing in here may speak past the end of the attachment.
@@ -416,10 +428,60 @@ function EmbedPlayer({
 
   const webrtcTarget = useMemo<WebrtcTarget>(() => toWebrtcTarget(target), [target])
   const [servedProfile, setServedProfile] = useState<'high' | 'mid' | 'low' | null>(null)
+  /** The player's current PeerConnection — the getStats source of the #852 probe. */
+  const peerConnectionRef = useRef<RTCPeerConnection | null>(null)
+  /** The live player's <video> — the rvfc source for receiver-credit acks. */
+  const videoElRef = useRef<HTMLVideoElement | null>(null)
+  /** The media connection's half of the same; one of the two is always null. */
+  const mediaSessionRef = useRef<LiveSession | null>(null)
+  const howDrawn = useCallback(
+    () =>
+      mediaSessionRef.current === null
+        ? howOfPeer(peerConnectionRef.current)
+        : howOfMedia(mediaSessionRef.current.opening),
+    [],
+  )
+  // How far this opening got, for the host's one `live:open` line. The player remounts per camera, and so does this.
+  const [liveOpen] = useState(() =>
+    createLiveOpenReporter({
+      deviceId,
+      post: emitHost,
+      pageNow: () => performance.now(),
+      how: howDrawn,
+    }),
+  )
+  // Before anything else is said of this opening: the host starts its count again here.
+  useLayoutEffect(() => liveOpen.ready(), [liveOpen])
+  // Which of the two players draws this camera. Without the host's offer: the WebRTC one, and nothing below has effect.
+  const transport = useLiveTransport<RecordedTrackSession>({
+    media,
+    hubUrl: system.serverUrl,
+    opensInRecorded: opensInRecorded({ initialClipId, initialSeekMs }),
+    opensMuted: initialMuted,
+    video: () => videoElRef.current,
+    run: ({ what, run }) => commandRouterRef.current.run(what, run),
+    onTransport: (kind, fallback, { detail, opening }) => {
+      liveOpen.transport(kind, fallback)
+      if (fallback === null) return
+      // The other player starts from nothing, whatever this one had reached.
+      setPlayerState('connecting')
+      setServedProfile(null)
+      emitHost({
+        type: 'log',
+        scope: 'transport',
+        msg: 'live picture over WebRTC',
+        data: { deviceId, reason: fallback, detail, hadPicture: opening?.drawnMs != null },
+      })
+    },
+  })
+  const { controls: transportControls } = transport
+  /** When the media connection's view began, on the page's clock. */
+  const mediaSinceRef = useRef(0)
+  const onWebrtc = transport.kind === 'webrtc'
   // Receiver diagnostics on an `auto` (adaptive) session only; observes, decides nothing.
   const diagnosePeerConnection = useAutoReceiverDiagnostics({
     deviceId,
-    enabled: target.kind === 'adaptive',
+    enabled: onWebrtc && target.kind === 'adaptive',
     connected: playerState === 'playing',
     servedProfile,
   })
@@ -466,10 +528,6 @@ function EmbedPlayer({
    *  a pointer-move message, every picture on the track already on screen.
    *  Rebuilt per reconnect (a fresh connection carries a fresh channel). */
   const recordedSessionRef = useRef<RecordedTrackSession | null>(null)
-  /** The player's current PeerConnection — the getStats source of the #852 probe. */
-  const peerConnectionRef = useRef<RTCPeerConnection | null>(null)
-  /** The live player's <video> — the rvfc source for receiver-credit acks. */
-  const videoElRef = useRef<HTMLVideoElement | null>(null)
   /** The frame the player renders into — the stall watchdog's search root. */
   const surfaceRef = useRef<HTMLDivElement | null>(null)
 
@@ -490,7 +548,8 @@ function EmbedPlayer({
    */
   useStallWatchdog({
     containerRef: surfaceRef,
-    playing: playerState === 'playing',
+    // The media connection watches its own picture.
+    playing: onWebrtc && playerState === 'playing',
     onRecover: () => {
       stepWatchRef.current.note('reconnect', { via: 'stall-watchdog' })
       setReconnectNonce((n) => n + 1)
@@ -503,11 +562,6 @@ function EmbedPlayer({
     },
   })
   const liveProfileRef = useRef<'high' | 'mid' | 'low'>('low')
-  // How far this opening got, for the host's one `live:open` line. The player remounts per camera, and so does this.
-  const [liveOpen] = useState(() =>
-    createLiveOpenReporter({ deviceId, post: emitHost, pageNow: () => performance.now() }),
-  )
-  useEffect(() => liveOpen.ready(), [liveOpen])
   // What the player did around each one-frame press (planning#1295): the host's
   // press id, the wire traffic and the first answers, then anything that moves
   // the pointer in the seconds after. Silent outside that window.
@@ -715,6 +769,15 @@ function EmbedPlayer({
     [gestureWatch, attachment],
   )
 
+  /** A recording that was started on the media connection: it begins with the first picture of the other player. */
+  const captureWaitsRef = useRef(false)
+  const captureRef = useRef<ReturnType<typeof createLiveCaptureSession> | null>(null)
+  useEffect(() => {
+    if (!onWebrtc || playerState !== 'playing' || !captureWaitsRef.current) return
+    captureWaitsRef.current = false
+    captureRef.current?.start()
+  }, [onWebrtc, playerState])
+
   // Expose the WebView → page control surface once mounted. `setTarget`
   // re-points the stream (the changed `streamKey` drives the player's SEAMLESS
   // make-before-break switch); `setMuted` toggles the <video> via the muted prop.
@@ -728,6 +791,8 @@ function EmbedPlayer({
     const router = commandRouterRef.current
     const session = (): RecordedTrackSession | null => router.session()
     const withSession: typeof router.run = (what, action) => {
+      // Asked of a picture without a control channel: it waits for the one that is being opened for it.
+      if (transportControls.carry({ what, run: action })) return true
       const ran = router.run(what, action)
       // A still asked for outside a drag is a stray sample, not a player that failed.
       if (!ran && what !== 'scrubTo') gestureWatch.failed()
@@ -753,9 +818,11 @@ function EmbedPlayer({
       emit: emitHost,
       getVideo: () => videoElRef.current,
     })
+    captureRef.current = capture
     window.__dominevoEmbed = {
       setMuted: (next) => {
         setMuted(next)
+        if (!next) transportControls.leave('sound')
         // The acknowledgement half of the handoff (planning#937): the host logs
         // what it sent, this line says it ARRIVED and what the owner now holds.
         emitHost({
@@ -778,7 +845,11 @@ function EmbedPlayer({
       setLivePaused: (next) => setLivePaused(next === true),
       setDeviceInfo: (next) => setDeviceInfo(parseDeviceInfo(next)),
       setSnapshot: (next) => setSnapshot(next),
-      setMic: (on: boolean) => setActiveMicRef.current(on ? deviceId : null),
+      setMic: (on: boolean) => {
+        if (on) transportControls.leave('talk')
+        setActiveMicRef.current(on ? deviceId : null)
+      },
+      pictureInPictureRefused: () => transportControls.leave('picture-in-picture'),
       fit: fitBox,
       reconnect: () => {
         stepWatchRef.current.note('reconnect', { via: 'host' })
@@ -947,8 +1018,16 @@ function EmbedPlayer({
         }
       },
       measureGesture: (id) => gestureWatch.announce(id),
-      startLiveCapture: () => capture.start(),
-      stopLiveCapture: () => capture.stop(),
+      startLiveCapture: () => {
+        if (!transportControls.isMedia()) return capture.start()
+        // A recording has the camera's sound, also while the view is muted.
+        captureWaitsRef.current = true
+        transportControls.leave('command', 'capture')
+      },
+      stopLiveCapture: () => {
+        captureWaitsRef.current = false
+        capture.stop()
+      },
       snapshot: (id) => takeSnapshot({ emit: emitHost, getVideo: () => videoElRef.current }, id),
     }
     // Any mute the host injected BEFORE this point hit a missing surface and
@@ -956,10 +1035,11 @@ function EmbedPlayer({
     emitHost({ type: 'controlsReady' })
     return () => {
       capture.abort()
+      captureRef.current = null
       if (window.__dominevoEmbed) delete window.__dominevoEmbed
     }
     // deviceId is stable for the lifetime of this player; fitBox is stable.
-  }, [deviceId, fitBox, gestureWatch, dropWaitingClips])
+  }, [deviceId, fitBox, gestureWatch, dropWaitingClips, transportControls])
 
   // Report the intercom (talk-back) state to the host whenever it changes.
   useEffect(() => {
@@ -1115,6 +1195,12 @@ function EmbedPlayer({
   )
 
   const key = targetKey(target)
+  const holdVideoElement = (el: HTMLVideoElement | null): void => {
+    videoElRef.current = el
+    if (el !== null) liveOpen.video(el)
+    gestureWatch.video(el)
+    setVideoEl(el)
+  }
 
   return (
     <div
@@ -1128,273 +1214,305 @@ function EmbedPlayer({
         background: THEME.dark.mediaBlack,
       }}
     >
-      <CameraStreamPlayer
-        serverUrl={system.serverUrl}
-        applyDownlinkProbe={applyDownlinkProbe}
-        streamKey={key}
-        autoPlay
-        // D42: recorded audio rides the SAME track as live (the feeder pushes
-        // it on the shared audio sender), so the single mute owner covers
-        // every mode — there is no second audio path to silence.
-        muted={muted}
-        // The native app draws its own chrome — no toolbar/overlay/controls.
-        showControls={false}
-        showStats={stats}
-        // The numbers also travel OUT, once a second, to whoever hosts this
-        // page. In the native app the overlay below cannot be opened at all —
-        // the RN gesture layer owns the touches over this WebView — so the host
-        // renders them in its own status card instead. On the web the overlay
-        // is still the surface and this costs one postMessage a second.
-        onDebugStats={(sample) =>
-          emitHost({ type: 'log', scope: 'stream-debug', msg: 'sample', data: sample })
-        }
-        // Recorded playback census (getStats + video clock). Always shipped
-        // via the host (`embed:playback`) — not gated on debug mode.
-        onPlaybackStats={(data) => emitHost({ type: 'log', scope: 'playback', msg: 'stats', data })}
-        // Cold-start phase breakdown → the host log (once per connect + once on
-        // first decoded frame). This is the number the "stream takes ~10s"
-        // investigation reads — without the bridge it dies in the WebView console.
-        onConnectTiming={(timing) =>
-          emitHost({
-            type: 'log',
-            scope: 'webrtc-timing',
-            msg: 'connect',
-            data: timing,
-          })
-        }
-        // Report the client's live network conditions to the broker so the
-        // ADAPTIVE ladder can downgrade "auto" under a poor link. Only relevant
-        // for adaptive sessions (a pinned profile ignores the ladder).
-        onClientNetworkSample={
-          target.kind === 'adaptive'
-            ? (sample) => {
-                void system.trpcClient.networkQuality.reportClientStats
-                  .mutate({ deviceId, ...sample })
-                  .catch(() => {
-                    /* best-effort telemetry — a dropped sample just delays a tier change */
-                  })
+      {transport.link === null || media === null ? (
+        <CameraStreamPlayer
+          serverUrl={system.serverUrl}
+          applyDownlinkProbe={applyDownlinkProbe}
+          streamKey={key}
+          autoPlay
+          // D42: recorded audio rides the SAME track as live (the feeder pushes
+          // it on the shared audio sender), so the single mute owner covers
+          // every mode — there is no second audio path to silence.
+          muted={muted}
+          // The native app draws its own chrome — no toolbar/overlay/controls.
+          showControls={false}
+          showStats={stats}
+          // The numbers also travel OUT, once a second, to whoever hosts this
+          // page. In the native app the overlay below cannot be opened at all —
+          // the RN gesture layer owns the touches over this WebView — so the host
+          // renders them in its own status card instead. On the web the overlay
+          // is still the surface and this costs one postMessage a second.
+          onDebugStats={(sample) =>
+            emitHost({ type: 'log', scope: 'stream-debug', msg: 'sample', data: sample })
+          }
+          // Recorded playback census (getStats + video clock). Always shipped
+          // via the host (`embed:playback`) — not gated on debug mode.
+          onPlaybackStats={(data) => emitHost({ type: 'log', scope: 'playback', msg: 'stats', data })}
+          // Cold-start phase breakdown → the host log (once per connect + once on
+          // first decoded frame). This is the number the "stream takes ~10s"
+          // investigation reads — without the bridge it dies in the WebView console.
+          onConnectTiming={(timing) =>
+            emitHost({
+              type: 'log',
+              scope: 'webrtc-timing',
+              msg: 'connect',
+              data: timing,
+            })
+          }
+          // Report the client's live network conditions to the broker so the
+          // ADAPTIVE ladder can downgrade "auto" under a poor link. Only relevant
+          // for adaptive sessions (a pinned profile ignores the ladder).
+          onClientNetworkSample={
+            target.kind === 'adaptive'
+              ? (sample) => {
+                  void system.trpcClient.networkQuality.reportClientStats
+                    .mutate({ deviceId, ...sample })
+                    .catch(() => {
+                      /* best-effort telemetry — a dropped sample just delays a tier change */
+                    })
+                }
+              : undefined
+          }
+          // D635: the downlink probe needs a session; a `file://` page has no
+          // cookie, so the config's bearer rides along. Absent it, the probe
+          // reads unknown and the live ladder never climbs past its try.
+          probeAuthToken={probeAuthToken}
+          className="w-full h-full"
+          onAdaptiveHints={(report) => {
+            adaptiveSentRef.current = report
+            emitAdaptiveLine()
+          }}
+          handleOffer={playerHandleOffer}
+          reoffer={playerReoffer}
+          getSessionState={getSessionState}
+          getSessionDebug={getSessionDebug}
+          getIceServers={getIceServers}
+          addIceCandidate={addIceCandidate}
+          getIceCandidates={getIceCandidates}
+          closeSession={closeSession}
+          reconnectSignal={reconnectNonce}
+          posterUrl={transport.still ?? snapshot}
+          onStateChange={(s) => {
+            setPlayerState(s)
+            postState(emitHost, toReportState(s))
+          }}
+          onError={(message) => postState(emitHost, 'error', message)}
+          // Every auto-retry attempt (and the exhaustion edge) ships to the hub
+          // log pipeline tagged with this camera (`setLogDeviceTag`) — a retry
+          // loop nobody can see is how a camera stays dark while looking busy.
+          onReconnectAttempt={(action) =>
+            emitHost({
+              type: 'log',
+              scope: 'live:retry',
+              msg: action.kind === 'retry' ? 'auto-retry scheduled' : 'auto-retry exhausted',
+              data: action,
+            })
+          }
+          // The push-scrub transport: the control channel on THIS PeerConnection
+          // (client-created, so it is negotiated into the offer). Each reconnect
+          // builds a fresh connection + channel — replace the session with it.
+          onPeerConnection={(pc) => {
+            peerConnectionRef.current = pc
+            attachment.holdPeer(pc)
+            liveOpen.peer(pc)
+            diagnosePeerConnection(pc)
+          }}
+          onControlChannel={(channel) => {
+            // A move the old session held for an open edge that never came (an
+            // auto-retry replaced a channel still negotiating) is CARRIED into
+            // this one — disposing it with the move would leave the operator on
+            // the live edge with the host's one re-assert already spent.
+            const carried = recordedSessionRef.current?.takeHeld() ?? null
+            stepWatchRef.current.note('session-recreated')
+            gestureWatch.reconnected(carried !== null)
+            recordedSessionRef.current?.dispose()
+            commandRouterRef.current.resetGap()
+            recordedSessionRef.current = new RecordedTrackSession({
+              channel,
+              video: () => videoElRef.current,
+              // A held move that can no longer be sent (the channel closed, or
+              // stayed `connecting` too long): the host's play recovery applies.
+              onHeldDropped: () => emitHost({ type: 'recState', state: 'error' }),
+              // Server playback state + playhead ride the same channel — the
+              // page just forwards them to the host chrome.
+              onWire: (msg) => {
+                gestureWatch.wire(msg.t)
+                // A step's own message is already said by `begin`/`refused`.
+                if (msg.t === 'stepFrame') return
+                stepWatchRef.current.note('send', {
+                  t: msg.t,
+                  epoch: msg.epoch,
+                  rate: msg.rate,
+                  dragId: msg.dragId,
+                })
+              },
+              onState: (state) => {
+                stepWatchRef.current.state(state)
+                gestureWatch.state(state)
+                overlayFeed.state(state)
+                emitHost({ type: 'recState', state })
+              },
+              onPosition: (epochMs) => {
+                stepWatchRef.current.position(epochMs)
+                overlayFeed.position(epochMs)
+                emitHost({ type: 'position', positionMs: epochMs })
+              },
+              onPositionStamp: (rtpTs, pushed) => gestureWatch.position(rtpTs, pushed),
+              // The frame on screen, not the send cursor (planning#728 P2).
+              presentedEveryFrame: () => stepWatchRef.current.activeId() !== null,
+              onPresented: (epochMs) => {
+                stepWatchRef.current.presented(epochMs)
+                overlayFeed.presented(epochMs)
+                emitHost({ type: 'presented', positionMs: epochMs })
+              },
+              onServedProfile: (served) =>
+                emitHost({ type: 'servedProfile', profile: served.profile, requested: served.requested }),
+              // The clip's REAL length, measured by the broker from the file's
+              // own index and named by clip — the host draws its progress
+              // against this, never against the camera's catalog row (which
+              // freezes while a file is still growing).
+              onClipDuration: (report) =>
+                emitHost({ type: 'clipDuration', clipId: report.clipId, durationMs: report.durationMs }),
+              // Whether the clip is carrying sound, and why not (D600, D621).
+              // Re-sent by the broker whenever the rate crosses 1×, so the host
+              // can tell a clip the SPEED silenced from one whose stream broke.
+              onClipAudio: (report) => emitHost({ type: 'clipAudio', ...report }),
+              // The camera cut this replay short (D623). One message, at the end
+              // of the stream, relayed exactly as it arrived: the host names the
+              // clip it is about and draws the hub's own sentence — there is no
+              // retry, and nothing here re-words a measurement it did not make.
+              onClipIncomplete: (report) => emitHost({ type: 'clipIncomplete', ...report }),
+              onLiveProfile: (profile) => {
+                liveProfileRef.current = profile
+                liveOpen.servedProfile(profile)
+                setServedProfile(profile)
+                emitAdaptiveLine()
+              },
+              onFirstFrame: () => emitHost({ type: 'scrubDrawn' }),
+              getStats: async () => peerConnectionRef.current?.getStats() ?? null,
+              onLog: (msg, data) => {
+                // Held-move flushes, upgrades and vetoes inside a press window
+                // are the resync candidates; the watch tags them with the press.
+                stepWatchRef.current.note(msg)
+                emitHost({
+                  type: 'log',
+                  scope: msg.startsWith('playback:') ? 'playback' : 'scrub',
+                  msg,
+                  data,
+                })
+              },
+            })
+            /**
+             * Put the pointer on the clip that is WAITING for a channel.
+             *
+             * Two can be waiting, for the same reason: a config-carried one
+             * (deep link) and one the host asserted while the channel was still
+             * negotiating. `playClip` rides the data channel, and this callback
+             * fires right after `createDataChannel` — BEFORE the offer — so the
+             * channel is `connecting` here, not open. The old comment claimed
+             * this was "the channel's open edge"; it is the creation edge, and
+             * that is exactly why the deep-link path had a
+             * "NOT opened — no session yet" branch it could not recover from.
+             *
+             * So it is tried now (harmless, and correct on a reconnect where the
+             * channel is already up) and again on the channel's real `open`.
+             */
+            const assertWaitingClip = (): void => {
+              const session = recordedSessionRef.current
+              if (session === null) return
+              const initial = initialClipRef.current
+              if (initial !== null) {
+                const sent = session.playClip(deviceId, initial.clipId, initial.provider, 0, initial.profile)
+                emitHost({
+                  type: 'log',
+                  scope: 'clip:play',
+                  msg: sent ? 'initial clip opened' : 'initial clip still waiting for the channel',
+                  data: { deviceId, clipId: initial.clipId.slice(0, 120), sent },
+                })
+                if (sent) initialClipRef.current = null
+                return
               }
-            : undefined
-        }
-        // D635: the downlink probe needs a session; a `file://` page has no
-        // cookie, so the config's bearer rides along. Absent it, the probe
-        // reads unknown and the live ladder never climbs past its try.
-        probeAuthToken={probeAuthToken}
-        className="w-full h-full"
-        onAdaptiveHints={(report) => {
-          adaptiveSentRef.current = report
-          emitAdaptiveLine()
-        }}
-        handleOffer={playerHandleOffer}
-        reoffer={playerReoffer}
-        getSessionState={getSessionState}
-        getSessionDebug={getSessionDebug}
-        getIceServers={getIceServers}
-        addIceCandidate={addIceCandidate}
-        getIceCandidates={getIceCandidates}
-        closeSession={closeSession}
-        reconnectSignal={reconnectNonce}
-        posterUrl={snapshot}
-        onStateChange={(s) => {
-          setPlayerState(s)
-          postState(emitHost, toReportState(s))
-        }}
-        onError={(message) => postState(emitHost, 'error', message)}
-        // Every auto-retry attempt (and the exhaustion edge) ships to the hub
-        // log pipeline tagged with this camera (`setLogDeviceTag`) — a retry
-        // loop nobody can see is how a camera stays dark while looking busy.
-        onReconnectAttempt={(action) =>
-          emitHost({
-            type: 'log',
-            scope: 'live:retry',
-            msg: action.kind === 'retry' ? 'auto-retry scheduled' : 'auto-retry exhausted',
-            data: action,
-          })
-        }
-        // The push-scrub transport: the control channel on THIS PeerConnection
-        // (client-created, so it is negotiated into the offer). Each reconnect
-        // builds a fresh connection + channel — replace the session with it.
-        onPeerConnection={(pc) => {
-          peerConnectionRef.current = pc
-          attachment.holdPeer(pc)
-          liveOpen.peer(pc)
-          diagnosePeerConnection(pc)
-        }}
-        onControlChannel={(channel) => {
-          // A move the old session held for an open edge that never came (an
-          // auto-retry replaced a channel still negotiating) is CARRIED into
-          // this one — disposing it with the move would leave the operator on
-          // the live edge with the host's one re-assert already spent.
-          const carried = recordedSessionRef.current?.takeHeld() ?? null
-          stepWatchRef.current.note('session-recreated')
-          gestureWatch.reconnected(carried !== null)
-          recordedSessionRef.current?.dispose()
-          commandRouterRef.current.resetGap()
-          recordedSessionRef.current = new RecordedTrackSession({
-            channel,
-            video: () => videoElRef.current,
-            // A held move that can no longer be sent (the channel closed, or
-            // stayed `connecting` too long): the host's play recovery applies.
-            onHeldDropped: () => emitHost({ type: 'recState', state: 'error' }),
-            // Server playback state + playhead ride the same channel — the
-            // page just forwards them to the host chrome.
-            onWire: (msg) => {
-              gestureWatch.wire(msg.t)
-              // A step's own message is already said by `begin`/`refused`.
-              if (msg.t === 'stepFrame') return
-              stepWatchRef.current.note('send', {
-                t: msg.t,
-                epoch: msg.epoch,
-                rate: msg.rate,
-                dragId: msg.dragId,
-              })
-            },
-            onState: (state) => {
-              stepWatchRef.current.state(state)
-              gestureWatch.state(state)
-              overlayFeed.state(state)
-              emitHost({ type: 'recState', state })
-            },
-            onPosition: (epochMs) => {
-              stepWatchRef.current.position(epochMs)
-              overlayFeed.position(epochMs)
-              emitHost({ type: 'position', positionMs: epochMs })
-            },
-            onPositionStamp: (rtpTs, pushed) => gestureWatch.position(rtpTs, pushed),
-            // The frame on screen, not the send cursor (planning#728 P2).
-            presentedEveryFrame: () => stepWatchRef.current.activeId() !== null,
-            onPresented: (epochMs) => {
-              stepWatchRef.current.presented(epochMs)
-              overlayFeed.presented(epochMs)
-              emitHost({ type: 'presented', positionMs: epochMs })
-            },
-            onServedProfile: (served) =>
-              emitHost({ type: 'servedProfile', profile: served.profile, requested: served.requested }),
-            // The clip's REAL length, measured by the broker from the file's
-            // own index and named by clip — the host draws its progress
-            // against this, never against the camera's catalog row (which
-            // freezes while a file is still growing).
-            onClipDuration: (report) =>
-              emitHost({ type: 'clipDuration', clipId: report.clipId, durationMs: report.durationMs }),
-            // Whether the clip is carrying sound, and why not (D600, D621).
-            // Re-sent by the broker whenever the rate crosses 1×, so the host
-            // can tell a clip the SPEED silenced from one whose stream broke.
-            onClipAudio: (report) => emitHost({ type: 'clipAudio', ...report }),
-            // The camera cut this replay short (D623). One message, at the end
-            // of the stream, relayed exactly as it arrived: the host names the
-            // clip it is about and draws the hub's own sentence — there is no
-            // retry, and nothing here re-words a measurement it did not make.
-            onClipIncomplete: (report) => emitHost({ type: 'clipIncomplete', ...report }),
-            onLiveProfile: (profile) => {
-              liveProfileRef.current = profile
-              liveOpen.servedProfile(profile)
-              setServedProfile(profile)
-              emitAdaptiveLine()
-            },
-            onFirstFrame: () => emitHost({ type: 'scrubDrawn' }),
-            getStats: async () => peerConnectionRef.current?.getStats() ?? null,
-            onLog: (msg, data) => {
-              // Held-move flushes, upgrades and vetoes inside a press window
-              // are the resync candidates; the watch tags them with the press.
-              stepWatchRef.current.note(msg)
-              emitHost({
-                type: 'log',
-                scope: msg.startsWith('playback:') ? 'playback' : 'scrub',
-                msg,
-                data,
-              })
-            },
-          })
-          /**
-           * Put the pointer on the clip that is WAITING for a channel.
-           *
-           * Two can be waiting, for the same reason: a config-carried one
-           * (deep link) and one the host asserted while the channel was still
-           * negotiating. `playClip` rides the data channel, and this callback
-           * fires right after `createDataChannel` — BEFORE the offer — so the
-           * channel is `connecting` here, not open. The old comment claimed
-           * this was "the channel's open edge"; it is the creation edge, and
-           * that is exactly why the deep-link path had a
-           * "NOT opened — no session yet" branch it could not recover from.
-           *
-           * So it is tried now (harmless, and correct on a reconnect where the
-           * channel is already up) and again on the channel's real `open`.
-           */
-          const assertWaitingClip = (): void => {
-            const session = recordedSessionRef.current
-            if (session === null) return
-            const initial = initialClipRef.current
-            if (initial !== null) {
-              const sent = session.playClip(deviceId, initial.clipId, initial.provider, 0, initial.profile)
+              const held = pendingClipRef.current
+              if (held === null) return
+              const sent = session.playClip(
+                held.deviceId,
+                held.clipId,
+                held.provider,
+                held.offsetMs,
+                held.profile,
+              )
               emitHost({
                 type: 'log',
                 scope: 'clip:play',
-                msg: sent ? 'initial clip opened' : 'initial clip still waiting for the channel',
-                data: { deviceId, clipId: initial.clipId.slice(0, 120), sent },
+                msg: sent ? 'held clip asserted on the open channel' : 'held clip still waiting',
+                data: { deviceId: held.deviceId, clipId: held.clipId.slice(0, 120), sent },
               })
-              if (sent) initialClipRef.current = null
-              return
+              if (sent) pendingClipRef.current = null
             }
-            const held = pendingClipRef.current
-            if (held === null) return
-            const sent = session.playClip(
-              held.deviceId,
-              held.clipId,
-              held.provider,
-              held.offsetMs,
-              held.profile,
-            )
-            emitHost({
-              type: 'log',
-              scope: 'clip:play',
-              msg: sent ? 'held clip asserted on the open channel' : 'held clip still waiting',
-              data: { deviceId: held.deviceId, clipId: held.clipId.slice(0, 120), sent },
-            })
-            if (sent) pendingClipRef.current = null
-          }
-          // The channel's REAL open edge. Without it a clip tapped while the
-          // player was coming up is lost: the video track reaches `playing`
-          // first, the host asserts on that, and the command arrives with
-          // nothing to carry it.
-          channel.addEventListener('open', assertWaitingClip)
-          assertWaitingClip()
-          // After the waiting clip: the carried move was asked for later, and
-          // the newest intent is where the pointer goes.
-          if (carried !== null) recordedSessionRef.current?.adoptHeld(carried)
-          if (initialSeekRef.current !== null) {
-            const fire = (): void => {
-              const pending = initialSeekRef.current
-              if (pending === null) return
-              const profile = resolvePlaybackProfile(targetRef.current, liveProfileRef.current)
-              if (fireInitialSeek(recordedSessionRef.current, deviceId, pending, profile)) {
-                initialSeekRef.current = null
-                if (recordedSessionRef.current) {
-                  climbRecordedAfterProbe(
-                    recordedSessionRef.current,
-                    deviceId,
-                    pending,
-                    targetRef.current,
-                  )
+            // The channel's REAL open edge. Without it a clip tapped while the
+            // player was coming up is lost: the video track reaches `playing`
+            // first, the host asserts on that, and the command arrives with
+            // nothing to carry it.
+            channel.addEventListener('open', assertWaitingClip)
+            assertWaitingClip()
+            // After the waiting clip: the carried move was asked for later, and
+            // the newest intent is where the pointer goes.
+            if (carried !== null) recordedSessionRef.current?.adoptHeld(carried)
+            if (initialSeekRef.current !== null) {
+              const fire = (): void => {
+                const pending = initialSeekRef.current
+                if (pending === null) return
+                const profile = resolvePlaybackProfile(targetRef.current, liveProfileRef.current)
+                if (fireInitialSeek(recordedSessionRef.current, deviceId, pending, profile)) {
+                  initialSeekRef.current = null
+                  if (recordedSessionRef.current) {
+                    climbRecordedAfterProbe(
+                      recordedSessionRef.current,
+                      deviceId,
+                      pending,
+                      targetRef.current,
+                    )
+                  }
+                  emitHost({
+                    type: 'log',
+                    scope: 'recorded:initial-seek',
+                    msg: 'config-carried seek fired',
+                    data: { epochMs: pending, profile },
+                  })
                 }
-                emitHost({
-                  type: 'log',
-                  scope: 'recorded:initial-seek',
-                  msg: 'config-carried seek fired',
-                  data: { epochMs: pending, profile },
-                })
               }
+              if (channel.readyState === 'open') fire()
+              else channel.addEventListener('open', fire, { once: true })
             }
-            if (channel.readyState === 'open') fire()
-            else channel.addEventListener('open', fire, { once: true })
+            transportControls.channelUp(channel)
+          }}
+          onVideoElement={holdVideoElement}
+        />
+      ) : (
+        <MediaPicture
+          link={transport.link}
+          hubUrl={system.serverUrl}
+          media={media}
+          controls={transportControls}
+          deviceId={deviceId}
+          target={target}
+          token={probeAuthToken}
+          reconnectSignal={reconnectNonce}
+          {...(snapshot === undefined ? {} : { posterUrl: snapshot })}
+          onVideoElement={holdVideoElement}
+          onSession={(session) => {
+            mediaSessionRef.current = session
+            mediaSinceRef.current = performance.now()
+          }}
+          onState={(s) => {
+            setPlayerState(s.state)
+            if (s.state === 'error') postState(emitHost, 'error', s.reason)
+            else postState(emitHost, s.state)
+          }}
+          onServed={({ served }) => {
+            const connectedMs = mediaSessionRef.current?.opening.connectedMs ?? null
+            if (connectedMs !== null) liveOpen.connected(mediaSinceRef.current + connectedMs)
+            if (served !== 'high' && served !== 'mid' && served !== 'low') return
+            liveProfileRef.current = served
+            liveOpen.servedProfile(served)
+            setServedProfile(served)
+          }}
+          onClimb={(report) =>
+            emitHost({ type: 'log', scope: 'transport', msg: 'automatic quality', data: { deviceId, ...report } })
           }
-        }}
-        onVideoElement={(el) => {
-          videoElRef.current = el
-          if (el !== null) liveOpen.video(el)
-          gestureWatch.video(el)
-          setVideoEl(el)
-        }}
-      />
+          onSample={(sample) => emitHost({ type: 'log', scope: 'stream-debug', msg: 'sample', data: sample })}
+        />
+      )}
 
       {/* The picture layers (boxes, motion regions, parked objects, discarded
           ghosts): the SAME component a wall tile mounts. The client names
@@ -1462,7 +1580,7 @@ export function EmbedPlayerPage() {
     () => window.__DOMINEVO_EMBED__,
     parsePlayerPageConfig,
   )
-  const { spoken, attachment, swap, authToken } = usePageCamera(configResult)
+  const { spoken, attachment, swap, authToken, media } = usePageCamera(configResult)
 
   if (!spoken) {
     // Web handshake in flight — render nothing (the host shows its own loader).
@@ -1496,6 +1614,7 @@ export function EmbedPlayerPage() {
             key={`${attachment.key}:${effectiveDeviceId}`}
             attachment={attachment}
             probeAuthToken={liveToken}
+            media={config.media === true ? media : null}
             deviceId={effectiveDeviceId}
             initialTarget={effectiveTarget}
             initialMuted={effectiveMuted}

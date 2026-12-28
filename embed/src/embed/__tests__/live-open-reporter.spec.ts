@@ -1,7 +1,7 @@
 /** What the page says about an opening: once each, durations only, nothing after the picture (planning#1652). */
 import { describe, expect, it } from 'vitest'
 
-import { coerceLiveOpenReport, type LiveOpenReport } from '../../../../src/live/live-open-report'
+import { coerceLiveOpenReport, type LiveOpenReport, NOTHING_KNOWN } from '../../../../src/live/live-open-report'
 import { createLiveOpenReporter } from '../live-open-reporter'
 import type { WatchedPeer, WatchedVideo } from '../live-timing'
 
@@ -150,5 +150,29 @@ describe('createLiveOpenReporter', () => {
     heard.get('resize')?.()
     expect(heard.size).toBe(0)
     expect(posts).toEqual([{ type: 'liveOpen', step: 'drawn', deviceId: 7, pageMs: 0, signal: 'playing', served: null }])
+  })
+})
+
+describe('two players for one opening', () => {
+  it('forgets the profile the first one was served, and says how the picture came', () => {
+    const posts: LiveOpenReport[] = []
+    const how = { ...NOTHING_KNOWN, codec: 'h265' as const }
+    const reporter = createLiveOpenReporter({ deviceId: 7, post: (r) => posts.push(r), pageNow: () => 5, how: () => how })
+    reporter.transport('media', null)
+    reporter.servedProfile('high')
+    reporter.connected(3)
+    reporter.transport('webrtc', 'no-picture')
+    const { video, present } = frameVideo()
+    reporter.video(video)
+    present()
+    // After the picture nothing of this is news.
+    reporter.transport('webrtc', 'sound')
+    reporter.connected(9)
+    expect(posts.map((post) => coerceLiveOpenReport(post))).toEqual([
+      { type: 'liveOpen', step: 'transport', deviceId: 7, pageMs: 5, transport: 'media', fallback: null },
+      { type: 'liveOpen', step: 'connected', deviceId: 7, pageMs: 3 },
+      { type: 'liveOpen', step: 'transport', deviceId: 7, pageMs: 5, transport: 'webrtc', fallback: 'no-picture' },
+      { type: 'liveOpen', step: 'drawn', deviceId: 7, pageMs: 5, signal: 'frame', served: null, how },
+    ])
   })
 })

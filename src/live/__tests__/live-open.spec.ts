@@ -67,6 +67,16 @@ describe('an ordinary opening', () => {
       profileServed: 'mid',
       power: 'mains',
       retries: 0,
+      transport: 'webrtc',
+      fallback: null,
+      codec: null,
+      codecPath: null,
+      reduced: null,
+      carrier: null,
+      warmConnection: null,
+      attach: null,
+      waitedFor: null,
+      mediaSource: null,
     })
   })
 
@@ -187,6 +197,64 @@ describe('what may end an opening', () => {
       drawnBy: 'state',
       drawnMs: null,
       totalMs: 800,
+    })
+  })
+})
+
+describe('over the media connection', () => {
+  const HOW = {
+    codec: 'h265',
+    codecPath: 'as-is',
+    reduced: null,
+    carrier: 'websocket',
+    warmConnection: true,
+    attach: 'current-gop',
+    waitedFor: null,
+    mediaSource: 'managed',
+  } as const
+  const on = (transport: 'media' | 'webrtc', fallback: 'no-picture' | null, pageMs: number): LiveOpenReport => ({
+    ...base,
+    step: 'transport',
+    transport,
+    fallback,
+    pageMs,
+  })
+  const begun = (): LiveOpening =>
+    pageReported(pageReported(pageStarted(tapped()), ready(100), TAP + 300), on('media', null, 101), TAP + 301)
+
+  it('is timed from the same press to the same drawn picture, and says how it came', () => {
+    const o = pageReported(
+      pageReported(begun(), connected(120), TAP + 320),
+      { ...base, step: 'drawn', pageMs: 300, signal: 'frame', served: 'low', how: HOW },
+      TAP + 500,
+    )
+    expect(liveOpenLine(o, 'closed', CONTEXT, TAP + 600)).toMatchObject({
+      transport: 'media',
+      fallback: null,
+      connectedMs: 320,
+      drawnMs: 500,
+      profileRequested: 'automatic-fixed',
+      profileServed: 'low',
+      ...HOW,
+    })
+  })
+
+  it('a chosen quality keeps its name', () => {
+    expect(liveOpenLine(begun(), 'closed', { ...CONTEXT, requested: 'high' }, TAP + 600).profileRequested).toBe('high')
+  })
+
+  it('that went to WebRTC says why, counts the time from the press, and lends it no connection', () => {
+    let o = pageReported(begun(), connected(120), TAP + 320)
+    o = pageReported(o, on('webrtc', 'no-picture', 5_000), TAP + 5_200)
+    expect(o.connectedMs).toBeNull()
+    o = pageReported(o, { ...base, step: 'drawn', pageMs: 5_900, signal: 'frame', served: 'low' }, TAP + 6_100)
+    expect(liveOpenLine(o, 'closed', CONTEXT, TAP + 6_200)).toMatchObject({
+      transport: 'webrtc',
+      fallback: 'no-picture',
+      connectedMs: null,
+      drawnMs: 6_100,
+      profileRequested: 'auto',
+      codec: null,
     })
   })
 })

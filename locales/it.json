@@ -887,6 +887,8 @@
       "cameraPageNoLive": "non misurata",
       "readyLiveView": "Tieni pronta la vista live (prova)",
       "readyLiveViewHint": "Dopo la prima telecamera, le altre si aprono più in fretta. Usa più memoria mentre l'app è aperta. Solo su questo telefono",
+      "directLive": "Immagine live diretta (prova)",
+      "directLiveHint": "Le immagini live arrivano direttamente dal tuo hub e possono aprirsi prima. Audio, conversazione e registrazioni usano ancora il player abituale. Solo su questo dispositivo.",
       "hubUpdatesState": "Fonte: {{source}} · {{launch}} · aggiornamento {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "build incorporata",
       "hubUpdatesDownloaded": "aggiornamento scaricato",
@@ -2717,7 +2719,14 @@
       "retry": "Riprova",
       "noConnection": "Nessuna connessione al server",
       "failed": "Connessione fallita",
-      "errorPageLoad": "Caricamento della pagina del player fallito."
+      "errorPageLoad": "Caricamento della pagina del player fallito.",
+      "refused": {
+        "notFound": "L'hub non conosce questa telecamera.",
+        "scope": "Non hai il permesso di vedere questa telecamera.",
+        "asleep": "La telecamera dorme e non si è svegliata.",
+        "camera": "La telecamera non sta inviando immagini.",
+        "busy": "L'hub è occupato. Riprovo tra poco."
+      }
     },
     "ptz": {
       "title": "PTZ",

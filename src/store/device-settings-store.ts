@@ -34,6 +34,8 @@ export interface DeviceSettings {
   readonly updatesTrackOverride: UpdateTrack | null
   /** On trial: keep one live view loaded between cameras (`live/ready-view/`). Off by default; the app only. */
   readonly readyLiveView: boolean
+  /** On trial: live pictures over the hub's own media connection, WebRTC where it cannot (`live/page-ticket.ts`). Off by default. */
+  readonly directLive: boolean
   /** A proof (planning#909): offer the camera page run as a bundle. Off by default; nothing of it loads while off. */
   readonly cameraProof: boolean
 }
@@ -43,6 +45,7 @@ export const DEVICE_SETTINGS_DEFAULTS: DeviceSettings = Object.freeze({
   overlaySize: DEFAULT_OVERLAY_SIZE,
   updatesTrackOverride: null,
   readyLiveView: false,
+  directLive: false,
   cameraProof: false,
 })
 
@@ -52,6 +55,7 @@ export const DEVICE_SETTINGS_LEVELS: Readonly<Record<keyof DeviceSettings, 'devi
   overlaySize: 'device',
   updatesTrackOverride: 'device',
   readyLiveView: 'device',
+  directLive: 'device',
   cameraProof: 'device',
 }
 
@@ -70,6 +74,7 @@ export function parseDeviceSettings(raw: string | null): DeviceSettings {
       overlaySize: parseOverlaySize('overlaySize' in data ? data.overlaySize : undefined),
       updatesTrackOverride: parseUpdateTrack('updatesTrackOverride' in data ? data.updatesTrackOverride : undefined),
       readyLiveView: 'readyLiveView' in data && data.readyLiveView === true,
+      directLive: 'directLive' in data && data.directLive === true,
       cameraProof: 'cameraProof' in data && data.cameraProof === true,
     }
   } catch {
@@ -85,6 +90,7 @@ interface DeviceSettingsState {
   setOverlaySize: (size: OverlaySize) => void
   setUpdatesTrackOverride: (track: UpdateTrack | null) => void
   setReadyLiveView: (on: boolean) => void
+  setDirectLive: (on: boolean) => void
   setCameraProof: (on: boolean) => void
 }
 
@@ -95,6 +101,7 @@ function persist(settings: DeviceSettings): void {
     overlaySize: settings.overlaySize,
     updatesTrackOverride: settings.updatesTrackOverride,
     readyLiveView: settings.readyLiveView,
+    directLive: settings.directLive,
     cameraProof: settings.cameraProof,
   }
   void AsyncStorage.setItem(DEVICE_SETTINGS_STORAGE_KEY, JSON.stringify(doc)).catch((e: unknown) => {
@@ -140,6 +147,12 @@ export const useDeviceSettingsStore = create<DeviceSettingsState>((set, get) => 
 
   setReadyLiveView: (on) => {
     const settings: DeviceSettings = { ...get().settings, readyLiveView: on }
+    set({ settings })
+    persist(settings)
+  },
+
+  setDirectLive: (on) => {
+    const settings: DeviceSettings = { ...get().settings, directLive: on }
     set({ settings })
     persist(settings)
   },

@@ -90,6 +90,10 @@ import { usePipForeground, type PipForegroundHandle } from './use-pip-foreground
 import { markBoot } from '../connection/boot-timeline.js'
 import { useNativeEmbedSource } from './use-native-embed-source.js'
 import { embedCallScript } from './overlay-bridge.js'
+import { answerTicketRequest } from './answer-ticket-request.js'
+import { liveRefusalText } from './live-refusal-text.js'
+import { parseTicketRequest, ticketAnswerScript } from './page-ticket.js'
+import { useDeviceSettingsStore } from '../store/device-settings-store.js'
 import { parsePlayerSound, parsePlayerVibrate } from './embed-player-messages.js'
 import { controlsReadyAnswer, muteInjectScript } from './mute-inject.js'
 import { hapticAlert } from '../lib/haptics.js'
@@ -251,6 +255,8 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   const connection = useConnection()
   const { colors } = useTheme()
   const { t } = useTranslation()
+  // On trial (`page-ticket.ts`). Read when a page is loaded or takes a camera, like the rest of its configuration.
+  const directLive = useDeviceSettingsStore((s) => s.settings.directLive)
   // The page this player draws in: its own web view, or the app's ready one (`ready-view/`).
   const webViewRef = useRef<PlayerSurface | null>(null)
   const holdWebView = useCallback((view: React.ComponentRef<typeof WebView> | null): void => {
@@ -554,6 +560,7 @@ go();})(); true;`
         // can play one at all: the page opens ON the file and never dials
         // live. Read at load only, like the rest of this payload.
         ...clipConfigOf(initialClip),
+        ...(directLive ? { media: true } : {}),
       })
     : undefined
   const injectedBefore = bootConfig === undefined ? undefined : buildBeforeContentScript(bootConfig)
@@ -760,6 +767,10 @@ go();})(); true;`
         return new Promise<PipStartResult>((resolve) => {
           const confirmation = awaitPipConfirmation((result) => {
             if (pipConfirmRef.current === confirmation) pipConfirmRef.current = null
+            // The next request finds the player that has always had the small window.
+            if (result === 'unavailable' && directLive) {
+              webViewRef.current?.injectJavaScript(embedCallScript('pictureInPictureRefused', true))
+            }
             resolve(result)
           })
           pipConfirmRef.current = confirmation
@@ -844,7 +855,7 @@ go();})(); true;`
       // The host bar's recovery control — see `LiveViewHandle.retry`.
       retry: handleRetry,
     }),
-    [inject, deviceId, handleRetry],
+    [inject, deviceId, handleRetry, directLive],
   )
 
   // Fast reconnect WITHOUT reloading the WebView: the embed bumps the player's
@@ -1093,6 +1104,14 @@ go();})(); true;`
       })
       return
     }
+    // Of a page of this player's own; the ready page's are answered by its host.
+    const ticketAsked = parseTicketRequest(raw)
+    if (ticketAsked !== null) {
+      void answerTicketRequest(ticketAsked, connection.controller.getSystem(), (answer) =>
+        webViewRef.current?.injectJavaScript(ticketAnswerScript(answer)),
+      )
+      return
+    }
     const snap = parseSnapshotPayload(raw)
     if (snap !== null) {
       snapshotBrokerRef.current.accept(snap)
@@ -1150,7 +1169,7 @@ go();})(); true;`
       log.debug('live:state', msg.state, { deviceId, reason: msg.message })
       setStatus(
         msg.state === 'error' && msg.message !== undefined
-          ? { state: 'error', reason: msg.message }
+          ? { state: 'error', reason: liveRefusalText(t, msg.message) }
           : { state: msg.state },
       )
       if (msg.state === 'playing') {
@@ -1227,7 +1246,7 @@ go();})(); true;`
         onPlaybackState?.(mode)
       }
     }
-  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure])
+  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, t])
   const handleMessage = useCallback((event: WebViewMessageEvent): void => handleRaw(event.nativeEvent.data), [handleRaw])
 
   useLayoutEffect(() => {

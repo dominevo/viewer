@@ -38,7 +38,8 @@ describe('the single-camera player recovers from a frozen stream by itself', () 
   it('gates the watchdog on the player actually believing it is streaming', () => {
     // Without this the watchdog fights the error path over a stream that is
     // legitimately still connecting — the trap the hook's own note records.
-    expect(page).toMatch(/playing:\s*playerState === 'playing'/)
+    // The media connection has a stall watch of its own (planning#1368).
+    expect(page).toMatch(/playing:\s*onWebrtc && playerState === 'playing'/)
   })
 
   it('recovers through the reconnect the host already drives, not a second path', () => {

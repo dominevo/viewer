@@ -9,6 +9,7 @@ describe('parseDeviceSettings', () => {
       overlaySize: 'medium',
       updatesTrackOverride: null,
       readyLiveView: false,
+      directLive: false,
       cameraProof: false,
     })
   })
@@ -19,6 +20,12 @@ describe('parseDeviceSettings', () => {
     expect(parseDeviceSettings(JSON.stringify({ readyLiveView: true })).readyLiveView).toBe(true)
     expect(parseDeviceSettings(null).cameraProof).toBe(false)
     expect(parseDeviceSettings(JSON.stringify({ cameraProof: true })).cameraProof).toBe(true)
+  })
+
+  it('has the direct live picture off, unless it was turned on', () => {
+    expect(parseDeviceSettings(null).directLive).toBe(false)
+    expect(parseDeviceSettings(JSON.stringify({ directLive: 1 })).directLive).toBe(false)
+    expect(parseDeviceSettings(JSON.stringify({ directLive: true })).directLive).toBe(true)
   })
 
   it('keeps a valid track override and drops an unknown one', () => {

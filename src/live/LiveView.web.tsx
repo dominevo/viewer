@@ -23,6 +23,10 @@ import {
 } from './live-view-types.js'
 import { useHostAutoRetry } from './use-host-auto-retry.js'
 import { buildPlayerEmbedConfig, clipConfigOf } from './embed-player-config.js'
+import { answerTicketRequest } from './answer-ticket-request.js'
+import { liveRefusalText } from './live-refusal-text.js'
+import { coerceTicketRequest } from './page-ticket.js'
+import { useDeviceSettingsStore } from '../store/device-settings-store.js'
 import { hapticAlert } from '../lib/haptics.js'
 import { coercePlayerHostMessage, type PlayerCommand } from './embed-player-messages.js'
 import { coerceRecordingHostMessage } from '../recording/recording-messages.js'
@@ -80,6 +84,8 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   const { token } = useServer()
   const { colors } = useTheme()
   const { t } = useTranslation()
+  // On trial (`page-ticket.ts`). Read when the page is loaded, like the rest of its configuration.
+  const directLive = useDeviceSettingsStore((s) => s.settings.directLive)
   // A live picture on screen keeps the screen on: the muted iframe video does
   // not reliably inhibit auto-lock in a PWA, and native gets this from its
   // audio session for free.
@@ -132,9 +138,10 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
             ...(initialSeekMs !== undefined ? { initialSeekMs } : {}),
             // The clip twin of the line above: the page opens on the file and never dials live.
             ...clipConfigOf(initialClip),
+            ...(directLive ? { media: true } : {}),
           })
         : {},
-    [serverUrl, token, deviceId, target, muted, showStats, highlight, overlayBridge?.overlay, initialSeekMs, initialClip],
+    [serverUrl, token, deviceId, target, muted, showStats, highlight, overlayBridge?.overlay, initialSeekMs, initialClip, directLive],
   )
 
   const channelRef = useRef(createEmbedChannel())
@@ -177,6 +184,13 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   }, [deviceId])
 
   const onHostMessage = useCallback((data: unknown): void => {
+    const ticketAsked = coerceTicketRequest(data)
+    if (ticketAsked !== null) {
+      void answerTicketRequest(ticketAsked, connection.controller.getSystem(), (value) =>
+        sendRef.current({ kind: 'ticketAnswer', value }),
+      )
+      return
+    }
     const snap = parseSnapshotPayload(data)
     if (snap !== null) {
       snapshotBrokerRef.current.accept(snap)
@@ -219,7 +233,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
         log.debug('live:state', msg.state, { deviceId, reason: msg.message })
         setStatus(
           msg.state === 'error' && msg.message !== undefined
-            ? { state: 'error', reason: msg.message }
+            ? { state: 'error', reason: liveRefusalText(t, msg.message) }
             : { state: msg.state },
         )
         if (msg.state === 'playing') setHasPlayed(true)
@@ -274,7 +288,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       // player is left exactly as it is.
       onClipIncomplete?.(rec)
     }
-  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, liveOpen, timelineMeasure])
+  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, liveOpen, timelineMeasure, connection, t])
 
   const { iframeRef, src, postCommand: postCommandRaw, reload } = useEmbedIframe({
     serverUrl,
