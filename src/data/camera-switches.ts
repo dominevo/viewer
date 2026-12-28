@@ -128,9 +128,12 @@ export function parseCameraSwitchGroup(raw: unknown): CameraSwitchGroupView | nu
  * An UNAVAILABLE switch is never off: nobody turned off a function this
  * installation does not provide, and reading `enabled` there is reading a field
  * the contract calls meaningless.
+ *
+ * The privacy mask is never off either: at rest it is not enabled, and the hub
+ * itself leaves it out of what it reports as switched off.
  */
 export function switchedOffIds(switches: readonly CameraSwitchRow[]): readonly string[] {
-  return switches.filter((s) => s.available && !s.enabled).map((s) => s.id)
+  return switches.filter((s) => s.available && !s.enabled && s.id !== PRIVACY_MASK_SWITCH_ID).map((s) => s.id)
 }
 
 /**
