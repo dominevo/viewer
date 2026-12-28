@@ -7,6 +7,11 @@ if (!config.resolver.assetExts.includes("html")) {
   config.resolver.assetExts.push("html");
 }
 
+// A built script shipped as a file, never as a module (src/camera-proof).
+if (!config.resolver.assetExts.includes("jsbundle")) {
+  config.resolver.assetExts.push("jsbundle");
+}
+
 config.resolver.blockList = [
   ...(Array.isArray(config.resolver.blockList) ? config.resolver.blockList : [config.resolver.blockList].filter(Boolean)),
 ];

@@ -71,6 +71,18 @@ jobs:
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
+      # A trial (planning#909): the camera page as a file of the update. It never holds a release up: a platform whose
+      # build fails or is cut off keeps its placeholder, and the switch in Diagnostics says it is not in this version.
+      - name: Build the camera page trial (may fail)
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          node scripts/camera-proof/build.mjs --platform ios & IOS=$!
+          node scripts/camera-proof/build.mjs --platform android & ANDROID=$!
+          FAILED=""
+          wait "$IOS" || FAILED="ios"
+          wait "$ANDROID" || FAILED="$FAILED android"
+          if [ -n "$FAILED" ]; then echo "::warning::The camera page trial is not in this update for: $FAILED"; exit 1; fi
       - name: Build, sign and verify the hub tarballs
         id: update
         env:

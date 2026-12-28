@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { AppState } from 'react-native'
 
+import { cameraPageLive } from '../camera-proof/camera-page-measures.js'
 import { networkPathOf, type RouteDescription } from '../connection/route-channel.js'
 import { log } from '../lib/logger.js'
 import { takeLiveOpen } from './live-open-intent.js'
@@ -89,6 +90,7 @@ export function useLiveOpen(input: LiveOpenInput): LiveOpenMarks {
   const write = useCallback((line: LiveOpenLine): void => {
     drawnRef.current = null
     log.info(LIVE_OPEN_SCOPE, 'live opening', line)
+    cameraPageLive(line)
   }, [])
 
   const end = useCallback((ending: 'closed' | 'backgrounded'): void => {

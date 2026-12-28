@@ -34,6 +34,8 @@ export interface DeviceSettings {
   readonly updatesTrackOverride: UpdateTrack | null
   /** On trial: keep one live view loaded between cameras (`live/ready-view/`). Off by default; the app only. */
   readonly readyLiveView: boolean
+  /** A proof (planning#909): offer the camera page run as a bundle. Off by default; nothing of it loads while off. */
+  readonly cameraProof: boolean
 }
 
 export const DEVICE_SETTINGS_DEFAULTS: DeviceSettings = Object.freeze({
@@ -41,6 +43,7 @@ export const DEVICE_SETTINGS_DEFAULTS: DeviceSettings = Object.freeze({
   overlaySize: DEFAULT_OVERLAY_SIZE,
   updatesTrackOverride: null,
   readyLiveView: false,
+  cameraProof: false,
 })
 
 /** Which fields are written (device) and which live in memory only. */
@@ -49,6 +52,7 @@ export const DEVICE_SETTINGS_LEVELS: Readonly<Record<keyof DeviceSettings, 'devi
   overlaySize: 'device',
   updatesTrackOverride: 'device',
   readyLiveView: 'device',
+  cameraProof: 'device',
 }
 
 /** AsyncStorage key for the persisted document. */
@@ -66,6 +70,7 @@ export function parseDeviceSettings(raw: string | null): DeviceSettings {
       overlaySize: parseOverlaySize('overlaySize' in data ? data.overlaySize : undefined),
       updatesTrackOverride: parseUpdateTrack('updatesTrackOverride' in data ? data.updatesTrackOverride : undefined),
       readyLiveView: 'readyLiveView' in data && data.readyLiveView === true,
+      cameraProof: 'cameraProof' in data && data.cameraProof === true,
     }
   } catch {
     return DEVICE_SETTINGS_DEFAULTS
@@ -80,6 +85,7 @@ interface DeviceSettingsState {
   setOverlaySize: (size: OverlaySize) => void
   setUpdatesTrackOverride: (track: UpdateTrack | null) => void
   setReadyLiveView: (on: boolean) => void
+  setCameraProof: (on: boolean) => void
 }
 
 /** Only the device fields are written; the ephemeral ones stay in memory. */
@@ -89,6 +95,7 @@ function persist(settings: DeviceSettings): void {
     overlaySize: settings.overlaySize,
     updatesTrackOverride: settings.updatesTrackOverride,
     readyLiveView: settings.readyLiveView,
+    cameraProof: settings.cameraProof,
   }
   void AsyncStorage.setItem(DEVICE_SETTINGS_STORAGE_KEY, JSON.stringify(doc)).catch((e: unknown) => {
     log.error('settings', 'device-settings persist failed', { error: e instanceof Error ? e.message : String(e) })
@@ -133,6 +140,12 @@ export const useDeviceSettingsStore = create<DeviceSettingsState>((set, get) => 
 
   setReadyLiveView: (on) => {
     const settings: DeviceSettings = { ...get().settings, readyLiveView: on }
+    set({ settings })
+    persist(settings)
+  },
+
+  setCameraProof: (on) => {
+    const settings: DeviceSettings = { ...get().settings, cameraProof: on }
     set({ settings })
     persist(settings)
   },
