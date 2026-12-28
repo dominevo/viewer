@@ -12,13 +12,13 @@ const ask = (part: Partial<Parameters<typeof detailKind>[0]>) => detailKind({ kn
 describe('nativePageCovers', () => {
   it('draws every kind the model describes in full', () => {
     for (const model of Object.values(SAMPLE_MODELS)) expect(nativePageCovers(model), model.type).toBe(true)
-    for (const type of ['water-heater', 'cover', 'valve', 'vacuum', 'lawn-mower', 'humidifier', 'heat-pump', 'button', 'script', 'automation', 'image', 'sensor']) {
+    for (const type of ['water-heater', 'cover', 'valve', 'vacuum', 'lawn-mower', 'humidifier', 'heat-pump', 'button', 'script', 'automation', 'image', 'sensor', 'camera']) {
       expect(isNativeKind({ type, role: null }), type).toBe(true)
     }
   })
 
   it('leaves every other kind, and a kind whose page part an older hub does not send, to the web card', () => {
-    for (const type of ['light', 'climate', 'lock', 'media-player', 'fan', 'alarm-panel', 'washer', 'camera', 'switch']) {
+    for (const type of ['light', 'climate', 'lock', 'media-player', 'fan', 'alarm-panel', 'washer', 'switch']) {
       expect(nativePageCovers(modelOf(1, type, 'x', ['plug', 'primary'], 'on', tx('On'))), type).toBe(false)
     }
   })
@@ -75,7 +75,7 @@ describe('detailKind', () => {
   })
 
   it('opens the web card at once for a kind never drawn here', () => {
-    expect(ask({ knownType: 'camera' })).toBe('web')
+    expect(ask({ knownType: 'a-kind-of-a-newer-hub' })).toBe('web')
   })
 
   it('follows the model once it is there, even over a failed re-read', () => {

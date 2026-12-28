@@ -201,6 +201,10 @@ describe('availability — never a dead control', () => {
     ]
     expect(switchedOffIds(rows)).toEqual(['b'])
   })
+
+  it('a privacy mask at rest is not switched off: the hub does not count it either', () => {
+    expect(switchedOffIds([row({ id: 'privacy-mask', enabled: false }), row({ id: 'recording', enabled: false })])).toEqual(['recording'])
+  })
 })
 
 describe('the admin gate', () => {

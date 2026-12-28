@@ -1,9 +1,10 @@
 /**
  * SnapshotImage — the one way a camera snapshot is put on screen.
  *
- * Seven surfaces render snapshots (cards, the paused grid wall, the grids
+ * Many surfaces render snapshots (cards, the paused grid wall, the grids
  * preview strip, the detail poster, the live-view poster, the zone-drawing
- * overlay, the web grid builder) and every one of them had hand-written
+ * overlay, the web grid builder, the device page of a camera) and the first seven
+ * of them had hand-written
  * `<Image>` props. They had drifted: six passed `cachePolicy="memory-disk"` and
  * one inherited `expo-image`'s `'disk'` default, transitions ranged 0–150 ms,
  * and not one passed a `placeholder` — so every frame change flashed empty

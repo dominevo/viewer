@@ -87,7 +87,14 @@ const files: ScannedFile[] = SCANNED.flatMap((dir) => sourceFiles(join(ROOT, dir
   source: ts.createSourceFile(full, readFileSync(full, 'utf8'), ts.ScriptTarget.Latest, true),
 }))
 
-const imported = [...new Set([...files.flatMap((f) => valueNamesFrom(f, CLIENT)), ...SDK_RUNTIME_IMPORTS])].sort()
+/**
+ * Hands the whole entry to the camera page bundle (planning#909). That bundle is built from the sources scanned here,
+ * so every name it takes is already checked where it is imported.
+ */
+const HANDS_THE_ENTRY_ON = 'src/camera-proof/shell-core.ts'
+const namesOf = (file: ScannedFile): string[] => valueNamesFrom(file, CLIENT).filter((name) => name !== '*' || file.rel !== HANDS_THE_ENTRY_ON)
+
+const imported = [...new Set([...files.flatMap(namesOf), ...SDK_RUNTIME_IMPORTS])].sort()
 const exported = Object.keys(createRequire(join(ROOT, 'package.json'))(CLIENT) as Record<string, unknown>)
 
 describe('@dominevo/types/client', () => {

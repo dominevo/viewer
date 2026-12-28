@@ -29,6 +29,7 @@ const NATIVE_TYPES: ReadonlySet<string> = new Set([
   'image',
   'sensor',
   'generic',
+  'camera',
 ])
 
 const PERSONAL_TYPES: ReadonlySet<string> = new Set(['presence', 'personal-device'])

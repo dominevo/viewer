@@ -21,6 +21,7 @@ import { useSettings } from '../../data/use-settings.js'
 import { clearAppCache } from '../../data/clear-cache.js'
 import { useUpdateTrack } from '../../app/update-track-native.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
+import { CameraTrialRow } from './CameraTrialRow.js'
 import { AppLoadingSection } from './AppLoadingSection.js'
 import { LogsModal } from './LogsModal.js'
 
@@ -62,6 +63,7 @@ export function DiagnosticsSection() {
             })}
           />
         ) : null}
+        <CameraTrialRow />
         <Row icon={ScrollText} label={t('v2.settings.viewLogs')} onPress={() => setLogsOpen(true)} last />
       </Section>
       <AppLoadingSection />

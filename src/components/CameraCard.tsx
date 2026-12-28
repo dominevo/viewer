@@ -27,7 +27,7 @@ import { useDeviceCapNames } from '../data/use-device-cap-names.js'
 import { useMotionHighlight } from '../data/use-motion.js'
 import { useScreenActive } from '../hooks/use-screen-active.js'
 import { useCardSnapshotWidth } from '../hooks/use-responsive.js'
-import { SnapshotImage } from './camera/SnapshotImage.js'
+import { SnapshotImage } from './snapshot/SnapshotImage.js'
 import { MotionBorder } from './camera/MotionBorder.js'
 import {
   CARD_FOOTER_HEIGHT,

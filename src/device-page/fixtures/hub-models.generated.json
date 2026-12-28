@@ -34236,6 +34236,990 @@
    "provenance": []
   }
  },
+ "cameras": {
+  "camera": {
+   "deviceId": 9401,
+   "type": "camera",
+   "role": null,
+   "name": "Sample camera",
+   "state": "idle",
+   "stateAssumed": false,
+   "look": {
+    "icon": "video",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "camera",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "link",
+     "icon": "wifi",
+     "text": {
+      "en": "ethernet",
+      "it": "ethernet"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "Last motion 12 min ago",
+      "it": "Ultimo movimento 12 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Clear",
+    "it": "Nessun movimento"
+   },
+   "badges": [
+    {
+     "id": "network-link",
+     "icon": "wifi",
+     "tone": "success",
+     "value": null,
+     "label": {
+      "en": "ethernet",
+      "it": "ethernet"
+     }
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": {
+    "on": true,
+    "confirmOffWhileRunning": false,
+    "running": null,
+    "powerOn": {
+     "id": "power-supply.on",
+     "label": {
+      "en": "Power on",
+      "it": "Alimenta"
+     },
+     "icon": "plug",
+     "call": {
+      "cap": "power-source",
+      "method": "powerOn",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "powerOff": {
+     "id": "power-supply.off",
+     "label": {
+      "en": "Power off",
+      "it": "Togli alimentazione"
+     },
+     "icon": "plug-zap",
+     "call": {
+      "cap": "power-source",
+      "method": "powerOff",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "off-while-running"
+    },
+    "restart": {
+     "id": "power-supply.restart",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "power-source",
+      "method": "forceRestart",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "rows": [],
+   "measurements": [
+    {
+     "quantity": "motion",
+     "reading": null,
+     "icon": "footprints",
+     "value": {
+      "en": "Clear",
+      "it": "Nessuno"
+     },
+     "unit": null,
+     "band": null,
+     "level": 0,
+     "word": {
+      "en": "Clear",
+      "it": "Nessun movimento"
+     },
+     "tone": "muted",
+     "since": 1799999280000,
+     "sinceKind": "changed",
+     "historyKey": null
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "network-link"
+    },
+    {
+     "partId": "network-link",
+     "cap": "network-link"
+    },
+    {
+     "partId": "power-supply",
+     "cap": "power-source"
+    },
+    {
+     "partId": "state",
+     "cap": "motion"
+    },
+    {
+     "partId": "facts",
+     "cap": "motion"
+    }
+   ]
+  },
+  "cameraMotion": {
+   "deviceId": 9402,
+   "type": "camera",
+   "role": null,
+   "name": "Sample camera",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "video",
+    "tone": "primary",
+    "background": "glow",
+    "animation": "halo"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "halo"
+   },
+   "scene": {
+    "id": "camera",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "link",
+     "icon": "wifi",
+     "text": {
+      "en": "ethernet",
+      "it": "ethernet"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "Last motion just now",
+      "it": "Ultimo movimento adesso"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Detected",
+    "it": "Rilevato"
+   },
+   "badges": [
+    {
+     "id": "network-link",
+     "icon": "wifi",
+     "tone": "success",
+     "value": null,
+     "label": {
+      "en": "ethernet",
+      "it": "ethernet"
+     }
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "measurements": [
+    {
+     "quantity": "motion",
+     "reading": null,
+     "icon": "footprints",
+     "value": {
+      "en": "Active",
+      "it": "Attivo"
+     },
+     "unit": null,
+     "band": null,
+     "level": 1,
+     "word": {
+      "en": "Motion",
+      "it": "Movimento"
+     },
+     "tone": "primary",
+     "since": 1800000000000,
+     "sinceKind": "changed",
+     "historyKey": null
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "network-link"
+    },
+    {
+     "partId": "network-link",
+     "cap": "network-link"
+    },
+    {
+     "partId": "state",
+     "cap": "motion"
+    },
+    {
+     "partId": "facts",
+     "cap": "motion"
+    }
+   ]
+  },
+  "cameraDoorbell": {
+   "deviceId": 9403,
+   "type": "camera",
+   "role": null,
+   "name": "Sample doorbell",
+   "state": "idle",
+   "stateAssumed": false,
+   "look": {
+    "icon": "video",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "camera",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "link",
+     "icon": "wifi",
+     "text": {
+      "en": "wifi",
+      "it": "wifi"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "Last motion 18 min ago",
+      "it": "Ultimo movimento 18 min fa"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "event",
+     "icon": "bell",
+     "text": {
+      "en": "Last ring 2 h ago",
+      "it": "Ultimo squillo 2 h fa"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "event",
+     "icon": "bell-ring",
+     "text": {
+      "en": "3 rings",
+      "it": "3 squilli"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "battery",
+      "label": {
+       "en": "Battery",
+       "it": "Batteria"
+      },
+      "value": {
+       "en": "64%",
+       "it": "64%"
+      },
+      "tone": "success"
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Clear",
+    "it": "Nessun movimento"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 64,
+     "label": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "volts": 3.9
+    },
+    {
+     "id": "network-link",
+     "icon": "wifi",
+     "tone": "success",
+     "value": 71,
+     "label": {
+      "en": "wifi",
+      "it": "wifi"
+     }
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "measurements": [
+    {
+     "quantity": "motion",
+     "reading": null,
+     "icon": "footprints",
+     "value": {
+      "en": "Clear",
+      "it": "Nessuno"
+     },
+     "unit": null,
+     "band": null,
+     "level": 0,
+     "word": {
+      "en": "Clear",
+      "it": "Nessun movimento"
+     },
+     "tone": "muted",
+     "since": 1799998920000,
+     "sinceKind": "changed",
+     "historyKey": null
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "facts",
+     "cap": "network-link"
+    },
+    {
+     "partId": "network-link",
+     "cap": "network-link"
+    },
+    {
+     "partId": "state",
+     "cap": "motion"
+    },
+    {
+     "partId": "facts",
+     "cap": "motion"
+    },
+    {
+     "partId": "facts",
+     "cap": "doorbell"
+    }
+   ]
+  },
+  "cameraRinging": {
+   "deviceId": 9404,
+   "type": "camera",
+   "role": null,
+   "name": "Sample doorbell",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "video",
+    "tone": "primary",
+    "background": "glow",
+    "animation": "halo"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "halo"
+   },
+   "scene": {
+    "id": "camera",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "link",
+     "icon": "wifi",
+     "text": {
+      "en": "wifi",
+      "it": "wifi"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "Last motion just now",
+      "it": "Ultimo movimento adesso"
+     },
+     "tone": "primary"
+    },
+    {
+     "id": "event",
+     "icon": "bell-ring",
+     "text": {
+      "en": "3 rings",
+      "it": "3 squilli"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "battery",
+      "label": {
+       "en": "Battery",
+       "it": "Batteria"
+      },
+      "value": {
+       "en": "64%",
+       "it": "64%"
+      },
+      "tone": "success"
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Ringing",
+    "it": "Suona"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 64,
+     "label": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "volts": 3.9
+    },
+    {
+     "id": "network-link",
+     "icon": "wifi",
+     "tone": "success",
+     "value": 71,
+     "label": {
+      "en": "wifi",
+      "it": "wifi"
+     }
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "measurements": [
+    {
+     "quantity": "motion",
+     "reading": null,
+     "icon": "footprints",
+     "value": {
+      "en": "Active",
+      "it": "Attivo"
+     },
+     "unit": null,
+     "band": null,
+     "level": 1,
+     "word": {
+      "en": "Motion",
+      "it": "Movimento"
+     },
+     "tone": "primary",
+     "since": 1800000000000,
+     "sinceKind": "changed",
+     "historyKey": null
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "facts",
+     "cap": "network-link"
+    },
+    {
+     "partId": "network-link",
+     "cap": "network-link"
+    },
+    {
+     "partId": "state",
+     "cap": "motion"
+    },
+    {
+     "partId": "facts",
+     "cap": "motion"
+    },
+    {
+     "partId": "state",
+     "cap": "doorbell"
+    },
+    {
+     "partId": "facts",
+     "cap": "doorbell"
+    }
+   ]
+  },
+  "cameraNeverRung": {
+   "deviceId": 9405,
+   "type": "camera",
+   "role": null,
+   "name": "Sample doorbell",
+   "state": "idle",
+   "stateAssumed": false,
+   "look": {
+    "icon": "video",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "camera",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "link",
+     "icon": "wifi",
+     "text": {
+      "en": "wifi",
+      "it": "wifi"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "event",
+     "icon": "bell",
+     "text": {
+      "en": "No ring yet",
+      "it": "Nessun squillo"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "battery",
+      "label": {
+       "en": "Battery",
+       "it": "Batteria"
+      },
+      "value": {
+       "en": "64%",
+       "it": "64%"
+      },
+      "tone": "success"
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Clear",
+    "it": "Nessun movimento"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 64,
+     "label": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "volts": 3.9
+    },
+    {
+     "id": "network-link",
+     "icon": "wifi",
+     "tone": "success",
+     "value": 71,
+     "label": {
+      "en": "wifi",
+      "it": "wifi"
+     }
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "measurements": [
+    {
+     "quantity": "motion",
+     "reading": null,
+     "icon": "footprints",
+     "value": {
+      "en": "Clear",
+      "it": "Nessuno"
+     },
+     "unit": null,
+     "band": null,
+     "level": 0,
+     "word": {
+      "en": "Clear",
+      "it": "Nessun movimento"
+     },
+     "tone": "muted",
+     "since": null,
+     "sinceKind": "changed",
+     "historyKey": null
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "facts",
+     "cap": "network-link"
+    },
+    {
+     "partId": "network-link",
+     "cap": "network-link"
+    },
+    {
+     "partId": "state",
+     "cap": "motion"
+    },
+    {
+     "partId": "facts",
+     "cap": "doorbell"
+    }
+   ]
+  },
+  "cameraOffline": {
+   "deviceId": 9406,
+   "type": "camera",
+   "role": null,
+   "name": "Sample camera",
+   "state": "offline",
+   "stateAssumed": false,
+   "look": {
+    "icon": "wifi-off",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "camera",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "link",
+     "icon": "wifi",
+     "text": {
+      "en": "ethernet",
+      "it": "ethernet"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "Last motion 2 h ago",
+      "it": "Ultimo movimento 2 h fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Offline",
+    "it": "Non raggiungibile"
+   },
+   "badges": [
+    {
+     "id": "network-link",
+     "icon": "wifi",
+     "tone": "success",
+     "value": null,
+     "label": {
+      "en": "ethernet",
+      "it": "ethernet"
+     }
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": {
+    "on": true,
+    "confirmOffWhileRunning": false,
+    "running": null,
+    "powerOn": {
+     "id": "power-supply.on",
+     "label": {
+      "en": "Power on",
+      "it": "Alimenta"
+     },
+     "icon": "plug",
+     "call": {
+      "cap": "power-source",
+      "method": "powerOn",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "powerOff": {
+     "id": "power-supply.off",
+     "label": {
+      "en": "Power off",
+      "it": "Togli alimentazione"
+     },
+     "icon": "plug-zap",
+     "call": {
+      "cap": "power-source",
+      "method": "powerOff",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "off-while-running"
+    },
+    "restart": {
+     "id": "power-supply.restart",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "power-source",
+      "method": "forceRestart",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "rows": [],
+   "measurements": [
+    {
+     "quantity": "motion",
+     "reading": null,
+     "icon": "footprints",
+     "value": {
+      "en": "—",
+      "it": "—"
+     },
+     "unit": null,
+     "band": null,
+     "level": null,
+     "word": {
+      "en": "—",
+      "it": "—"
+     },
+     "tone": "muted",
+     "since": null,
+     "sinceKind": "changed",
+     "historyKey": null
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "network-link"
+    },
+    {
+     "partId": "network-link",
+     "cap": "network-link"
+    },
+    {
+     "partId": "power-supply",
+     "cap": "power-source"
+    },
+    {
+     "partId": "state",
+     "cap": "motion"
+    },
+    {
+     "partId": "facts",
+     "cap": "motion"
+    }
+   ]
+  }
+ },
  "recorded": {
   "9101": [
    {
@@ -38756,60 +39740,324 @@
   ],
   "9401": [
    {
-    "key": "cap:switch.on",
+    "key": "cap:motion.detected",
     "kind": "boolean",
     "unit": null,
-    "displayName": "on",
+    "displayName": "detected",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.type",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "type",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.signal",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "signal",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.rssi",
+    "kind": "gauge",
+    "unit": "dBm",
+    "displayName": "rssi",
     "source": "cap",
     "values": null
    }
   ],
   "9402": [
    {
-    "key": "cap:switch.on",
+    "key": "cap:motion.detected",
     "kind": "boolean",
     "unit": null,
-    "displayName": "on",
+    "displayName": "detected",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.type",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "type",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.signal",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "signal",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.rssi",
+    "kind": "gauge",
+    "unit": "dBm",
+    "displayName": "rssi",
     "source": "cap",
     "values": null
    }
   ],
   "9403": [
    {
-    "key": "cap:switch.on",
+    "key": "cap:motion.detected",
     "kind": "boolean",
     "unit": null,
-    "displayName": "on",
+    "displayName": "detected",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.type",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "type",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.signal",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "signal",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.rssi",
+    "kind": "gauge",
+    "unit": "dBm",
+    "displayName": "rssi",
     "source": "cap",
     "values": null
    }
   ],
   "9404": [
    {
-    "key": "cap:switch.on",
+    "key": "cap:motion.detected",
     "kind": "boolean",
     "unit": null,
-    "displayName": "on",
+    "displayName": "detected",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.type",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "type",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.signal",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "signal",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.rssi",
+    "kind": "gauge",
+    "unit": "dBm",
+    "displayName": "rssi",
     "source": "cap",
     "values": null
    }
   ],
   "9405": [
    {
-    "key": "cap:switch.on",
+    "key": "cap:motion.detected",
     "kind": "boolean",
     "unit": null,
-    "displayName": "on",
+    "displayName": "detected",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.type",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "type",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.signal",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "signal",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.rssi",
+    "kind": "gauge",
+    "unit": "dBm",
+    "displayName": "rssi",
     "source": "cap",
     "values": null
    }
   ],
   "9406": [
    {
-    "key": "cap:switch.on",
+    "key": "cap:motion.detected",
     "kind": "boolean",
     "unit": null,
-    "displayName": "on",
+    "displayName": "detected",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.type",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "type",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.signal",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "signal",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:network-link.rssi",
+    "kind": "gauge",
+    "unit": "dBm",
+    "displayName": "rssi",
     "source": "cap",
     "values": null
    }

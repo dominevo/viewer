@@ -24,6 +24,8 @@ export type LiveOpenOrigin =
   | 'notification'
   /** An app of the shell, through the kit. */
   | 'app'
+  /** The button on the device page of the camera. */
+  | 'device'
   | 'link'
 
 export interface LiveOpenIntent {

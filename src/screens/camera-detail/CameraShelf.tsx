@@ -47,7 +47,7 @@ import { useSnapshot } from '../../data/use-snapshot.js'
 import { useCanActuate } from '../../hooks/use-user-scope.js'
 import { useScreenActive } from '../../hooks/use-screen-active.js'
 import { snapshotWidthForCssPx } from '../../hooks/use-responsive.js'
-import { SnapshotImage } from '../../components/camera/SnapshotImage.js'
+import { SnapshotImage } from '../../components/snapshot/SnapshotImage.js'
 import { CameraStatusDot } from '../../components/camera/CameraStatusDot.js'
 import { CameraActionBar } from '../../components/camera/CameraActionBar.js'
 import { MotionBorder } from '../../components/camera/MotionBorder.js'
@@ -480,7 +480,7 @@ function makeStyles(colors: ColorTokens) {
       aspectRatio: 16 / 9,
       borderRadius: RADIUS.sm,
       overflow: 'hidden',
-      backgroundColor: '#000',
+      backgroundColor: '#000', // ui-check-ok: the black behind a camera picture, the same in both themes
     },
     thumb: { width: '100%', height: '100%' },
     footer: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },

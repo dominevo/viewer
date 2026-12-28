@@ -9,6 +9,7 @@ describe('parseDeviceSettings', () => {
       overlaySize: 'medium',
       updatesTrackOverride: null,
       readyLiveView: false,
+      cameraProof: false,
     })
   })
 
@@ -16,6 +17,8 @@ describe('parseDeviceSettings', () => {
     expect(parseDeviceSettings(null).readyLiveView).toBe(false)
     expect(parseDeviceSettings(JSON.stringify({ readyLiveView: 'yes' })).readyLiveView).toBe(false)
     expect(parseDeviceSettings(JSON.stringify({ readyLiveView: true })).readyLiveView).toBe(true)
+    expect(parseDeviceSettings(null).cameraProof).toBe(false)
+    expect(parseDeviceSettings(JSON.stringify({ cameraProof: true })).cameraProof).toBe(true)
   })
 
   it('keeps a valid track override and drops an unknown one', () => {

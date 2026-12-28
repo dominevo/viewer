@@ -276,7 +276,7 @@ import {
 } from './camera-detail/layout-trace.js'
 import { useScreenMinSide } from '../hooks/use-responsive.js'
 import { useSnapshot } from '../data/use-snapshot.js'
-import { SnapshotImage } from '../components/camera/SnapshotImage.js'
+import { SnapshotImage } from '../components/snapshot/SnapshotImage.js'
 import { useCameras, FEATURE } from '../data/use-cameras.js'
 import { useEventHaptics } from '../data/use-event-haptics.js'
 import {
