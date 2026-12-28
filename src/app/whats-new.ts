@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.247',
+    date: '2026-12-28',
+    notes: {
+      en: [
+        'Apps can now remember the page you had open inside them, once each app is updated to use it.',
+        'Keyboard and screen reader use now counts when an app decides which page to remember.',
+      ],
+      it: [
+        'Le app possono ricordare la pagina che avevi aperta al loro interno, quando saranno aggiornate per farlo.',
+        'Anche l\'uso da tastiera o con lettore dello schermo conta per decidere quale pagina ricordare.',
+      ],
+    },
+  },
+  {
     version: '0.1.246',
     date: '2026-12-28',
     notes: {
