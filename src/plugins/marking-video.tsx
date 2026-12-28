@@ -5,9 +5,10 @@
  * not rendered at all: the app goes to the screen below it. It also holds the app's audio
  * claim while the video is audible (playing, not muted), so the speech engine never talks over it.
  * While the frame is hidden it is paused, and plays on when the frame is back, unless the app declared it goes on out of
- * sight (`playInBackground`, the player's own word for it).
+ * sight (`playInBackground`, the player's own word for it) or it plays elsewhere than in the frame: on a television (AirPlay)
+ * or in picture in picture, where the person still sees it.
  */
-import React, { forwardRef } from 'react'
+import React, { forwardRef, useState } from 'react'
 import Video, { type ReactVideoProps, type VideoRef } from 'react-native-video'
 
 import { useVideoAudioClaim } from '../live/use-video-audio-claim.js'
@@ -23,8 +24,10 @@ function sourceKey(source: ReactVideoProps['source']): string {
 export const MarkingVideo = forwardRef<VideoRef, ReactVideoProps>(function MarkingVideo(props, ref) {
   const closed = useClosedWhenRestored()
   const visible = useFrameVisible()
-  const paused = props.paused === true || (!visible && props.playInBackground !== true)
-  const { muted, volume, repeat, source, onEnd, onError, onPlaybackStateChanged } = props
+  const [onOtherScreen, setOnOtherScreen] = useState(false)
+  const [inPicture, setInPicture] = useState(false)
+  const paused = props.paused === true || (!visible && props.playInBackground !== true && !onOtherScreen && !inPicture)
+  const { muted, volume, repeat, source, onEnd, onError, onPlaybackStateChanged, onExternalPlaybackChange, onPictureInPictureStatusChanged } = props
   const claim = useVideoAudioClaim({
     enabled: !closed && !paused && muted !== true && volume !== 0,
     sourceKey: sourceKey(source),
@@ -39,6 +42,14 @@ export const MarkingVideo = forwardRef<VideoRef, ReactVideoProps>(function Marki
       onPlaybackStateChanged={(e) => {
         claim.onPlaybackStateChanged(e)
         onPlaybackStateChanged?.(e)
+      }}
+      onExternalPlaybackChange={(e) => {
+        setOnOtherScreen(e.isExternalPlaybackActive)
+        onExternalPlaybackChange?.(e)
+      }}
+      onPictureInPictureStatusChanged={(e) => {
+        setInPicture(e.isActive)
+        onPictureInPictureStatusChanged?.(e)
       }}
       onEnd={() => {
         claim.onEnd()

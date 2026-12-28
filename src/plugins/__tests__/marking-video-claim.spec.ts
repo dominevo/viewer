@@ -11,6 +11,8 @@ interface VideoProps {
   readonly onEnd?: () => void
   readonly onError?: (e: unknown) => void
   readonly onPlaybackStateChanged?: (e: { isPlaying: boolean; isSeeking: boolean }) => void
+  readonly onExternalPlaybackChange?: (e: { isExternalPlaybackActive: boolean }) => void
+  readonly onPictureInPictureStatusChanged?: (e: { isActive: boolean }) => void
 }
 const { seen } = vi.hoisted(() => ({ seen: { current: null as unknown } }))
 vi.mock('react-native-video', () => ({
@@ -127,5 +129,23 @@ describe('a video of a frame that is hidden', () => {
     render(at(false, { source: { uri: 'a.mp3' }, playInBackground: true }))
     expect(paused()).toBe(false)
     expect(audioOwners.held()).toEqual(['video'])
+  })
+
+  it('goes on while a television plays it, and is paused once it is back on the phone', () => {
+    const onExternalPlaybackChange = vi.fn()
+    const view = render(at(true, { source: { uri: 'a.mp4' }, onExternalPlaybackChange }))
+    act(() => video().onExternalPlaybackChange?.({ isExternalPlaybackActive: true }))
+    view.rerender(at(false, { source: { uri: 'a.mp4' }, onExternalPlaybackChange }))
+    expect(paused()).toBe(false)
+    act(() => video().onExternalPlaybackChange?.({ isExternalPlaybackActive: false }))
+    expect(paused()).toBe(true)
+    expect(onExternalPlaybackChange).toHaveBeenCalledTimes(2)
+  })
+
+  it('goes on in picture in picture', () => {
+    const view = render(at(true, { source: { uri: 'a.mp4' } }))
+    act(() => video().onPictureInPictureStatusChanged?.({ isActive: true }))
+    view.rerender(at(false, { source: { uri: 'a.mp4' } }))
+    expect(paused()).toBe(false)
   })
 })
