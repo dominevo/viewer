@@ -9,22 +9,22 @@ import { readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import ts from 'typescript'
 
+import { parseSource, valueSpecifier } from '../lib/value-imports.mjs'
 import { resolveOwn } from './viewer-resolve.mjs'
 
 /** Classes the engine or the browser gives to both sides. */
 const PLATFORM = /^(HTML\w*Element|Element|Node|File|Blob|SVG\w*|Event|\w+Event|Object|Function|URL|URLSearchParams|FormData|Headers|Request|Response|ReadableStream|DOMException)$/
 
 function read(root, file) {
-  const source = ts.createSourceFile(file, readFileSync(join(root, file), 'utf8'), ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
+  const source = parseSource(file, readFileSync(join(root, file), 'utf8'))
   const facts = { declares: new Set(), makes: new Set(), tests: new Set(), imports: [] }
   const visit = (node) => {
     if (ts.isTypeNode(node)) return
     if (ts.isClassDeclaration(node) && node.name) facts.declares.add(node.name.text)
     if (ts.isNewExpression(node) && ts.isIdentifier(node.expression)) facts.makes.add(node.expression.text)
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword && ts.isIdentifier(node.right)) facts.tests.add(node.right.text)
-    const typeOnly = (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly === true) || (ts.isExportDeclaration(node) && node.isTypeOnly)
-    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && !typeOnly) facts.imports.push(node.moduleSpecifier.text)
-    if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText() === 'require') && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) facts.imports.push(node.arguments[0].text)
+    const specifier = valueSpecifier(node)
+    if (specifier !== null) facts.imports.push(specifier)
     ts.forEachChild(node, visit)
   }
   visit(source)

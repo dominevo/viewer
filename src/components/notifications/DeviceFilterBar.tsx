@@ -42,7 +42,7 @@ import {
   type PickerFilters,
   type PickerAreasRead,
 } from './device-picker-model.js'
-import { deviceTypeLabel, deviceTypeLabelKey } from './rule-editor.js'
+import { deviceTypeLabel, deviceTypeLabelKey } from '../../lib/device-type-label.js'
 
 const UI = 'v2.nc.devicePicker'
 

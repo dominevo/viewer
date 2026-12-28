@@ -24,6 +24,7 @@ import {
   type NcViewerRule,
 } from '../../../data/notification-center.js'
 import { assertSummaryDeliveryLanded, NcSummaryNotKeptError } from '../../../data/nc-errors.js'
+import { hubKeepsSummaryDelivery } from '../../../data/nc-template-catalog.js'
 import { selectTemplateCatalog } from '../../../data/use-notification-center.js'
 import { ruleSaveRequest } from '../../../screens/notifications/rule-editor/rule-draft-source.js'
 import { formToInput, inputToForm, ruleClearsFor, ruleFormProblems, type NcRuleFormState } from '../rule-editor.js'
@@ -31,7 +32,6 @@ import { NC_VIEWER_SECTION_FIELDS } from '../rule-editor-sections.js'
 import { buildRuleRowModel } from '../rule-row.js'
 import {
   defaultSummaryDelivery,
-  hubKeepsSummaryDelivery,
   isStateSummaryHistoryRow,
   minuteOfHhmm,
   NC_SUMMARY_DELIVERY_LABEL_KEYS,

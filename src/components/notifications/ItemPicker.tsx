@@ -30,6 +30,7 @@ import {
   type DeviceListState,
   type SelectedDeviceRow,
 } from './device-selection.js'
+import { PickerLine } from '../device-value-picker/PickerLine.js'
 import { DevicePickerSheet } from './DevicePickerSheet.js'
 
 const UI = 'v2.nc.rules.editor'
@@ -241,26 +242,5 @@ function SmallButton({ label, onPress, disabled = false, icon = false, testID }:
       {icon ? <Plus size={12} color={colors.foreground} /> : null}
       <Text style={{ color: colors.foreground, fontSize: 13 }}>{label}</Text>
     </Pressable>
-  )
-}
-
-export interface PickerLineProps {
-  readonly text: string
-  readonly warning?: boolean
-}
-
-/** A one-line hint or warning under or beside a picker. */
-export function PickerLine({ text, warning }: PickerLineProps) {
-  const { colors } = useTheme()
-  return (
-    <Text
-      style={{
-        color: warning ? colors.warning : colors.foregroundSubtle,
-        fontSize: 12,
-        lineHeight: 16,
-      }}
-    >
-      {text}
-    </Text>
   )
 }
