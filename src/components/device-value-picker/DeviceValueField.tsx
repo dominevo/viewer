@@ -15,8 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { Plus, X } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY, withAlpha } from '../../theme/tokens.js'
-import { emptyDevicesWidens } from '../notifications/device-selection.js'
-import { PickerLine } from '../notifications/ItemPicker.js'
+import { PickerLine } from './PickerLine.js'
 import {
   describePicked,
   indexResolved,
@@ -75,7 +74,7 @@ export function DeviceValueField({
   const { byId, missing } = indexResolved(resolved.result)
   const all = value.map((v) => ({ value: v, description: describePicked(v, byId.get(v.deviceId), missing) }))
   const { shown, hidden } = expanded ? { shown: all, hidden: 0 } : splitChips(all)
-  const widening = emptyDevicesWidens(emptyMeansAll, value.length, hadValues)
+  const widening = emptyMeansAll && value.length === 0 && hadValues
   const empty = emptyLabel ?? t(emptyMeansAll ? 'v2.nc.devicePicker.everyDevice' : 'v2.nc.devicePicker.none')
 
   return (

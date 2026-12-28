@@ -39,7 +39,6 @@ import type {
   NcStateSummarySplit,
   NcSystemEventDelivery,
   NcSystemEventKind,
-  NcTemplateVarDescriptor,
 } from '../../data/notification-center.js'
 import { NcSystemEventKindSchema } from '../../data/notification-center.js'
 import { formToActions } from './rule-action-form.js'
@@ -364,18 +363,6 @@ export function summaryFormProblems(
     if (mapped !== null && !out.includes(mapped)) out.push(mapped)
   }
   return out
-}
-
-/**
- * Does this hub KEEP a summary it is sent (D647)? Read off the template
- * catalog it SERVED, before this build restores anything into it: a D647 hub
- * declares the delivery axis on its own descriptors (`{{eventKind}}` is
- * `systemEventDeliveries: ['instant']`), and an older one has never heard of
- * the key. `false` for an older hub AND for a catalog nobody answered — the
- * caller must treat both as "not known to keep it" (D315).
- */
-export function hubKeepsSummaryDelivery(served: readonly NcTemplateVarDescriptor[] | undefined): boolean {
-  return served !== undefined && served.some((descriptor) => descriptor.systemEventDeliveries !== undefined)
 }
 
 /**

@@ -49,7 +49,7 @@ import {
 } from '../../../components/notifications/save-gate.js'
 import { newRuleHref } from '../../../navigation/rule-routes.js'
 import { targetSaveContext } from '../../../components/notifications/target-ownership.js'
-import { useNcErrorText } from '../../../components/notifications/use-nc-error-text.js'
+import { useNcErrorText } from '../../../data/use-nc-error-text.js'
 import { useNcRuleDraftStore, type NcRuleDraft } from '../../../store/nc-rule-draft-store.js'
 import { executeRuleSave, resolveDraftSource, ruleSaveRequest, type RuleDraftParams } from './rule-draft-source.js'
 import { NC_SUMMARY_NOT_KEPT_KEY } from '../../../data/nc-errors.js'

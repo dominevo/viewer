@@ -68,7 +68,7 @@ function usePhoneAppRows(catalog: AppCatalog, onOpenApp: (appId: string) => void
         ...row,
         ...(phone === null ? {} : { sub: t(phone.track === 'beta' ? 'v2.versions.sub.hostedAppBeta' : 'v2.versions.sub.hostedAppStable') }),
         phone,
-        listed: hubSaid && listedBuildOf(app.entry, info.assets, Platform.OS).identified ? (app.entry.needsApp?.version ?? app.entry.version) : null,
+        listed: hubSaid && app.entry.withdrawn !== true && listedBuildOf(app.entry, info.assets, Platform.OS).identified ? (app.entry.needsApp?.version ?? app.entry.version) : null,
         needsAppUpdate: appCompat(app.entry, HOST_API) === 'needs-app-update',
         notDownloaded: t('v2.versions.notDownloaded'),
       })

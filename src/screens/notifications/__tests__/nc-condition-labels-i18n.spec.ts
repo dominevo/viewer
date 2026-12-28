@@ -22,7 +22,7 @@ import {
   kindBlurbKey,
   mediaBlurbKey,
 } from '../../../components/notifications/rule-editor-sections.js'
-import { deviceTypeLabelKey } from '../../../components/notifications/rule-editor.js'
+import { deviceTypeLabelKey } from '../../../lib/device-type-label.js'
 
 /** Resolve a dotted i18n key against a locale JSON tree, without a cast. */
 function lookupLocale(tree: unknown, key: string): string | undefined {

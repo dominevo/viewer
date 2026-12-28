@@ -58,6 +58,7 @@ import { isAuthoredEmptyScope } from './recognition-scope.js'
 import { ruleScopeDraftOf, type RuleScopeDraft } from './rule-scope-model.js'
 import { formScopedConditions, splitRuleScopes } from './rule-scope-form.js'
 import { withDeliveryChange } from './rule-kind-nav.js'
+import { deviceTypeLabel } from '../../lib/device-type-label.js'
 import { pruneSensorTransition, sensorTransitionDrop } from './sensor-transition.js'
 import {
   isStateSummaryForm,
@@ -1037,17 +1038,6 @@ export const NC_DEVICE_TYPE_OPTIONS: readonly { readonly value: string; readonly
     // Notifications tab down on v1.0.336. `.map` already returned a fresh
     // array, so sorting it in place mutates nothing shared.
     .sort((a, b) => a.label.localeCompare(b.label))
-
-/** The i18n key naming one device type (`v2.nc.deviceType.<type>`). */
-export function deviceTypeLabelKey(type: string): string {
-  return `v2.nc.deviceType.${type}`
-}
-
-/** "media-player" → "Media player". */
-export function deviceTypeLabel(type: string): string {
-  const spaced = type.replaceAll('-', ' ')
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
-}
 
 /** Priority ordinals 1..5. */
 export const NC_PRIORITY_MIN = 1

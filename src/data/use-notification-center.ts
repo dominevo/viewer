@@ -53,8 +53,7 @@ import {
 } from './notification-center.js'
 import { rereadWhenUnknown } from './reread-when-unknown.js'
 import type { NcPruneRecord } from './nc-prunes.js'
-import { restoreHeldBackKinds, restoreHeldBackVars } from '../components/notifications/template-field.js'
-import { hubKeepsSummaryDelivery } from '../components/notifications/system-event-delivery.js'
+import { hubKeepsSummaryDelivery, restoreHeldBackKinds, restoreHeldBackVars } from './nc-template-catalog.js'
 import { useAdminVerdict } from './use-me.js'
 import {
   assertClearsLanded,

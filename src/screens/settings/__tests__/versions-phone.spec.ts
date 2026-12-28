@@ -90,6 +90,12 @@ describe('the rows', () => {
     await waitFor(() => expect(within(row('Calendar')).getByText('Beta · Hosted app')).toBeTruthy())
     expect(within(row('Media')).getByText('Stable · Hosted app')).toBeTruthy()
   })
+  it('a withdrawn build is not named as the one to come', async () => {
+    phone.held = { 'h|addon-Media|app:Media': { running: '1.0.0+a', next: null } }
+    mount({ status: 'answered', apps: apps.map((info) => (info.app.entry.kind === 'rn-plugin' ? { ...info, app: { ...info.app, entry: { ...info.app.entry, withdrawn: true as const } } } : info)) })
+    await waitFor(() => expect(within(row('Media')).getByText(/1\.0\.0/)).toBeTruthy())
+    expect(within(row('Media')).queryByText(/1\.1\.0/)).toBeNull()
+  })
   it('the saved list claims no app is up to date', async () => {
     mount({ status: 'answered', apps, saved: 'pending' })
     await waitFor(() => expect(within(row('Media')).getByText('1.1.0')).toBeTruthy())

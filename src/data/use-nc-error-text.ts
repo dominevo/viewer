@@ -6,7 +6,7 @@
  */
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ncCommandErrorKey, ncReadErrorKey } from '../../data/nc-errors.js'
+import { ncCommandErrorKey, ncReadErrorKey } from './nc-errors.js'
 
 export type NcErrorText = (error: Error | null | undefined) => string | null
 

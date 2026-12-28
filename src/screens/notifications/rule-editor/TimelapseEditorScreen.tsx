@@ -27,7 +27,7 @@ import { RADIUS, SPACING } from '../../../theme/tokens.js'
 import { useConfirm } from '../../../components/ui/confirm.js'
 import { useLeaveGuard } from '../../../hooks/use-leave-guard.js'
 import { RuleErrorBanner, SaveBlockedNotice } from '../../../components/notifications/RuleFormFields.js'
-import { useNcErrorText } from '../../../components/notifications/use-nc-error-text.js'
+import { useNcErrorText } from '../../../data/use-nc-error-text.js'
 import { PruneBanner } from '../../../components/notifications/PruneBanner.js'
 import { saveBlockReason, targetsReadState } from '../../../components/notifications/save-gate.js'
 import {

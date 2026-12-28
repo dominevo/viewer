@@ -9,11 +9,15 @@
  * other build is followed if this app can run it (never the beta with the switch off), and else the copy on the phone
  * stays. Either way the entry says so in `needsApp`; only when nothing at all opens does the person get a refusal.
  *
+ * A withdrawn build (`withdrawn-builds.ts`) is passed over as if the hub did not list it. When no other is left the app
+ * stays in the list and says so: the phone may hold an older copy that is good, and else the person gets the refusal.
+ *
  * It only says what to follow. What is open stays open: the copy on the phone is replaced at the next start
  * (`held-builds.ts`), whatever the switch does meanwhile.
  */
 import { listedBuildOf } from '../plugins/plugin-ref.js'
 import type { UpdateTrack } from '../app/update-track.js'
+import { isWithdrawn, type WithdrawnBuild } from '../plugins/withdrawn-builds.js'
 import { compareBuildVersions } from '../plugins/build-version.js'
 import type { AppCatalog, AppInfo, PluginBuildFiles, RnPluginEntry, UnfitBuild } from './app-catalog.js'
 
@@ -25,6 +29,8 @@ export interface OfferOptions {
   readonly hostApi: number
   /** Which of these host modules this app cannot give. */
   readonly missingModules: (names: readonly string[]) => readonly string[]
+  /** The list compiled into this app, unless a test brings another. */
+  readonly withdrawn?: (build: WithdrawnBuild) => boolean
 }
 
 interface Candidate {
@@ -32,7 +38,7 @@ interface Candidate {
   readonly track: UpdateTrack
 }
 
-const filesOf = ({ native, web, hostApi, version, nativeModules }: PluginBuildFiles): PluginBuildFiles => ({ native, web, hostApi, version, ...(nativeModules === undefined ? {} : { nativeModules }) })
+const filesOf = ({ native, web, hostApi, version, nativeModules, signature }: PluginBuildFiles): PluginBuildFiles => ({ native, web, hostApi, version, ...(nativeModules === undefined ? {} : { nativeModules }), ...(signature === undefined ? {} : { signature }) })
 
 /** What keeps this app from running a build; `null` when nothing does. */
 function unfit({ version, hostApi, nativeModules = [] }: PluginBuildFiles, options: OfferOptions): Omit<UnfitBuild, 'followed'> | null {
@@ -55,7 +61,11 @@ function candidates({ assets }: AppInfo, entry: RnPluginEntry, { beta: wantsBeta
 function offer(info: AppInfo, options: OfferOptions): readonly AppInfo[] {
   const { entry } = info.app
   if (entry.kind !== 'rn-plugin') return [info]
-  const ranked = candidates(info, entry, options)
+  const isGone = options.withdrawn ?? isWithdrawn
+  const listed = candidates(info, entry, options)
+  const usable = listed.filter(({ files: { version } }) => !isGone({ addonId: info.addonId, appId: info.app.id, version }))
+  const withdrawn = usable.length === 0
+  const ranked = withdrawn ? listed.slice(0, 1) : usable
   const best = ranked[0]
   if (best === undefined) return []
   const chosen = ranked.find(({ files }) => unfit(files, options) === null) ?? best
@@ -67,6 +77,7 @@ function offer(info: AppInfo, options: OfferOptions): readonly AppInfo[] {
     ...chosen.files,
     track: chosen.track,
     home: entry.native,
+    ...(withdrawn ? { withdrawn: true } : {}),
     ...(other === undefined ? {} : { fallback: { ...other.files, track: other.track } }),
     ...(needsApp === null ? {} : { needsApp: { ...needsApp, followed: chosen === best } }),
     ...(entry.acceptsFiles === undefined ? {} : { acceptsFiles: entry.acceptsFiles }),

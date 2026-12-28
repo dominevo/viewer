@@ -16,7 +16,7 @@ import type { DeviceSearchItem, DeviceValueOption } from '@dominevo/types'
 import { Check, ChevronRight } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TABULAR, TYPOGRAPHY, withAlpha } from '../../theme/tokens.js'
-import { deviceTypeLabel, deviceTypeLabelKey } from '../notifications/rule-editor.js'
+import { deviceTypeLabel, deviceTypeLabelKey } from '../../lib/device-type-label.js'
 import {
   isPicked,
   pickedCountOfDevice,
