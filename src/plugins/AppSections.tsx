@@ -5,7 +5,7 @@
  * is mounted (`useAppSectionsHidden`) and reopens on the section the person left, also after a restart (`app-sections-scope.ts`).
  */
 import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
 
@@ -13,11 +13,11 @@ import { KitScreenScroll } from '../components/ui/KitScreenScroll.js'
 import { hapticTap } from '../lib/haptics.js'
 import { log } from '../lib/logger.js'
 import { BottomNavInsetProvider } from '../navigation/bottom-nav-inset.js'
-import { fitBottomNav, slotPillTarget } from '../navigation/bottom-nav-fit.js'
-import { BOTTOM_NAV_LABEL_SIZE, BOTTOM_NAV_MIN_LABEL_SIZE, bottomNavCompact, bottomNavFootprint } from '../navigation/bottom-nav-metrics.js'
+import { bottomNavCompact, bottomNavFootprint } from '../navigation/bottom-nav-metrics.js'
 import { TabFace } from '../navigation/BottomNavBar.js'
-import { BottomNavCapsule, bottomNavItemStyle } from '../navigation/BottomNavCapsule.js'
+import { BottomNavCapsule } from '../navigation/BottomNavCapsule.js'
 import { tabPillTarget } from '../navigation/tab-pill.js'
+import { BottomNavLabelProbe, fittedItemStyle, fittedPillTarget, useBottomNavFit } from '../navigation/use-bottom-nav-fit.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING } from '../theme/tokens.js'
 import { useIsAdmin } from '../data/use-me.js'
@@ -305,13 +305,10 @@ interface BarProps {
 function SectionsBottomBar({ entries, sections, active, insetBottom, onSelect }: BarProps): React.JSX.Element {
   const { colors } = useTheme()
   const compact = bottomNavCompact(entries.length)
-  const { fontScale } = useWindowDimensions()
-  const [rowWidth, setRowWidth] = useState(0)
-  const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({})
   const labels = entries.map((e) => e.label)
-  const fit = compact ? fitBottomNav({ rowWidth, labelWidths: labels.map((label) => measured[label]), fontScale }) : null
-  // Drawn at the smallest size until the labels are measured, a frame later: never cut, never overlapping.
-  const labelSize = compact ? { labelSize: fit?.labelSize ?? BOTTOM_NAV_MIN_LABEL_SIZE } : {}
+  const measured = useBottomNavFit(labels)
+  const fit = compact ? measured.fit : null
+  const labelSize = compact ? { labelSize: measured.labelSize } : {}
   return (
     <BottomNavCapsule
       absolute
@@ -319,10 +316,10 @@ function SectionsBottomBar({ entries, sections, active, insetBottom, onSelect }:
       pillTestID="app-sections-pill"
       insetBottom={insetBottom}
       compact={compact}
-      onRowWidth={setRowWidth}
-      pillFor={(width) => (fit === null ? tabPillTarget(active, entries.map((e) => ({ segment: e.id })), width) : slotPillTarget(entries.findIndex((e) => e.id === active), fit.slots))}
+      onRowWidth={measured.onRowWidth}
+      pillFor={(width) => fittedPillTarget(fit, entries.findIndex((e) => e.id === active), tabPillTarget(active, entries.map((e) => ({ segment: e.id })), width))}
     >
-      {compact ? <LabelProbe labels={labels} onWidth={(label, width) => setMeasured((prev) => (prev[label] === width ? prev : { ...prev, [label]: width }))} /> : null}
+      {compact ? <BottomNavLabelProbe labels={labels} onWidth={measured.onLabelWidth} testID="app-sections-label-probe" /> : null}
       {entries.map((entry, index) => {
         const badge = sections.find((s) => s.id === entry.id)?.badge
         return (
@@ -333,7 +330,7 @@ function SectionsBottomBar({ entries, sections, active, insetBottom, onSelect }:
             accessibilityState={{ selected: entry.id === active }}
             accessibilityLabel={entry.label}
             onPress={() => onSelect(entry.id)}
-            style={fit === null ? bottomNavItemStyle : [bottomNavItemStyle, { flex: fit.slots[index] }]}
+            style={fittedItemStyle(fit, index)}
           >
             <TabFace icon={kitIconFor(entry.icon)} label={entry.label} active={entry.id === active} {...labelSize} />
             {badge === undefined || badge === false ? null : (
@@ -348,30 +345,11 @@ function SectionsBottomBar({ entries, sections, active, insetBottom, onSelect }:
   )
 }
 
-/** The labels at the bar's usual size, drawn nowhere and read by nobody: only their widths are wanted. */
-function LabelProbe({ labels, onWidth }: { readonly labels: readonly string[]; readonly onWidth: (label: string, width: number) => void }): React.JSX.Element {
-  return (
-    <View style={styles.probe} pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" testID="app-sections-label-probe">
-      <View style={styles.probeRow}>
-        {[...new Set(labels)].map((label) => (
-          <Text key={label} style={styles.probeLabel} numberOfLines={1} allowFontScaling={false} onLayout={(e) => onWidth(label, e.nativeEvent.layout.width)}>
-            {label}
-          </Text>
-        ))}
-      </View>
-    </View>
-  )
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { flex: 1 },
   persistent: { ...StyleSheet.absoluteFill },
   settingsBody: { padding: SPACING.lg, gap: SPACING.lg },
-  // Wide enough that no label is squeezed by its neighbours while it is measured.
-  probe: { position: 'absolute', width: 0, height: 0, overflow: 'hidden', opacity: 0 },
-  probeRow: { flexDirection: 'row', width: 4000 },
-  probeLabel: { fontSize: BOTTOM_NAV_LABEL_SIZE, flexShrink: 0 },
   badge: { position: 'absolute', top: SPACING.xs, right: '28%', minWidth: 8, height: 8, borderRadius: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
   badgeText: { fontSize: 9 },
 })

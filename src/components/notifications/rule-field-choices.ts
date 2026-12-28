@@ -19,6 +19,7 @@ import {
   type NcConditions,
   type NcConfirmExpect,
 } from '../../data/notification-center.js'
+import { namesArmedState } from './armed-state-rule.js'
 
 /** The cooldown stepper's ceiling. The hub accepts a day; a phone stepper past
  *  an hour is not a control anybody uses — a stored longer value still shows. */
@@ -100,16 +101,16 @@ export function commandActorKindLabelKey(kind: string): string {
 }
 
 /**
- * Is this rule one a snooze can never silence? The admin's
- * `isRuleSnoozeExempt`: true when the rule is ABOUT the panel (a system-event
- * alarm kind — the PUBLISHED list) or ACTUATES it (a command step whose
+ * Is this rule one a snooze can never silence? True when the rule SETS THE ALARM
+ * OFF by itself (its gate names an armed state, `armed-state-rule.ts`), is ABOUT
+ * the panel (a system-event alarm kind — the PUBLISHED list) or ACTUATES it (a command step whose
  * vocabulary action is on the alarm panel, among the steps of the Actions its
  * hooks and buttons name — `formActionSteps` / `storedActionSteps`). Derived,
  * never stored — the hub's `snooze-exempt` is the authority, and this exists
  * so the editor does not offer what the hub ignores.
  */
 export function isSnoozeExempt(conditions: NcConditions, steps: readonly ActionStep[]): boolean {
-  if (isAboutAlarm(conditions)) return true
+  if (namesArmedState(conditions) || isAboutAlarm(conditions)) return true
   return steps.some(stepActuatesAlarmPanel)
 }
 

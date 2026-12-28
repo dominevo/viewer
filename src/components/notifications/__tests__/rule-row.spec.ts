@@ -355,6 +355,11 @@ describe('buildRuleRowModel — the ONE action row', () => {
     expect(model.recreateNoticeKey).toBe('v2.nc.rules.mustRecreate')
   })
 
+  it('a rule that sets the alarm off when armed offers no snooze: it would silence nothing', () => {
+    const armed = makeRule({ conditions: { classes: ['person'], deviceState: { deviceId: 9, states: ['armed_away'] } } })
+    expect(buildRuleRowModel(armed, [makeTarget()]).actions.snoozeSwitch).toBe(false)
+  })
+
   it('a mixed rule the caller cannot edit offers nothing', () => {
     const model = buildRuleRowModel(makeRule({ ...mixed, readOnly: true }), [makeTarget()])
     expect(model.actions).toEqual({ edit: false, remove: false, enableSwitch: false, snoozeSwitch: false })

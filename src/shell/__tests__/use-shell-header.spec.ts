@@ -69,11 +69,12 @@ describe("useShellHeader", () => {
 });
 
 describe("the Viewer declaration", () => {
-  it("is built from the nav items: the four bar entries, the bell as a hidden root", () => {
+  it("is built from the nav items: the five bar entries, the bell as a hidden root", () => {
     expect(viewerApp.sections[0]?.items.map((i) => i.id)).toEqual([
       "cameras",
       "wall",
       "events",
+      "alerts",
       "settings",
     ]);
     expect(viewerApp.hiddenRoots.map((i) => i.id)).toEqual([

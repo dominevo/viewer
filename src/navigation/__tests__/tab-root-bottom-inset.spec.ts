@@ -27,6 +27,7 @@ const TAB_ROOTS: Readonly<Record<string, readonly string[]>> = {
     'screens/faces/FaceReviewScreen.tsx',
     'screens/retrain/RetrainScreen.tsx',
   ],
+  'alerts.tsx': ['screens/alerts/AlertsScreen.tsx'],
   'notifications.tsx': ['screens/notifications/NotificationCenterScreen.tsx'],
   'settings.tsx': ['screens/SettingsScreen.tsx'],
 }

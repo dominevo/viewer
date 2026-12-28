@@ -50,6 +50,7 @@ import { NavigationControls } from './NavigationControls.js'
 import { useDeviceCapNames } from '../../data/use-device-cap-names.js'
 import { CameraAccessoryPanel } from './accessory-panel/CameraAccessoryPanel.js'
 import { KeyboardAwareScrollView } from '../ui/KeyboardInset.js'
+import { CameraAlertsLink } from './CameraAlertsLink.js'
 
 export interface CameraControlsOverlayProps {
   readonly visible: boolean
@@ -158,6 +159,9 @@ export const CameraControlsOverlay = memo(function CameraControlsOverlay({
               </View>
             </Section>
           ) : null}
+
+          {/* What this camera alerts the person for, and the way to its page in Alerts. */}
+          <CameraAlertsLink deviceId={camera.id} onLeave={onClose} />
         </View>
 
         {/* The accessory panel — linked devices, the local edit mode and
@@ -171,6 +175,7 @@ export const CameraControlsOverlay = memo(function CameraControlsOverlay({
                 deviceId={camera.id}
                 cameraName={camera.name}
                 fillDetail
+                onLeave={onClose}
                 onDetailOpenChange={setDetailOpen}
               />
             </View>

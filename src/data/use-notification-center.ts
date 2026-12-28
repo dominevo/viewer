@@ -15,6 +15,7 @@ import { log } from '../lib/logger.js'
 import { toSessionUser } from './use-me.js'
 import type { NcInstanceMethod } from './nc-target-instances.js'
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
+import { trpcLeafCall } from './trpc-leaf-call.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useDebouncedValue } from '../hooks/use-debounced-value.js'
 import type { TimelapseRule, TimelapseRuleInput, TimelapseRulePatch } from '@dominevo/types'
@@ -123,22 +124,6 @@ export function ncClientForTrpc(trpcClient: unknown): NcClient {
 
 /** The two reads of the instances door are queries; every other method is a mutation. */
 const INSTANCE_QUERIES: ReadonlySet<NcInstanceMethod> = new Set(['listInstances', 'getInstance'])
-
-/** Walk `path` on the tRPC proxy and call its `query` / `mutate` leaf (the proxy is `unknown` at this boundary). */
-async function trpcLeafCall(
-  trpcClient: unknown,
-  path: readonly string[],
-  leaf: 'query' | 'mutate',
-  input: unknown,
-): Promise<unknown> {
-  let node: unknown = trpcClient
-  for (const key of path) {
-    node = (typeof node === 'object' || typeof node === 'function') && node !== null ? Reflect.get(node, key) : undefined
-  }
-  const fn: unknown = node != null ? Reflect.get(node, leaf) : undefined
-  if (typeof fn !== 'function') throw new Error(`${path.join('.')} unavailable`)
-  return await Promise.resolve(Reflect.apply(fn, node, [input]))
-}
 
 function integrationInstancesCall(
   trpcClient: unknown,

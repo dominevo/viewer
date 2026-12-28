@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BottomNavBar } from "../navigation/BottomNavBar.js";
 import { bottomNavFootprint } from "../navigation/bottom-nav-metrics.js";
-import { barKindForPath } from "../navigation/bar-kind.js";
+import { bottomBarCarriesActivity } from "../navigation/bar-kind.js";
 import type { NavItem } from "../navigation/nav-items.js";
 import { isItemRoot, tabPress } from "./shell-frame-model.js";
 import { useTabSwitchStore, type TabSwitcher } from "./tab-switch-store.js";
@@ -83,7 +83,7 @@ export function ShellBottomBar({
         insetBottom={insets.bottom}
         wrapperNavigates
         onItemPress={onItemPress}
-        chrome={barKindForPath(pathname) === "home" ? "nav" : "full"}
+        chrome={bottomBarCarriesActivity(pathname) ? "full" : "nav"}
       />
     </Animated.View>
   );

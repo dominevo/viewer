@@ -2,7 +2,7 @@
  * Which top bar a route wears — ONE pure map, so "does this screen have a bar"
  * is answered in one place and pinned by a spec instead of by each screen.
  *
- *   - `home`  the list pages (Cameras, Library, the Wall, Notifications, Settings
+ *   - `home`  the list pages (Cameras, Library, the Wall, Alerts, Notifications, Settings
  *             root): avatar · title · bell · Activity on a phone (48 px), the
  *             56 px top bar (title · bell · Activity) beside the shell rail.
  *   - `inner` a detail page that is read or edited (a settings sub-page, a rule,
@@ -19,11 +19,12 @@
 export type BarKind = 'home' | 'inner' | 'none'
 
 /** The tab routes, exactly (`/settings` is the root; `/settings/…` is inner). */
-const HOME_ROUTES: readonly string[] = ['/', '/cameras', '/events', '/wall', '/grids', '/notifications', '/settings']
+const HOME_ROUTES: readonly string[] = ['/', '/cameras', '/events', '/wall', '/grids', '/alerts', '/notifications', '/settings']
 
 /** Stacked detail routes that read or edit something, matched by prefix. */
 const INNER_PREFIXES: readonly string[] = [
   '/settings/',
+  '/alerts/',
   '/account',
   '/general-settings',
   '/notifications/',
@@ -50,6 +51,17 @@ export function barKindForPath(pathname: string): BarKind {
   if (/^\/grid\/[^/]+\/edit$/.test(path)) return 'inner'
   if (INNER_PREFIXES.some((prefix) => path === prefix.replace(/\/$/, '') || path.startsWith(prefix))) return 'inner'
   return 'none'
+}
+
+/** The alerts of one camera: a page of the Alerts entry, whose bottom bar is the one of the list it opens from. */
+const ALERTS_PAGES = '/alerts/'
+
+/**
+ * Whether the bottom bar carries the Activity button: where no top bar has it, except on a camera's
+ * alerts, whose bar must not move from the one of the Alerts list.
+ */
+export function bottomBarCarriesActivity(pathname: string): boolean {
+  return barKindForPath(pathname) !== 'home' && !cleanPath(pathname).startsWith(ALERTS_PAGES)
 }
 
 /** The home bar's two shapes: the phone's 52 px bar (a 44 pt hit plus 4 above and below) (it carries the avatar), the wide window's 56 px bar beside the shell rail. */

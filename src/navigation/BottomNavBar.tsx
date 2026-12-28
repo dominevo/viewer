@@ -39,9 +39,10 @@ import { resolveCamerasPress } from './cameras-press.js'
 import { useAppStore } from '../apps/app-store.js'
 import { useLastCameraStore } from '../store/last-camera-store.js'
 import { BOTTOM_NAV_ICON_SIZE, BOTTOM_NAV_LABEL_SIZE } from './bottom-nav-metrics.js'
-import { BottomNavCapsule, bottomNavItemStyle } from './BottomNavCapsule.js'
+import { BottomNavCapsule } from './BottomNavCapsule.js'
 import { NavAccountCluster } from './NavAccountCluster.js'
 import { NavItemLink } from './NavItemLink.js'
+import { BottomNavLabelProbe, fittedItemStyle, fittedPillTarget, useBottomNavFit } from './use-bottom-nav-fit.js'
 
 /** Marker for the bar's root. `testID` reaches the web as `data-testid` and is
  *  inert on a device — the same idiom the shelf uses for its own guarantee. */
@@ -113,18 +114,23 @@ export function BottomNavBar({
   const active = activeNavSegment(pathname)
   const rememberedCamera = useLastCameraStore((st) => st.current)
   const forgetLastCamera = useLastCameraStore((st) => st.forget)
+  // Five labels do not fit equal slots on a narrow phone or at a larger text size: this bar is always the fitted one.
+  const labels = navItems.map((item) => t(`nav.${item.key}`))
+  const { fit, labelSize, onRowWidth, onLabelWidth } = useBottomNavFit(labels)
 
   return (
     <BottomNavCapsule
       testID={BOTTOM_NAV_TEST_ID}
       pillTestID="bottom-nav-pill"
       insetBottom={insetBottom}
-      pillFor={(rowWidth) => tabPillTarget(active, navItems, rowWidth)}
+      compact
+      onRowWidth={onRowWidth}
+      pillFor={(rowWidth) => fittedPillTarget(fit, navItems.findIndex((item) => item.segment === active), tabPillTarget(active, navItems, rowWidth))}
       // The Activity button at the right, where no top bar carries it. It is not a
       // destination — no highlight, no TabTrigger.
       trailing={chrome === 'full' ? <NavAccountCluster /> : null}
     >
-      {navItems.map((item) => {
+      {navItems.map((item, index) => {
         const { key, segment, icon: Icon } = item
         const isActive = active === segment
         return (
@@ -166,18 +172,19 @@ export function BottomNavBar({
                 // already-mounted `(tabs)` route.
                 router.dismissTo(item.href)
               }}
-              style={bottomNavItemStyle}
+              style={fittedItemStyle(fit, index)}
             >
               {/* The lit entry's pill is the ONE sliding `SlidingGlassPill` behind the
                   row; here only the glyph and label cross-fade between the
                   muted face and `accentInk`, the accent that stays readable
                   in both themes on the pill's 20% amber wash (in light,
                   `primary` itself does not). */}
-              <TabFace icon={Icon} label={t(`nav.${key}`)} active={isActive} />
+              <TabFace icon={Icon} label={t(`nav.${key}`)} active={isActive} labelSize={labelSize} />
             </NavItemLink>
           </Wrapper>
         )
       })}
+      <BottomNavLabelProbe labels={labels} onWidth={onLabelWidth} testID="bottom-nav-label-probe" />
     </BottomNavCapsule>
   )
 }

@@ -30,7 +30,7 @@ const GROUP = {
 }
 
 async function press(error: Error): Promise<void> {
-  mountScreen(React.createElement(CameraSwitchGroup, { deviceId: 101 }), {
+  mountScreen(React.createElement(CameraSwitchGroup, { deviceId: 101, onLeave: () => undefined }), {
     hub: {
       'pipelineOrchestrator.getCameraSwitches': GROUP,
       'pipelineOrchestrator.setCameraSwitch': () => {

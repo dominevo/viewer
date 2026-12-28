@@ -151,6 +151,12 @@ export function switchControlKind(row: CameraSwitchRow, isAdmin: boolean): Switc
 export const PRIVACY_MASK_SWITCH_ID = 'privacy-mask'
 
 /**
+ * The camera's notifications. On a hub that has the personal stop (planning#1504) this tile is the
+ * PERSON's own switch and never the house-wide one the row stands for, so it has to be found.
+ */
+export const NOTIFICATIONS_SWITCH_ID = 'notifications'
+
+/**
  * The privacy mask on a camera that CAN mask and has NO zone drawn.
  *
  * The hub reports it `not-configured` (its derivation: "flipping the master
@@ -197,10 +203,11 @@ export function switchWarningKey(row: CameraSwitchRow): string | null {
 }
 
 /**
- * Whether the switch GROUP is shown at all.
+ * Whether the HOUSE-WIDE switches are shown at all.
  *
- * A non-admin sees the `switchedOff` badge on the camera's card and nothing
- * else: a row of controls that always fail is worse than no row.
+ * A non-admin sees which functions are off, and none of these: a row of controls
+ * that always fail is worse than no row. Their own Notifications tile is not one
+ * of them (`CameraSwitchGroup`).
  */
 export function canOperateSwitches(isAdmin: boolean): boolean {
   return isAdmin

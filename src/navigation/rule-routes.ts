@@ -63,3 +63,8 @@ export function summaryRuleHref(id: RuleRouteId): RuleHref {
 export function notificationsHistoryHref(ruleId: string): RuleHref {
   return appLaunchPath('notifications', { section: 'history', rule: ruleId })
 }
+
+/** One camera's page in Alerts: what it alerts this person for, and their own stop. */
+export function cameraAlertsHref(deviceId: number): RuleHref {
+  return { pathname: '/alerts/[id]', params: { id: String(deviceId) } }
+}
