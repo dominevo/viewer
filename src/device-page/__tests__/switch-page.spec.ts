@@ -10,6 +10,7 @@ import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import React from 'react'
 
 import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
+import { log } from '../../lib/logger.js'
 import { hubCalls, type HubResponses } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
 import { kindSample, statusSamples } from '../fixtures/kind-models.js'
@@ -88,6 +89,55 @@ describe('the switch that follows motion', () => {
     await screen.findByTestId('device-page')
     await settle()
     expect(screen.queryByTestId(TOGGLE) !== null).toBe(there)
+  })
+})
+
+describe('the switch that follows motion, while what the device implements is not known', () => {
+  const NOTE = 'Could not check whether motion following can be changed. Trying again.'
+  const press = async (): Promise<void> => {
+    fireEvent.click(within(screen.getByTestId(TOGGLE)).getByText('Off'))
+    await act(async () => void (await vi.advanceTimersByTimeAsync(50)))
+  }
+  const commanded = (): boolean => hubCalls().some((c) => c.path === 'motionTrigger.setMotionTrigger')
+  const bindings = (answer: () => unknown): HubResponses => ({ 'deviceManager.getBindings': answer, 'motionTrigger.setMotionTrigger': null })
+  beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }))
+  afterEach(() => void vi.useRealTimers())
+
+  it('is in its place and takes no press until the device answers', async () => {
+    let tell = (_answer: unknown): void => undefined
+    open(kindSample('plugMotion'), [], bindings(() => new Promise((resolve) => (tell = resolve))))
+    await screen.findByTestId(TOGGLE)
+    await press()
+    expect(commanded()).toBe(false)
+    expect(screen.queryByTestId('device-page-note')).toBeNull()
+    await act(async () => {
+      tell({ entries: [{ capName: 'motion-trigger' }] })
+      await vi.advanceTimersByTimeAsync(50)
+    })
+    await press()
+    expect(commanded()).toBe(true)
+  })
+
+  it('stays blocked and says why when that cannot be read, tells the log once, and is free once it can', async () => {
+    const warn = vi.spyOn(log, 'warn')
+    let broken = true
+    open(kindSample('plugMotion'), [], bindings(() => {
+      if (broken) throw new Error('hub busy')
+      return { entries: [{ capName: 'motion-trigger' }] }
+    }))
+    expect((await screen.findByTestId('device-page-note')).textContent).toBe(NOTE)
+    await press()
+    expect(commanded()).toBe(false)
+    await act(async () => void (await vi.advanceTimersByTimeAsync(11_000)))
+    expect(screen.getByTestId('device-page-note').textContent).toBe(NOTE)
+    expect(warn.mock.calls.filter(([scope, text]) => scope === 'device-page' && text.includes('drawn blocked')).map(([, , data]) => data)).toEqual([
+      { tags: { deviceId: kindSample('plugMotion').deviceId }, cap: 'motion-trigger', method: 'setMotionTrigger' },
+    ])
+    broken = false
+    await act(async () => void (await vi.advanceTimersByTimeAsync(11_000)))
+    expect(screen.queryByTestId('device-page-note')).toBeNull()
+    await press()
+    expect(commanded()).toBe(true)
   })
 })
 
