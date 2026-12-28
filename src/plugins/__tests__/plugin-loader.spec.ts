@@ -73,8 +73,8 @@ describe('evaluatePlugin', () => {
   })
 
   it('refuses a bundle built for a newer host API', () => {
-    const r = evaluatePlugin('module.exports.default = function R() {}; module.exports.hostApi = 36', deps().require)
-    expect(r).toEqual({ status: 'host-mismatch', required: 36, host: 35 })
+    const r = evaluatePlugin('module.exports.default = function R() {}; module.exports.hostApi = 37', deps().require)
+    expect(r).toEqual({ status: 'host-mismatch', required: 37, host: 36 })
   })
 })
 
@@ -103,8 +103,8 @@ describe('loadPlugin', () => {
   })
   it('refuses a newer declared host API before any request', async () => {
     const d = deps()
-    const r = await loadPlugin({ ...ref, hostApi: 36 }, d)
-    expect(r).toEqual({ status: 'host-mismatch', required: 36, host: 35 })
+    const r = await loadPlugin({ ...ref, hostApi: 37 }, d)
+    expect(r).toEqual({ status: 'host-mismatch', required: 37, host: 36 })
     expect(d.fetchText).not.toHaveBeenCalled()
   })
   it('refuses a build that asks for a host module this app lacks, before any request, and opens a held copy instead', async () => {
@@ -186,7 +186,7 @@ describe('on a phone: the copy held opens, whatever the hub lists', () => {
   it('without a request, even when the hub lists a newer one this app could not run', async () => {
     const { held, d } = phone()
     await held.store(ref.family, '1', versioned('1'))
-    for (const now of [listed('1'), listed('2'), listed('2', 36)]) {
+    for (const now of [listed('1'), listed('2'), listed('2', 37)]) {
       expect(await loadPlugin(now, d)).toMatchObject({ status: 'ok', from: 'cache', build: '1' })
     }
     expect(d.fetchText).not.toHaveBeenCalled()

@@ -1,8 +1,8 @@
-# Plugin host API (version 35)
+# Plugin host API (version 36)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 35 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 35 and refuses 36 with
+Versions 2 to 19 and 21 to 36 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 36 and refuses 37 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -616,9 +616,9 @@ KIT_FILE_MAX_BYTES = 1048576, KIT_FILES_MAX_TOTAL_BYTES = 20971520, KIT_FILES_MA
 - Nothing throws for an expected case; every answer is a value. A failed read is `io-error`, never an empty string; a failed `usage` or `list` is a failure, never 0 bytes or no files; a missing file is `not-found` (and `remove` of a missing file succeeds with `existed: false`). Running out of space is `disk-full`, distinct from `too-large` and `io-error`, but it is best effort: iOS words every failed write alike, so the viewer compares the free space with what the write needed, and a full disk can still answer `io-error`. Check `ok` before using the rest.
 - Limits are in UTF-8 bytes: 1 MiB per file, 20 MiB and 1000 files per app. Text with a lone surrogate is refused (`invalid-text`), so the bytes written are always the bytes reported. A refused write changes nothing; the existing file stays. Writing a file replaces it; only the difference counts against the 20 MiB.
 - Names are refused, never changed: empty, over 80 UTF-8 bytes, containing `/`, `\` or a control character, starting with `.` or `~`, or not valid text. Two names that differ only by case are two files, on every platform.
-- Writes are whole or absent: the text goes to a temporary file in the same folder and is moved over the final name, with the old file kept aside until then (iOS replaces by deleting the destination first, so a plain move is not enough). A crash leaves at most a leftover that is never listed or counted and is cleaned on the next call (a leftover that cannot be deleted stays outside the 20 MiB). `remove` deletes the kept-aside copy first and answers `io-error`, the file untouched, if it cannot. Calls on one app run one at a time: two writes of one name end with one whole content, and writes made at once cannot pass 20 MiB together.
+- Writes are whole or absent: the text goes to a temporary file in the same folder and is moved over the final name, with the old file kept aside until then (iOS replaces by deleting the destination first, so a plain move is not enough). A crash leaves at most a leftover that is never listed or counted and is cleaned on the next call (a leftover that cannot be deleted stays outside the 20 MiB). `remove` deletes the kept-aside copy first and answers `io-error`, the file untouched, if it cannot. Calls on one hub run one at a time: two writes of one name end with one whole content, and writes made at once cannot pass 20 MiB together.
 - Where: the app's document directory (`<documents>/kit-files/<hub>/<user>/<namespace>/`), not the cache the system may clear. The folder is NOT excluded from the device backup: the viewer has no way to set that today, so the files are included in the iCloud / device backup.
-- Sign-out and hub removal: like `useKitStorage`, nothing is deleted. Signing out keeps the files for the next sign-in of the same user on that hub; removing a hub from the device does not delete them either (they stay on the device, unreachable until the same hub id and user come back; uninstalling the app removes them).
+- Who keeps them (host API 36, `KIT_FILES_END_WITH_PERSON === true`): the person who signs out and in again on that hub finds the files. When ANOTHER person signs in there, the files of everybody else on that hub are deleted; when the hub is removed from the device, all of its files are. A deletion that fails is tried again at the next start or sign-in and never holds the sign-in. A call from an app still on screen for the person who left answers `unavailable` (`no-scope`), so a late write does not bring the folder back. A viewer without the constant deletes nothing.
 - Web: `unavailable` with `why: 'no-file-system'`. The web build has no file system the viewer already uses for this, so there is no web backend.
 
 ## Host API 23
@@ -1068,3 +1068,9 @@ function Rooms({ rooms }: { rooms: readonly Room[] | undefined }) {   // undefin
 - **Where**: on this device, per hub, person and app, across a restart and an update of the app, in a browser as well. It is removed when the person signs out, when somebody else signs in and when the hub is removed. `useKitStorage` is not: use that for preferences.
 - Two browser windows, or two frames of one app, do not move each other; the place set last is the one that comes back.
 - A place that takes the app down is forgotten: when a crash while drawing ends the app, every place that came from the disk and was not changed since is dropped, however long the app had been open, and Try again starts without them. So does the app after two openings in a row that ended within seconds. Do not `set` a screen that starts to play, or a form not saved yet.
+
+## Host API 36
+
+API 36 adds no module id. Its additions are detected by presence, one by one; the bundle keeps the `hostApi` it already declares, so it still loads in an app that is not updated.
+
+**The files of an app follow the person** (`useKitFiles`, see "Host API 22"). `kit.KIT_FILES_END_WITH_PERSON === true` says that this viewer deletes a person's files when another person signs in on that hub, and everybody's when the hub is removed; the same person signing out and in again keeps them. An app that keeps something personal in `useKitFiles` checks the constant first, and does not keep it when it is absent: an older viewer never deletes those files. When a call answers `unavailable` with `no-scope`, the person it was made for is not the one signed in: drop the write, do not try it again.

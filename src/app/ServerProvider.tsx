@@ -35,6 +35,7 @@ import {
   settleNobody,
   settlePerson,
 } from './person-handover.js'
+import { forgetHubFiles, noteHubFilesLeaving, retryHubFiles } from './person-files.js'
 import { isSyncBaseFromAnotherTab } from '../account/sync-base-seen.js'
 import { startAgainForOtherTabsPerson } from './person-from-other-tab.js'
 import { forgetPersonalDevice, stopPositionReports } from './personal-device-handover.js'
@@ -269,6 +270,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
         setToken(fresh)
         setSessionToken(fresh)
         setServers(saved)
+        void retryHubFiles(saved.map((known) => known.id))
         setLastServerUrl(lastUrl)
         // Seed the connection race from the last session's cached endpoints.
         const cached = activeServer ? await store.getEndpoints(activeServer.id) : []
@@ -404,7 +406,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       }
       // The hub left behind keeps what ITS person has there; only the answers on screen go.
       const leaving = async (): Promise<void> => {
-        if (!samePerson) await forgetPerson(stored)
+        if (!samePerson) await forgetPerson(stored, session.token)
       }
       await applyActive(stored, session.token, samePerson && !otherHub ? undefined : leaving)
       if (overLiveSession) useAppStore.getState().resetSession()
@@ -463,9 +465,11 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       // While the hub is still saved: an app that dies here must not keep reporting for a hub nobody sees any more.
       if (target !== undefined) await forgetPersonalDevice(targetId)
       await renewer.forget(targetId)
+      if (target !== undefined) await noteHubFilesLeaving(targetId)
       await store.removeServer(targetId)
       await unpairWatchHub(targetId)
-      if (target !== undefined) await forgetPerson(target)
+      if (target !== undefined) await forgetPerson(target, null)
+      if (target !== undefined) await forgetHubFiles(targetId)
       if (wasActive) {
         startNextPerson()
         clearElectedOrigins()
@@ -645,7 +649,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
           if (same) await settlePerson(server, reopened)
           const leaving = async (): Promise<void> => {
             await forgetPersonalDevice(server.id)
-            await forgetPerson(server)
+            await forgetPerson(server, reopened)
           }
           await applyActive(server, reopened, same ? undefined : leaving)
           await refreshServers()

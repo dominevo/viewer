@@ -5,6 +5,7 @@ import {
   diskName,
   fromDiskName,
   KeyedMutex,
+  KitFilesHolders,
   KIT_FILE_MAX_BYTES,
   KIT_FILES_MAX_COUNT,
   KIT_FILES_MAX_TOTAL_BYTES,
@@ -18,9 +19,9 @@ const SCOPE: KitFilesScope = { serverId: 'hub-a', userId: 'u1' }
 const ROOT = 'file:///docs/kit-files/'
 
 function store(fs: FakeFs, scope: KitFilesScope | null = SCOPE, namespace = 'lessons'): KitFiles {
-  return createKitFiles({ fs, root: ROOT, mutex: new KeyedMutex() }, scope, namespace)
+  return createKitFiles({ fs, root: ROOT, mutex: new KeyedMutex(), holders: new KitFilesHolders() }, scope, namespace)
 }
-const storeOf = (fs: FakeFs, mutex: KeyedMutex, scope: KitFilesScope | null, namespace: string): KitFiles => createKitFiles({ fs, root: ROOT, mutex }, scope, namespace)
+const storeOf = (fs: FakeFs, mutex: KeyedMutex, scope: KitFilesScope | null, namespace: string): KitFiles => createKitFiles({ fs, root: ROOT, mutex, holders: new KitFilesHolders() }, scope, namespace)
 const failure = (error: string): Error => new Error(error)
 
 describe('scope', () => {
@@ -65,7 +66,7 @@ describe('scope', () => {
   })
 
   it('is unavailable where there is no file system, and for an unusable namespace', async () => {
-    const web = createKitFiles({ fs: null, root: null, mutex: new KeyedMutex() }, SCOPE, 'n')
+    const web = createKitFiles({ fs: null, root: null, mutex: new KeyedMutex(), holders: new KitFilesHolders() }, SCOPE, 'n')
     expect(web.availability).toEqual({ available: false, why: 'no-file-system' })
     expect(await web.write('a', 'x')).toEqual({ ok: false, reason: 'unavailable', why: 'no-file-system' })
     expect(store(createFakeFs(), SCOPE, '').availability).toEqual({ available: false, why: 'invalid-namespace' })

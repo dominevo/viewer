@@ -71,13 +71,15 @@ export function createFakeFs(options: { readonly yieldEvery?: boolean } = {}): F
     makeDir: async (dir) => {
       const failure = await enter('makeDir', dir)
       if (failure !== undefined) throw failure.error
-      dirs.add(withSlash(dir))
+      // With its parents, as the platform is asked to.
+      for (let at = withSlash(dir); at.length > 1 && !at.endsWith('://'); at = at.slice(0, at.lastIndexOf('/', at.length - 2) + 1)) dirs.add(at)
     },
     list: async (dir) => {
       const failure = await enter('list', dir)
       if (failure !== undefined) throw failure.error
       if (!dirs.has(withSlash(dir))) return null
-      return [...files.keys()].filter((p) => p.startsWith(withSlash(dir)) && !p.slice(withSlash(dir).length).includes('/')).map((p) => p.slice(withSlash(dir).length))
+      const inside = [...files.keys(), ...[...dirs].map((d) => d.slice(0, -1))].filter((p) => p.startsWith(withSlash(dir)))
+      return inside.map((p) => p.slice(withSlash(dir).length)).filter((name) => name !== '' && !name.includes('/'))
     },
     stat: async (path): Promise<KitFilesStat> => {
       const failure = await enter('stat', path)
@@ -115,6 +117,8 @@ export function createFakeFs(options: { readonly yieldEvery?: boolean } = {}): F
       const failure = await enter('remove', path)
       if (failure !== undefined) throw failure.error
       files.delete(path)
+      for (const file of [...files.keys()]) if (file.startsWith(withSlash(path))) files.delete(file)
+      for (const dir of [...dirs]) if (dir.startsWith(withSlash(path))) dirs.delete(dir)
     },
   }
   return fake

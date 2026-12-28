@@ -58,11 +58,16 @@ export function writeAsStringAsync(fileUri: string, contents: string): Promise<v
 
 export function deleteAsync(fileUri: string): Promise<void> {
   files.delete(fileUri)
+  // A folder goes with all it holds, as on a device.
+  const dir = fileUri.endsWith('/') ? fileUri : `${fileUri}/`
+  for (const uri of [...files.keys()]) if (uri.startsWith(dir)) files.delete(uri)
+  for (const uri of [...directories]) if (uri.startsWith(dir)) directories.delete(uri)
   return Promise.resolve()
 }
 
 export function makeDirectoryAsync(fileUri: string): Promise<void> {
-  directories.add(fileUri.endsWith('/') ? fileUri : `${fileUri}/`)
+  // With its parents: every caller asks for `intermediates`.
+  for (let dir = fileUri.endsWith('/') ? fileUri : `${fileUri}/`; !dir.endsWith('//'); dir = directoryOf(dir.slice(0, -1))) directories.add(dir)
   return Promise.resolve()
 }
 
@@ -72,6 +77,9 @@ export function readDirectoryAsync(fileUri: string): Promise<string[]> {
   const names: string[] = []
   for (const uri of files.keys()) {
     if (directoryOf(uri) === dir) names.push(uri.slice(dir.length))
+  }
+  for (const uri of directories) {
+    if (uri !== dir && directoryOf(uri.slice(0, -1)) === dir) names.push(uri.slice(dir.length, -1))
   }
   return Promise.resolve(names)
 }

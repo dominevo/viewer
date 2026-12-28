@@ -11,8 +11,9 @@
  * A write is `tmp` -> (`final` -> `bak`) -> `final`, because the move of the platform's file system
  * is not an overwrite everywhere (iOS removes the destination first). A crash leaves, at worst, a
  * `~`-prefixed leftover: never listed, never counted, and `sweep` restores a `bak` whose final is
- * gone and deletes the rest. Everything for one directory runs one at a time (`KeyedMutex`), so two
- * writes of one name end with one whole content and two writes cannot pass the quota together.
+ * gone and deletes the rest. Everything for one HUB runs one at a time (`KeyedMutex`), so two writes
+ * of one name end with one whole content, two writes cannot pass the quota together, and the removal
+ * of a person's folder (`kit-files-keeper.ts`) never runs in the middle of a write.
  */
 
 /** One file, in UTF-8 bytes. */
@@ -23,6 +24,8 @@ export const KIT_FILES_MAX_TOTAL_BYTES = 20 * 1024 * 1024
 export const KIT_FILES_MAX_COUNT = 1000
 /** A file name from the app, in UTF-8 bytes. */
 export const KIT_FILE_NAME_MAX_BYTES = 80
+/** This viewer deletes a person's files when another person signs in on that hub, and a hub's when it is removed. */
+export const KIT_FILES_END_WITH_PERSON = true
 const NAMESPACE_MAX_BYTES = 40
 const SCOPE_ID_MAX_BYTES = 64
 const TEMP_PREFIX = '~'
@@ -47,7 +50,7 @@ export interface KitFilesFs {
   readText: (path: string) => Promise<string>
   /** Moves a file; the destination may or may not be replaced, the model never relies on it. */
   move: (from: string, to: string) => Promise<void>
-  /** Deletes a file; a file that is not there is not an error. */
+  /** Deletes a file, or a folder with all it holds; one that is not there is not an error. */
   remove: (path: string) => Promise<void>
   /** Free space on the device, in bytes. */
   freeBytes: () => Promise<number>
@@ -205,7 +208,31 @@ export interface KitFilesDeps {
   /** The directory every store lives under, with a trailing `/`; `null` where there is none. */
   readonly root: string | null
   readonly mutex: KeyedMutex
+  /** Whose files each hub's folder may hold now. */
+  readonly holders: KitFilesHolders
 }
+
+/**
+ * Who is signed in on each hub, as far as the files go. A hub nobody was judged on yet lets everyone through: the
+ * app's own scope decides there. Read inside the hub's turn, so a call that waited behind a removal is refused.
+ */
+export class KitFilesHolders {
+  private readonly holders = new Map<string, string | null>()
+  /** `null`: the hub was removed, nobody may write there. */
+  set(serverId: string, userId: string | null): void {
+    this.holders.set(serverId, userId)
+  }
+  of(serverId: string): string | null | undefined {
+    return this.holders.get(serverId)
+  }
+  lets(scope: KitFilesScope): boolean {
+    const holder = this.holders.get(scope.serverId)
+    return holder === undefined || holder === scope.userId
+  }
+}
+
+/** The folder of one hub, with a trailing `/`. */
+export const kitFilesHubDir = (root: string, serverId: string): string => `${root}${diskName(serverId, false)}/`
 
 let tempCounter = 0
 const nextTempName = (): string => {
@@ -230,9 +257,12 @@ export function createKitFiles(deps: KitFilesDeps, scope: KitFilesScope | null, 
     const refused = async (): Promise<KitFileFailure> => ({ ok: false, reason: 'unavailable', why: reason })
     return { availability: { available: false, why: reason }, write: refused, read: async () => refused(), remove: refused, list: refused, usage: refused }
   }
-  const dir = `${deps.root}${diskName(scope.serverId, false)}/${diskName(scope.userId, false)}/${diskName(namespace, false)}/`
+  const hubDir = kitFilesHubDir(deps.root, scope.serverId)
+  const dir = `${hubDir}${diskName(scope.userId, false)}/${diskName(namespace, false)}/`
   const pathOf = (name: string): string => `${dir}${diskName(name, true)}`
-  const serial = <T>(task: () => Promise<T>): Promise<T> => deps.mutex.run(dir, task)
+  /** One at a time on this hub, and not at all once somebody else is signed in there or the hub is gone. */
+  const serial = <T>(task: () => Promise<T>): Promise<T | KitFileFailure> =>
+    deps.mutex.run(hubDir, async () => (deps.holders.lets(scope) ? task() : { ok: false, reason: 'unavailable', why: 'no-scope' }))
 
   /** Deletes the leftovers of a crash and restores a backup whose file is gone. Best effort: a leftover is never listed or counted. */
   const sweep = async (): Promise<void> => {

@@ -19,6 +19,7 @@ import { isOtherTokenUser, isSameTokenUser, userIdOf } from '../auth/session-tok
 import { log } from '../lib/logger.js'
 import { scopedStorageKey } from '../store/server-scope.js'
 import { forgetPersonData, retryWidgetAnswers, type PersonServer } from './person-data.js'
+import { keepFilesOfPerson } from './person-files.js'
 import { forgetPersonalDevice } from './personal-device-handover.js'
 
 export const PERSON_LEFT_STORAGE_KEY = 'dominevo.v2.person-left'
@@ -92,7 +93,8 @@ export async function arrivalOf(serverId: string, held: string | null, token: st
 }
 
 /**
- * Drop everything the hub's person left, and the note.
+ * Drop everything the hub's person left, and the note. `next` is the session signed in there now, `null` when there is
+ * none: the files of the apps carry their person's name, so they wait until somebody else has come.
  *
  * Account copies that could not go leave a note that names NOBODY: from here on
  * they mix with those of whoever signs in, so they are no longer the person's
@@ -100,7 +102,8 @@ export async function arrivalOf(serverId: string, held: string | null, token: st
  * it is. That also drops the local copies of the one signed in by then: his
  * synced settings come back from the hub, edits not sent yet do not.
  */
-export async function forgetPerson(server: PersonServer): Promise<void> {
+export async function forgetPerson(server: PersonServer, next: string | null): Promise<void> {
+  if (next !== null) await keepFilesOfPerson(server.id, next)
   const settled = (await forgetPersonData(server, 'everything')) && (await dropNote(server.id))
   if (!settled) await writeNote(server.id, { userId: null })
 }
@@ -114,16 +117,17 @@ export async function holdsUnsettledCopies(serverId: string, token: string): Pro
 /**
  * `token` is the session now signed in to `server`: his own data stays, anybody
  * else's goes. Answers whether it is another person than the one who left. What the
- * widgets could not be made to forget earlier is tried again, whoever it is.
+ * widgets could not be made to forget earlier is tried again, whoever it is, and so are the files of the apps.
  */
 export async function settlePerson(server: PersonServer, token: string): Promise<boolean> {
   const left = await readPersonLeft(server.id)
   if (left === null || (await arrivalOf(server.id, null, token)) === 'same') {
     if (left !== null) await dropNote(server.id)
     await retryWidgetAnswers(server.id)
+    await keepFilesOfPerson(server.id, token)
     return false
   }
-  await forgetPerson(server)
+  await forgetPerson(server, token)
   return true
 }
 
@@ -139,7 +143,7 @@ const namesNobody = async (serverId: string): Promise<boolean> => (await readPer
 /** The note naming nobody goes last, and only once the phone holds nothing of his:
  *  otherwise it stays as it is, and the next start tries again. */
 async function forgetNobody(server: PersonServer, phoneCleared: boolean): Promise<void> {
-  if (phoneCleared) await forgetPerson(server)
+  if (phoneCleared) await forgetPerson(server, null)
   else await forgetPersonData(server, 'everything')
 }
 
