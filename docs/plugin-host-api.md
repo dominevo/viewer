@@ -1018,4 +1018,4 @@ const result = openDevice?.(device.id, { atMs: event.startedAt })
 **A hidden frame, in every app** (kept, aside for a camera page, or under a page of the shell), whatever `hostApi` it declares:
 
 - it does not receive Android's Back: neither the `NavigationContainer` nor a `BackHandler` listener of the app is asked;
-- a `Video` of `react-native-video` is paused, and plays on when the frame is back. One that plays on a television (AirPlay) or in picture in picture goes on. A `Video` with `playInBackground` goes on too: set it only for sound that is meant to continue out of sight. Sound from anything else (a WebView, a web `<audio>`) is the app's to stop, with `useKitFrameActive()`.
+- its sound and video are its own to stop, with `useKitFrameActive()`: the host pauses nothing, so a film or a song goes on out of sight until the app says otherwise.

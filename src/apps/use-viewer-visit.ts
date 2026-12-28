@@ -2,7 +2,8 @@
  * use-viewer-visit — a framed app opened a page of the Viewer (planning#1691).
  *
  * The frame is drawn over the Viewer's screens, so it steps aside, still mounted, while that page is up. Back, by whatever
- * gesture, pops the page and the app is on screen again. A tab, or another place chosen from there, leaves the app.
+ * gesture, pops the page and the app is on screen again. A tab chosen from there leaves the app; a page opened
+ * from there belongs to the visit.
  */
 import { useEffect, useId, useLayoutEffect } from 'react'
 
