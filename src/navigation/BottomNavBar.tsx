@@ -36,6 +36,7 @@ import { tabPillTarget } from './tab-pill.js'
 import type { LucideIcon } from '../lib/icons.js'
 import { CAMERAS_TAB_HREF } from './back-to-cameras.js'
 import { resolveCamerasPress } from './cameras-press.js'
+import { useAppStore } from '../apps/app-store.js'
 import { useLastCameraStore } from '../store/last-camera-store.js'
 import { BOTTOM_NAV_ICON_SIZE, BOTTOM_NAV_LABEL_SIZE } from './bottom-nav-metrics.js'
 import { BottomNavCapsule, bottomNavItemStyle } from './BottomNavCapsule.js'
@@ -131,6 +132,8 @@ export function BottomNavBar({
             <NavItemLink
               href={item.href}
               onPress={() => {
+                // From a page an app opened, a tab is a choice of the Viewer: the app does not come back over it.
+                useAppStore.getState().leaveVisitForViewer()
                 onItemPress?.(item)
                 // NOT `isActive`. A camera detail lights the Cameras entry,
                 // so `isActive` was true there and the press was swallowed —

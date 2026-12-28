@@ -9,7 +9,7 @@
 import { transformSync } from 'esbuild'
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('react-native', () => ({}))
+vi.mock('react-native', () => ({ BackHandler: { addEventListener: () => ({ remove: () => undefined }) } }))
 vi.mock('react-native-safe-area-context', () => ({}))
 vi.mock('@tanstack/react-query', () => ({}))
 vi.mock('react-native-video', () => {
@@ -35,7 +35,7 @@ import { RememberingNavigationContainer } from '../remembering-navigation.js'
 function runAsPlugin(source: string): Record<string, unknown> {
   const { code } = transformSync(source, { format: 'cjs', loader: 'ts' })
   const module: { exports: Record<string, unknown> } = { exports: {} }
-  new Function('require', 'module', 'exports', code)(hostRequire(), module, module.exports)
+  new Function('require', 'module', 'exports', code)(hostRequire(() => true), module, module.exports)
   return module.exports
 }
 

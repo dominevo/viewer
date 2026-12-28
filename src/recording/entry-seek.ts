@@ -1,8 +1,10 @@
 /**
  * entry-seek — what became of the moment a camera page was opened at (`?at=`), pure (planning#1691).
  *
- * The hub snaps a moment beside footage onto it, so a `gap` before any picture means there is no recording there. Only the
- * ENTRY is judged: a gap met later, or where the person moved to since, stays where the person is.
+ * The hub snaps a moment beside footage onto it, so a `gap` before any picture mostly means there is no recording there. It
+ * is also what the hub answers when a segment could not be read, or while its index is built again: the page may only say
+ * the recording is not available now. Only the ENTRY is judged: a gap met later, where the person moved to since, or an
+ * instant carried from another camera stays where the person is.
  */
 import type { PlaybackMode } from '@dominevo/ui-library/playback'
 
@@ -12,6 +14,7 @@ export interface EntrySeek {
   readonly atMs: number
 }
 
+/** `empty`: the player has nothing to show at that moment, for whatever reason. */
 export type EntrySeekStep = 'waiting' | 'landed' | 'empty'
 
 export interface EntrySeekInput {

@@ -6,17 +6,18 @@
  * mounted. A list read before is an answer, also while it is read again; a read that failed is not.
  */
 import { router } from 'expo-router'
-import { useCallback, useContext } from 'react'
+import { useCallback, useContext, useLayoutEffect, useRef } from 'react'
 
 import { useDeviceCatalogue } from '../accessories/use-device-catalogue.js'
 import { useAppStore } from '../apps/app-store.js'
 import { noteLiveOpen } from '../live/live-open-intent.js'
+import { log } from '../lib/logger.js'
 import { cameraRoute } from '../navigation/last-camera.js'
 import { atParam, type ViewedInstant } from '../recording/viewed-instant.js'
 import { deviceRoute } from '../remote/device-route.js'
 import { KitFrameContext } from './kit-frame.js'
 
-/** `pending`: the device list has not answered yet. `unavailable`: it answered, and this person has no such device. */
+/** `pending`: not now: the device list has not answered yet, or the app is not the one on screen. `unavailable`: it answered, and this person has no such device. */
 export type KitOpenDeviceResult = 'opened' | 'pending' | 'unavailable'
 
 export interface KitOpenDeviceOptions {
@@ -33,11 +34,21 @@ function instantOf(atMs: number | undefined): ViewedInstant {
 }
 
 export function useKitOpenDevice(): KitOpenDevice {
-  const { appId } = useContext(KitFrameContext)
+  const { appId, visible } = useContext(KitFrameContext)
+  // Read when it is called: an app may hold a function of an earlier render.
+  const shown = useRef(visible)
+  useLayoutEffect(() => {
+    shown.current = visible
+  }, [visible])
   const { data: devices, isStale, refetch } = useDeviceCatalogue(true)
   return useCallback(
     (deviceId, options) => {
       if (!Number.isSafeInteger(deviceId) || deviceId <= 0) return 'unavailable'
+      if (!shown.current) {
+        // An app in the background must not take the screen from the one the person is looking at.
+        log.info('plugin', 'a hidden app asked for the page of a device: not opened', { tags: { deviceId }, app: appId })
+        return 'pending'
+      }
       const device = devices?.find((candidate) => candidate.id === deviceId)
       if (device === undefined) {
         // Nothing reads the list again by itself while the app stays open: a press that found nothing asks for the next one.

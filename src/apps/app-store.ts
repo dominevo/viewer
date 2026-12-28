@@ -44,12 +44,15 @@ export interface ShellReturn {
 }
 
 /**
- * A page of the Viewer a framed app opened (planning#1691): the app stays the active one and steps aside while `owner`, the
- * page, is mounted. `null` until the page is there.
+ * A framed app opened a page of the Viewer (planning#1691): it stays the active app and steps aside while such a page is up.
+ * The visit outlives a page: another camera REPLACES it, and the old page goes just before the new one says it is there.
  */
 export interface ViewerVisit {
   readonly appId: string
-  readonly owner: string | null
+  /** The pages that are mounted, opened since the visit began. */
+  readonly pages: readonly string[]
+  /** One of them was up: with none left the visit is over. Before, the first one is still on its way. */
+  readonly opened: boolean
 }
 
 export interface PersistedAppSwitcher {
@@ -158,10 +161,14 @@ interface AppSwitcherState extends PersistedAppSwitcher {
   clearShellReturn: () => void
   /** A framed app is about to open a page of the Viewer. */
   beginViewerVisit: (appId: string) => void
-  /** The page that opened takes the visit; a second page finds it taken. */
-  claimViewerVisit: (owner: string) => void
-  /** `owner` was popped: the app is on screen again. */
-  endViewerVisit: (owner: string) => void
+  /** A page an app may open is up; without a visit it does nothing. */
+  joinViewerVisit: (page: string) => void
+  /** That page is gone. The visit stays until {@link settleViewerVisit}: another page may be taking its place. */
+  quitViewerVisit: (page: string) => void
+  /** Called once a change of pages is complete: with no page left the app is on screen again. */
+  settleViewerVisit: () => void
+  /** The person chose a place of the Viewer from the page an app opened: the Viewer is the app now, and only Back would have returned. */
+  leaveVisitForViewer: () => void
   setServerSwitch: (target: { readonly name: string } | null) => void
   claimImmersive: (owner: string) => void
   releaseImmersive: (owner: string) => void
@@ -267,9 +274,13 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
     return held.kind
   },
   clearShellReturn: () => set((s) => (s.shellReturn === null ? s : { shellReturn: null })),
-  beginViewerVisit: (appId) => set((s) => (s.viewerVisit !== null && s.viewerVisit.appId === appId ? s : { viewerVisit: { appId, owner: null } })),
-  claimViewerVisit: (owner) => set((s) => (s.viewerVisit === null || s.viewerVisit.owner !== null ? s : { viewerVisit: { ...s.viewerVisit, owner } })),
-  endViewerVisit: (owner) => set((s) => (s.viewerVisit === null || s.viewerVisit.owner !== owner ? s : { viewerVisit: null })),
+  beginViewerVisit: (appId) => set((s) => (s.viewerVisit?.appId === appId ? s : { viewerVisit: { appId, pages: [], opened: false } })),
+  joinViewerVisit: (page) => set((s) => (s.viewerVisit === null ? s : { viewerVisit: { ...s.viewerVisit, pages: [...s.viewerVisit.pages, page], opened: true } })),
+  quitViewerVisit: (page) => set((s) => (s.viewerVisit?.pages.includes(page) === true ? { viewerVisit: { ...s.viewerVisit, pages: s.viewerVisit.pages.filter((p) => p !== page) } } : s)),
+  settleViewerVisit: () => set((s) => (s.viewerVisit?.opened === true && s.viewerVisit.pages.length === 0 ? { viewerVisit: null } : s)),
+  leaveVisitForViewer: () => {
+    if (get().viewerVisit !== null) get().open({ appId: null })
+  },
   setServerSwitch: (serverSwitch) => set({ serverSwitch }),
   claimImmersive: (owner) =>
     set((s) => (s.immersiveOwners.includes(owner) ? s : { immersiveOwners: [...s.immersiveOwners, owner] })),

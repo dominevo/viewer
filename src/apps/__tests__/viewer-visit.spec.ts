@@ -4,14 +4,14 @@
  * A camera page an app opened (planning#1691) is a screen of the Viewer, which a framed app is drawn over: the frame steps
  * aside, still mounted, and is there again when that page is popped.
  */
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, fireEvent, renderHook } from '@testing-library/react'
 import React from 'react'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { BaseNavigationContainer, createNavigationContainerRef, createNavigatorFactory, useNavigationBuilder } from '@react-navigation/core'
+import { StackActions, StackRouter, type ParamListBase } from '@react-navigation/routers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { mountScreen } from '../../testing/mount.js'
-import { resetRouterStub, routerCalls, setTestPathname } from '../../testing/native-stubs/expo-router.js'
+import { resetRouterStub, routerCalls, setTestPathname, setTestSearchParams } from '../../testing/native-stubs/expo-router.js'
 import { parseAppInfos, type AppCatalog } from '../app-catalog.js'
 import { useAppStore } from '../app-store.js'
 
@@ -46,7 +46,14 @@ vi.mock('../../plugins/PluginAppFrame.js', async () => {
   }
 })
 
+vi.mock('../../screens/CameraDetailScreen', async () => {
+  const { createElement } = await import('react')
+  return { CameraDetailScreen: ({ deviceId, seekIsCarried }: { deviceId: number; seekIsCarried?: boolean }) => createElement('div', { 'data-testid': 'camera-screen', 'data-carried': String(seekIsCarried) }, String(deviceId)) }
+})
+
 const { AppFrames } = await import('../AppFrames.js')
+const { BottomNavBar } = await import('../../navigation/BottomNavBar.js')
+const { default: CameraDetailRoute } = await import('../../../app/(app)/(active-app)/(viewer)/camera/[id]')
 const { useActiveWebApp, useShellActions } = await import('../use-shell.js')
 const { useViewerVisitPage } = await import('../use-viewer-visit.js')
 
@@ -81,7 +88,8 @@ describe('a camera page opened by a framed app', () => {
     expect(tally).toEqual({ mounts: 1, unmounts: 0 })
   })
 
-  it('a camera page nobody visits, or a second one over the first, ends nothing', () => {
+  it('a camera page nobody visits ends nothing; one opened over another belongs to the visit until both are gone', async () => {
+    mountScreen(React.createElement(AppFrames), { pathname: '/cameras' })
     const plain = renderHook(() => useViewerVisitPage())
     act(() => store().beginViewerVisit('media'))
     const first = renderHook(() => useViewerVisitPage())
@@ -118,8 +126,67 @@ describe('a camera page opened by a framed app', () => {
     expect(routerCalls()).toHaveLength(1)
   })
 
-  it('the camera route is the page that says so', () => {
-    const route = readFileSync(resolve(__dirname, '../../../app/(app)/(active-app)/(viewer)/camera/[id].tsx'), 'utf8')
-    expect(route).toContain('useViewerVisitPage()')
+  it('a tab pressed from there, or from a device page over it, leaves the app: it does not come back over the tab', async () => {
+    const view = mountScreen(React.createElement(React.Fragment, null, React.createElement(AppFrames), React.createElement(BottomNavBar, { pathname: '/device/12', insetBottom: 0 })), { pathname: '/device/12' })
+    await layer(view)
+    act(() => store().beginViewerVisit('media'))
+    const page = renderHook(() => useViewerVisitPage())
+    act(() => void fireEvent.click(view.getAllByText('Wall')[0] ?? view.container))
+    page.unmount()
+    expect(store().active.appId).toBeNull()
+    expect(view.queryByTestId('app-host-plugin')).toBeNull()
+    expect(routerCalls().at(-1)).toMatchObject({ kind: 'dismissTo', target: '/wall' })
+  })
+})
+
+describe('over the real stack', () => {
+  const nav = createNavigationContainerRef<ParamListBase>()
+  function Stack({ children }: { readonly children: React.ReactNode }): React.ReactElement {
+    const { state, descriptors, NavigationContent } = useNavigationBuilder(StackRouter, { children })
+    return React.createElement(NavigationContent, null, ...state.routes.map((route) => React.createElement(React.Fragment, { key: route.key }, descriptors[route.key]?.render())))
+  }
+  const Tabs = (): null => null
+  const Camera = ({ route }: { readonly route: { readonly params?: object } }): React.ReactElement => {
+    setTestSearchParams(Object.fromEntries(Object.entries(route.params ?? {}).map(([k, v]) => [k, String(v)])))
+    return React.createElement(CameraDetailRoute)
+  }
+  const { Navigator, Screen } = createNavigatorFactory(Stack)()
+
+  it('another camera REPLACES the page and the app stays aside; Back shows the app', async () => {
+    const view = mountScreen(
+      React.createElement(React.Fragment, null,
+        React.createElement(BaseNavigationContainer, { ref: nav, children: React.createElement(Navigator, null, React.createElement(Screen, { name: 'tabs', component: Tabs }), React.createElement(Screen, { name: 'camera', component: Camera })) }),
+        React.createElement(AppFrames)),
+      { pathname: '/cameras' },
+    )
+    expect(isDrawn(await layer(view))).toBe(true)
+    act(() => {
+      store().beginViewerVisit('media')
+      nav.dispatch(StackActions.push('camera', { id: '7' }))
+    })
+    expect(view.getByTestId('camera-screen').textContent).toBe('7')
+    expect(isDrawn(await layer(view))).toBe(false)
+
+    const shownWhile: boolean[] = []
+    const stop = useAppStore.subscribe(() => shownWhile.push(store().viewerVisit === null))
+    act(() => nav.dispatch(StackActions.replace('camera', { id: '8' })))
+    stop()
+    expect(view.getByTestId('camera-screen').textContent).toBe('8')
+    expect(isDrawn(await layer(view))).toBe(false)
+    expect(shownWhile).not.toContain(true)
+    expect(tally).toEqual({ mounts: 1, unmounts: 0 })
+
+    act(() => nav.dispatch(StackActions.pop()))
+    expect(view.queryByTestId('camera-screen')).toBeNull()
+    expect(isDrawn(await layer(view))).toBe(true)
+    expect(tally).toEqual({ mounts: 1, unmounts: 0 })
+  })
+
+  it('the route says whether its instant was asked for or carried from another camera', () => {
+    for (const [params, carried] of [[{ id: '7', at: '1763000000000' }, 'false'], [{ id: '7', at: '1763000000000', carried: '1' }, 'true']] as const) {
+      const view = mountScreen(React.createElement(CameraDetailRoute), { pathname: '/camera/7', params })
+      expect(view.getByTestId('camera-screen').getAttribute('data-carried')).toBe(carried)
+      cleanup()
+    }
   })
 })

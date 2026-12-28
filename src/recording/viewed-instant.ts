@@ -66,3 +66,11 @@ export function viewedInstant(activeEpoch: number | null): ViewedInstant {
 export function atParam(instant: ViewedInstant): string {
   return instant.kind === 'at' ? `?at=${Math.round(instant.atMs)}` : ''
 }
+
+/**
+ * {@link atParam} for a camera that takes the place of another. It says the instant was CARRIED: with no recording there the
+ * page draws the gap at that instant, where a moment somebody asked for goes live instead (`entry-seek.ts`).
+ */
+export function carriedAtParam(instant: ViewedInstant): string {
+  return instant.kind === 'at' ? `${atParam(instant)}&carried=1` : ''
+}

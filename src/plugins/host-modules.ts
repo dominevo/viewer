@@ -15,6 +15,7 @@ import * as ReactNavigation from '@react-navigation/native'
 import * as NativeStack from '@react-navigation/native-stack'
 
 import { log } from '../lib/logger.js'
+import { withGatedBack, type AnswersBack } from './gated-back.js'
 import { createHostRequire, type HostRequire, type LazyHostModules } from './host-registry.js'
 import * as ViewerKit from './viewer-kit.js'
 import { MarkingVideo } from './marking-video.js'
@@ -34,8 +35,14 @@ const LAZY: LazyHostModules = {
 
 let shared: HostRequire | null = null
 
-/** The `require` handed to every bundle. */
-export function hostRequire(): HostRequire {
+/** The `require` handed to a bundle; `answersBack` says whether the frame it runs in is the one on screen. */
+export function hostRequire(answersBack: AnswersBack): HostRequire {
+  const modules = sharedRequire()
+  const reactNative = withGatedBack(ReactNative, answersBack)
+  return (id) => (id === 'react-native' ? reactNative : modules(id))
+}
+
+function sharedRequire(): HostRequire {
   if (shared === null) {
     shared = createHostRequire({
       react: React,

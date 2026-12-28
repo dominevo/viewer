@@ -18,7 +18,7 @@ import { useTheme } from '../theme/theme-provider.js'
 import { findApp, hubAnswer, isWebApp } from './app-catalog.js'
 import { useAppStore } from './app-store.js'
 import { useFrameShown } from './use-frame-shown.js'
-import { useViewerVisited } from './use-viewer-visit.js'
+import { useViewerVisited, useViewerVisitEnd } from './use-viewer-visit.js'
 import { EmbeddedApp } from './EmbeddedApp.js'
 import { useKeptFrame } from './use-kept-frame.js'
 
@@ -40,6 +40,7 @@ export function AppFrames(): React.JSX.Element {
   const focused = useFrameShown()
   // A page of the Viewer the app opened: a screen below this layer, so the frame steps aside, still mounted (planning#1691).
   const visited = useViewerVisited()
+  useViewerVisitEnd()
   const info = activeId === null ? null : findApp(catalog, activeId)
   const plugin = info !== null && info.app.entry.kind === 'rn-plugin' ? { ...info, app: { ...info.app, entry: info.app.entry } } : null
   // One plugin frame an app asked to keep stays mounted, hidden, behind the app on screen (`use-kept-frame.ts`).

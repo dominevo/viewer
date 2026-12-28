@@ -22,6 +22,7 @@ vi.mock('react-native-video', () => ({
 vi.mock('../remembering-navigation.js', () => ({ useClosedWhenRestored: () => false }))
 
 import { audioOwners } from '../../live/audio-owners.js'
+import { KitFrameContext } from '../kit-frame.js'
 import { MarkingVideo } from '../marking-video.js'
 
 const video = (): VideoProps => seen.current as VideoProps
@@ -101,5 +102,30 @@ describe('MarkingVideo audio claim', () => {
     mount({ source: { uri: 'a.mp4' }, repeat: true })
     act(() => video().onEnd?.())
     expect(audioOwners.isBusy()).toBe(true)
+  })
+})
+
+describe('a video of a frame that is hidden', () => {
+  const at = (visible: boolean, props: React.ComponentProps<typeof MarkingVideo>): React.ReactElement =>
+    React.createElement(KitFrameContext.Provider, { value: { appId: 'media', visible } }, React.createElement(MarkingVideo, props))
+  const paused = (): unknown => Reflect.get(Object(seen.current), 'paused')
+
+  it('is paused and gives the audio back; with the frame it plays on, unless the app had paused it', () => {
+    const view = render(at(true, { source: { uri: 'a.mp4' } }))
+    expect(paused()).toBe(false)
+    view.rerender(at(false, { source: { uri: 'a.mp4' } }))
+    expect(paused()).toBe(true)
+    expect(audioOwners.isBusy()).toBe(false)
+    view.rerender(at(true, { source: { uri: 'a.mp4' } }))
+    expect(paused()).toBe(false)
+    expect(audioOwners.held()).toEqual(['video'])
+    view.rerender(at(true, { source: { uri: 'a.mp4' }, paused: true }))
+    expect(paused()).toBe(true)
+  })
+
+  it('goes on when the app declared it plays out of sight', () => {
+    render(at(false, { source: { uri: 'a.mp3' }, playInBackground: true }))
+    expect(paused()).toBe(false)
+    expect(audioOwners.held()).toEqual(['video'])
   })
 })

@@ -119,7 +119,27 @@ describe('Back returns to the app', () => {
     result.current(12)
     expect(useAppStore.getState().viewerVisit).toBeNull()
     result.current(7)
-    expect(useAppStore.getState().viewerVisit).toEqual({ appId: 'media', owner: null })
+    expect(useAppStore.getState().viewerVisit).toEqual({ appId: 'media', pages: [], opened: false })
     expect(useAppStore.getState().active.appId).toBe('media')
+  })
+})
+
+describe('an app that is not the one on screen', () => {
+  it('moves nothing, not even with a function of when it was, and does not say the device is missing', async () => {
+    const shown = { visible: true }
+    const framed = ({ children }: { readonly children: React.ReactNode }): React.ReactElement =>
+      React.createElement(QueryClientProvider, { client }, React.createElement(KitFrameContext.Provider, { value: { appId: 'media', visible: shown.visible } }, children))
+    const { result, rerender } = renderHook(() => useKitOpenDevice(), { wrapper: framed })
+    await answered()
+    await waitFor(() => expect(result.current(99)).toBe('unavailable'))
+    const kept = result.current
+    shown.visible = false
+    rerender()
+    for (const openDevice of [kept, result.current]) {
+      expect(openDevice(7)).toBe('pending')
+      expect(openDevice(12)).toBe('pending')
+    }
+    expect(pushed()).toEqual([])
+    expect(useAppStore.getState().viewerVisit).toBeNull()
   })
 })

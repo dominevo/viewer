@@ -229,7 +229,7 @@ import type { ZoneShape } from '../components/camera/theater/zone-filter.js'
 import { computeWideDetailSizes } from './camera-detail/wide-detail-sizes.js'
 import { BelowStreamArea } from './camera-detail/BelowStreamArea.js'
 import { resolveReelInstant } from '../live/ondemand-player.js'
-import { atParam, viewedInstant } from '../recording/viewed-instant.js'
+import { carriedAtParam, viewedInstant } from '../recording/viewed-instant.js'
 import { focusOnDemandCamera, openOnDemandPlayer } from '../store/ondemand-player-store.js'
 import { WorkspaceStage } from './camera-detail/WorkspaceStage.js'
 import { gateLiveHighlight, WALL_DEFAULT_QUALITY, type WorkspaceWallPrimary } from './camera-detail/workspace-wall-options.js'
@@ -318,6 +318,8 @@ interface CameraDetailScreenProps {
   /** Open the camera ALREADY seeked to this recorded moment (epoch ms) — set
    *  by the `?at=` route param carried by "go to this moment" navigations. */
   readonly initialSeekMs?: number
+  /** `initialSeekMs` came along from another camera: no recording there is drawn as the gap it is, never answered with live. */
+  readonly seekIsCarried?: boolean
 }
 
 /**
@@ -423,7 +425,7 @@ const EMPTY_FRAME_CLIPS: readonly Clip[] = []
 /** No safe-area padding for the page's stacks (the picture is not full-bleed). */
 const NO_EMBED_INSETS = { top: 0, left: 0, right: 0, bottom: 0 } as const
 
-export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScreenProps) {
+export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = false }: CameraDetailScreenProps) {
   const { t } = useTranslation()
   const confirm = useConfirm()
   const notice = useNotice()
@@ -726,7 +728,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const pendingInitialSeek = useRef<number | null>(initialSeekMs ?? null)
   const [embedInitialSeek, setEmbedInitialSeek] = useState<number | undefined>(initialSeekMs)
   /** The moment the page was opened at, until the player shows it or says there is nothing there (`entry-seek.ts`). */
-  const entryAtRef = useRef<EntrySeek | null>(initialSeekMs === undefined ? null : { deviceId, atMs: initialSeekMs })
+  const entryAtRef = useRef<EntrySeek | null>(initialSeekMs === undefined || seekIsCarried ? null : { deviceId, atMs: initialSeekMs })
   /**
    * The clip a freshly mounted player must open on, instead of live.
    *
@@ -1297,6 +1299,30 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     },
     [playback],
   )
+  // The question about a moment that could not be shown leaves with the camera it is about.
+  const entryQuestionRef = useRef<AbortController | null>(null)
+  useEffect(() => () => entryQuestionRef.current?.abort(), [deviceId])
+  const offerEntryAgain = useCallback(
+    async (entry: EntrySeek): Promise<void> => {
+      const question = new AbortController()
+      entryQuestionRef.current = question
+      const again = await confirm({
+        title: t('v2.theater.entryUnavailable'),
+        // A held camera is not dialled: it stays on its poster until somebody presses play.
+        message: t(liveHeldRef.current ? 'v2.theater.entryUnavailableHeld' : 'v2.theater.entryUnavailableLive'),
+        confirmLabel: t('v2.theater.entryUnavailableRetry'),
+        cancelLabel: t('v2.common.ok'),
+        signal: question.signal,
+      })
+      if (!again) return
+      // As the page was opened: a new player that carries the moment, judged as an entry again.
+      entryAtRef.current = entry
+      pendingInitialSeek.current = entry.atMs
+      setEmbedInitialSeek(entry.atMs)
+      setLiveReloadKey((k) => k + 1)
+    },
+    [confirm, t],
+  )
   // The recorded tier the embed is really on — drawn as a small badge by the
   // play control, never a message: the operator asked for High, the hub had
   // Mid here, the bar says so and nothing else moves.
@@ -1375,11 +1401,10 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
         const step = entrySeekStep({ entryMs: entry.atMs, embed, activeEpochMs: activeEpochRef.current })
         if (step !== 'waiting') entryAtRef.current = null
         if (step === 'empty') {
-          log.info('playback', 'no recording at the moment the page was opened at: live instead', { tags: { deviceId }, entryMs: entry.atMs })
+          log.info('playback', 'nothing to play at the moment the page was opened at: live instead', { tags: { deviceId }, entryMs: entry.atMs })
           embedFailedRef.current = false
           playback.goLive()
-          // A held camera is not dialled: it stays on its poster until somebody presses play.
-          notice({ title: t('v2.theater.noRecordingAtEntry'), message: t(liveHeldRef.current ? 'v2.theater.noRecordingAtEntryHeld' : 'v2.theater.noRecordingAtEntryLive') })
+          void offerEntryAgain(entry)
           return
         }
       }
@@ -1404,7 +1429,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
       // the RN-bridge seek, as this handler always did).
       settleInitialSeek(resolveInitialSeekAction(embed))
     },
-    [playback, settleInitialSeek, reportClipPlayerState, deviceId, recPaused, notice, t],
+    [playback, settleInitialSeek, reportClipPlayerState, deviceId, recPaused, offerEntryAgain],
   )
 
   const [muted, setMuted] = useState(true)
@@ -1612,7 +1637,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
         from: deviceId,
         carrying: instant.kind === 'at' ? instant.atMs : 'live',
       })
-      router.replace(`/camera/${id}${atParam(instant)}`)
+      router.replace(`/camera/${id}${carriedAtParam(instant)}`)
     },
     [router, deviceId, playback.state],
   )

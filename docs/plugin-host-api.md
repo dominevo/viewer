@@ -1008,9 +1008,14 @@ const result = openDevice?.(device.id, { atMs: event.startedAt })
 | Answer | Meaning | The app |
 | --- | --- | --- |
 | `opened` | the page is opening | nothing to do |
-| `pending` | the device list has not answered yet, or could not be read | says so, or lets the person press again; it is not "missing" |
+| `pending` | not now: the device list has not answered yet or could not be read, or the app is not the one on screen (nothing opens then) | says so, or lets the person press again; it is not "missing" |
 | `unavailable` | the list answered and this person has no such device, or the id is not a positive whole number | says the device is not available |
 
-- **Back returns to the app as it was.** While a camera page is up the app stays mounted, with its state and place, but it is hidden and its `visible` is false: stop polling and playback as for any hidden app.
-- **`atMs`** (epoch ms, not seconds) opens a camera at that recorded moment. It is ignored for any other device, and when it is not a finite number above zero. With no recording there the camera page opens live and says so: the app does not have to check first.
+- **Back returns to the app as it was**, also after the person switched to another camera there. While a camera page is up the app stays mounted, with its state and place, but it is hidden and `useKitFrameActive()` answers `false`: stop polling and streams as for any hidden app. A tab of the Viewer chosen from there leaves the app.
+- **`atMs`** (epoch ms, not seconds) opens a camera at that recorded moment. It is ignored for any other device, and when it is not a finite number above zero. When the recording of that moment is not available the camera page opens live, says so and offers to try again: the app does not have to check first.
 - The list is the one of the signed-in person and is read only while a component that uses the hook is mounted. Call it in the screen that has the button, not at the root of the app.
+
+**A hidden frame, in every app** (kept, aside for a camera page, or under a page of the shell), whatever `hostApi` it declares:
+
+- it does not receive Android's Back: neither the `NavigationContainer` nor a `BackHandler` listener of the app is asked;
+- a `Video` of `react-native-video` is paused, and plays on when the frame is back. A `Video` with `playInBackground` goes on: set it only for sound that is meant to continue out of sight. Sound from anything else (a WebView, a web `<audio>`) is the app's to stop, with `useKitFrameActive()`.

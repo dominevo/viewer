@@ -8,7 +8,7 @@
  * edge — the overlay did, and did not start until pause → play.
  */
 import { describe, it, expect } from 'vitest'
-import { atParam, viewedInstant } from '../viewed-instant.js'
+import { atParam, carriedAtParam, viewedInstant } from '../viewed-instant.js'
 import { onDemandSeedSeekMs, resolveReelInstant } from '../../live/ondemand-player.js'
 
 const NOW = 1_700_000_000_000
@@ -52,6 +52,13 @@ describe('the SWAP carries the playhead', () => {
 
   it('carries an epoch of zero rather than dropping it', () => {
     expect(atParam(viewedInstant(0))).toBe('?at=0')
+  })
+})
+
+describe('the SWAP says its instant was carried', () => {
+  it('beside the instant, and nothing at all when live', () => {
+    expect(carriedAtParam(viewedInstant(T))).toBe(`?at=${T}&carried=1`)
+    expect(carriedAtParam(viewedInstant(null))).toBe('')
   })
 })
 

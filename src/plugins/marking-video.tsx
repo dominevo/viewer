@@ -4,11 +4,14 @@
  * back to the app never restarts playback, and no plugin has to say so. A video in a screen that came back by itself is
  * not rendered at all: the app goes to the screen below it. It also holds the app's audio
  * claim while the video is audible (playing, not muted), so the speech engine never talks over it.
+ * While the frame is hidden it is paused, and plays on when the frame is back, unless the app declared it goes on out of
+ * sight (`playInBackground`, the player's own word for it).
  */
 import React, { forwardRef } from 'react'
 import Video, { type ReactVideoProps, type VideoRef } from 'react-native-video'
 
 import { useVideoAudioClaim } from '../live/use-video-audio-claim.js'
+import { useFrameVisible } from './kit-frame.js'
 import { useClosedWhenRestored } from './remembering-navigation.js'
 
 /** Identity of what is loaded, so an ended or failed source does not stay "over" once another one is loaded. */
@@ -19,9 +22,11 @@ function sourceKey(source: ReactVideoProps['source']): string {
 
 export const MarkingVideo = forwardRef<VideoRef, ReactVideoProps>(function MarkingVideo(props, ref) {
   const closed = useClosedWhenRestored()
-  const { paused, muted, volume, repeat, source, onEnd, onError, onPlaybackStateChanged } = props
+  const visible = useFrameVisible()
+  const paused = props.paused === true || (!visible && props.playInBackground !== true)
+  const { muted, volume, repeat, source, onEnd, onError, onPlaybackStateChanged } = props
   const claim = useVideoAudioClaim({
-    enabled: !closed && paused !== true && muted !== true && volume !== 0,
+    enabled: !closed && !paused && muted !== true && volume !== 0,
     sourceKey: sourceKey(source),
     looping: repeat === true,
   })
@@ -29,6 +34,7 @@ export const MarkingVideo = forwardRef<VideoRef, ReactVideoProps>(function Marki
   return (
     <Video
       {...props}
+      paused={paused}
       ref={ref}
       onPlaybackStateChanged={(e) => {
         claim.onPlaybackStateChanged(e)

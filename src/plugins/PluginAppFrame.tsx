@@ -7,7 +7,7 @@
  * its own navigation tree. On a phone an app that is open is never replaced: a newer build waits for the next start
  * (`held-builds.ts`). A bundle that fails never takes the app down: every outcome has a screen here.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Platform, StyleSheet, View } from 'react-native'
 import { NavigationIndependentTree } from '@react-navigation/native'
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -128,6 +128,10 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
   const reachRef = useRef<FrameReach>({ serverUrl, token, connected })
   const controllerRef = useRef(controller)
   const startedWith = useRef<FrameReach | null>(null)
+  const shownRef = useRef(visible)
+  useLayoutEffect(() => {
+    shownRef.current = visible
+  }, [visible])
   // The next load is the frame's own new attempt, not one a person asked for.
   const recovering = useRef(false)
   useEffect(() => {
@@ -166,7 +170,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
       fetchText: (uri, headers, signal, watch, build) => fetchPluginText(uri, build, headers, fetch, signal, watch),
       again,
       cache: pluginCache(),
-      require: hostRequire(),
+      require: hostRequire(() => shownRef.current),
       confirm: (ref, source) =>
         verifyBuild(ref, source, {
           digest: sha256Hex,
