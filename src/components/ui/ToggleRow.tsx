@@ -1,5 +1,5 @@
 import React from 'react'
-import { Platform, Switch, Text, View } from 'react-native'
+import { Platform, Pressable, Switch, Text, View } from 'react-native'
 import { type LucideIcon } from '../../lib/icons.js'
 import { hapticAction, hapticTap } from '../../lib/haptics.js'
 import { useTheme } from '../../theme/theme-provider.js'
@@ -46,6 +46,13 @@ interface ToggleRowProps {
    * For a toggle inside an anchored menu (`DisplayMenu`, every Library eye).
    */
   readonly compact?: boolean
+  /**
+   * The row also OPENS something: everything but the switch is a button that does it, and the switch
+   * stays a control of its own (never one inside the other). Works while the switch is disabled.
+   */
+  readonly onPress?: () => void
+  /** Test id of the part that opens (only with `onPress`). */
+  readonly testID?: string
 }
 
 /** The label wraps to at most this many lines, then ellipsizes: a long
@@ -71,6 +78,8 @@ export function ToggleRow({
   accessory,
   opacity,
   compact = false,
+  onPress,
+  testID,
 }: ToggleRowProps) {
   const { colors } = useTheme()
   const labelColor = disabled ? colors.foregroundDisabled : colors.foreground
@@ -86,19 +95,10 @@ export function ToggleRow({
     if (haptic === 'action') hapticAction()
     else hapticTap()
   }
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: SPACING.lg,
-        paddingHorizontal: compact ? SPACING.lg : SPACING.xl,
-        paddingVertical: compact ? SPACING.sm : SPACING.lg,
-        borderBottomWidth: last ? 0 : 1,
-        borderBottomColor: colors.borderSubtle,
-        opacity: opacity ?? (disabled ? 0.6 : 1),
-      }}
-    >
+  const paddingHorizontal = compact ? SPACING.lg : SPACING.xl
+  const paddingVertical = compact ? SPACING.sm : SPACING.lg
+  const text = (
+    <>
       {Icon ? <Icon size={18} color={disabled ? colors.foregroundDisabled : colors.foregroundMuted} /> : null}
       <View style={{ flex: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
         <Text
@@ -119,6 +119,44 @@ export function ToggleRow({
         ) : null}
         {detail}
       </View>
+    </>
+  )
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: SPACING.lg,
+        paddingRight: paddingHorizontal,
+        ...(onPress === undefined ? { paddingLeft: paddingHorizontal, paddingVertical } : {}),
+        borderBottomWidth: last ? 0 : 1,
+        borderBottomColor: colors.borderSubtle,
+        opacity: opacity ?? (disabled ? 0.6 : 1),
+      }}
+    >
+      {onPress === undefined ? (
+        text
+      ) : (
+        <Pressable
+          testID={testID}
+          accessibilityRole="button"
+          onPress={onPress}
+          android_ripple={{ color: colors.surfaceHover }}
+          style={({ pressed }) => ({
+            flex: 1,
+            minWidth: 0,
+            alignSelf: 'stretch',
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: SPACING.lg,
+            paddingLeft: paddingHorizontal,
+            paddingVertical,
+            backgroundColor: pressed ? colors.surfaceHover : 'transparent',
+          })}
+        >
+          {text}
+        </Pressable>
+      )}
       {accessory}
       <Switch
         testID={switchTestID}
