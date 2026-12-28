@@ -47,6 +47,7 @@ import type { AiLogSink } from './kit-ai-log.js'
 import { createAiShell, type AiShell, type AiShellApp } from './kit-ai-shell.js'
 import type { AiAvailability, AiDone, AiFailure, AiRun, KitAi } from './kit-ai-types.js'
 import { useKitFrameActive } from './kit-frame.js'
+import { useFrameShown } from './kit-viewer-page.js'
 
 /** The scope the assistant's lines are written under; shipped with debug mode off (`lib/logger.ts`). */
 export const AI_LOG_SCOPE = 'ai'
@@ -98,11 +99,12 @@ export function kitAiShell(): AiShell<KitAiSchema> {
   return owner
 }
 
-export function openAssistantSettings(): void {
+/** A page of the shell's own stack, drawn over a framed app: nothing has to step aside. An app that is hidden opens nothing. */
+function openAssistantSettings(shown: boolean): void {
   const offered = assistantPageOffered()
   // i18n-ok: a diagnostic log line, never shown to a person
-  aiLog('ai-shell event=open-settings', { event: 'open-settings', offered })
-  if (offered) router.push(pageHref({ kind: 'app', id: 'assistant' }))
+  aiLog('ai-shell event=open-settings', { event: 'open-settings', offered, shown })
+  if (offered && shown) router.push(pageHref({ kind: 'app', id: 'assistant' }))
 }
 
 /** What the tree knows of the hub connection, as `aiHubLinkOf` reads it. */
@@ -194,6 +196,7 @@ function createKitAiFrame(shell: AiShell<KitAiSchema>): KitAiFrame {
 export function useKitAi(): KitAi<KitAiSchema> {
   const shell = kitAiShell()
   const active = useKitFrameActive()
+  const shownRef = useFrameShown()
   const [frame] = useState(() => createKitAiFrame(shell))
   useKitAiPerson(shell)
   useEffect(() => frame.mount(), [frame])
@@ -212,8 +215,8 @@ export function useKitAi(): KitAi<KitAiSchema> {
       stream: frame.stream,
       translate: frame.translate,
       chat: frame.chat,
-      openSettings: openAssistantSettings,
+      openSettings: () => openAssistantSettings(shownRef.current),
     }),
-    [frame, revision],
+    [frame, revision, shownRef],
   )
 }

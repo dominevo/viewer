@@ -1,4 +1,4 @@
-/** The answers behind the pages of a workload, a gateway, a container and an energy system, as far as the pages read them. */
+/** The answers behind the pages of a workload, a gateway, a container, an energy system and a vehicle, as far as the pages read them. */
 import { z } from 'zod'
 
 const reading = z.number().nullable().default(null)
@@ -80,6 +80,9 @@ export const EnergyNowSchema = z.object({
   lastFetchedAt: z.number(),
 })
 export type EnergyNow = z.infer<typeof EnergyNowSchema>
+
+/** `null` = the car does not report it, which is never "off" or "closed". */
+export const VehicleSchema = z.object({ range: reading, engineOn: flag, trunkOpen: flag, hoodOpen: flag, auxBatteryLevel: reading, reportedAt: reading })
 
 export const LinkedPumpSchema = z.object({
   /** `null` = the system is linked to none, and its own branch stands. */

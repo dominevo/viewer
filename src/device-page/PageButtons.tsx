@@ -11,7 +11,8 @@ import { CatalogIcon } from '../components/CatalogIcon.js'
 import { useTimedRunController } from '../components/camera/accessory-controls/TimedRunControl.js'
 import { ActionSheet } from '../components/ui/ActionSheet.js'
 import { Button } from '../components/ui/Button.js'
-import { formatRemaining } from '../data/timed-run.js'
+import { formatRemaining, remainingSeconds } from '../data/timed-run.js'
+import { useNow } from '../data/use-timed-run.js'
 import { tilePaint } from '../device-levels/row-paint.js'
 import type { DeviceTone } from '../hero/device-tone.js'
 import { heroText, type HeroLocale } from '../hero/hero-view.js'
@@ -37,15 +38,17 @@ function useTonePaint(tone: DeviceTone): { readonly fill: string; readonly ink: 
   return { fill: paint.background, ink: paint.foreground }
 }
 
-export function PowerButtons({ power, timerDeviceId, locale, commands, tone, offline }: SharedProps & {
+export function PowerButtons({ power, timerDeviceId, timerUntil, locale, commands, tone, offline }: SharedProps & {
   readonly power: PowerButton | null
   /** The device whose timed run is offered beside the power; `null` = none. */
   readonly timerDeviceId: number | null
+  /** When a run ends that this person may not touch; `null` = none. */
+  readonly timerUntil: number | null
 }): React.JSX.Element | null {
   const { t } = useTranslation()
   const paint = useTonePaint(tone)
   const [choosing, setChoosing] = useState(false)
-  if (power === null && timerDeviceId === null) return null
+  if (power === null && timerDeviceId === null) return timerUntil === null ? null : <TimeLeft until={timerUntil} />
   const button = (action: HeroAction, lit: boolean): React.JSX.Element => (
     <Button
       key={action.id}
@@ -68,6 +71,7 @@ export function PowerButtons({ power, timerDeviceId, locale, commands, tone, off
         {shown.map((action) => button(action, power?.solid === true))}
         {timerDeviceId === null ? null : <TimerButton deviceId={timerDeviceId} online={!offline} commands={commands} ownLine={shown.length > 1} />}
       </View>
+      {timerUntil === null ? null : <TimeLeft until={timerUntil} />}
       {power === null || power.starts.length === 0 ? null : (
         <ActionSheet
           visible={choosing}
@@ -85,7 +89,23 @@ export function PowerButtons({ power, timerDeviceId, locale, commands, tone, off
   )
 }
 
-/** The device's one-tap timed run; while it runs, the time left with stop and start-again. */
+/** The time left of a run, for a person who may only look. */
+function TimeLeft({ until }: { readonly until: number }): React.JSX.Element | null {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  const left = remainingSeconds(until, useNow(true))
+  if (left === null || left <= 0) return null
+  return (
+    <Text style={[styles.left, TABULAR, { color: colors.foreground }]} testID="device-page-timer-left">
+      {t('v2.devicePage.timerLeft', { time: formatRemaining(left) })}
+    </Text>
+  )
+}
+
+/**
+ * The device's one-tap timed run; while it runs, the time left with stop and start-again. Its length is not edited here:
+ * that is the operator's decision, not an omission (planning#1422).
+ */
 function TimerButton({ deviceId, online, commands, ownLine }: {
   readonly deviceId: number
   readonly online: boolean

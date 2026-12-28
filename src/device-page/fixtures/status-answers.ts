@@ -85,3 +85,10 @@ export const linkedPump = { deviceId: 9333, status: { power: { thermalW: 3760, e
 
 export const weatherStatus = (now: number) => ({ condition: 'partlycloudy', temperature: 17.6, humidity: 58, pressure: 1016, windSpeed: 4.2, windBearing: 300, lastFetchedAt: now - 300_000 })
 export const notifierStatus = (now: number) => ({ lastSentAt: now - 2 * 3_600_000, lastError: null, queueDepth: 0, supports: {} })
+
+const DOORS = { frontLeft: false, frontRight: false, rearLeft: false, rearRight: false }
+/** A car that does not say whether its bonnet is open. */
+export const vehicleStatus = (now: number) => ({
+  odometer: 42_150_000, range: 318_000, engineOn: false, doors: DOORS, windows: DOORS, trunkOpen: true, hoodOpen: null, sunroofOpen: null, tyreWarnings: DOORS,
+  auxBatteryLevel: 81, auxBatteryVoltage: 12.6, reportedAt: now - 25 * 60_000, lastChangedAt: now - 25 * 60_000,
+})

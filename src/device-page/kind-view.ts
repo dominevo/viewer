@@ -22,6 +22,7 @@ import { feederView, fountainView } from './pet-view.js'
 import { STATION_CAP, STATION_GROUPS, STATION_LEAD, stationValue } from './station-view.js'
 import { STATION_READINGS } from './station-readings.generated.js'
 import { updateView } from './update-view.js'
+import { vehicleView } from './vehicle-view.js'
 import { weatherView } from './weather-view.js'
 import { workloadView } from './workload-view.js'
 import { get, isNumber } from './page-parts.js'
@@ -144,6 +145,8 @@ function partOf(cap: string, model: HeroModel, answer: StatusAnswer, context: Ki
       return weatherView(status, model, context)
     case 'notifier':
       return notifierView(status, answer, context)
+    case 'vehicle':
+      return vehicleView(status, context)
     case 'gateway':
       return gatewayView(answer, context)
     case 'container':
@@ -154,7 +157,7 @@ function partOf(cap: string, model: HeroModel, answer: StatusAnswer, context: Ki
 }
 
 /** Of these the hub's summary repeats nothing: whatever it carries besides stays on the page. */
-const KEEPS_FACTS: ReadonlySet<string> = new Set(['workload', 'energy-system', 'gateway', 'container', 'notifier'])
+const KEEPS_FACTS: ReadonlySet<string> = new Set(['workload', 'energy-system', 'gateway', 'container', 'notifier', 'vehicle'])
 const KEEPS_ROWS: ReadonlySet<string> = new Set([...KEEPS_FACTS, 'weather'])
 /** What the hub's model draws a device with when it has no icon for its kind. */
 const NO_ICON = 'power'

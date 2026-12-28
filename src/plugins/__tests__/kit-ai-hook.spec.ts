@@ -287,6 +287,21 @@ describe('openSettings', () => {
     expect(ctl.pushed).toEqual([])
   })
 
+  it('opens the page for the app on screen, and nothing for one that is hidden', async () => {
+    signIn()
+    let visible = true
+    const view = renderHook(() => useKitAi(), { wrapper: frame(() => visible) })
+    const kept = view.result.current.openSettings
+    kept()
+    expect(ctl.pushed).toHaveLength(1)
+    visible = false
+    view.rerender()
+    // A hidden app may still hold the function of an earlier render.
+    kept()
+    view.result.current.openSettings()
+    expect(ctl.pushed).toHaveLength(1)
+  })
+
   it('is offered only once the page is listed', () => {
     expect(assistantPageOffered('ios', false)).toBe(false)
     expect(assistantPageOffered('web', false)).toBe(false)

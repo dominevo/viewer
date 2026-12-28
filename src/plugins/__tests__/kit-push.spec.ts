@@ -45,6 +45,9 @@ const { useKitSendTestCall } = await import('../kit-test-call.js')
 const { useKitPushStatus, useKitSendTestPush, _resetKitPushRefresh } = await import('../kit-push.js')
 const { useNotificationsStore } = await import('../../notifications/notifications-store.js')
 const { useRegistrationStatus, syncPushRegistration } = await import('../../notifications/registration/runtime.js')
+const { useAppStore } = await import('../../apps/app-store.js')
+const { KitFrameContext } = await import('../kit-frame.js')
+const { resetRouterStub, routerCalls } = await import('../../testing/native-stubs/expo-router.js')
 
 const withQueries = ({ children }: { readonly children: React.ReactNode }): React.JSX.Element =>
   React.createElement(QueryClientProvider, { client: new QueryClient() }, children)
@@ -229,5 +232,34 @@ describe('the foreground refresh', () => {
     expect(warn).toHaveBeenCalledWith('push', 'refresh boom')
     expect(unhandled).not.toHaveBeenCalled()
     warn.mockRestore()
+  })
+})
+
+describe('requestPermission, from an app drawn over the Viewer', () => {
+  let visible = true
+  const inFrame = ({ children }: { readonly children: React.ReactNode }): React.JSX.Element => withQueries({ children: React.createElement(KitFrameContext.Provider, { value: { appId: 'notifications', visible } }, children) })
+  beforeEach(() => {
+    visible = true
+    resetRouterStub()
+    useAppStore.setState({ active: { appId: 'notifications' }, viewerVisit: null })
+    useNotificationsStore.setState({ permission: 'undetermined', enabled: false, loaded: true })
+  })
+
+  it('the app steps aside for the permission screen', () => {
+    const { result } = renderHook(() => useKitPushStatus(), { wrapper: inFrame })
+    act(() => result.current.requestPermission())
+    expect(routerCalls().map((c) => [c.kind, c.target])).toEqual([['push', '/notifications-permission']])
+    expect(useAppStore.getState().viewerVisit?.appId).toBe('notifications')
+  })
+
+  it('an app that is not on screen opens nothing, also with a function it kept from when it was', () => {
+    const { result, rerender } = renderHook(() => useKitPushStatus(), { wrapper: inFrame })
+    const kept = result.current.requestPermission
+    visible = false
+    rerender()
+    act(() => kept())
+    act(() => result.current.requestPermission())
+    expect(routerCalls()).toEqual([])
+    expect(useAppStore.getState().viewerVisit).toBeNull()
   })
 })

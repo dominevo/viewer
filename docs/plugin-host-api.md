@@ -373,7 +373,8 @@ useKitPushStatus():     { state: 'unsupported' | 'unknown' | 'not-asked' | 'deni
    // push on THIS phone, from the viewer's own registration runtime (the Settings "Receive notifications" row reads the same facts).
    // 'unknown' = the phone's permission has not been read yet: show nothing, never "not asked". 'registering' also covers a phone that
    // never synced with this hub. detail is localized; deviceName is this phone's name on the hub once registered. requestPermission opens the viewer's
-   // pre-permission screen (not asked, blocked) or retries the registration (registering, error); it does nothing otherwise.
+   // pre-permission screen (not asked, blocked) or retries the registration (registering, error); it does nothing otherwise. The app steps
+   // aside while the screen is up; an app that is not on screen does not open it.
 useKitSendTestPush():   { available: boolean; send: (input: { media: ('image' | 'gif' | 'video' | 'live')[]; cameraId: number | null })
                           => Promise<{ ok: true } | { ok: false; error: string }> }
    // a test notification to THIS phone, the Settings panel's choices: any of the four media kinds (empty = the plain push) and the camera
@@ -698,7 +699,7 @@ SheetIconButton(props: { icon: string, label, onPress, tone?, disabled?, testID?
 
 **`useKitHubStorage(namespace): KitStorage`**: like `useKitStorage`, but keyed by the hub only, so one copy is shared by every person who opens the app on this device. `ready` is false until a hub is known. Switching hub gives the app another store (the previous hub's entries are never read or written). Reads, writes and removes of one key run one after another, so a write or remove that lands during the first read wins. The namespace `calendar`, key `prefs` ADOPTS the hub's copy the built-in Calendar kept before it became an app: the first read, when the new key is empty, copies that value into the new key and records that it did; after that the old key is never consulted, so `removeItem` stays removed (even if the app is killed right after). The old key is copied, not moved or deleted, because the built-in Calendar still reads and writes it: from the adoption on the two copies diverge.
 
-**`useKitOpenHostScreen(): (screen: string) => boolean`**: opens a screen the viewer owns, by name. Known: `personal-device-setup`. Returns `false` and does nothing for any other name.
+**`useKitOpenHostScreen(): (screen: string) => boolean`**: opens a screen the viewer owns, by name. Known: `personal-device-setup`. Returns `false` and does nothing for any other name, and when the app is not the one on screen. The app steps aside while the screen is up and is back, still mounted, when the person leaves it.
 
 **`useKitWalkie(): KitWalkie`**: the walkie-talkie. The native engine and the audio claim stay in the host; an app gets rows, a state and verbs.
 ```
@@ -792,7 +793,7 @@ The full types are exported from the kit (`AiGenerateInput`, `AiLimits`, `AiUnav
 
 **Runs end with their frame.** A run is `cancelled` when the app is hidden, the shell goes to the background, the component that called the hook unmounts, or the signed-in person or the hub changes. A hidden app starts nothing: its run answers `cancelled` at once. `cancel()` after the end does nothing. A device run that fails or is refused ends with that status; it is never sent to the hub instead.
 
-**`openSettings()`** opens the shell's Assistant page, where the person switches the assistant on or off and picks where it works. The page is offered on every platform from app 0.1.234 on. Before that release the call opened nothing (it wrote a diagnostic line and returned) and every app was told `not-supported`, so do not build a flow that depends on the page opening; show the notice for the reason as well.
+**`openSettings()`** opens the shell's Assistant page, where the person switches the assistant on or off and picks where it works. A call from an app that is not the one on screen opens nothing. The page is offered on every platform from app 0.1.234 on. Before that release the call opened nothing (it wrote a diagnostic line and returned) and every app was told `not-supported`, so do not build a flow that depends on the page opening; show the notice for the reason as well.
 
 **Logs.** The shell writes one line per run with the verb, the engine, the outcome, the duration and the lengths; for a chat also how many turns, dropped turns and photos. It never writes a prompt, an instruction, an answer or a translated text, and an app must not log them either.
 

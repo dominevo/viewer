@@ -6398,6 +6398,8 @@
       "on": "On",
       "off": "Off",
       "timerLeft": "{{time}} left",
+      "switch": "Switch",
+      "readOnly": "Read only: you do not have permission to command it",
       "consumption": "Consumption",
       "activity": "Activity",
       "phase": "Phase",

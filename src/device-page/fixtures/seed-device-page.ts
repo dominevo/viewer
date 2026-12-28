@@ -18,6 +18,7 @@ import type { ConsumableDetail } from '../use-consumables.js'
 import { samplePast, sampleRuns } from './past-operations.js'
 import { GATEWAY_LINK } from '../kind-reads.js'
 import { bindingsKey, kindStatusKey } from '../kind-status.js'
+import { MOTION_ROW } from '../native-page.js'
 import { earlierSamples, recordedSeries, sampleAnswer } from './kind-models.js'
 import { CONTAINER_CHILDREN, linkedPump } from './status-answers.js'
 import { dayFields, energyDayKey } from '../use-energy-day.js'
@@ -69,6 +70,8 @@ export function seedDevicePage(client: QueryClient, model: HeroModel, now: numbe
     client.setQueryData(kindStatusKey(id, model.type), { ...answer, status: { ...answer.status, ...(model.type === 'gateway' ? { [GATEWAY_LINK]: { link: null } } : {}) } })
     if (model.type === 'gateway') client.setQueryData(kindStatusKey(id, model.type, true), answer)
     client.setQueryData(bindingsKey(id), answer.methods)
+  } else if (model.rows.some((row) => row.id === MOTION_ROW)) {
+    client.setQueryData(bindingsKey(id), new Map([[MOTION_ROW, null]]))
   }
   if (model.type === 'container') {
     const ids = CONTAINER_CHILDREN.map((part) => part.id)

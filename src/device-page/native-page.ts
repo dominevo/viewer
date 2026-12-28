@@ -28,11 +28,27 @@ const NATIVE_TYPES: ReadonlySet<string> = new Set([
   'automation',
   'image',
   'sensor',
+  'generic',
 ])
 
-/** A person or a phone: with a position, its map and its stays are on the web card alone (`DetailInputs.locates`). */
 const PERSONAL_TYPES: ReadonlySet<string> = new Set(['presence', 'personal-device'])
-export const mayLocate = (type: string): boolean => PERSONAL_TYPES.has(type)
+
+/**
+ * What a device of these types may be bound to that the web card alone draws, and the model does not mention: a position with
+ * its map and its stays; the sending and the learning of infrared commands. With one of them the web card stays.
+ */
+const WEB_ONLY_CAPS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['presence', ['location']],
+  ['personal-device', ['location']],
+  ['vehicle', ['location']],
+  ['generic', ['location', 'ir-transmitter']],
+])
+const NONE: readonly string[] = []
+/** Empty = nothing has to be asked before the page is drawn. */
+export const webOnlyCaps = (type: string): readonly string[] => WEB_ONLY_CAPS.get(type) ?? NONE
+
+/** Its card is its own, whatever the type of the device is. */
+const IR_ROLE: `${DeviceRole}` = 'ir-transmitter'
 
 /** The rows the page of a kind read from its own capability builds itself (`kind-view.ts`). */
 const STATUS_ROWS: ReadonlySet<string> = new Set(['feeder', 'fountain', 'pump-cycle', 'update'])
@@ -40,13 +56,18 @@ const STATUS_ROWS: ReadonlySet<string> = new Set(['feeder', 'fountain', 'pump-cy
 /** A plug-in heater is a switch by its controls and a heater by its role. */
 const HEATER = { type: 'switch', role: 'switch-heater' } as const
 
-/** The switches that are a plug; a role not known here keeps the web card. */
-const PLUG_ROLES: ReadonlySet<string | null> = new Set<`${DeviceRole}` | null>([null, 'outlet', 'poe-port', 'binary-helper'])
+/** The switches the web card draws as a plug, whatever scene the hub gives them. */
+const PLUG_ROLES: ReadonlySet<string | null> = new Set<`${DeviceRole}` | null>([null, 'outlet', 'poe-port', 'binary-helper', 'floodlight', 'spotlight', 'pir-sensor', 'chime', 'autotrack', 'nightvision', 'privacy-mask', 'doorbell'])
+/** The scene of a switch with no look of its own: a role not listed above is a plug only while the hub says so. */
+const PLUG_SCENE: HeroModel['scene']['id'] = 'plug'
+
+/** Whether the device follows motion; the web card of a switch has it in a corner. */
+export const MOTION_ROW = 'motion-trigger'
 
 /** The rows the page names and draws, with the words it names them by. */
 export const ROW_LABEL_KEYS: Readonly<Record<string, string>> = {
   'run-for': 'v2.devicePage.row.runFor',
-  'motion-trigger': 'v2.devicePage.row.motionTrigger',
+  [MOTION_ROW]: 'v2.devicePage.row.motionTrigger',
   contact: 'v2.devicePage.row.contact',
   cycle: 'v2.devicePage.row.cycle',
   cover: 'v2.devicePage.row.cover',
@@ -113,7 +134,7 @@ export function partKind({ type, role }: DeviceKind): PartKind | null {
   if (type !== HEATER.type) return null
   if (role === 'switch-light') return 'light'
   if (role === 'switch-fan') return 'fan'
-  return PLUG_ROLES.has(role) ? 'plug' : null
+  return role === HEATER.role ? null : 'plug'
 }
 
 const PART_TYPES: ReadonlySet<string> = new Set(['switch', 'light', 'lock', 'control', 'fan', 'siren', 'climate', MEDIA_TYPE, ALARM_TYPE, ...APPLIANCES])
@@ -134,14 +155,17 @@ const STATED: Readonly<Record<PartKind, (model: HeroModel) => unknown>> = {
 /** An older hub does not send the part, and the web card stays: what only that card can do is never lost. */
 function isPartStated(model: HeroModel): boolean {
   const kind = partKind(model)
+  if (kind === 'plug' && !PLUG_ROLES.has(model.role) && model.scene.id !== PLUG_SCENE) return false
   // A lamp or a fan behind a switch may restart it too: the hub must have said.
   return kind !== null && STATED[kind](model) !== undefined && (model.type !== HEATER.type || statedPowerCycle(model) !== undefined)
 }
 
 export function nativePageCovers(model: HeroModel): boolean {
+  if (model.role === IR_ROLE) return false
   const kind = partKind(model)
   const saidByPart = (row: HeroRow): boolean => (kind === 'appliance' && APPLIANCE_ROWS.has(row.id)) || (kind === 'media' && MEDIA_ROWS.has(row.id)) || (kind === 'alarm' && row.id === ALARM_ROW) || (isStatusKind(model.type) && STATUS_ROWS.has(row.id))
-  return (isNativeKind(model) || isPartStated(model)) && model.rows.every((row) => saidByPart(row) || rowDrawable(row))
+  // A kind with a page part needs it, whatever the type: a generic siren without one would have neither power nor siren.
+  return (kind === null ? isNativeKind(model) : isPartStated(model)) && model.rows.every((row) => saidByPart(row) || rowDrawable(row))
 }
 
 export interface DetailInputs {
@@ -152,18 +176,18 @@ export interface DetailInputs {
   readonly failed: boolean
   /** A hub is there, or is being reached: an answer can still come. */
   readonly reachable: boolean
-  /** For a person or a phone: whether it reports a position. `null` = that could not be read, `undefined` = not yet. */
-  readonly locates?: boolean | null
+  /** Whether it has one of its `webOnlyCaps`. `null` = that could not be read, `undefined` = not yet. */
+  readonly webOnly?: boolean | null
 }
 
 /** `pending` draws placeholders: neither look is claimed before the hub has said what the device is. */
 export type DetailKind = 'pending' | 'native' | 'web'
 
-export function detailKind({ knownType, model, failed, reachable, locates }: DetailInputs): DetailKind {
+export function detailKind({ knownType, model, failed, reachable, webOnly }: DetailInputs): DetailKind {
   if (model !== undefined) {
     if (model === null || !nativePageCovers(model)) return 'web'
-    if (!mayLocate(model.type) || locates === false) return 'native'
-    return locates === undefined && reachable ? 'pending' : 'web'
+    if (webOnlyCaps(model.type).length === 0 || webOnly === false) return 'native'
+    return webOnly === undefined && reachable ? 'pending' : 'web'
   }
   // A type the page never draws needs no model: the card opens at once, as it did.
   if (knownType !== null && !PART_TYPES.has(knownType) && !isNativeKind({ type: knownType, role: null })) return 'web'

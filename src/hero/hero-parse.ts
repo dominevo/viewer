@@ -80,5 +80,6 @@ export function parseHeroModel(raw: unknown): HeroModel | null {
     consumption: part.consumption ?? null,
     timedRun: part.timedRun ?? null,
     powerSupply: part.powerSupply ?? null,
+    provenance: part.provenance ?? [],
   }
 }
