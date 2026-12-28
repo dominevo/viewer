@@ -26,7 +26,8 @@ const NO_CACHE: PluginCache = {
 
 const REF: PluginRef = {
   family: PROOF, formerly: PROOF, beta: false, build: PROOF, version: PROOF, sha256: null, bytes: null, identified: true,
-  cacheKey: PROOF, request: { uri: PROOF }, hostApi: HOST_API, fallback: null, unfit: null,
+  cacheKey: PROOF, request: { uri: PROOF }, hostApi: HOST_API, fallback: null, unfit: null, withdrawn: false,
+  signed: { addonId: PROOF, appId: PROOF, version: PROOF, hostApi: HOST_API, nativeSha256: null, webSha256: null, signature: null },
 }
 
 /** The file's text: on a phone from the disk, in a browser and in a development run from the server that has it. */

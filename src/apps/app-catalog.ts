@@ -8,11 +8,12 @@
  * name. An app is absent only from a list that ANSWERED (D315): pending and a
  * failed read are their own states.
  */
-import type { AppDeclaration as WireAppDeclaration, AppEntry, AppLabel, AppNavItem, AppNavSection } from '@dominevo/types'
+import type { AppBuildSignature, AppDeclaration as WireAppDeclaration, AppEntry, AppLabel, AppNavItem, AppNavSection } from '@dominevo/types'
 import type { UpdateTrack } from '../app/update-track.js'
 import type { ViewerFeatureId } from '../hooks/viewer-features.js'
 
 import { isRecord } from '../data/cap-query.js'
+import { parseSignature } from '../plugins/build-proof.js'
 import { parseAcceptsTargets } from './accepts-targets.js'
 import { parseAcceptsFiles, type AcceptsFiles } from '../share/accepts-files.js'
 
@@ -37,6 +38,8 @@ export interface PluginBuildFiles {
   readonly version: string
   /** The host modules the bundle asks for, when it says. */
   readonly nativeModules?: readonly string[]
+  /** Who built it, as the hub passes it on. Absent: not signed, or not readable. */
+  readonly signature?: AppBuildSignature
 }
 
 /** A build the installed app cannot run. */
@@ -67,6 +70,8 @@ export interface RnPluginEntry extends PluginBuildFiles {
   readonly needsApp?: UnfitBuild
   /** The other build of the app, when this app can run it: for a phone where the one above does not work. */
   readonly fallback?: PluginBuildFiles & { readonly track: UpdateTrack }
+  /** Every build this install could follow is withdrawn, and the fields above are of one of them (`withdrawn-builds.ts`). */
+  readonly withdrawn?: true
   /** The asset of the stable build, which copies of the app were kept under before they went by app id. */
   readonly home?: string
   /** Takes files from the share sheet (planning#1264). PROPOSED server field: absent or invalid means the app is not offered. */
@@ -176,7 +181,8 @@ function parseBuildFiles(raw: unknown): PluginBuildFiles | null {
   const hostApi = typeof raw.hostApi === 'number' && Number.isInteger(raw.hostApi) ? raw.hostApi : null
   if (native === null || native === '' || web === null || web === '' || version === null || version === '' || hostApi === null) return null
   const nativeModules = Array.isArray(raw.nativeModules) ? raw.nativeModules.filter((name): name is string => typeof name === 'string' && name !== '') : []
-  return { native, web, hostApi, version, ...(nativeModules.length > 0 ? { nativeModules } : {}) }
+  const signature = parseSignature(raw.signature)
+  return { native, web, hostApi, version, ...(nativeModules.length > 0 ? { nativeModules } : {}), ...(signature !== null ? { signature } : {}) }
 }
 
 function parseEntry(raw: unknown): ShellAppEntry | null {

@@ -10,6 +10,8 @@
 import type { AppInfo, RnPluginEntry } from '../apps/app-catalog.js'
 import { log } from '../lib/logger.js'
 import type { AppBuildPhase, AppBuildStatus } from './app-builds-store.js'
+import { proofOf } from './build-proof.js'
+import { compareBuildVersions } from './build-version.js'
 import type { DownloadBackoff, Failure } from './download-backoff.js'
 import type { HeldBuilds } from './held-builds.js'
 import { BuildMovedError, InvalidChecksumError } from './plugin-download.js'
@@ -57,7 +59,7 @@ async function fetchBuild(info: PluginAppInfo, ref: PluginRef, deps: AppBuildUpd
   const verdict = await deps.confirm(info, ref, source)
   if (verdict === 'changed') throw new BuildMovedError('the download is another build than the one listed') // i18n-ok: logged diagnostic, never drawn
   if (verdict !== 'same') throw new Error('nothing confirmed the build') // i18n-ok: logged diagnostic, never drawn
-  if (!(await deps.held.store(ref.family, ref.build, source, ref.version, ref.beta))) throw new Error('the copy could not be stored') // i18n-ok: logged diagnostic, never drawn
+  if (!(await deps.held.store(ref.family, ref.build, source, ref.version, ref.beta, proofOf(ref.signed)))) throw new Error('the copy could not be stored') // i18n-ok: logged diagnostic, never drawn
 }
 
 /** Whether the phone lives on the track of `ref.fallback`, or on nothing: an older copy of the listed track is better than a change of track. */
@@ -65,6 +67,19 @@ async function needsOther(ref: PluginRef, { held }: AppBuildUpdaterDeps): Promis
   if (ref.fallback === null) return false
   const { running, broken, runningBeta } = await held.inspect(ref.family)
   return running === null || broken === true || (runningBeta === true) === ref.fallback.beta
+}
+
+/** By app and by the two versions: said once per run, not at every round. */
+const saidLower = new Set<string>()
+
+/** Only told: a build that went back, a restore, or "Beta updates" turned off are good reasons for a lower version. */
+async function tellLower(info: PluginAppInfo, ref: PluginRef, { held }: AppBuildUpdaterDeps): Promise<void> {
+  const lastRun = await held.lastRun(ref.family)
+  if (lastRun === null || compareBuildVersions(ref.version, lastRun) >= 0) return
+  const key = `${ref.family}|${lastRun}|${ref.version}`
+  if (saidLower.has(key)) return
+  saidLower.add(key)
+  log.info('plugin', 'the hub offers a lower version than the one last run', { app: info.app.id, offered: ref.version, lastRun, track: ref.beta ? 'beta' : 'stable' })
 }
 
 /** `rest`: what is told once there is nothing left to do. */
@@ -81,8 +96,12 @@ async function checkBuild(info: PluginAppInfo, ref: PluginRef, deps: AppBuildUpd
     return true
   }
   if (ref.sha256 !== null) await deps.held.adopt(family, build, deps.digest)
-  // Built for a newer app than this one: the copy held stays, and nothing is downloaded that could not run.
-  const asked = ref.hostApi > deps.hostApi || ref.unfit !== null ? 'held' : await deps.held.want(family, build, ref.version, ref.beta)
+  // Every listed build that is held, not only the one followed: a copy from before gets its proof without a download.
+  for (const listed of [ref, ref.fallback]) if (listed !== null && listed.sha256 !== null) await deps.held.keepProof(family, listed.build, proofOf(listed.signed))
+  // The other build of the app, asked for because this one does not work here, is no step back of the hub's.
+  if (rest === 'idle') await tellLower(info, ref, deps)
+  // Withdrawn, or built for a newer app than this one: the copy held stays, and nothing is downloaded that could not run.
+  const asked = ref.hostApi > deps.hostApi || ref.unfit !== null || ref.withdrawn ? 'held' : await deps.held.want(family, build, ref.version, ref.beta)
   const wanted = asked === 'missing' && deps.held.refused(family, build) ? 'held' : asked
   // The listed build does not work here: the other one is kept up to date meanwhile, and the row still says so.
   if ((wanted === 'failed' || deps.held.refused(family, build)) && ref.fallback !== null && (await needsOther(ref, deps))) return checkBuild(info, { ...ref.fallback, fallback: null }, deps, 'failed')

@@ -4,6 +4,7 @@
  */
 import type { AppInfo, PluginBuildFiles, RnPluginEntry, UnfitBuild } from '../apps/app-catalog.js'
 import { addonAssetRequest } from '../apps/app-icons.js'
+import type { SignedBuild } from './build-proof.js'
 import { buildKey } from './held-index.js'
 
 export interface PluginRef {
@@ -36,6 +37,10 @@ export interface PluginRef {
   readonly fallback: PluginRef | null
   /** This app cannot run it: the host modules it asks for that are not here, or a higher host API. */
   readonly unfit: Pick<UnfitBuild, 'hostApi' | 'missing'> | null
+  /** It is withdrawn: it is neither fetched nor opened. */
+  readonly withdrawn: boolean
+  /** What its signature speaks for. Carried, not checked. */
+  readonly signed: SignedBuild
 }
 
 /**
@@ -64,7 +69,7 @@ export function pluginRefOf(input: {
   readonly hubId: string
   readonly addonId: string
   readonly appId: string
-  readonly entry: PluginBuildFiles & Pick<RnPluginEntry, 'track' | 'home' | 'needsApp' | 'fallback'>
+  readonly entry: PluginBuildFiles & Pick<RnPluginEntry, 'track' | 'home' | 'needsApp' | 'fallback' | 'withdrawn'>
   readonly assets: AppInfo['assets']
   readonly platform: string
   readonly serverUrl: string
@@ -75,6 +80,7 @@ export function pluginRefOf(input: {
   const byAsset = (path: string): string => `${hubId}|${addonId}|${path}`
   const family = platform === 'web' ? byAsset(asset) : byAsset(`app:${appId}`)
   const listed = listedBuildOf(entry, assets, platform)
+  const digestOf = (path: string): string | null => assets?.[path]?.sha256 ?? null
   return {
     family,
     formerly: byAsset(entry.home ?? asset),
@@ -85,5 +91,7 @@ export function pluginRefOf(input: {
     hostApi: entry.hostApi,
     fallback: entry.fallback === undefined ? null : pluginRefOf({ ...input, entry: { ...entry.fallback, home: entry.home ?? asset } }),
     unfit: entry.needsApp?.followed === true ? entry.needsApp : null,
+    withdrawn: entry.withdrawn === true,
+    signed: { addonId, appId, version: entry.version, hostApi: entry.hostApi, nativeSha256: digestOf(entry.native), webSha256: digestOf(entry.web), signature: entry.signature ?? null },
   }
 }
