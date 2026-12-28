@@ -11,7 +11,7 @@ import { formatBytes } from '../data/export-format.js'
 import { commandName, fieldName, valueName } from './history/cap-words.js'
 import { implementsMethod, type StatusAnswer } from './kind-status.js'
 import { WORKLOAD_HOST, WORKLOAD_OPTIONS } from './kind-reads.js'
-import { DeviceRowSchema, WorkloadOptionsSchema, WorkloadSchema, type WorkloadCan, type WorkloadReading } from './kind-schemas.js'
+import { HostRowSchema, WorkloadOptionsSchema, WorkloadSchema, type WorkloadCan, type WorkloadReading } from './kind-schemas.js'
 import { actionControl, DASH, kindRow, percent, same, type KindContext, type KindGroup, type KindLink, type KindPart, type KindRow } from './kind-view.js'
 import { stationValue } from './station-view.js'
 
@@ -89,15 +89,16 @@ export function workloadView(raw: unknown, answer: StatusAnswer, role: string | 
 
 function hostLink(deviceId: number | null, raw: unknown, say: (key: string) => string): readonly KindLink[] {
   if (deviceId === null) return []
-  const host = DeviceRowSchema.safeParse(raw)
-  const name = host.success ? host.data.name : ''
+  // The machine that was read last may be the one before.
+  const host = HostRowSchema.safeParse(raw)
+  const name = host.success && host.data.id === deviceId ? host.data.name : ''
   return [{ key: 'host', label: say('host'), value: name === '' ? null : name, to: { kind: 'device', deviceId, name } }]
 }
 
 /** "75% · 6.0 GB / 8.0 GB": the share, and what it is a share of. */
-function usage(used: number | null, total: number | null, share: number | null): string | null {
+function usage(used: number | null, total: number | null, share: number | null, language: string): string | null {
   const part = share ?? (used !== null && total !== null && total > 0 ? (used / total) * 100 : null)
-  const bytes = (value: number): string => (value === 0 ? '0 B' : formatBytes(value))
+  const bytes = (value: number): string => (value === 0 ? '0 B' : formatBytes(value, language))
   const amount = used === null && total === null ? null : [used === null ? DASH : bytes(used), ...(total === null ? [] : [bytes(total)])].join(' / ')
   const said = [percent(part), amount].filter((text) => text !== null)
   return said.length === 0 ? null : said.join(' · ')
@@ -110,7 +111,7 @@ function groupsOf(own: WorkloadReading, can: WorkloadCan | null, say: (key: stri
   const named = (field: string): string => fieldName(WORKLOAD_CAP, `resources.${field}`, language)
   /** Only what it reports; the share of the processor and of the memory are always there, as on the web card. */
   const more: readonly KindRow[] = [
-    kindRow('disk', say('disk'), usage(r.diskUsedBytes, r.diskTotalBytes, null)),
+    kindRow('disk', say('disk'), usage(r.diskUsedBytes, r.diskTotalBytes, null, language)),
     kindRow('temperature', named('temperature'), stationValue({ temperature: r.temperature }, 'temperature', units, language)),
     kindRow('load', say('load'), r.load1 === null ? null : number.format(r.load1)),
     kindRow('vcpus', say('vcpus'), r.vcpus === null ? null : number.format(r.vcpus)),
@@ -118,7 +119,7 @@ function groupsOf(own: WorkloadReading, can: WorkloadCan | null, say: (key: stri
     kindRow('sent', say('sent'), speed(r.netTxKbps)),
   ].filter(({ value }) => value !== null)
   const cpu = kindRow('cpu', named('cpuPercent'), percent(r.cpuPercent))
-  const memory = kindRow('memory', named('memoryPercent'), usage(r.memoryUsedBytes, r.memoryLimitBytes, r.memoryPercent))
+  const memory = kindRow('memory', named('memoryPercent'), usage(r.memoryUsedBytes, r.memoryLimitBytes, r.memoryPercent, language))
   // What the provider declares is not known: what it reports is still shown.
   const has = (section: keyof WorkloadCan): boolean => can === null || can[section]
   const about: readonly (KindRow | null)[] = [

@@ -7,7 +7,8 @@
 import { Linking } from 'react-native'
 import type { HeroModel } from '@dominevo/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import React from 'react'
 
 import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
@@ -31,10 +32,30 @@ function sample(name: string): HeroModel {
 }
 const idIn = (input: unknown, key = 'deviceId'): unknown => (typeof input === 'object' && input !== null ? Object.entries(input).find(([name]) => name === key)?.[1] : undefined)
 
+let client: QueryClient | null = null
+let show: (deviceId: number) => void = () => undefined
+function Host({ deviceId, name }: { readonly deviceId: number; readonly name: string }): React.JSX.Element {
+  const own = useQueryClient()
+  const [shown, setShown] = React.useState(deviceId)
+  React.useEffect(() => {
+    client = own
+    show = (next) => act(() => setShown(next))
+  }, [own])
+  return React.createElement(DeviceDetailBody, { deviceId: shown, deviceName: name, onOwnChoice: () => undefined })
+}
+/** What a state change of any device does (`use-live-invalidation.ts`). */
+const stateChanged = (): Promise<void> => act(async () => void (await client?.invalidateQueries({ queryKey: ['v2', 'cap-status'] })))
+/** Moves the clock on; the queries read it, no timer does. */
+const later = (ms: number): void => {
+  const at = Date.now() + ms
+  vi.spyOn(Date, 'now').mockReturnValue(at)
+}
+const failing = (): never => { throw new Error('deadline') }
+
 function open(name: string, caps: readonly string[], hub: HubResponses, { isAdmin = true, others = [] }: { readonly isAdmin?: boolean; readonly others?: readonly HeroModel[] } = {}): void {
   const model = sample(name)
   const known = [model, ...others]
-  mountScreen(React.createElement(DeviceDetailBody, { deviceId: model.deviceId, deviceName: model.name, onOwnChoice: () => undefined }), {
+  mountScreen(React.createElement(Host, { deviceId: model.deviceId, name: model.name }), {
     hub: {
       'auth.me': { id: 'u2', username: 'tester', isAdmin },
       'deviceManager.listAll': known.map((m) => ({ id: m.deviceId, name: m.name, type: m.type, online: true, features: [] })),
@@ -98,6 +119,40 @@ describe('a workload', () => {
     await screen.findByTestId('device-page-workload.stop')
     expect(screen.queryByTestId('device-page-workload.forceStop')).toBeNull()
   })
+  it.each([
+    ['stopped meanwhile, so a restart would start it', { state: 'stopped' }, {}],
+    ['no longer restarted by its provider', {}, { supportsRestart: false }],
+  ])('a yes is not sent to one that is %s', async (_what, after, can) => {
+    let changed = false
+    open('workload', ['workload'], { ...hub(), 'workload.getStatus': () => ({ ...workloadStatus(Date.now()), ...(changed ? after : {}) }), 'workload.getOptions': () => ({ ...WORKLOAD_CAN, ...(changed ? can : {}) }) })
+    await press('device-page-workload.restart')
+    await screen.findByText('Restart: Sample library')
+    changed = true
+    await stateChanged()
+    await settle()
+    await yes('Restart')
+    await settle()
+    expect(sent('workload.restart')).toEqual([])
+  })
+  it('opens the first device again after another one took its place', async () => {
+    open('workload', ['workload'], hub(), { others: [sample('workloadHost'), sample('gateway')] })
+    await press('device-page-open-host')
+    await screen.findByTestId('device-part-back')
+    show(9311)
+    await waitFor(() => expect(screen.queryByTestId('device-part-back')).toBeNull())
+    show(9301)
+    await screen.findByTestId('device-page-workload.pause')
+    expect(screen.queryByTestId('device-part-back')).toBeNull()
+  })
+  it('never names a new machine by the name of the one before', async () => {
+    let host = 9302
+    open('workload', ['workload'], { ...hub(), 'workload.getStatus': () => ({ ...workloadStatus(Date.now()), hostDeviceId: host }), 'deviceManager.getDevice': (input: unknown) => (idIn(input) === 9302 ? deviceRow(9302, 'workload', 'Sample host') : failing()) })
+    await waitFor(() => expect(screen.getByTestId('device-page-open-host').textContent).toContain('Sample host'))
+    host = 9305
+    await stateChanged()
+    await waitFor(() => expect(sent('deviceManager.getDevice')).toContainEqual({ deviceId: 9305 }))
+    await waitFor(() => expect(screen.getByTestId('device-page-open-host').textContent).not.toContain('Sample host'))
+  })
   it('opens the machine it runs on in its own place, commands that one, and goes back', async () => {
     open('workload', ['workload'], { ...hub(), 'workload.getStatus': (input: unknown) => (idIn(input) === 9302 ? hostStatus(Date.now()) : workloadStatus(Date.now())), 'workload.getOptions': (input: unknown) => (idIn(input) === 9302 ? HOST_CAN : WORKLOAD_CAN) }, { others: [sample('workloadHost')] })
     await press('device-page-open-host')
@@ -131,6 +186,25 @@ describe('a gateway', () => {
     await press('device-page-open-admin-page')
     expect(opened).toHaveBeenCalledWith('http://192.0.2.20/')
   })
+  it('says that its page could not be opened', async () => {
+    vi.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no app'))
+    open('gateway', CAPS, hub)
+    await press('device-page-open-admin-page')
+    expect((await screen.findByTestId('device-page-open-admin-page-error')).textContent).toBe('Could not open the page')
+  })
+  it('keeps the link to its page while that cannot be read again, and does not ask for it at each change', async () => {
+    let link: () => unknown = () => GATEWAY_PAGE
+    open('gateway', CAPS, { ...hub, 'deviceAdminLink.getAdminLink': () => link() })
+    await screen.findByTestId('device-page-open-admin-page')
+    link = failing
+    await stateChanged()
+    expect(sent('deviceAdminLink.getAdminLink')).toHaveLength(1)
+    later(61_000)
+    await stateChanged()
+    await waitFor(() => expect(sent('deviceAdminLink.getAdminLink')).toHaveLength(2))
+    await settle()
+    expect(screen.getByTestId('device-page-open-admin-page')).toBeTruthy()
+  })
   it('a person who is no administrator reads it, and the hub is not asked for its page', async () => {
     open('gateway', CAPS, hub, { isAdmin: false })
     await waitFor(() => expect(line('about')).toContain('Sample Hub 2'))
@@ -155,6 +229,36 @@ describe('a container', () => {
   it('a battery that could not be read leaves the count unknown', async () => {
     open('container', [], { ...hub, 'deviceState.getCapSlice': () => { throw new Error('deadline') } })
     await waitFor(() => expect(line('parts')).toContain('Low battery—'))
+  })
+  it('a change of any device does not read every battery again, and a part that comes back is seen at once', async () => {
+    let online = false
+    open('container', [], { ...hub, 'deviceManager.getChildren': () => rows.map((r) => (r.id === 9324 ? { ...r, online } : r)) })
+    await waitFor(() => expect(line('parts')).toContain('Low battery1'))
+    const asked = sent('deviceState.getCapSlice').length
+    online = true
+    await stateChanged()
+    await waitFor(() => expect(screen.getByTestId('device-page-headline').textContent).toContain('3 of 3 online'))
+    expect(asked).toBe(3)
+    expect(sent('deviceState.getCapSlice')).toHaveLength(3)
+    later(61_000)
+    await stateChanged()
+    await waitFor(() => expect(sent('deviceState.getCapSlice')).toHaveLength(6))
+  })
+  it('a battery that cannot be read again keeps its last level', async () => {
+    let level: (input: unknown) => unknown = levels
+    open('container', [], { ...hub, 'deviceState.getCapSlice': (input: unknown) => level(input) })
+    await waitFor(() => expect(line('parts')).toContain('Low battery1'))
+    level = failing
+    later(61_000)
+    await stateChanged()
+    await waitFor(() => expect(sent('deviceState.getCapSlice')).toHaveLength(6))
+    await settle()
+    expect(line('parts')).toContain('Low battery1')
+  })
+  it('a part is a full touch high', async () => {
+    open('container', [], hub)
+    const part = await screen.findByTestId('device-page-open-part-9323')
+    expect(part.firstElementChild).toHaveProperty('style.minHeight', '44px')
   })
   it('says that its parts could not be read', async () => {
     open('container', [], { ...hub, 'deviceManager.getChildren': () => { throw new Error('deadline') } })
@@ -181,6 +285,99 @@ describe('an energy system', () => {
     open('energy', ['energy-system'], hub)
     await waitFor(() => expect(line('heatPump')).toMatch(/3\.4 kWh.*4\.09.*4/))
     expect(sent('heatPumpStatus.getStatus')).toEqual([{ deviceId: 9333 }])
+  })
+  it('holds the totals of the day and the link through the changes of other devices, and the last good ones through a failure', async () => {
+    let answer: (input: unknown) => unknown = history
+    let links: () => unknown = () => LINK
+    open('energy', ['energy-system'], { ...hub, 'deviceHistory.query': (input: unknown) => answer(input), 'coreBlocks.getCapLinks': () => links() })
+    const asked = (): number => sent('deviceHistory.query').filter((i) => String(idIn(i, 'key')).startsWith('cap:heat-pump-status.energy')).length
+    await waitFor(() => expect(line('heatPump')).toContain('4.09'))
+    await stateChanged()
+    await settle()
+    expect([asked(), sent('coreBlocks.getCapLinks').length]).toEqual([2, 1])
+    answer = failing
+    links = failing
+    later(61_000)
+    await stateChanged()
+    await waitFor(() => expect(asked()).toBe(4))
+    await settle()
+    expect(line('heatPump')).toMatch(/3\.4 kWh.*4\.09/)
+  })
+  it('never shows the totals of the day before', async () => {
+    const noon = new Date().setHours(12, 0, 0, 0)
+    vi.spyOn(Date, 'now').mockReturnValue(noon)
+    let answer: (input: unknown) => unknown = history
+    open('energy', ['energy-system'], { ...hub, 'deviceHistory.query': (input: unknown) => answer(input) })
+    await waitFor(() => expect(line('heatPump')).toContain('4.09'))
+    answer = failing
+    later(86_400_000)
+    await stateChanged()
+    await waitFor(() => expect(line('heatPump')).not.toContain('4.09'))
+    expect(line('heatPump')).not.toContain('3.4 kWh')
+  })
+  describe('its days', () => {
+    const NOON = new Date(2027, 0, 14, 12).getTime()
+    const MIDNIGHT = new Date(2027, 0, 14).getTime()
+    const DAY_BEFORE = new Date(2027, 0, 13).getTime()
+    const field = (input: unknown): string => String(idIn(input, 'key')).replace(/^cap:[^.]+\./, '')
+    const series = ['solar.powerW', 'grid.powerW', 'storage.powerW', 'storage.stateOfChargePct', 'solar.energyKwh', 'grid.importKwh', 'grid.exportKwh', 'storage.chargedKwh', 'storage.dischargedKwh'].map((name) => ({ key: `cap:energy-system.${name}`, scope: '', kind: name.endsWith('Kwh') ? 'counter' : 'gauge', unit: name.endsWith('Kwh') ? 'kWh' : name.endsWith('Pct') ? '%' : 'W', displayName: name, source: 'cap', values: null, firstTs: 0, lastTs: NOON }))
+    const GREW: Readonly<Record<string, number>> = { 'solar.energyKwh': 8, 'grid.importKwh': 2, 'grid.exportKwh': 1, 'storage.chargedKwh': 3, 'storage.dischargedKwh': 2, 'energy.electricalKwh': 1.5, 'energy.thermalKwh': 6 }
+    const POWERS: Readonly<Record<string, number>> = { 'solar.powerW': 1200, 'grid.powerW': -400, 'storage.powerW': 700, 'storage.stateOfChargePct': 62 }
+    const recorded = (input: unknown): unknown => {
+      const name = field(input)
+      const point = { t: Number(idIn(input, 'from')) + 3_600_000, samples: 1, mean: null, twMean: null, min: 0, max: 0, last: POWERS[name] ?? 50, delta: GREW[name] ?? null, state: null, states: null }
+      return { resolution: 'raw', truncated: false, series: [{ scope: '', before: null, points: [point], derivedFrom: null }] }
+    }
+    const days: HubResponses = { ...hub, 'energySystem.getStatus': energyStatus(NOON), 'deviceHistory.listSeries': series, 'deviceHistory.query': recorded }
+    const windows = (name: string): readonly unknown[] => sent('deviceHistory.query').filter((i) => field(i) === name).map((i) => idIn(i, 'from'))
+    beforeEach(() => void vi.spyOn(Date, 'now').mockReturnValue(NOON))
+
+    it('today has its power, the charge of the battery, and where the energy came from and went to', async () => {
+      open('energy', ['energy-system'], days)
+      await waitFor(() => expect(screen.getByTestId('device-page-energy-charge').textContent).toContain('62%'))
+      await waitFor(() => expect(screen.getByTestId('device-page-energy-power').textContent).toContain('1,200'))
+      await waitFor(() => expect(screen.getByTestId('device-page-energy-flow-grid').textContent).toMatch(/To the grid 11 h/))
+      expect(screen.getByTestId('device-page-energy-flow-storage').textContent).toMatch(/To the battery 11 h/)
+      expect(windows('solar.powerW')).toEqual([MIDNIGHT])
+      expect(screen.queryByTestId('device-page-day')).toBeNull()
+      expect(screen.getByTestId('device-page-energy-day-up').getAttribute('aria-disabled')).toBe('true')
+    })
+    it('the power of another branch is drawn when it is chosen', async () => {
+      open('energy', ['energy-system'], days)
+      const chips = await screen.findByTestId('device-page-energy-powers')
+      fireEvent.click(within(chips).getByText('Battery'))
+      await waitFor(() => expect(screen.getByTestId('device-page-energy-power').textContent).toContain('700'))
+    })
+    it('the day before has its own totals, balance and linked heat pump, and the way back to today', async () => {
+      open('energy', ['energy-system'], days)
+      await waitFor(() => expect(line('today')).toContain('12.4 kWh'))
+      await press('device-page-energy-day-down')
+      await waitFor(() => expect(line('today')).toMatch(/Produced8 kWh.*Consumed8 kWh.*Household6\.5 kWh.*Imported2 kWh.*Exported1 kWh.*Self-sufficiency75%/))
+      expect(line('heatPump')).toMatch(/1\.5 kWh.*COP4/)
+      expect(line('heatPump')).not.toMatch(/now|today/i)
+      expect(line('storage')).toBe('BatteryCharged3 kWhDischarged2 kWh')
+      expect(line('now')).toContain('3.24 kW')
+      expect(windows('solar.energyKwh')).toEqual([DAY_BEFORE])
+      expect(new Set(windows('solar.powerW'))).toEqual(new Set([MIDNIGHT, DAY_BEFORE]))
+      await press('device-page-energy-day-up')
+      await waitFor(() => expect(line('today')).toContain('12.4 kWh'))
+    })
+    it('a day that could not be read says so and can be asked again; one with nothing recorded says that', async () => {
+      let answer: (input: unknown) => unknown = (input) => (field(input).endsWith('Kwh') && Number(idIn(input, 'from')) < MIDNIGHT ? failing() : recorded(input))
+      open('energy', ['energy-system'], { ...days, 'deviceHistory.query': (input: unknown) => answer(input) })
+      await press('device-page-energy-day-down')
+      await screen.findByTestId('device-page-energy-day-failed')
+      expect(screen.queryByTestId('device-page-group-today')).toBeNull()
+      answer = () => ({ resolution: 'raw', truncated: false, series: [] })
+      await press('device-page-energy-day-retry')
+      expect(await screen.findByTestId('device-page-energy-day-empty')).toBeTruthy()
+    })
+    it('a person who may not read its past has today, and no way to another day', async () => {
+      open('energy', ['energy-system'], { ...days, 'deviceHistory.listSeries': () => { throw Object.assign(new Error('FORBIDDEN'), { data: { code: 'FORBIDDEN' } }) } }, { isAdmin: false })
+      await waitFor(() => expect(line('today')).toContain('12.4 kWh'))
+      await settle()
+      expect(screen.queryByTestId('device-page-energy-day-down')).toBeNull()
+    })
   })
   it('keeps its own heat pump where it is linked to none', async () => {
     open('energy', ['energy-system'], { ...hub, 'coreBlocks.getCapLinks': { status: 'loaded', links: [] } })

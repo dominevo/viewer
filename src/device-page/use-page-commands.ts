@@ -6,6 +6,8 @@
  * `SENT_VALUE_WAIT_MS` after the hub took the command; then the device is read again and its own value is shown. A refusal
  * lets go of it at once, keeps the hub's own reason and is shown at the control it belongs to.
  *
+ * A yes is sent only if the page still offers the control when it comes (`still-offered.ts`): the device may have moved on.
+ *
  * A question belongs to the page on screen: leaving the page withdraws it, and it never comes back. A feed does not: what is
  * known of the last one outlives the page (`feed-memory.ts`).
  */
@@ -25,9 +27,11 @@ import { BAND_ID, type BandEnds } from './climate-part.js'
 import { claimFeed, endFeed, feedIsKnown, feedIsSent, feedKey, useFeedMemory } from './feed-memory.js'
 import { callWithValue, type ValueControl } from './hero-args.js'
 import { asReported } from './page-compose.js'
+import { pageView } from './page-model.js'
 import type { Reading } from './page-parts.js'
 import { statedToAsk } from './stated-fields.js'
 import { isAwaited, reportedValue, switchedBy, withSentValues, type SentValue } from './sent-value.js'
+import { isStillOffered } from './still-offered.js'
 
 /** A motor or a cloud needs a few seconds to say where it is. */
 export const SENT_VALUE_WAIT_MS = 5_000
@@ -75,6 +79,8 @@ export interface PageCommandsInput {
   readonly active: boolean
   /** The feeder itself says it is dispensing: the feed whose end was not known did go through. */
   readonly dispensing?: boolean
+  /** What a kind read from its own capability takes no press for now; absent = the model says it. */
+  readonly held?: ReadonlySet<string>
 }
 
 interface Request {
@@ -88,7 +94,7 @@ interface Request {
   readonly yes: string
 }
 
-export function usePageCommands({ model, name, reading = null, active, dispensing = false }: PageCommandsInput): PageCommands {
+export function usePageCommands({ model, name, reading = null, active, dispensing = false, held }: PageCommandsInput): PageCommands {
   const { t, i18n } = useTranslation()
   const locale = heroLocale(i18n.language)
   const confirm = useConfirm()
@@ -115,6 +121,10 @@ export function usePageCommands({ model, name, reading = null, active, dispensin
   }, [refresh, resting])
   const latest = useRef(model)
   latest.current = model
+  const heldNow = useRef(held)
+  useEffect(() => {
+    heldNow.current = held
+  }, [held])
 
   const visit = useRef<AbortController | null>(null)
   useEffect(() => {
@@ -170,12 +180,16 @@ export function usePageCommands({ model, name, reading = null, active, dispensin
     [deviceId, name, role, t, type],
   )
   const ask = useCallback(
-    async (question: ConfirmOptions | 'never'): Promise<boolean> => {
+    /** `ids`: the control it is asked at; none for a command this sender does not send. */
+    async (question: ConfirmOptions | 'never', ids: readonly string[] = []): Promise<boolean> => {
       const here = visit.current
       if (question === 'never' || here === null) return false
-      return (await confirm({ ...question, signal: here.signal })) && !here.signal.aborted
+      const asked = pageView(latest.current, locale)
+      if (!(await confirm({ ...question, signal: here.signal })) || here.signal.aborted) return false
+      const now = pageView(latest.current, locale)
+      return !now.offline && ids.every((id) => isStillOffered(id, asked, now, heldNow.current ?? now.held))
     },
-    [confirm],
+    [confirm, locale],
   )
 
   const send = useCallback(
@@ -208,7 +222,7 @@ export function usePageCommands({ model, name, reading = null, active, dispensin
       const label = heroText(action.label, locale)
       const press = async (onSend?: () => void): Promise<CommandOutcome> => {
         const question = questionOf({ label, call: action.call, confirm: action.confirm, linked, yes: label })
-        if (question !== null && !(await ask(question))) return 'not-sent'
+        if (question !== null && !(await ask(question, [id, action.id]))) return 'not-sent'
         fireControlHaptic('action')
         onSend?.()
         const switched = switchedBy(latest.current, action.id)
@@ -232,7 +246,7 @@ export function usePageCommands({ model, name, reading = null, active, dispensin
   const set = useCallback(
     async (control: ValueControl, value: string | number): Promise<void> => {
       const question = questionOf({ label: heroText(control.label, locale), call: control.call, confirm: null, asks: statedToAsk(control), linked: false, yes: t(CONFIRM_KEYS.press.action) })
-      if (question !== null && !(await ask(question))) return
+      if (question !== null && !(await ask(question, [control.id]))) return
       fireControlHaptic('tap')
       await send(control.id, callWithValue(control, asReported(reading, control.id, value)), { id: control.id, value, at: 'once' })
     },
@@ -242,7 +256,7 @@ export function usePageCommands({ model, name, reading = null, active, dispensin
   const setBand = useCallback(
     async (label: string, call: HeroCall, ends: BandEnds): Promise<void> => {
       const question = questionOf({ label, call, confirm: null, linked: false, yes: t(CONFIRM_KEYS.press.action) })
-      if (question !== null && !(await ask(question))) return
+      if (question !== null && !(await ask(question, [BAND_ID]))) return
       fireControlHaptic('tap')
       await send(BAND_ID, call, { id: BAND_ID, value: ends, at: 'once' })
     },

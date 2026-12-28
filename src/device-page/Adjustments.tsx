@@ -19,7 +19,7 @@ import { HeroValueEditor } from '../hero/HeroValueEditor.js'
 import { deviceTone, type DeviceTone } from '../hero/device-tone.js'
 import { heroText, toneColor, type HeroLocale } from '../hero/hero-view.js'
 import type { HeroCaller } from '../hero/use-hero.js'
-import { ChevronDown, Minus, Plus } from '../lib/icons.js'
+import { ChevronDown, ChevronLeft, ChevronRight, Minus, Plus } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { CONTROL, ICON, RADIUS, SPACING, TABULAR, TYPOGRAPHY } from '../theme/tokens.js'
 import { fitsSegments, isStepped, levelText, numberRange, stepBy, stepFrom, optionLabel, pickerOptions } from './adjust-model.js'
@@ -163,34 +163,41 @@ export interface StepLineProps {
   readonly busy: boolean
   readonly disabled: boolean
   readonly onStep: (value: number) => void
+  /** What the two buttons do, where they move along something and not up and down an amount: arrows then. */
+  readonly names?: StepNames
+}
+
+interface StepNames {
+  readonly down: string
+  readonly up: string
 }
 
 /** A value between a minus and a plus. */
-export function StepLine({ id, label, text, down, up, busy, disabled, onStep }: StepLineProps): React.JSX.Element {
+export function StepLine({ id, label, text, down, up, busy, disabled, onStep, names }: StepLineProps): React.JSX.Element {
   const { colors } = useTheme()
   return (
     <View style={styles.head}>
       <Text style={[styles.label, { color: colors.foreground }]}>{label}</Text>
       <View style={[styles.stepper, { backgroundColor: colors.surfaceHover }]}>
-        <StepButton id={id} label={label} direction="down" next={down} disabled={disabled} onStep={onStep} />
+        <StepButton id={id} label={label} direction="down" next={down} disabled={disabled} onStep={onStep} names={names} />
         <View style={styles.stepValue}>
           {busy ? <ActivityIndicator size="small" color={colors.foreground} /> : <Text style={[styles.value, TABULAR, { color: colors.foreground }]}>{text}</Text>}
         </View>
-        <StepButton id={id} label={label} direction="up" next={up} disabled={disabled} onStep={onStep} />
+        <StepButton id={id} label={label} direction="up" next={up} disabled={disabled} onStep={onStep} names={names} />
       </View>
     </View>
   )
 }
 
-function StepButton({ id, label, direction, next, disabled, onStep }: Pick<StepLineProps, 'id' | 'label' | 'disabled' | 'onStep'> & { readonly direction: 'down' | 'up'; readonly next: number | null }): React.JSX.Element {
+function StepButton({ id, label, direction, next, disabled, onStep, names }: Pick<StepLineProps, 'id' | 'label' | 'disabled' | 'onStep' | 'names'> & { readonly direction: 'down' | 'up'; readonly next: number | null }): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const off = disabled || next === null
-  const Icon = direction === 'up' ? Plus : Minus
+  const Icon = names === undefined ? (direction === 'up' ? Plus : Minus) : direction === 'up' ? ChevronRight : ChevronLeft
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t(direction === 'up' ? 'v2.hero.stepUp' : 'v2.hero.stepDown', { name: label })}
+      accessibilityLabel={names?.[direction] ?? t(direction === 'up' ? 'v2.hero.stepUp' : 'v2.hero.stepDown', { name: label })}
       accessibilityState={{ disabled: off }}
       disabled={off}
       onPress={() => next !== null && onStep(next)}

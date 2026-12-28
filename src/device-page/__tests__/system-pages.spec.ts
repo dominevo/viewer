@@ -109,6 +109,10 @@ describe('a workload', () => {
     expect(Object.keys(own)).not.toContain('disk')
     expect(lines(view('workload', read(hostStatus(NOW), HOST_CAN)))).toMatchObject({ disk: '31% · 310 GB / 1000 GB', temperature: '52.0°C', load: '1.27', vcpus: '16', os: 'Sample OS 12' })
   })
+  it('writes its numbers as the language does, with no space before the degree sign', () => {
+    expect(lines(view('workload', read(), { language: 'it-IT' }))).toMatchObject({ memory: '38% · 1,5 GB / 4,0 GB', received: '1,84 Mbit/s' })
+    expect(lines(view('workload', read(hostStatus(NOW), HOST_CAN), { language: 'it-IT' }))).toMatchObject({ temperature: '52,0°C', disk: '31% · 310 GB / 1000 GB' })
+  })
   it('a processor or a memory that is not reported is a dash, and a real zero is zero', () => {
     const none = { ...workloadStatus(NOW).resources, cpuPercent: null, memoryUsedBytes: null, memoryLimitBytes: null }
     expect(lines(view('workload', read({ resources: none })))).toMatchObject({ cpu: null, memory: null })

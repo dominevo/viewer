@@ -8,7 +8,7 @@ import type { NcAlarmLive, NcAlarmStatus } from '../../data/nc-alarm.js'
 import { ALARM_STATUS_KEY } from '../../data/use-nc-alarm.js'
 import { powerSourceKey } from '../../data/use-power-source.js'
 import { DEVICE_PAST_ROOT } from '../history/past-keys.js'
-import { lastDays, windowBefore, windowOf } from '../history/charts/chart-window.js'
+import { lastDays, midnight, windowBefore, windowOf } from '../history/charts/chart-window.js'
 import { parseHistory, parseSeries } from '../history/charts/series.js'
 import { readKey } from '../history/charts/use-charts.js'
 import { statedAlarm } from '../alarm-part.js'
@@ -18,8 +18,9 @@ import type { ConsumableDetail } from '../use-consumables.js'
 import { samplePast, sampleRuns } from './past-operations.js'
 import { GATEWAY_LINK } from '../kind-reads.js'
 import { bindingsKey, kindStatusKey } from '../kind-status.js'
-import { recordedSeries, sampleAnswer } from './kind-models.js'
-import { CONTAINER_CHILDREN } from './status-answers.js'
+import { earlierSamples, recordedSeries, sampleAnswer } from './kind-models.js'
+import { CONTAINER_CHILDREN, linkedPump } from './status-answers.js'
+import { dayFields, energyDayKey } from '../use-energy-day.js'
 import { rawSeries, sampleHistory } from './past-values.js'
 
 const DAY = 86_400_000
@@ -50,7 +51,7 @@ function partRows(container: HeroModel): ReadonlyMap<number, HeroRowModel> {
   const [socket, thermometer, contact] = CONTAINER_CHILDREN
   return new Map<number, HeroRowModel>([
     [socket.id, { ...base, deviceId: socket.id, name: socket.name, type: socket.type, state: 'on', look: { ...container.look, tone: 'primary', icon: 'plug' }, statusLine: [{ en: 'On', it: 'Acceso' }], trailing: null }],
-    [thermometer.id, { ...base, deviceId: thermometer.id, name: thermometer.name, type: thermometer.type, state: 'idle', look: { ...container.look, tone: 'muted', icon: 'thermometer' }, statusLine: [{ en: '21.4 °C', it: '21,4 °C' }], trailing: null }],
+    [thermometer.id, { ...base, deviceId: thermometer.id, name: thermometer.name, type: thermometer.type, state: 'idle', look: { ...container.look, tone: 'muted', icon: 'thermometer' }, statusLine: [{ en: '21.4°C', it: '21,4°C' }], trailing: null }],
     [contact.id, { ...base, deviceId: contact.id, name: contact.name, type: contact.type, state: 'offline', look: { ...container.look, tone: 'muted', icon: 'app-window' }, statusLine: [{ en: 'Offline', it: 'Offline' }], trailing: null }],
   ])
 }
@@ -73,6 +74,11 @@ export function seedDevicePage(client: QueryClient, model: HeroModel, now: numbe
     const ids = CONTAINER_CHILDREN.map((part) => part.id)
     for (const canActuate of [true, false]) client.setQueryData(['v2', 'hero', 'rows', ids, canActuate], { byId: partRows(model) })
   }
+  if (model.type === 'container') {
+    const sensor = earlierSamples().get('sensor')
+    const [, thermometer] = CONTAINER_CHILDREN
+    if (sensor !== undefined) client.setQueryData(['v2', 'hero', 'model', String(thermometer.id), true], { ...sensor, deviceId: thermometer.id, name: thermometer.name })
+  }
   if (model.timedRun !== null) client.setQueryData(['v2', 'cap-status', 'timedRun', id], { activeUntil: null, quickRun: model.timedRun.quickRun })
   if (model.consumables !== null) {
     const known = details(now)
@@ -83,10 +89,21 @@ export function seedDevicePage(client: QueryClient, model: HeroModel, now: numbe
   const recorded = recordedSeries(id).map(({ key, kind, ...more }) => rawSeries(String(key), String(kind), { ...more, firstTs: now - 60 * DAY, lastTs: now }))
   for (const language of ['it-IT', 'en-GB', 'en-US']) client.setQueryData([...DEVICE_PAST_ROOT, 'series', id, language], parseSeries(recorded, language, language === 'it-IT' ? 'Energia' : 'Energy'))
   for (const series of parseSeries(recorded, 'en', 'Energy') ?? []) {
+    for (const days of [0, 1]) {
+      const day = midnight(now, -days)
+      const w = windowOf('custom', now, { first: day, last: day })
+      client.setQueryData(readKey(id, series, w), parseHistory(sampleHistory(series.key, w.from, w.to), series.scope))
+    }
     for (const period of ['day', 'week', 'month', 'custom'] as const) {
       const window = windowOf(period, now, lastDays(now, 3))
       for (const w of [window, windowBefore(window)]) client.setQueryData(readKey(id, series, w), parseHistory(sampleHistory(series.key, w.from, w.to), series.scope))
     }
+  }
+  if (model.type === 'energy-system') {
+    const { from, to } = windowOf('custom', now, { first: midnight(now, -1), last: midnight(now, -1) })
+    const fields = dayFields(parseSeries(recorded, 'en', 'Energy') ?? [])
+    const results = Object.fromEntries(fields.map((field) => [field, sampleHistory(`cap:energy-system.${field}`, from, to)]))
+    client.setQueryData(energyDayKey(id, linkedPump.deviceId, from, fields), { results, pump: { thermalKwh: 34.2, electricalKwh: 8.6 } })
   }
   client.setQueryData([...DEVICE_PAST_ROOT, 'names'], { actions: new Map([['a-1', 'Evening off']]), blocks: new Map(), addons: new Map() })
 }

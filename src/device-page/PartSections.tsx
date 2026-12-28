@@ -37,6 +37,7 @@ export function PartSections({ parts, onOpen }: { readonly parts: readonly Conta
             <Row
               last
               wrap
+              tall
               label={online ? says || DASH : t('v2.devicePage.container.offline')}
               value={typeof battery === 'number' ? `${t('v2.devicePage.battery')} ${percent(battery) ?? DASH}` : undefined}
               leading={view === null ? undefined : <CatalogIcon iconKey={view.icon} size={ICON.lg} color={online ? toneColor(view.tone, colors) : colors.foregroundSubtle} />}

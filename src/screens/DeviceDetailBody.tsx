@@ -101,6 +101,8 @@ export function DeviceDetailBody({ active = true, ...host }: DeviceDetailBodyPro
     setWasActive(active)
     if (active) setTrail({ root, devices: [] })
   }
+  // Nor does a device that comes back after another one bring the part that was open on it.
+  if (trail.root !== root) setTrail({ root, devices: [] })
   useEffect(() => {
     if (!active) return undefined
     return subscribeDeviceCardSession(() => {

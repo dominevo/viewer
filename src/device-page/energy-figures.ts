@@ -13,13 +13,14 @@ interface CounterSeries {
   readonly before: { readonly t: number; readonly value: number | null } | null
 }
 
-/** What a counter grew by since `from`: zero only when it was read shortly before and has not moved. */
-export function counterDayTotal(series: CounterSeries | null, from: number): number | null {
+/** What a counter grew by since `from`: zero only when it was read shortly before, or is proven to stand (`stillSince`), and has not moved. */
+export function counterDayTotal(series: CounterSeries | null, from: number, stillSince: number | null = null): number | null {
   if (series === null) return null
   const grown = series.points.flatMap(({ delta }) => (delta === null ? [] : [delta]))
   if (grown.length > 0) return grown.reduce((sum, delta) => sum + delta, 0)
   const { before } = series
-  return before !== null && before.value !== null && from - before.t <= DAY_MS ? 0 : null
+  if (before === null || before.value === null) return null
+  return from - before.t <= DAY_MS || (stillSince !== null && stillSince < from) ? 0 : null
 }
 
 /** Heat given for each unit of power drawn. */

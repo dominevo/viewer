@@ -1,12 +1,11 @@
 /** An energy system on its page (planning#1422): what flows now, and what the day added up to. It takes no command. */
+import { STILL_W } from './energy-day.js'
 import { copOf, energyFigures, withLinkedPump } from './energy-figures.js'
 import { DEVICE_ROW, HEAT_PUMP } from './kind-reads.js'
 import { DeviceRowSchema, EnergySchema, LinkedPumpSchema, type EnergyReading, type LinkedPump } from './kind-schemas.js'
 import type { StatusAnswer } from './kind-status.js'
 import { DASH, kindRow, percent, type KindContext, type KindGroup, type KindPart, type KindRow } from './kind-view.js'
 
-/** Below this a branch is at rest, as on the web card. */
-const STILL_W = 50
 const DECIMALS = 2
 
 type Figure = (value: number | null, unit: string) => string | null
@@ -24,14 +23,40 @@ function figureIn(language: string, precision: number | undefined): Figure {
 
 const joined = (parts: readonly (string | null)[]): string => parts.filter((part) => part !== null).join(' · ')
 
+type Statuses = Pick<StatusAnswer, 'status'>
+
+function precisionIn(status: StatusAnswer['status']): number | undefined {
+  const device = DeviceRowSchema.safeParse(status[DEVICE_ROW])
+  return device.success ? device.data.display?.precision : undefined
+}
+
+/** The heat pump the operator linked the system to; `null` = none, or that is not known. */
+export function linkedPumpOf({ status }: Statuses): LinkedPump | null {
+  const read = LinkedPumpSchema.safeParse(status[HEAT_PUMP])
+  return read.success && read.data.deviceId !== null ? read.data : null
+}
+
+/** The groups that belong to a day: those of a past one take their place. */
+const DAY_GROUPS: readonly string[] = ['today', 'sources', 'heatPump', 'storage']
+export const isOfTheDay = ({ key }: KindGroup): boolean => DAY_GROUPS.includes(key)
+
+/** The words of today that a past day says without "today". */
+const PAST_WORDS: Readonly<Record<string, string>> = { today: 'totals', sources: 'sourcesDay', copToday: 'copDay', charged: 'chargedDay', discharged: 'dischargedDay' }
+
+/** What a past day added up to, in the groups of today; what only holds now is left out. */
+export function pastDayGroups(reading: EnergyReading, pump: LinkedPump | null, { status }: Statuses, { word, language }: Pick<KindContext, 'word' | 'language'>): readonly KindGroup[] {
+  const figure = figureIn(language, precisionIn(status))
+  const say = (key: string): string => word(`v2.devicePage.energy.${PAST_WORDS[key] ?? key}`)
+  const groups = [todayGroup(reading, figure, say), sourcesGroup(reading, say), pumpGroup(reading, pump, figure, say, true), storageGroup(reading, figure, say)]
+  return groups.filter((group) => group.rows.length > 0)
+}
+
 export function energyView(raw: unknown, { status }: StatusAnswer, { word, language }: KindContext): KindPart | undefined {
   const parsed = EnergySchema.safeParse(raw)
   if (!parsed.success) return undefined
-  const device = DeviceRowSchema.safeParse(status[DEVICE_ROW])
-  const read = LinkedPumpSchema.safeParse(status[HEAT_PUMP])
-  const pump = read.success && read.data.deviceId !== null ? read.data : null
+  const pump = linkedPumpOf({ status })
   const system = pump === null ? parsed.data : withLinkedPump(parsed.data, pump)
-  const figure = figureIn(language, device.success ? device.data.display?.precision : undefined)
+  const figure = figureIn(language, precisionIn(status))
   const say = (key: string): string => word(`v2.devicePage.energy.${key}`)
   const producing = flows(system.solar?.powerW ?? null)
   const unknown = system.solar !== null && system.solar.powerW === null
@@ -93,7 +118,7 @@ function sourcesGroup(system: EnergyReading, say: Say): KindGroup {
   return { key: 'sources', title: say('sources'), rows }
 }
 
-function pumpGroup(system: EnergyReading, pump: LinkedPump | null, figure: Figure, say: Say): KindGroup {
+function pumpGroup(system: EnergyReading, pump: LinkedPump | null, figure: Figure, say: Say, past = false): KindGroup {
   if (system.heatPump === null) return { key: 'heatPump', title: say('heatPump'), rows: [] }
   const { pumpShare } = energyFigures(system)
   const power = pump?.status?.power
@@ -101,10 +126,11 @@ function pumpGroup(system: EnergyReading, pump: LinkedPump | null, figure: Figur
     key: 'heatPump',
     title: say('heatPump'),
     rows: [
-      kindRow('pumpToday', say('today'), figure(system.heatPump.todayKwh, 'kWh')),
-      kindRow('pumpShare', say('pumpShare'), percent(pumpShare)),
+      kindRow('pumpToday', say(past ? 'used' : 'today'), figure(system.heatPump.todayKwh, 'kWh')),
+      ...(past ? [] : [kindRow('pumpShare', say('pumpShare'), percent(pumpShare))]),
       // Only a heat pump that is a device of its own says the heat it gives.
-      ...(pump === null ? [] : [kindRow('copToday', say('copToday'), figure(copOf(pump.thermalKwh, pump.electricalKwh), '')), kindRow('copNow', say('copNow'), figure(copOf(power?.thermalW ?? null, power?.electricalW ?? null), ''))]),
+      ...(pump === null ? [] : [kindRow('copToday', say('copToday'), figure(copOf(pump.thermalKwh, pump.electricalKwh), ''))]),
+      ...(pump === null || past ? [] : [kindRow('copNow', say('copNow'), figure(copOf(power?.thermalW ?? null, power?.electricalW ?? null), ''))]),
     ],
   }
 }

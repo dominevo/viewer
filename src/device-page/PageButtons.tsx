@@ -2,7 +2,7 @@
  * The buttons of a device page: its power, its timer and its actions, equal in width on one line and wrapping when there
  * are more than three. A power that is not known offers both commands and marks neither.
  */
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { HeroAction } from '@dominevo/types'
@@ -95,9 +95,14 @@ function TimerButton({ deviceId, online, commands, ownLine }: {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const { quickRun, left, busy, start, stop, restart } = useTimedRunController(deviceId, online, commands.allow)
+  const isRunning = useRef(false)
+  useEffect(() => {
+    isRunning.current = left !== null
+  }, [left])
   if (quickRun === null) return null
   const stopLabel = t('v2.accessories.timedRun.stop')
-  const stopped = (): void => void commands.allow(stopLabel, { cap: 'timed-run', method: 'cancel' }).then((sure) => (sure ? stop() : undefined))
+  // It may have run out while the person was asked.
+  const stopped = (): void => void commands.allow(stopLabel, { cap: 'timed-run', method: 'cancel' }).then((sure) => (sure && isRunning.current ? stop() : undefined))
   const runLabel = t('v2.accessories.timedRun.quickRun', { duration: quickRun.duration, unit: t(`v2.accessories.timedRun.unit.${quickRun.unit}`) })
   if (left === null) {
     const button = (

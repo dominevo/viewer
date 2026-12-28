@@ -54,6 +54,8 @@ export const DeviceRowSchema = z.object({
   metadata: z.record(z.string(), z.unknown()).nullish(),
   display: z.object({ precision: z.number().int().min(0).max(20).optional() }).nullish(),
 })
+/** The machine a workload runs on. */
+export const HostRowSchema = z.object({ id: z.number(), name: z.string() })
 export const AdminLinkSchema = z.object({ link: z.object({ url: z.string(), label: z.string(), target: z.string().default('device') }).nullable() })
 
 export const ContainerPartsSchema = z.array(z.object({ id: z.number(), name: z.string(), online: z.boolean(), battery: z.union([z.number(), z.literal('none')]).nullable() }))
@@ -68,6 +70,16 @@ export const EnergySchema = z.object({
   storage: z.object({ stateOfChargePct: reading, storedKwh: reading, powerW: reading, chargedTodayKwh: reading, dischargedTodayKwh: reading, healthPct: reading }).nullable().default(null),
 })
 export type EnergyReading = z.infer<typeof EnergySchema>
+
+/** What each meter has counted since it was fitted, and when that was read. */
+export const EnergyNowSchema = z.object({
+  solar: z.object({ powerW: reading, energyKwh: reading }).nullable().default(null),
+  grid: z.object({ powerW: reading, importKwh: reading, exportKwh: reading }).nullable().default(null),
+  heatPump: z.object({ powerW: reading, energyKwh: reading }).nullable().default(null),
+  storage: z.object({ powerW: reading, chargedKwh: reading, dischargedKwh: reading }).nullable().default(null),
+  lastFetchedAt: z.number(),
+})
+export type EnergyNow = z.infer<typeof EnergyNowSchema>
 
 export const LinkedPumpSchema = z.object({
   /** `null` = the system is linked to none, and its own branch stands. */

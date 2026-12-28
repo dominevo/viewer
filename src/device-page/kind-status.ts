@@ -7,14 +7,15 @@
  * A read that failed never takes the place of an answer: the last good one stays. A status that was never read is `null`, and
  * the page then claims no reading; a field that is missing is `null` too.
  */
-import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
 import type { HeroModel } from '@dominevo/types'
 import { z } from 'zod'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capQuery, isCapClient } from '../data/cap-query.js'
 import { RECONCILE_MS } from '../data/reconcile.js'
-import { KIND_READS } from './kind-reads.js'
+import { DEVICE_EXTRAS_ROOT } from './history/past-keys.js'
+import { KIND_READS, type KindReadInput } from './kind-reads.js'
 
 /** The capabilities each kind is read from; the first is the one that makes it this kind. Empty = no capability does. */
 export const STATUS_CAPS: Readonly<Record<string, readonly string[]>> = {
@@ -89,6 +90,25 @@ async function readMethods(client: Client | null, deviceId: number): Promise<Sta
   return methods
 }
 
+const HELD_STALE_MS = 60_000
+/** A read that failed is not sent again at each change of any device either. */
+const HELD_RETRY_MS = 10_000
+/** Longer than the page waits between its own reads: until then the last answer can stand in for one that failed. */
+const HELD_KEPT_MS = 2 * RECONCILE_MS
+
+function holding(queryClient: QueryClient): KindReadInput['held'] {
+  return async <T,>(key: readonly (string | number)[], read: () => Promise<T>): Promise<T | null> => {
+    const queryKey = [...DEVICE_EXTRAS_ROOT, ...key]
+    const state = queryClient.getQueryState<T>(queryKey)
+    if (state?.status === 'error' && Date.now() - state.errorUpdatedAt < HELD_RETRY_MS) return state.data ?? null
+    try {
+      return await queryClient.fetchQuery({ queryKey, queryFn: read, staleTime: HELD_STALE_MS, gcTime: HELD_KEPT_MS, retry: false })
+    } catch {
+      return queryClient.getQueryData<T>(queryKey) ?? null
+    }
+  }
+}
+
 /** Not asked for a kind the hero model describes in full. */
 export function useKindStatus({ deviceId, type }: Pick<HeroModel, 'deviceId' | 'type'>, active: boolean, admin = false): UseQueryResult<StatusAnswer> {
   const { client, connected } = useClient()
@@ -107,7 +127,7 @@ export function useKindStatus({ deviceId, type }: Pick<HeroModel, 'deviceId' | '
       const kept = async (name: string, read: Promise<unknown>): Promise<readonly [string, unknown]> => [name, (await read) ?? last?.[name] ?? null]
       const bound = (STATUS_CAPS[type] ?? []).filter((cap) => methods.has(cap))
       const status = Object.fromEntries(await Promise.all(bound.map((cap) => kept(cap, STATUS_READS[cap]?.(client, deviceId) ?? Promise.resolve(null)))))
-      const more = (KIND_READS[type] ?? []).map(({ name, read }) => kept(name, read({ client, deviceId, bound: (cap) => methods.has(cap), admin, status, last: last?.[name] ?? null })))
+      const more = (KIND_READS[type] ?? []).map(({ name, read }) => kept(name, read({ client, deviceId, bound: (cap) => methods.has(cap), admin, status, last: last?.[name] ?? null, held: holding(queryClient) })))
       return { status: { ...status, ...Object.fromEntries(await Promise.all(more)) }, methods }
     },
   })

@@ -5,7 +5,7 @@
  * The code lives in this block's state alone, from the first digit to the press: it is dropped when it is sent, when the
  * person gives up, when the page or the app leaves the screen, and it goes nowhere but into the command.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { HeroAction } from '@dominevo/types'
@@ -59,6 +59,8 @@ export function AlarmBlock({ deviceId, alarm, locale, commands, tone, offline, a
     return () => leaving.remove()
   }, [active, close])
 
+  // What is held when the answer comes, not when the question was put.
+  const heldNow = useRef<ReadonlySet<string>>(new Set())
   const command = (action: HeroAction, code: string | null): boolean => {
     if (action.id === DISARM_ID) return panel.disarm(code)
     const mode = AlarmArmModeSchema.safeParse(action.call.args['mode'])
@@ -69,7 +71,7 @@ export function AlarmBlock({ deviceId, alarm, locale, commands, tone, offline, a
   const choose = async (action: HeroAction): Promise<void> => {
     setUnsent(null)
     if (alarm.codeRequired !== false) return setAsking(action)
-    if (await commands.allow(heroText(action.label, locale), action.call)) send(action, null)
+    if ((await commands.allow(heroText(action.label, locale), action.call)) && !heldNow.current.has(action.id)) send(action, null)
   }
 
   const disarm = alarm.modes.find((mode) => mode.action.id === DISARM_ID && !mode.current)?.action ?? null
@@ -92,6 +94,9 @@ export function AlarmBlock({ deviceId, alarm, locale, commands, tone, offline, a
       id === DISARM_ID ? panel.disarmBusy || (id === current && !moving && !armed) : moving || panel.busy || id === current || !armable
     return new Set(alarm.modes.map((mode) => mode.action.id).filter(isHeld))
   }, [alarm.modes, armable, armed, current, moving, panel.busy, panel.disarmBusy])
+  useEffect(() => {
+    heldNow.current = held
+  }, [held])
   const byId = (id: string): HeroAction | null => alarm.modes.find((mode) => mode.action.id === id)?.action ?? null
   // The buttons are the page's; what a press does is decided here.
   const presses: PageCommands = {

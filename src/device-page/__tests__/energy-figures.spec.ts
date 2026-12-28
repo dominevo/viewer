@@ -75,7 +75,7 @@ describe('the linked heat pump', () => {
 
 describe('a counter over a day', () => {
   const FROM = 1_800_000_000_000
-  const point = (delta: number | null) => ({ t: FROM, delta, last: null, mean: null, min: null, max: null, twMean: null, state: null, states: null, n: 1 })
+  const point = (delta: number | null) => ({ t: FROM, samples: 1, delta, last: null, mean: null, min: 0, max: 0, twMean: null, state: null, states: null })
   const answer = (points: readonly (number | null)[], before: { readonly t: number; readonly value: number | null } | null) => ({ points: points.map(point), before: before === null ? null : { ...before, state: null } })
   it.each([
     ['grew', answer([1.5, null, 2], null), 3.5],
@@ -85,6 +85,7 @@ describe('a counter over a day', () => {
     ['holds no value', answer([null], { t: FROM - 1, value: null }), null],
   ])('that %s', (_name, series, expected) => {
     expect(counterDayTotal(series, FROM)).toBe(expected)
+    expect(counterDayTotal(series, FROM)).toBe(hub.counterDayTotal({ resolution: '5m', truncated: false, series: [{ scope: '', derivedFrom: null, ...series }] }, FROM))
   })
   it('is not known when there is no such counter', () => expect(counterDayTotal(null, FROM)).toBeNull())
 })

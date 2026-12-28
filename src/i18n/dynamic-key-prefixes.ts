@@ -50,7 +50,7 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.devicePage.climate.*", values: ["low","high"] },
   { pattern: "v2.devicePage.consumable.status.*", values: ["attention","replace","low","empty","full"] },
   { pattern: "v2.devicePage.container.*", values: ["summary","parts","online","offline","lowBattery","unread"] },
-  { pattern: "v2.devicePage.energy.*", values: ["producing","notProducing","fromBattery","fromGrid","now","solar","grid","import","export","battery","batteryIdle","charging","discharging","house","heatPump","today","produced","consumed","household","imported","exported","selfSufficiency","sources","pumpShare","copToday","copNow","charged","discharged","autonomy","health"] },
+  { pattern: "v2.devicePage.energy.*", values: ["producing","notProducing","fromBattery","fromGrid","now","solar","grid","import","export","battery","batteryIdle","charging","discharging","house","heatPump","today","produced","consumed","household","imported","exported","selfSufficiency","sources","pumpShare","copToday","copNow","charged","discharged","autonomy","health","day","totals","used","sourcesDay","copDay","chargedDay","dischargedDay","dayFailed","dayEmpty","flowGrid","flowStorage","flowFromGrid","flowToGrid","flowFromBattery","flowToBattery","noFlow","charge"] },
   { pattern: "v2.devicePage.feeder.*", values: ["fault","feeding","eating","low","ready"] },
   { pattern: "v2.devicePage.fountain.*", values: ["fault","empty","running","stopped"] },
   { pattern: "v2.devicePage.gateway.*", values: ["unknown","connected","unreachable","about","model","firmware","address","restart"] },

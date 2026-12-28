@@ -2,7 +2,7 @@ import React from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Check, ChevronRight, type LucideIcon } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { accentInk, ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { accentInk, CONTROL, ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 
 export interface RowProps {
   /** Primary label on the left. */
@@ -47,13 +47,15 @@ export interface RowProps {
   readonly badge?: string
   /** The label wraps instead of ending in an ellipsis: for a row whose label must stay whole at a large text size. */
   readonly wrap?: boolean
+  /** At least a full touch high, whatever its text. */
+  readonly tall?: boolean
   readonly testID?: string
 }
 
 /** A single settings row inside a `Section` card: leading icon + label on the
  *  left, an optional muted value / custom right slot, and a chevron when the row
  *  is pressable. Themed; draws a bottom hairline unless `last`. */
-export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false, leading, selected = false, disabled = false, action = false, footnote: hint, error, checked, multiple = false, badge, wrap = false, testID }: RowProps) {
+export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false, leading, selected = false, disabled = false, action = false, footnote: hint, error, checked, multiple = false, badge, wrap = false, tall = false, testID }: RowProps) {
   const { colors, mode } = useTheme()
   const footnote = error ?? hint
   const labelColor = disabled ? colors.foregroundSubtle : danger ? colors.danger : colors.foreground
@@ -99,6 +101,7 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
         gap: SPACING.lg,
         paddingHorizontal: SPACING.xl,
         paddingVertical: SPACING.lg,
+        ...(tall ? { minHeight: CONTROL.lg } : {}),
         ...(footnote ? {} : bottomLine),
       }}
     >
