@@ -2,14 +2,17 @@
  * shell-core — what the camera page asks of the shell when it runs as a bundle (planning#909, stage 4, a proof).
  *
  * Only for that bundle: never in the plugin host's registry, so no addon can ask for it. `SHELL_MODULES` are our
- * own modules that hold state (a store, a context, a registry): a second copy would be a second truth.
+ * own modules that hold state (a store, a context, a registry), or a class that `instanceof` compares: a second copy
+ * would be a second truth.
  * `SHELL_PACKAGES` are the packages with native code or state that the plugin registry does not offer.
  * `scripts/camera-proof/build.mjs` reads both lists from this file. Each entry loads on its first `require`.
  */
-// These two have one file for `import` and another for `require`: required below, they would be a second copy of the
-// translations the app uses, with no language in it.
+// These have one file for `import` and another for `require`: required below, they would be a second copy, of the
+// translations with no language in it, of the schemas with their whole start-up cost again.
+import * as DominevoTypes from '@dominevo/types/client'
 import * as I18next from 'i18next'
 import * as ReactI18next from 'react-i18next'
+import * as Zod from 'zod'
 
 export type ShellModules = Readonly<Record<string, () => unknown>>
 
@@ -25,6 +28,7 @@ export const SHELL_MODULES: ShellModules = {
   'apps/place-memory': () => require('../apps/place-memory.js'),
   'auth/forbidden': () => require('../auth/forbidden.js'),
   'auth/unauthorized-signal': () => require('../auth/unauthorized-signal.js'),
+  'camera-proof/camera-page-measures': () => require('./camera-page-measures.js'),
   'clips/clip-still-lane': () => require('../clips/clip-still-lane.js'),
   'clips/clip-still-memory': () => require('../clips/clip-still-memory.js'),
   'components/camera/overlay/OverlayFrame': () => require('../components/camera/overlay/OverlayFrame.js'),
@@ -45,9 +49,10 @@ export const SHELL_MODULES: ShellModules = {
   'data/camera-list-cache': () => require('../data/camera-list-cache.js'),
   'data/camera-order-boot': () => require('../data/camera-order-boot.js'),
   'data/face-query-keys': () => require('../data/face-query-keys.js'),
+  'data/query-deadline': () => require('../data/query-deadline.js'),
   'data/snapshot-file-system': () => require('../data/snapshot-file-system.js'),
-  'data/use-recording-provider-plan': () => require('../data/use-recording-provider-plan.js'),
   'data/use-recording': () => require('../data/use-recording.js'),
+  'data/use-recording-provider-plan': () => require('../data/use-recording-provider-plan.js'),
   'device-embed/device-card-session': () => require('../device-embed/device-card-session.js'),
   'device-embed/device-embed-timing': () => require('../device-embed/device-embed-timing.js'),
   'device-levels/level-client': () => require('../device-levels/level-client.js'),
@@ -59,6 +64,7 @@ export const SHELL_MODULES: ShellModules = {
   'hero/row-arm': () => require('../hero/row-arm.js'),
   'hooks/use-web-fullscreen': () => require('../hooks/use-web-fullscreen.js'),
   'intercom/use-intercom': () => require('../intercom/use-intercom.js'),
+  'lib/command-error-text': () => require('../lib/command-error-text.js'),
   'lib/framework-catalogs': () => require('../lib/framework-catalogs.js'),
   'lib/haptics-driver': () => require('../lib/haptics-driver.js'),
   'lib/icon-node-for': () => require('../lib/icon-node-for.js'),
@@ -106,6 +112,8 @@ export const SHELL_MODULES: ShellModules = {
 
 /** Native code a binary may lack, or state of its own: a missing one fails the proof bundle alone. */
 export const SHELL_PACKAGES: ShellModules = {
+  '@dominevo/types/client': () => DominevoTypes,
+  'zod': () => Zod,
   'expo-battery': () => require('expo-battery'),
   'expo-blur': () => require('expo-blur'),
   'expo-clipboard': () => require('expo-clipboard'),

@@ -2,23 +2,25 @@
  * Builds the camera page as a bundle the plugin host can evaluate (planning#909, stage 4). A proof: no release
  * runs this.
  *
- *   node scripts/camera-proof/build.mjs [--out <dir>] [--no-minify] [--share-plain]
+ *   node scripts/camera-proof/build.mjs [--platform ios|android|web] [--out <dir>] [--no-minify] [--detail]
  *
  * Every source goes through the app's own Babel preset, so the bundle has the worklets transform and the React
  * Compiler as the compiled page has. Then: a module that holds state is asked from the shell (`SHELL_MODULES` in
  * `src/camera-proof/shell-core.ts`), a package with native code or state is asked from the host, the rest is copied.
+ * Beside the bundle goes `built-<platform>.json`: without it the app says that the trial is not in this version.
  * A module with state that is neither shared nor listed in `own-copies.mjs`, and a package nobody decided about,
- * fail the build.
+ * fail the build. So does a class that `instanceof` would compare across two copies (`class-border.mjs`).
  */
 import { Buffer } from 'node:buffer'
 import { createRequire } from 'node:module'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
+import { brokenClasses, ownClassNames, unknownPackageClasses } from './class-border.mjs'
 import { moduleState } from './module-state.mjs'
-import { OWN_COPIES } from './own-copies.mjs'
+import { OWN_COPIES, PACKAGE_CLASSES } from './own-copies.mjs'
 import { resolveExtensions, resolveOwn } from './viewer-resolve.mjs'
 import { hostModuleIds, SHELL_PREFIX, shellModuleFiles } from './host-lists.mjs'
 
@@ -34,9 +36,6 @@ const ENTRY = join(ROOT, 'src/camera-proof/entry.tsx')
 
 /** Packages the bundle carries: plain code, no native side, no state the shell also reads. */
 const COPIED_PACKAGES = ['react/jsx-runtime', 'react/compiler-runtime', 'lucide-react-native', 'simple-icons', 'zod', '@dominevo/types', '@dominevo/ui-library', '@dominevo/sdk', '@babel/runtime']
-
-/** Plain code the shell has too: `--share-plain` asks the shell for it instead, to see what the copies weigh. */
-const PLAIN_SHARED = ['zod', '@dominevo/types/client']
 
 const packageOf = (id) => id.split('/').slice(0, id.startsWith('@') ? 2 : 1).join('/')
 const mayCopy = (id) => COPIED_PACKAGES.some((p) => id === p || packageOf(id) === p)
@@ -118,9 +117,16 @@ function strayState(files) {
   })
 }
 
-export async function buildCameraProof({ platform, outFile, minify = true, sharePlain = false }) {
+/** A run cut short leaves the file that was there, never half of a new one. */
+function writeWhole(file, text) {
+  writeFileSync(`${file}.partial`, text)
+  renameSync(`${file}.partial`, file)
+}
+
+export async function buildCameraProof({ platform, outFile, minify = true }) {
   const report = { host: new Map(), shell: new Map(), undecided: new Set() }
   const started = performance.now()
+  const shellFiles = shellModuleFiles(ROOT)
   const result = await build({
     entryPoints: [ENTRY], absWorkingDir: ROOT, outfile: outFile, bundle: true, write: false, metafile: true,
     format: 'cjs', platform: 'neutral', target: 'es2020', supported: { 'dynamic-import': false },
@@ -128,30 +134,40 @@ export async function buildCameraProof({ platform, outFile, minify = true, share
     resolveExtensions: resolveExtensions(platform), logOverride: { 'ignored-bare-import': 'silent' },
     define: { 'process.env.NODE_ENV': '"production"', __DEV__: 'false', 'process.env.EXPO_OS': JSON.stringify(platform) },
     legalComments: 'none', logLevel: 'warning',
-    plugins: [viewerPlugin(platform, shellModuleFiles(ROOT), new Set([...hostModuleIds(ROOT), ...(sharePlain ? PLAIN_SHARED : [])]), report)],
+    plugins: [viewerPlugin(platform, shellFiles, hostModuleIds(ROOT), report)],
   })
   const output = Object.values(result.metafile.outputs)[0]
   const files = Object.entries(output.inputs).filter(([, v]) => v.bytesInOutput > 0).map(([f]) => f)
   const stray = strayState(files)
   if (stray.length > 0) throw new Error(`modules with state copied into the bundle (share them in shell-core.ts, or say why not in own-copies.mjs):\n  ${stray.join('\n  ')}`)
   if (report.undecided.size > 0) throw new Error(`packages nobody decided about:\n  ${[...report.undecided].join('\n  ')}`)
-  const raw = lowerBlockScoping(result.outputFiles[0].text)
+  const text = result.outputFiles[0].text
+  const copied = files.filter((f) => !f.includes('node_modules'))
+  const split = [
+    ...brokenClasses({ root: ROOT, shell: [...shellFiles.keys()], copied, platform }),
+    ...unknownPackageClasses(text, new Set([...ownClassNames(ROOT, copied), ...PACKAGE_CLASSES.keys()])).map((name) => `${name}: a class of a copied package; say in own-copies.mjs why its copy is safe`),
+  ]
+  if (split.length > 0) throw new Error(`classes that instanceof would compare across two copies (share their module in shell-core.ts):\n  ${split.join('\n  ')}`)
+  const raw = lowerBlockScoping(text)
   const code = minify ? (await transform(raw, { minify: true, target: 'es2020', legalComments: 'none' })).code : raw
   mkdirSync(dirname(outFile), { recursive: true })
-  writeFileSync(outFile, code)
-  const own = files.filter((f) => !f.includes('node_modules'))
+  writeWhole(outFile, code)
+  writeWhole(join(dirname(outFile), `built-${platform}.json`), `${JSON.stringify({ bytes: Buffer.byteLength(code) })}\n`)
   return {
     platform, ms: Math.round(performance.now() - started), rawBytes: Buffer.byteLength(raw), bytes: Buffer.byteLength(code), gzipBytes: gzipSync(code).length,
-    ownModules: own.length, packageFiles: files.length - own.length, worklets: (raw.match(/__workletHash\s*=/g) ?? []).length,
+    ownModules: copied.length, packageFiles: files.length - copied.length, worklets: (raw.match(/__workletHash\s*=/g) ?? []).length,
     shell: [...report.shell.keys()].sort(), host: [...report.host.keys()].sort(), inputs: output.inputs,
   }
 }
 
+const option = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined)
+
 async function main() {
-  const at = process.argv.indexOf('--out')
-  const out = resolve(at === -1 ? join(ROOT, 'assets/camera-proof') : process.argv[at + 1])
-  for (const platform of PLATFORMS) {
-    const r = await buildCameraProof({ platform, outFile: join(out, `page-${platform}.jsbundle`), minify: !process.argv.includes('--no-minify'), sharePlain: process.argv.includes('--share-plain') })
+  const out = resolve(option('--out') ?? join(ROOT, 'assets/camera-proof'))
+  const only = option('--platform')
+  if (only !== undefined && !PLATFORMS.includes(only)) throw new Error(`--platform is one of ${PLATFORMS.join(', ')}`)
+  for (const platform of only === undefined ? PLATFORMS : [only]) {
+    const r = await buildCameraProof({ platform, outFile: join(out, `page-${platform}.jsbundle`), minify: !process.argv.includes('--no-minify') })
     const { inputs, shell, host, ...numbers } = r
     process.stdout.write(`${JSON.stringify({ ...numbers, shell: shell.length, host: host.length })}\n`)
     if (process.argv.includes('--detail')) process.stdout.write(`host: ${host.join(' ')}\nshell: ${shell.map((s) => s.slice(SHELL_PREFIX.length)).join(' ')}\n${Object.entries(inputs).sort((a, b) => b[1].bytesInOutput - a[1].bytesInOutput).slice(0, 25).map(([f, v]) => `${v.bytesInOutput} ${f}`).join('\n')}\n`)

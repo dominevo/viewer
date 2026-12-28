@@ -4,6 +4,7 @@
 // in TabsNavigator's TabList); router.back() pops back to the tabs.
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useViewerVisitPage } from "../../../../../src/apps/use-viewer-visit";
+import { BuiltInCameraMeasured } from "../../../../../src/camera-proof/CameraPageMeasured";
 import { CameraProofScreen, useCameraProof } from "../../../../../src/camera-proof/CameraProofScreen";
 import { CameraDetailScreen } from "../../../../../src/screens/CameraDetailScreen";
 
@@ -46,11 +47,14 @@ export default function CameraDetailRoute() {
       {proof ? (
         <CameraProofScreen camera={{ deviceId, atMs: Number.isFinite(atMs) && atMs > 0 ? atMs : null, carried: carried !== undefined }} />
       ) : (
-        <CameraDetailScreen
-          deviceId={deviceId}
-          initialSeekMs={Number.isFinite(atMs) && atMs > 0 ? atMs : undefined}
-          seekIsCarried={carried !== undefined}
-        />
+        <>
+          <CameraDetailScreen
+            deviceId={deviceId}
+            initialSeekMs={Number.isFinite(atMs) && atMs > 0 ? atMs : undefined}
+            seekIsCarried={carried !== undefined}
+          />
+          <BuiltInCameraMeasured deviceId={deviceId} />
+        </>
       )}
     </>
   );

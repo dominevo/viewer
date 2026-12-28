@@ -26,3 +26,10 @@ export const OWN_COPIES = new Map([
   ['src/device-cert/sha256.ts', CONSTANT],
   ['src/data/event-label-vocabulary.ts', CACHE],
 ])
+
+/** Classes of copied packages the bundle tests with `instanceof`, and why its own copy is enough. */
+export const PACKAGE_CLASSES = new Map([
+  ['TRPCClientError', 'tested only where tRPC wraps an error: one of the shell is wrapped once more; our code reads its `code`'],
+  ['_OverloadYield', 'a helper Babel writes into generators, made and tested in the same file'],
+  ['n', 'the parameter of the check Babel writes into a class that must be called with `new`'],
+])
