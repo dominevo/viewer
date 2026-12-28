@@ -4,6 +4,7 @@
 // in TabsNavigator's TabList); router.back() pops back to the tabs.
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useViewerVisitPage } from "../../../../../src/apps/use-viewer-visit";
+import { CameraProofScreen, useCameraProof } from "../../../../../src/camera-proof/CameraProofScreen";
 import { CameraDetailScreen } from "../../../../../src/screens/CameraDetailScreen";
 
 export default function CameraDetailRoute() {
@@ -16,6 +17,7 @@ export default function CameraDetailRoute() {
   useViewerVisitPage();
   const deviceId = Number(id);
   const atMs = at !== undefined ? Number(at) : Number.NaN;
+  const proof = useCameraProof();
   if (!Number.isFinite(deviceId)) return null;
   // NOT keyed by device id (D483): when only the params of this route change (`setParams`, a link to another camera while
   // one is up) the screen stays and swaps the camera in place, in one render-time block of `CameraDetailScreen` (search
@@ -41,11 +43,15 @@ export default function CameraDetailRoute() {
           contentStyle: { backgroundColor: "transparent" },
         }}
       />
-      <CameraDetailScreen
-        deviceId={deviceId}
-        initialSeekMs={Number.isFinite(atMs) && atMs > 0 ? atMs : undefined}
-        seekIsCarried={carried !== undefined}
-      />
+      {proof ? (
+        <CameraProofScreen camera={{ deviceId, atMs: Number.isFinite(atMs) && atMs > 0 ? atMs : null, carried: carried !== undefined }} />
+      ) : (
+        <CameraDetailScreen
+          deviceId={deviceId}
+          initialSeekMs={Number.isFinite(atMs) && atMs > 0 ? atMs : undefined}
+          seekIsCarried={carried !== undefined}
+        />
+      )}
     </>
   );
 }

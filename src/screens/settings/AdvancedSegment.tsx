@@ -9,7 +9,7 @@ import React, { useState } from 'react'
 import { Share } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bug, Download, RefreshCw, RotateCcw, ScrollText, Trash2 } from '../../lib/icons.js'
+import { Bug, Camera, Download, RefreshCw, RotateCcw, ScrollText, Trash2 } from '../../lib/icons.js'
 import { Section } from '../../components/ui/Section.js'
 import { Row } from '../../components/ui/Row.js'
 import { ToggleRow } from '../../components/ui/ToggleRow.js'
@@ -35,6 +35,8 @@ export function DiagnosticsSection() {
   // A DEVICE setting — never part of the account settings.
   const debugMode = useDeviceSettingsStore((s) => s.settings.debugMode)
   const setDebugMode = useDeviceSettingsStore((s) => s.setDebugMode)
+  const cameraProof = useDeviceSettingsStore((s) => s.settings.cameraProof)
+  const setCameraProof = useDeviceSettingsStore((s) => s.setCameraProof)
   const { server } = useServer()
   const [logsOpen, setLogsOpen] = useState(false)
   const { track } = useUpdateTrack()
@@ -62,6 +64,14 @@ export function DiagnosticsSection() {
             })}
           />
         ) : null}
+        {/* A proof (planning#909), for this device only. */}
+        <ToggleRow
+          icon={Camera}
+          label={t('v2.settings.cameraProof')}
+          description={t('v2.settings.cameraProofHint')}
+          value={cameraProof}
+          onValueChange={setCameraProof}
+        />
         <Row icon={ScrollText} label={t('v2.settings.viewLogs')} onPress={() => setLogsOpen(true)} last />
       </Section>
       <AppLoadingSection />

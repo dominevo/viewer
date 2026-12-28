@@ -874,6 +874,8 @@
       "keepLogsHint": "Record a rolling buffer of in-app log messages",
       "debugMode": "Debug mode",
       "debugModeHint": "Verbose logs across live, playback and scrub — sent to the server",
+      "cameraProof": "Camera page from a file (trial)",
+      "cameraProofHint": "Opens a camera from a separate file of the app instead of the built-in page. If the file does not open, the built-in page is used.",
       "readyLiveView": "Keep the live view ready (trial)",
       "readyLiveViewHint": "After the first camera, the next ones open faster. Uses more memory while the app is open. This phone only",
       "hubUpdatesState": "Source: {{source}} · {{launch}} · update {{id}} · runtime {{runtime}}",
