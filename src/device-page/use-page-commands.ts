@@ -7,6 +7,7 @@
  * lets go of it at once, keeps the hub's own reason and is shown at the control it belongs to.
  *
  * A yes is sent only if the page still offers the control when it comes (`still-offered.ts`): the device may have moved on.
+ * One that is not sent is said in a dialog, not at its control: that is often what the device no longer has.
  *
  * A question belongs to the page on screen: leaving the page withdraws it, and it never comes back. A feed does not: what is
  * known of the last one outlives the page (`feed-memory.ts`).
@@ -16,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 import type { HeroAction, HeroCall, HeroModel } from '@dominevo/types'
 
 import { fireControlHaptic } from '../components/camera/accessory-controls/control-atoms.js'
-import { useConfirm, type ConfirmOptions } from '../components/ui/confirm.js'
+import { useConfirm, useNotice, type ConfirmOptions } from '../components/ui/confirm.js'
 import type { CommandOutcome } from '../data/use-accessory-controls.js'
 import { heroLocale, heroText } from '../hero/hero-view.js'
 import { useHeroCaller } from '../hero/use-hero.js'
@@ -47,8 +48,10 @@ export interface PageCommands {
   readonly set: (control: ValueControl, value: string | number) => Promise<void>
   /** The two setpoints of a climate device, sent by one `call` and held like any other value. */
   readonly setBand: (label: string, call: HeroCall, ends: BandEnds) => Promise<void>
-  /** Whether a command this sender does not send itself (the timer's) may go: asks where it has to. */
-  readonly allow: (label: string, call: CommandedCall) => Promise<boolean>
+  /** Whether a command this sender does not send itself (the timer's) may go: asks where it has to. `id`: the control the page must still offer. */
+  readonly allow: (label: string, call: CommandedCall, id?: string) => Promise<boolean>
+  /** Says that a yes was not followed because the device had moved on, where the block that sends found it out itself. */
+  readonly tellChanged: (label: string, call: CommandedCall) => void
   /** Food was just dispensed, or may have been: no more can be. */
   readonly resting: boolean
   /** The last feed ended without the hub saying that it was done: the food may have come out. */
@@ -98,6 +101,7 @@ export function usePageCommands({ model, name, reading = null, active, dispensin
   const { t, i18n } = useTranslation()
   const locale = heroLocale(i18n.language)
   const confirm = useConfirm()
+  const notice = useNotice()
   const { deviceId, type, role } = model
   const { sendCall, refresh, error } = useHeroCaller(deviceId)
   const [runningId, setRunningId] = useState<string | null>(null)
@@ -179,17 +183,26 @@ export function usePageCommands({ model, name, reading = null, active, dispensin
     },
     [deviceId, name, role, t, type],
   )
+  const tellChanged = useCallback(
+    (label: string, { cap, method }: CommandedCall): void => {
+      log.warn('device-page', 'not sent: the device changed while the question was open', { tags: { deviceId }, call: `${cap}.${method}` })
+      notice({ title: `${label}: ${name}`, message: t('v2.devicePage.changedMeanwhile') })
+    },
+    [deviceId, name, notice, t],
+  )
   const ask = useCallback(
-    /** `ids`: the control it is asked at; none for a command this sender does not send. */
-    async (question: ConfirmOptions | 'never', ids: readonly string[] = []): Promise<boolean> => {
+    /** `ids`: the control it is asked at; none for a command that belongs to no control of the page's model. */
+    async (question: ConfirmOptions | 'never', { label, call }: Pick<Request, 'label' | 'call'>, ids: readonly string[] = []): Promise<boolean> => {
       const here = visit.current
       if (question === 'never' || here === null) return false
       const asked = pageView(latest.current, locale)
       if (!(await confirm({ ...question, signal: here.signal })) || here.signal.aborted) return false
       const now = pageView(latest.current, locale)
-      return !now.offline && ids.every((id) => isStillOffered(id, asked, now, heldNow.current ?? now.held))
+      const offered = !now.offline && ids.every((id) => isStillOffered(id, asked, now, heldNow.current ?? now.held))
+      if (!offered) tellChanged(label, call)
+      return offered
     },
-    [confirm, locale],
+    [confirm, locale, tellChanged],
   )
 
   const send = useCallback(
@@ -222,7 +235,7 @@ export function usePageCommands({ model, name, reading = null, active, dispensin
       const label = heroText(action.label, locale)
       const press = async (onSend?: () => void): Promise<CommandOutcome> => {
         const question = questionOf({ label, call: action.call, confirm: action.confirm, linked, yes: label })
-        if (question !== null && !(await ask(question, [id, action.id]))) return 'not-sent'
+        if (question !== null && !(await ask(question, { label, call: action.call }, [id, action.id]))) return 'not-sent'
         fireControlHaptic('action')
         onSend?.()
         const switched = switchedBy(latest.current, action.id)
@@ -245,8 +258,9 @@ export function usePageCommands({ model, name, reading = null, active, dispensin
 
   const set = useCallback(
     async (control: ValueControl, value: string | number): Promise<void> => {
-      const question = questionOf({ label: heroText(control.label, locale), call: control.call, confirm: null, asks: statedToAsk(control), linked: false, yes: t(CONFIRM_KEYS.press.action) })
-      if (question !== null && !(await ask(question, [control.id]))) return
+      const label = heroText(control.label, locale)
+      const question = questionOf({ label, call: control.call, confirm: null, asks: statedToAsk(control), linked: false, yes: t(CONFIRM_KEYS.press.action) })
+      if (question !== null && !(await ask(question, { label, call: control.call }, [control.id]))) return
       fireControlHaptic('tap')
       await send(control.id, callWithValue(control, asReported(reading, control.id, value)), { id: control.id, value, at: 'once' })
     },
@@ -256,7 +270,7 @@ export function usePageCommands({ model, name, reading = null, active, dispensin
   const setBand = useCallback(
     async (label: string, call: HeroCall, ends: BandEnds): Promise<void> => {
       const question = questionOf({ label, call, confirm: null, linked: false, yes: t(CONFIRM_KEYS.press.action) })
-      if (question !== null && !(await ask(question, [BAND_ID]))) return
+      if (question !== null && !(await ask(question, { label, call }, [BAND_ID]))) return
       fireControlHaptic('tap')
       await send(BAND_ID, call, { id: BAND_ID, value: ends, at: 'once' })
     },
@@ -264,13 +278,13 @@ export function usePageCommands({ model, name, reading = null, active, dispensin
   )
 
   const allow = useCallback(
-    async (label: string, call: CommandedCall): Promise<boolean> => {
+    async (label: string, call: CommandedCall, id?: string): Promise<boolean> => {
       const question = questionOf({ label, call, confirm: null, linked: false, yes: t(CONFIRM_KEYS.press.action) })
-      return question === null || ask(question)
+      return question === null || ask(question, { label, call }, id === undefined ? [] : [id])
     },
     [ask, questionOf, t],
   )
 
   const shown = useMemo(() => withSentValues(model, sent), [model, sent])
-  return { runningId, failed: error !== null && lastId !== null ? { id: lastId, reason: error } : null, shown, resting, feedUnknown, run, set, setBand, allow, refresh }
+  return { runningId, failed: error !== null && lastId !== null ? { id: lastId, reason: error } : null, shown, resting, feedUnknown, run, set, setBand, allow, tellChanged, refresh }
 }

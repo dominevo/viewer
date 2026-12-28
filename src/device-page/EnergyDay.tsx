@@ -24,7 +24,7 @@ import { useChartRead, useSeriesList, type ChartRead } from './history/charts/us
 import type { KindGroup } from './kind-view.js'
 import type { StatusAnswer } from './kind-status.js'
 import { KindGroups } from './KindGroups.js'
-import { recordedAs, useEnergyDay } from './use-energy-day.js'
+import { recordedAs, recordedSince, useEnergyDay } from './use-energy-day.js'
 
 const POWERS = [
   { field: 'solar.powerW', name: 'solar' },
@@ -67,9 +67,12 @@ export function EnergyDay({ deviceId, now, tone, answer, today }: EnergyDayProps
   const window = useDayWindow(now, back)
   const past = useEnergyDay({ deviceId, pumpId: linkedPumpOf(answer)?.deviceId ?? null, series, status: answer.status['energy-system'], window: back > 0 && list.status === 'ok' ? window : null })
   const groups = back === 0 ? today : past.status === 'ok' && past.day.reading !== null ? pastDayGroups(past.day.reading, past.day.pump, answer, { word: (key) => t(key), language: i18n.language }) : []
+  const since = recordedSince(series)
+  const oldest = since !== null && window.from <= midnight(since)
   const quiet = [styles.note, { color: colors.foregroundMuted }]
   return (
     <>
+      {list.status === 'error' ? <Failed text={t('v2.devicePage.charts.unreadable')} onRetry={list.retry} id="device-page-energy-list" /> : null}
       {/* A person who may not read its past, and a system that records none, have today only. */}
       {series.length === 0 ? null : (
         <StepLine
@@ -77,7 +80,7 @@ export function EnergyDay({ deviceId, now, tone, answer, today }: EnergyDayProps
           label={t('v2.devicePage.energy.day')}
           text={back === 0 ? t('v2.devicePage.energy.today') : new Date(window.from).toLocaleDateString(language, { weekday: 'short', day: 'numeric', month: 'short' })}
           names={{ down: t('v2.theater.prevDay'), up: t('v2.theater.nextDay') }}
-          down={back + 1}
+          down={oldest ? null : back + 1}
           up={back === 0 ? null : back - 1}
           busy={false}
           disabled={false}
@@ -85,28 +88,35 @@ export function EnergyDay({ deviceId, now, tone, answer, today }: EnergyDayProps
         />
       )}
       {back > 0 && past.status === 'pending' ? <SkeletonBox style={styles.placeholder} /> : null}
-      {back > 0 && past.status === 'error' ? (
-        <View style={styles.failed} testID="device-page-energy-day-failed">
-          <Text accessibilityRole="alert" style={[styles.note, { color: colors.danger }]}>
-            {t('v2.devicePage.energy.dayFailed')}
-          </Text>
-          <Button kind="neutral" label={t('common.retry')} onPress={past.retry} testID="device-page-energy-day-retry" />
-        </View>
-      ) : null}
+      {back > 0 && past.status === 'error' ? <Failed text={t('v2.devicePage.energy.dayFailed')} onRetry={past.retry} id="device-page-energy-day" /> : null}
       {back > 0 && past.status === 'ok' && past.day.reading === null ? (
         <Text style={quiet} testID="device-page-energy-day-empty">
           {t('v2.devicePage.energy.dayEmpty')}
         </Text>
       ) : null}
       <KindGroups groups={groups} now={now} />
-      <DayCharts deviceId={deviceId} now={now} tone={tone} series={series} window={window} />
+      <DayCharts deviceId={deviceId} now={now} tone={tone} series={series} window={window} day={back === 0 ? 'today' : 'past'} />
     </>
+  )
+}
+
+function Failed({ id, text, onRetry }: { readonly id: string; readonly text: string; readonly onRetry: () => void }): React.JSX.Element {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  return (
+    <View style={styles.failed} testID={`${id}-failed`}>
+      <Text accessibilityRole="alert" style={[styles.note, { color: colors.danger }]}>
+        {text}
+      </Text>
+      <Button kind="neutral" label={t('common.retry')} onPress={onRetry} testID={`${id}-retry`} />
+    </View>
   )
 }
 
 interface ChartsProps extends DayProps {
   readonly series: readonly Series[]
   readonly window: TimeWindow
+  readonly day: 'today' | 'past'
 }
 
 /** In the app's words: the hub names these series in English only. */
@@ -137,7 +147,7 @@ function DayCharts({ series, ...rest }: ChartsProps): React.JSX.Element {
 function FlowCard({ deviceId, series, side, window, now, tone }: DayProps & { readonly series: Series; readonly side: FlowSide; readonly window: TimeWindow }): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const power = useChartRead(deviceId, series, window)
+  const power = useChartRead(deviceId, series, window, false)
   const read = useMemo((): ChartRead => (power.status === 'ok' ? { status: 'ok', answer: flowAnswer(power.answer, side) } : power), [power, side])
   const states = useMemo((): Series => ({ ...series, kind: 'enum', unit: null }), [series])
   const known = power.status === 'ok' && [power.answer.before?.value ?? null, ...power.answer.points.map((p) => p.mean)].some((watts) => watts !== null)

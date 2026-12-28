@@ -6390,6 +6390,7 @@
       "battery": "Battery",
       "link": "Connection",
       "linkFailed": "Could not open the page",
+      "changedMeanwhile": "The device changed in the meantime. Nothing was sent.",
       "consumables": "Consumables",
       "toReplace_one": "{{count}} to replace",
       "toReplace_other": "{{count}} to replace",

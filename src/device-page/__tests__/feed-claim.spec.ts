@@ -19,7 +19,8 @@ import { usePageCommands } from '../use-page-commands.js'
 const confirm = vi.fn(async () => true)
 const sendCall = vi.fn(async (): Promise<CommandOutcome> => 'done')
 const refresh = vi.fn(async () => undefined)
-vi.mock('../../components/ui/confirm.js', () => ({ useConfirm: () => confirm }))
+const notice = vi.fn()
+vi.mock('../../components/ui/confirm.js', () => ({ useConfirm: () => confirm, useNotice: () => notice }))
 vi.mock('../../hero/use-hero.js', () => ({ useHeroCaller: () => ({ sendCall, refresh, error: null }) }))
 vi.mock('react-i18next', async (original) => ({ ...(await original<object>()), useTranslation: () => ({ t: (key: string): string => key, i18n: { language: 'en' } }) }))
 

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capQuery } from '../data/cap-query.js'
+import { log } from '../lib/logger.js'
 import { counterDayTotal } from './energy-figures.js'
 import { DAY_PARTS, dayReading, type DayCounter, type DayPower, type DayResult, type DayResults } from './energy-day.js'
 import type { Series } from './history/charts/series.js'
@@ -18,6 +19,12 @@ const MAX_POINTS = 800
 
 /** What the system records under this field; `undefined` = nothing. */
 export const recordedAs = (series: readonly Series[], field: string): Series | undefined => series.find(({ key, scope }) => key === `${ENERGY_PREFIX}${field}` && scope === '')
+
+/** When the system was first recorded; `null` = the hub does not say. */
+export function recordedSince(series: readonly Series[]): number | null {
+  const starts = series.flatMap(({ key, since }) => (since !== null && key.startsWith(ENERGY_PREFIX) ? [since] : []))
+  return starts.length === 0 ? null : Math.min(...starts)
+}
 
 export interface PastDay {
   /** `null` = nothing was recorded. */
@@ -68,10 +75,19 @@ export function useEnergyDay({ deviceId, pumpId, series, status, window }: Energ
         const result = await read(id, `${PUMP_PREFIX}${field}`)
         return result.truncated === true ? null : counterDayTotal(result.series[0] ?? null, from)
       }
+      // Another device, that this person may not be allowed to read: without it the day is still the system's own.
+      const pumpTotals = async (id: number): Promise<NonNullable<Recorded['pump']>> => {
+        try {
+          const [thermalKwh, electricalKwh] = await Promise.all([total(id, 'thermalKwh'), total(id, 'electricalKwh')])
+          return { thermalKwh, electricalKwh }
+        } catch (error) {
+          log.warn('device-page', 'the day of the linked heat pump could not be read', { tags: { deviceId: id }, error: error instanceof Error ? error.message : String(error) })
+          return { thermalKwh: null, electricalKwh: null }
+        }
+      }
       const results = Promise.all(fields.map(async (field) => [field, await read(deviceId, `${ENERGY_PREFIX}${field}`)] as const))
-      const pump = pumpId === null ? null : Promise.all([total(pumpId, 'thermalKwh'), total(pumpId, 'electricalKwh')])
-      const [own, linked] = await Promise.all([results, pump])
-      return { results: Object.fromEntries(own), pump: linked === null ? null : { thermalKwh: linked[0], electricalKwh: linked[1] } }
+      const [own, pump] = await Promise.all([results, pumpId === null ? null : pumpTotals(pumpId)])
+      return { results: Object.fromEntries(own), pump }
     },
   })
   if (data !== undefined) {

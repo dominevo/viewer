@@ -71,7 +71,10 @@ export function AlarmBlock({ deviceId, alarm, locale, commands, tone, offline, a
   const choose = async (action: HeroAction): Promise<void> => {
     setUnsent(null)
     if (alarm.codeRequired !== false) return setAsking(action)
-    if ((await commands.allow(heroText(action.label, locale), action.call)) && !heldNow.current.has(action.id)) send(action, null)
+    const label = heroText(action.label, locale)
+    if (!(await commands.allow(label, action.call, action.id))) return
+    if (heldNow.current.has(action.id)) return commands.tellChanged(label, action.call)
+    send(action, null)
   }
 
   const disarm = alarm.modes.find((mode) => mode.action.id === DISARM_ID && !mode.current)?.action ?? null

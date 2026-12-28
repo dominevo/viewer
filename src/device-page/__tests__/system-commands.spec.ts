@@ -12,6 +12,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import React from 'react'
 
 import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
+import { log } from '../../lib/logger.js'
 import { hubCalls, type HubResponses } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
 import { statusSamples } from '../fixtures/kind-models.js'
@@ -372,11 +373,73 @@ describe('an energy system', () => {
       await press('device-page-energy-day-retry')
       expect(await screen.findByTestId('device-page-energy-day-empty')).toBeTruthy()
     })
+    it('another day never shows the charts of the one before it while its own are read', async () => {
+      const before = DAY_BEFORE - 86_400_000
+      const never = new Promise<never>(() => undefined)
+      open('energy', ['energy-system'], { ...days, 'deviceHistory.query': (input: unknown) => (Number(idIn(input, 'from')) <= before ? never : recorded(input)) })
+      await press('device-page-energy-day-down')
+      await screen.findByTestId('device-page-energy-charge-plot')
+      await waitFor(() => expect(screen.getByTestId('device-page-energy-flow-grid').textContent).toContain('To the grid'))
+      await waitFor(() => expect(windows('solar.powerW')).toContain(DAY_BEFORE))
+      await screen.findByTestId('device-page-energy-power-plot')
+      await press('device-page-energy-day-down')
+      await waitFor(() => expect(windows('solar.powerW')).toContain(before))
+      await settle()
+      for (const chart of ['power', 'charge', 'flow-grid', 'flow-storage']) expect([chart, screen.queryByTestId(`device-page-energy-${chart}-plot`)]).toEqual([chart, null])
+      expect(screen.getByTestId('device-page-energy-flow-grid').textContent).not.toContain('To the grid')
+    })
+    it('the charts of a past day have no value of now in their names', async () => {
+      open('energy', ['energy-system'], days)
+      await waitFor(() => expect(screen.getByTestId('device-page-energy-power').textContent).toContain('Solar · 1,200'))
+      await press('device-page-energy-day-down')
+      await waitFor(() => expect(windows('solar.powerW')).toContain(DAY_BEFORE))
+      const plot = await screen.findByTestId('device-page-energy-power-plot')
+      expect(screen.getByTestId('device-page-energy-power').textContent).toContain('Solar')
+      expect(screen.getByTestId('device-page-energy-power').textContent).not.toContain('1,200 W')
+      expect(plot.getAttribute('aria-label')).toBe('Solar')
+      expect(screen.getByTestId('device-page-energy-charge').textContent).not.toContain('62%')
+    })
+    it.each([
+      ['refused', () => { throw Object.assign(new Error('FORBIDDEN'), { data: { code: 'FORBIDDEN' } }) }],
+      ['not read', failing],
+    ])('a linked heat pump whose past is %s is a dash, and the day stays', async (_what, fails) => {
+      const warned = vi.spyOn(log, 'warn')
+      open('energy', ['energy-system'], { ...days, 'deviceHistory.query': (input: unknown) => (idIn(input) === 9333 ? fails() : recorded(input)) })
+      await press('device-page-energy-day-down')
+      await waitFor(() => expect(line('today')).toMatch(/Produced8 kWh.*Imported2 kWh/))
+      expect(line('heatPump')).toMatch(/Used—.*COP—/)
+      expect(screen.queryByTestId('device-page-energy-day-failed')).toBeNull()
+      expect(warned.mock.calls.filter(([, message]) => message === 'the day of the linked heat pump could not be read').map(([, , data]) => data)).toEqual([expect.objectContaining({ tags: { deviceId: 9333 } })])
+    })
+    it('a list of values that could not be read says so, and has the days once it is read', async () => {
+      let list: () => unknown = failing
+      open('energy', ['energy-system'], { ...days, 'deviceHistory.listSeries': () => list() })
+      await waitFor(() => expect(line('today')).toContain('12.4 kWh'))
+      expect((await screen.findByTestId('device-page-energy-list-failed')).textContent).toContain('The recorded values could not be read')
+      expect(screen.queryByTestId('device-page-energy-day-down')).toBeNull()
+      list = () => series
+      await press('device-page-energy-list-retry')
+      expect(await screen.findByTestId('device-page-energy-day-down')).toBeTruthy()
+      expect(screen.queryByTestId('device-page-energy-list-failed')).toBeNull()
+    })
+    it('goes back no further than the oldest day it recorded', async () => {
+      const oldest = DAY_BEFORE + 3 * 3_600_000
+      // What is not of the energy system does not make its past longer.
+      const other = { ...series[0], key: 'cap:network-link.rssi', firstTs: 0 }
+      open('energy', ['energy-system'], { ...days, 'deviceHistory.listSeries': [other, ...series.map((one, i) => ({ ...one, firstTs: i === 1 ? oldest : NOON }))] })
+      const inert = (way: string): string | null => screen.getByTestId(`device-page-energy-day-${way}`).getAttribute('aria-disabled')
+      await screen.findByTestId('device-page-energy-day-down')
+      expect(inert('down')).not.toBe('true')
+      await press('device-page-energy-day-down')
+      await waitFor(() => expect(inert('up')).not.toBe('true'))
+      expect(inert('down')).toBe('true')
+    })
     it('a person who may not read its past has today, and no way to another day', async () => {
       open('energy', ['energy-system'], { ...days, 'deviceHistory.listSeries': () => { throw Object.assign(new Error('FORBIDDEN'), { data: { code: 'FORBIDDEN' } }) } }, { isAdmin: false })
       await waitFor(() => expect(line('today')).toContain('12.4 kWh'))
       await settle()
       expect(screen.queryByTestId('device-page-energy-day-down')).toBeNull()
+      expect(screen.queryByTestId('device-page-energy-list-failed')).toBeNull()
     })
   })
   it('keeps its own heat pump where it is linked to none', async () => {

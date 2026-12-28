@@ -102,7 +102,8 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOpen
   const kind = useMemo(() => kindView(model, answer, { word: (key, values) => t(key, values ?? {}), language: i18n.language, units, now, mayCommand: canActuate, admin }), [admin, answer, canActuate, i18n.language, model, now, t, units])
   const composed = useMemo(() => kind?.model ?? withPageParts(withPhoneWords(model, (key) => t(key)), (key) => t(key), units), [kind, model, t, units])
   const reading = useMemo(() => settingReading(model, units), [model, units])
-  const heldByKind = useMemo(() => (kind === null ? undefined : kind.feed?.held === true ? new Set([...kind.held, FEED_ID]) : kind.held), [kind])
+  // A feeder that is feeding has no feed to offer: a yes to a question left open must not send a second portion.
+  const heldByKind = useMemo(() => (kind === null ? undefined : kind.feed === null || kind.feed.held ? new Set([...kind.held, FEED_ID]) : kind.held), [kind])
   const commands = usePageCommands({ model: composed, name: deviceName, reading, active, dispensing: kind?.dispensing, held: heldByKind })
   const mayRemote = useHasFeature('device.remote') && canActuate && model.remote !== null && !model.gated.includes('remote')
   const view = useMemo(() => pageView(commands.shown, locale, (key) => t(key)), [commands.shown, locale, t])

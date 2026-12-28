@@ -31,6 +31,8 @@ export interface ChartCardProps {
   /** Replaces the name and its figure (the page's "last 24 hours"). */
   readonly title?: string
   readonly testID?: string
+  /** One day of several to step through: another day starts empty, and a day that is over has no value of now to name. */
+  readonly day?: 'today' | 'past'
 }
 
 /** States that are the absence of what the device does: the bare track. */
@@ -42,8 +44,8 @@ function laneInks(states: readonly string[], ink: string, colors: ColorTokens): 
 }
 
 export function ChartCard({ deviceId, compare, ...card }: ChartCardProps): React.JSX.Element {
-  const { series, window } = card
-  const read = useChartRead(deviceId, series, window)
+  const { series, window, day } = card
+  const read = useChartRead(deviceId, series, window, day === undefined)
   const previous = useMemo(() => windowBefore(window), [window])
   const before = useChartRead(deviceId, series, compare ? previous : null)
   return <ReadCard {...card} read={read} before={compare ? { window: previous, read: before } : undefined} />
@@ -61,7 +63,7 @@ export interface ReadCardProps extends Omit<ChartCardProps, 'deviceId' | 'compar
 }
 
 /** The card over an answer that is already here. */
-export function ReadCard({ series, read, before, window, now, tone, title, testID, stateName, stateInk, emptyText }: ReadCardProps): React.JSX.Element {
+export function ReadCard({ series, read, before, window, now, tone, title, testID, day, stateName, stateInk, emptyText }: ReadCardProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const language = useDateLocale()
@@ -79,7 +81,8 @@ export function ReadCard({ series, read, before, window, now, tone, title, testI
   const deviceInk = toneColor(tone === 'muted' ? 'primary' : tone, colors)
   // A temperature is warm on every device; a state is the device's own colour.
   const ink = states ? deviceInk : series.unit === '°C' || series.unit === '°F' ? colors.heat : colors.primary
-  const figure = drawing === null ? null : figureText(series, drawing, wording)
+  const over = day === 'past'
+  const figure = drawing === null || over ? null : figureText(series, drawing, wording)
   const heading = at !== null && drawing !== null ? `${series.name} · ${readingText(series, drawing, at, window, wording)}` : (title ?? (figure === null ? series.name : `${series.name} · ${figure}`))
 
   return (
@@ -96,7 +99,7 @@ export function ReadCard({ series, read, before, window, now, tone, title, testI
       ) : null}
       {drawing !== null && isEmptyDrawing(drawing) ? <Text style={[styles.note, { color: colors.foregroundMuted }]}>{emptyText ?? t('v2.devicePage.charts.nothingHere')}</Text> : null}
       {drawing !== null && !isEmptyDrawing(drawing) ? (
-        <Drawn series={series} drawing={drawing} past={past} window={window} ink={ink} stateInk={stateInk} at={at} onAt={setAt} ticks={title === undefined} wording={wording} testID={`${id}-plot`} />
+        <Drawn series={series} drawing={drawing} past={past} window={window} ink={ink} stateInk={stateInk} at={at} onAt={setAt} ticks={title === undefined} over={over} wording={wording} testID={`${id}-plot`} />
       ) : null}
       {answer?.cut === true || beforeAnswer?.cut === true ? (
         <Text style={[styles.note, { color: colors.foregroundMuted }]} testID={`${id}-cut`}>
@@ -122,20 +125,22 @@ interface DrawnProps {
   readonly at: number | null
   readonly onAt: (at: number | null) => void
   readonly ticks: boolean
+  /** The window is a day that is over. */
+  readonly over: boolean
   readonly wording: ChartWording
   readonly testID: string
 }
 
-function Drawn({ series, drawing, past, window, ink, stateInk, wording, ...plot }: DrawnProps): React.JSX.Element {
+function Drawn({ series, drawing, past, window, ink, stateInk, over, wording, ...plot }: DrawnProps): React.JSX.Element {
   const { colors } = useTheme()
   const states = drawing.kind === 'states' ? drawing.totals.map(([state]) => state) : []
   const inks = stateInk === undefined ? laneInks(states, ink, colors) : new Map(states.map((state) => [state, stateInk(state)]))
   const span = window.to - window.from
   const behind = past?.kind === 'line' ? past.points.map((p) => ({ ...p, t: p.t + span })) : null
-  const said = drawing.kind === 'states' ? statesText(series, drawing.totals, wording) : (figureText(series, drawing, wording) ?? '')
+  const said = drawing.kind === 'states' ? statesText(series, drawing.totals, wording) : over ? null : (figureText(series, drawing, wording) ?? '')
   return (
     <>
-      <ChartPlot {...plot} drawing={drawing} behind={behind} window={window} ink={ink} inkOf={(state) => inks.get(state) ?? null} language={wording.language} label={`${series.name}: ${said}`} />
+      <ChartPlot {...plot} drawing={drawing} behind={behind} window={window} ink={ink} inkOf={(state) => inks.get(state) ?? null} language={wording.language} label={said === null ? series.name : `${series.name}: ${said}`} />
       {drawing.kind === 'states' ? (
         <View style={styles.legend}>
           {(series.kind === 'boolean' ? ([['true', drawing.totals.find(([s]) => s === 'true')?.[1] ?? 0]] as const) : drawing.totals).map(([state, ms]) => (
