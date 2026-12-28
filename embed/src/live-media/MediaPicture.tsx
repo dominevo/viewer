@@ -32,6 +32,8 @@ interface MediaPictureProps<S> {
   readonly token: string
   readonly posterUrl?: string
   readonly reconnectSignal: number
+  /** A person asked for the opening, or for the last `reconnectSignal`. Otherwise a sleeping camera is left asleep. */
+  readonly isAsked: boolean
   readonly onVideoElement: (video: HTMLVideoElement | null) => void
   readonly onSession: (session: LiveSession | null) => void
   readonly onState: (state: LiveViewState) => void
@@ -42,7 +44,7 @@ interface MediaPictureProps<S> {
 }
 
 export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
-  const { link, hubUrl, media, controls, deviceId, target, token, posterUrl, reconnectSignal } = props
+  const { link, hubUrl, media, controls, deviceId, target, token, posterUrl, reconnectSignal, isAsked } = props
   const { onVideoElement, onSession, onState, onServed, onClimb, onTrouble } = props
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const sessionRef = useRef<LiveSession | null>(null)
@@ -74,6 +76,7 @@ export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
       measureLink={() => measureLink(hubUrl, token)}
       answers={media.answers}
       reconnectSignal={reconnectSignal}
+      isAsked={isAsked}
       className="w-full h-full"
       {...(posterUrl === undefined ? {} : { posterUrl })}
       onVideoElement={(video) => {

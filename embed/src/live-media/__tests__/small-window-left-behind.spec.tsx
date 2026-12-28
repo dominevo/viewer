@@ -49,6 +49,7 @@ function onPage() {
       target={{ kind: 'adaptive' }}
       token="t"
       reconnectSignal={0}
+      isAsked
       onVideoElement={nothing}
       onSession={nothing}
       onState={nothing}

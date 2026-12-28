@@ -91,11 +91,10 @@ import { markBoot } from '../connection/boot-timeline.js'
 import { useNativeEmbedSource } from './use-native-embed-source.js'
 import { embedCallScript } from './overlay-bridge.js'
 import { answerTicketRequest } from './answer-ticket-request.js'
-import { useLivePlaneStore } from './live-plane.js'
+import { useDeniedView, useMediaOffer, useOpeningPass } from './use-view-opening.js'
 import { LiveProtocolLink } from './LiveProtocolLink.js'
 import { playerStatusOf } from './player-status.js'
 import { parseTicketRequest, ticketAnswerScript } from './page-ticket.js'
-import { useDeviceSettingsStore } from '../store/device-settings-store.js'
 import {
   coercePlayerHostMessage,
   parsePlayerSound,
@@ -251,9 +250,10 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   const { colors } = useTheme()
   const { t } = useTranslation()
   // The hub's media connection (`page-ticket.ts`). Read when a page is loaded or takes a camera, like the rest of its configuration.
-  const isHubChosen = useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
-  const isPlaneOff = useLivePlaneStore((s) => s.plane === 'off')
-  const offersMedia = isHubChosen && !isPlaneOff
+  const { isHubChosen, offersMedia } = useMediaOffer(deviceId)
+  const openingPass = useOpeningPass()
+  /** What an own page is loaded with, and how often it was loaded again. */
+  const [ownPage, setOwnPage] = useState({ isUnasked: false, reloads: 0 })
   // The page this player draws in: its own web view, or the app's ready one (`ready-view/`).
   const webViewRef = useRef<PlayerSurface | null>(null)
   const holdWebView = useCallback((view: React.ComponentRef<typeof WebView> | null): void => {
@@ -264,6 +264,7 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   // failure that is not happening.
   const [status, setStatus] = useState<PlayerStatus>({ state: 'connecting' })
   const state = status.state
+  const { isDenied, heard } = useDeniedView(deviceId)
   // The embed's own playback mode: a recorded view that is paused, at its end or in a gap makes no sound.
   const [playbackMode, setPlaybackMode] = useState<PlaybackMode | null>(null)
   // An unmuted player keeps the app's audio busy until it is muted, goes silent, fails or unmounts.
@@ -558,6 +559,7 @@ go();})(); true;`
         // live. Read at load only, like the rest of this payload.
         ...clipConfigOf(initialClip),
         ...(offersMedia ? { media: true } : {}),
+        ...(ownPage.isUnasked ? { unasked: true } : {}),
       })
     : undefined
   const injectedBefore = bootConfig === undefined ? undefined : buildBeforeContentScript(bootConfig)
@@ -596,6 +598,7 @@ go();})(); true;`
     },
     onMessage: (raw) => handleRawRef.current(raw),
     onLost: () => {
+      setOwnPage((page) => ({ ...page, isUnasked: openingPass.isUsed() }))
       setPlaybackMode(null)
       setStatus({ state: 'connecting' })
       setHasPlayed(false)
@@ -627,12 +630,17 @@ go();})(); true;`
    *  fresh session). Heavier than the embed's own in-page reconnect, and the
    *  only cure for a page that failed to load or a script that wedged — the two
    *  failures the in-embed retry loop can never recover from. */
-  const rebuildSurface = useCallback((): void => {
+  const rebuildSurface = useCallback((byPerson: boolean): void => {
     noteStepCommand(deviceId, 'webview-reload')
     setPlaybackMode(null)
     setStatus({ state: 'connecting' })
-    webViewRef.current?.reload()
-  }, [deviceId])
+    if (byPerson) openingPass.asked()
+    setOwnPage(({ reloads }) => ({ isUnasked: openingPass.isUsed(), reloads: reloads + 1 }))
+  }, [deviceId, openingPass])
+  // After the commit: a page is loaded with the configuration its web view has by then.
+  useEffect(() => {
+    if (ownPage.reloads > 0) webViewRef.current?.reload()
+  }, [ownPage.reloads])
 
   /**
    * The in-place camera SWAP (D483).
@@ -665,6 +673,7 @@ go();})(); true;`
     if (shownDeviceRef.current === deviceId) return
     const from = shownDeviceRef.current
     shownDeviceRef.current = deviceId
+    openingPass.asked()
     if (readyLeaseRef.current !== null) {
       endPendingRef.current()
       const take = takeNowRef.current()
@@ -687,7 +696,7 @@ go();})(); true;`
         needed,
         advertised: capsRef.current.length,
       })
-      rebuildSurface()
+      rebuildSurface(true)
       return
     }
     log.info('live:lifecycle', 'camera swapped in place', {
@@ -706,24 +715,28 @@ go();})(); true;`
         target.kind === 'profile' && target.profile !== undefined
           ? { kind: 'profile', profile: target.profile }
           : { kind: 'adaptive' },
+      media: offersMedia,
     })
     // The page rebuilds its player for the new camera, so the host's own view
     // of the stream starts over too.
     setPlaybackMode(null)
     setStatus({ state: 'connecting' })
-  }, [deviceId, initialSeekMs, muted, target, inject, rebuildSurface])
+  }, [deviceId, initialSeekMs, muted, target, inject, rebuildSurface, offersMedia, openingPass])
 
   // Fast reconnect WITHOUT reloading the WebView: the embed bumps the player's
   // reconnectSignal, so it tears down + reconnects while KEEPING its last
   // decoded frame on screen (no black flash, no full-cover loader). A reload
   // would blank the <video> + re-boot the embed SPA — reserved for a page that does not try again by itself.
-  const reconnect = useCallback((): void => {
-    log.debug('live:reconnect', 'inject reconnect()')
+  //
+  // Back from the background, or on another network, nobody asked: the page then leaves a sleeping camera asleep.
+  const askPage = useCallback((byItself: boolean): void => {
+    log.debug('live:reconnect', 'inject reconnect()', { byItself })
     setPlaybackMode(null)
     webViewRef.current?.injectJavaScript(
-      `window.__dominevoEmbed && window.__dominevoEmbed.reconnect && window.__dominevoEmbed.reconnect(); true;`,
+      `window.__dominevoEmbed && window.__dominevoEmbed.reconnect && window.__dominevoEmbed.reconnect(${byItself ? 'true' : ''}); true;`,
     )
   }, [])
+  const reconnect = useCallback((): void => askPage(true), [askPage])
 
   // Auto-retry in EVERY case, backing off. The manual affordance (now on the
   // host's playback bar) only makes the next attempt sooner.
@@ -731,11 +744,11 @@ go();})(); true;`
     deviceId,
     status,
     connection,
-    rebuild: () => {
+    rebuild: (byPerson) => {
       liveOpen.pageRetried()
-      rebuildSurface()
+      rebuildSurface(byPerson)
     },
-    askPage: reconnect,
+    askPage: () => askPage(false),
   })
   // What the OPERATOR sees. A failure in its first fast retry is presented as
   // connecting: it is about to be retried in two seconds and most of them come
@@ -1163,7 +1176,10 @@ go();})(); true;`
       // Tagged with the camera: a state timeline that cannot be grouped per
       // camera cannot answer the only question ever asked of it.
       log.debug('live:state', msg.state, { deviceId, reason: msg.message })
-      setStatus(playerStatusOf(msg, t))
+      openingPass.used()
+      const next = playerStatusOf(msg, t)
+      setStatus(next)
+      heard(next)
       if (msg.state === 'playing') {
         // The end of the thing the operator is complaining about. Recorded
         // once per launch (the timeline ignores repeats), and it emits the
@@ -1238,7 +1254,7 @@ go();})(); true;`
         onPlaybackState?.(mode)
       }
     }
-  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, t])
+  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, t, openingPass, heard])
   const handleMessage = useCallback((event: WebViewMessageEvent): void => handleRaw(event.nativeEvent.data), [handleRaw])
 
   useLayoutEffect(() => {
@@ -1375,7 +1391,7 @@ go();})(); true;`
           {/* The last known frame instead of a black box — still fully opaque,
               so the embed's own connecting loader / any garbage first frame
               stays hidden. */}
-          <StreamPoster deviceId={deviceId} enabled={coverMounted || ready.borrowed} />
+          {isDenied ? null : <StreamPoster deviceId={deviceId} enabled={coverMounted || ready.borrowed} />}
           {/* Branch on the CURRENT state only: while fading out state is
               already 'playing', so neither the spinner nor the error card must
               render (an `else` here would flash the error card on every open). */}

@@ -45,6 +45,8 @@ export interface PlayerStatus {
   readonly retry?: PlayerRetrier
   /** Without a picture for long: the notice offers the live protocol of this device. */
   readonly offersProtocol?: boolean
+  /** The person may not see this camera: nothing of it stays on the screen. */
+  readonly isDenied?: boolean
 }
 
 export interface LiveViewProps {

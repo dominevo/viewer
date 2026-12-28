@@ -358,6 +358,28 @@ describe('an opening the ready page cannot serve', () => {
   })
 })
 
+describe('the own page after the ready one', () => {
+  const isUnasked = (): boolean => own().at(-1)?.props.injectedJavaScriptBeforeContentLoaded?.includes('"unasked":true') === true
+
+  it('is still opened for the person when the ready one never answered', () => {
+    prepare()
+    open(7)
+    tick(READY_VIEW_ANSWER_MS + 1)
+    expect(own()).toHaveLength(1)
+    expect(isUnasked()).toBe(false)
+  })
+
+  it('wakes no camera when the ready one had opened it and is gone', () => {
+    prepare()
+    open(7)
+    answer(readyPage())
+    say(readyPage(), { type: 'state', state: 'playing' })
+    act(() => readyPage().props.onContentProcessDidTerminate?.())
+    expect(own()).toHaveLength(1)
+    expect(isUnasked()).toBe(true)
+  })
+})
+
 describe('changing camera on the page', () => {
   it('two quick changes end on the second one, whatever the first still says', () => {
     prepare()

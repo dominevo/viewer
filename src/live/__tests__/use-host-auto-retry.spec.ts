@@ -39,7 +39,7 @@ const statusOf = ({ state, retry }: Omit<LoopProps, 'connection'>): PlayerStatus
   retry === undefined ? { state } : { state, retry }
 
 function mount(initialProps: LoopProps) {
-  const rebuild = vi.fn<() => void>()
+  const rebuild = vi.fn<(byPerson: boolean) => void>()
   const askPage = vi.fn<() => void>()
   const hook = renderHook(
     ({ status, connection }: { readonly status: PlayerStatus; readonly connection: HostRetryConnection }) =>
@@ -63,6 +63,29 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
   setTestAppState('active')
   vi.useRealTimers()
+})
+
+describe('a rebuild says whether a person asked, for a page that a person opens may wake the camera', () => {
+  it('after an error, by itself: no', () => {
+    const { rebuild } = mount({ state: 'error', connection: UP })
+    wait(FAST_FIRST_DELAY_MS)
+    expect(rebuild.mock.calls).toEqual([[false]])
+  })
+  it('stuck, by itself: no', () => {
+    const { rebuild } = mount({ state: 'connecting', connection: UP })
+    wait(WATCHDOG_MS)
+    expect(rebuild.mock.calls).toEqual([[false]])
+  })
+  it('gone silent, by itself: no', () => {
+    const { rebuild } = mount({ state: 'error', connection: UP, retry: 'page' })
+    wait(PAGE_SILENT_MS)
+    expect(rebuild.mock.calls).toEqual([[false]])
+  })
+  it('a tap: yes', () => {
+    const { rebuild, retryNow } = mount({ state: 'error', connection: UP })
+    retryNow()
+    expect(rebuild.mock.calls).toEqual([[true]])
+  })
 })
 
 describe('useHostAutoRetry while the hub is away', () => {

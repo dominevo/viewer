@@ -43,8 +43,8 @@ describe('the single-camera player recovers from a frozen stream by itself', () 
   })
 
   it('recovers through the reconnect the host already drives, not a second path', () => {
-    // `reconnectNonce` is the exact path `api.reconnect()` takes, so a
+    // `reconnectPlayer` is the exact path `api.reconnect()` takes, so a
     // self-healing rebuild runs the same code as a manual one.
-    expect(page).toMatch(/onRecover:[\s\S]{0,200}setReconnectNonce/)
+    expect(page).toMatch(/onRecover:[\s\S]{0,200}reconnectPlayer\(/)
   })
 })

@@ -146,7 +146,8 @@ declare global {
       /** The system refused the small window; the media connection's picture then makes room for the WebRTC one. */
       pictureInPictureRefused: () => void
       fit: (w: number, h: number) => void
-      reconnect: () => void
+      /** `byItself`: no person asked, so a sleeping camera is not woken. */
+      reconnect: (byItself?: boolean) => void
       // Recorded-playback timeline control (D42): pointer moves on the
       // per-viewer session — recorded frames arrive on the SAME track as live.
       playRecorded: (deviceId: number, epochMs: number, profile: string) => void
@@ -337,6 +338,8 @@ interface EmbedPlayerProps {
   readonly probeAuthToken: string
   /** The hub's media connection; `null` when the host did not offer it, and the player is then the WebRTC one. */
   readonly media: PageMedia | null
+  /** The host loaded this page again by itself. */
+  readonly isUnasked: boolean
 }
 
 function EmbedPlayer({
@@ -354,6 +357,7 @@ function EmbedPlayer({
   initialClipProfile,
   probeAuthToken,
   media,
+  isUnasked,
 }: EmbedPlayerProps) {
   const { system } = attachment
   // Shadows the page's own `emitHost` on purpose: nothing in here may speak past the end of the attachment.
@@ -391,7 +395,10 @@ function EmbedPlayer({
   // reconnectSignal to the player, which reconnects WITHOUT remounting (keeps
   // the last decoded frame). The native shell calls this on a NetInfo
   // connectivity change / foreground resume INSTEAD of reloading the WebView.
-  const [reconnectNonce, setReconnectNonce] = useState(0)
+  const [{ nonce: reconnectNonce, isAsked }, setReconnect] = useState({ nonce: 0, isAsked: !isUnasked })
+  const reconnectPlayer = useCallback((byItself: boolean): void => {
+    setReconnect(({ nonce }) => ({ nonce: nonce + 1, isAsked: !byItself }))
+  }, [])
   /**
    * The player's own view of its connection, kept because the stall watchdog
    * needs it. `onStateChange` used to forward straight to the host and keep
@@ -554,7 +561,7 @@ function EmbedPlayer({
     playing: onWebrtc && playerState === 'playing',
     onRecover: () => {
       stepWatchRef.current.note('reconnect', { via: 'stall-watchdog' })
-      setReconnectNonce((n) => n + 1)
+      reconnectPlayer(true)
       emitHost({
         type: 'log',
         scope: 'stream-debug',
@@ -856,9 +863,9 @@ function EmbedPlayer({
       },
       pictureInPictureRefused: () => transportControls.leave('picture-in-picture'),
       fit: fitBox,
-      reconnect: () => {
+      reconnect: (byItself = false) => {
         stepWatchRef.current.note('reconnect', { via: 'host' })
-        setReconnectNonce((n) => n + 1)
+        reconnectPlayer(byItself)
       },
       // Recorded-playback timeline control (D42): every command is a pointer
       // move on the per-viewer session — the track is the only surface.
@@ -1493,6 +1500,7 @@ function EmbedPlayer({
           target={target}
           token={probeAuthToken}
           reconnectSignal={reconnectNonce}
+          isAsked={isAsked}
           {...(snapshot === undefined ? {} : { posterUrl: snapshot })}
           onVideoElement={holdVideoElement}
           onSession={(session) => {
@@ -1637,7 +1645,8 @@ export function EmbedPlayerPage() {
             key={`${attachment.key}:${effectiveDeviceId}`}
             attachment={attachment}
             probeAuthToken={liveToken}
-            media={config.media === true ? media : null}
+            media={(swap?.media ?? config.media === true) ? media : null}
+            isUnasked={swap === null && config.unasked === true}
             deviceId={effectiveDeviceId}
             initialTarget={effectiveTarget}
             initialMuted={effectiveMuted}

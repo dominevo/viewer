@@ -12,7 +12,8 @@ import { log } from '../../lib/logger.js'
 import { type LiveProtocol, useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { hubCalls } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
-import { forgetLivePlane, learnLivePlane } from '../live-plane.js'
+import { FAST_FIRST_DELAY_MS } from '../host-retry-schedule.js'
+import { forgetLivePlane, learnLivePlane, type LivePlane } from '../live-plane.js'
 import { LiveView as LiveViewWeb } from '../LiveView.web.js'
 import { LiveViewWebView } from '../LiveViewWebView.js'
 import type { LiveViewHandle, LiveViewProps, PlayerStatus } from '../live-view-types.js'
@@ -20,6 +21,26 @@ import type { LiveViewHandle, LiveViewProps, PlayerStatus } from '../live-view-t
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
 )
+
+vi.mock('../../components/camera/StreamPoster.js', async () => {
+  const react = await import('react')
+  return { StreamPoster: () => react.createElement('i', { 'data-poster': true }) }
+})
+const hasPoster = (): boolean => document.querySelector('[data-poster]') !== null
+
+interface Net {
+  readonly type: string
+  readonly isConnected: boolean
+}
+const network = vi.hoisted((): { tell: (net: Net) => void } => ({ tell: () => undefined }))
+vi.mock('@react-native-community/netinfo', () => ({
+  default: {
+    addEventListener: (listener: (net: Net) => void) => {
+      network.tell = listener
+      return () => undefined
+    },
+  },
+}))
 
 interface Surface {
   readonly injectedJavaScriptBeforeContentLoaded?: string
@@ -40,6 +61,8 @@ vi.mock('react-native-webview', async () => {
   return { WebView, default: WebView }
 })
 
+/** `connecting` without a word for longer than the host waits. */
+const STUCK_MS = 26_000
 const TICKET = 'the-secret-ticket'
 const ASK = { type: 'ticketRequest', requestId: 'p-1', reason: 'open' }
 
@@ -49,6 +72,8 @@ function frame(): Window {
   if (found == null) throw new Error('no page')
   return found
 }
+
+const hearFrame = (): void => void vi.spyOn(frame(), 'postMessage').mockImplementation((m: unknown) => void posted.push(m))
 
 interface Host {
   readonly name: string
@@ -85,8 +110,10 @@ const HOSTS: readonly Host[] = [
         window.dispatchEvent(new MessageEvent('message', { data, source, origin }))
       }),
     config: async () => {
+      // A frame that was loaded again is another window.
+      hearFrame()
       await HOSTS[1]?.say({ type: 'embed-ready', mode: 'player' })
-      const reply = posted.find((m) => Reflect.get(Object(m), 'type') === 'embed-config')
+      const reply = posted.findLast((m) => Reflect.get(Object(m), 'type') === 'embed-config')
       return Reflect.get(Object(reply), 'config')
     },
     ticketAnswers: () =>
@@ -99,6 +126,12 @@ const HOSTS: readonly Host[] = [
 
 const choose = (liveProtocol: LiveProtocol): void =>
   useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol } }))
+
+/** The hub says what it offers. */
+async function hubSays(plane: LivePlane): Promise<void> {
+  learnLivePlane(async () => plane)
+  await act(async () => undefined)
+}
 
 beforeEach(() => {
   posted = []
@@ -115,8 +148,10 @@ afterEach(() => {
 describe.each(HOSTS)('the $name host', (host) => {
   const mount = (props: Partial<LiveViewProps & React.RefAttributes<LiveViewHandle>> = {}, hub: object = {}): void => {
     mountScreen(host.element({ deviceId: 7, ...props }), { hub: { ...hub } })
-    if (host.name === 'browser') vi.spyOn(frame(), 'postMessage').mockImplementation((m: unknown) => void posted.push(m))
+    if (host.name === 'browser') hearFrame()
   }
+
+  const offers = async (): Promise<boolean> => Object.hasOwn(Object(await host.config()), 'media')
 
   it('offers it only when it was chosen, and changes nothing else in the page’s configuration', async () => {
     mount()
@@ -125,8 +160,74 @@ describe.each(HOSTS)('the $name host', (host) => {
     cleanup()
     posted = []
     choose('hub')
+    await hubSays('offered')
     mount()
     expect(await host.config()).toEqual({ ...Object(off), media: true })
+  })
+
+  it('opens on WebRTC while the hub has not said that it offers it; the view stays there, the next one does not', async () => {
+    choose('hub')
+    mount()
+    expect(await offers()).toBe(false)
+    await hubSays('offered')
+    expect(await offers()).toBe(false)
+    cleanup()
+    posted = []
+    mount()
+    expect(await offers()).toBe(true)
+  })
+
+  it('leaves an open view where it is when the hub switches it off, also in a new page', async () => {
+    choose('hub')
+    await hubSays('offered')
+    mount()
+    expect(await offers()).toBe(true)
+    await hubSays('off')
+    expect(await offers()).toBe(true)
+    cleanup()
+    posted = []
+    mount()
+    expect(await offers()).toBe(false)
+  })
+
+  it('tells a page that it loads again by itself that nobody asked, and one a person asked for that somebody did', async () => {
+    vi.useFakeTimers()
+    try {
+      const player = React.createRef<LiveViewHandle>()
+      mount({ ref: player })
+      const isUnasked = async (): Promise<boolean> => Object.hasOwn(Object(await host.config()), 'unasked')
+      expect(await isUnasked()).toBe(false)
+      await host.say({ type: 'state', state: 'error', message: 'boom' })
+      await act(async () => vi.advanceTimersByTimeAsync(FAST_FIRST_DELAY_MS))
+      expect(await isUnasked()).toBe(true)
+      await host.say({ type: 'state', state: 'error', message: 'boom' })
+      act(() => player.current?.retry())
+      expect(await isUnasked()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a page that never said a word opened nothing: the next one still opens for the person', async () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      const lines = vi.spyOn(log, 'warn')
+      await act(async () => vi.advanceTimersByTimeAsync(STUCK_MS))
+      expect(lines).toHaveBeenCalledWith('live:retry', 'stuck connecting — rebuilding the surface', expect.anything())
+      expect(Object.keys(Object(await host.config()))).not.toContain('unasked')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each(['scope', 'revoked'])('takes the poster away from a person without the right (%s), until there is a picture', async (message) => {
+    mount()
+    expect(hasPoster()).toBe(true)
+    await host.say({ type: 'state', state: 'error', message, retry: 'never' })
+    expect(hasPoster()).toBe(false)
+    await host.say({ type: 'state', state: 'connecting', retry: 'page' })
+    expect(hasPoster()).toBe(false)
   })
 
   it('does not offer it where the hub said that it is switched off', async () => {
@@ -174,7 +275,7 @@ describe.each(HOSTS)('a failure on the media connection, in the $name host', (ho
   const mount = (): void => {
     said.length = 0
     mountScreen(host.element({ deviceId: 7, ref: player, onPlayerState: (status) => said.push(status) }), { hub: {} })
-    if (host.name === 'browser') vi.spyOn(frame(), 'postMessage').mockImplementation((m: unknown) => void posted.push(m))
+    if (host.name === 'browser') hearFrame()
   }
 
   it('is left to the page, and says so with the way to the setting after a while', async () => {
@@ -196,6 +297,38 @@ describe.each(HOSTS)('a failure on the media connection, in the $name host', (ho
         : posted.filter((m) => Reflect.get(Object(Reflect.get(Object(m), 'command')), 'kind') === 'reconnect')
     expect(asked).toHaveLength(1)
     expect(view.reloads).toBe(0)
+  })
+})
+
+describe('in the app', () => {
+  const reconnects = (): string[] => view.scripts.filter((script) => script.includes('.reconnect('))
+
+  it('a network that comes back asks the page again, and says that no person did', async () => {
+    mountScreen(React.createElement(LiveViewWebView, { deviceId: 7 }), { hub: {} })
+    act(() => network.tell({ type: 'wifi', isConnected: true }))
+    act(() => network.tell({ type: 'cellular', isConnected: true }))
+    expect(reconnects()).toHaveLength(1)
+    expect(reconnects()[0]).toContain('.reconnect(true)')
+  })
+
+  it.each<[LivePlane, boolean]>([
+    ['offered', true],
+    ['off', false],
+  ])('a camera taken by the page that is there opens as a new view does: %s', async (plane, media) => {
+    choose('hub')
+    let swap: (deviceId: number) => void = () => undefined
+    function Screen(): React.ReactElement {
+      const [deviceId, setDeviceId] = React.useState(7)
+      swap = setDeviceId
+      return React.createElement(LiveViewWebView, { deviceId })
+    }
+    mountScreen(React.createElement(Screen), { hub: {} })
+    await HOSTS[0]?.say({ type: 'state', state: 'playing', caps: ['setDevice'] })
+    await hubSays(plane)
+    act(() => swap(8))
+    expect(view.scripts.filter((script) => script.includes('.setDevice('))).toEqual([
+      expect.stringContaining(`"media":${media}`),
+    ])
   })
 })
 

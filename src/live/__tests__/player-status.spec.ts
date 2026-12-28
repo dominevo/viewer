@@ -20,7 +20,9 @@ describe('a state message of the page', () => {
       state: 'error',
       reason: '<v2.live.refused.scope>',
       retry: 'never',
+      isDenied: true,
     })
+    expect(statusOf({ state: 'error', message: 'revoked', retry: 'never' })).toMatchObject({ isDenied: true })
   })
 
   it('is what it has always been from the WebRTC player', () => {

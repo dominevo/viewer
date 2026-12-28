@@ -25,6 +25,7 @@ interface HeldPlayer {
   readonly camera: number
   readonly quality: string
   readonly reconnectSignal: number
+  readonly isAsked?: boolean
   readonly posterUrl?: string
   readonly onVideoElement: (video: HTMLVideoElement | null) => void
   readonly onSession: (session: object | null) => void
@@ -195,23 +196,42 @@ describe('a page that was offered it', () => {
     expect(transports()).toEqual([[A, 'webrtc', 'no-media-source']])
   })
 
-  it('a hub that turns out to have no media connection goes to WebRTC, and the next camera asks again', async () => {
+  it.each(['NOT_FOUND', 'restarting', 'switched-off'])('stays here when the hub gives no ticket: %s', async (refused) => {
     held.isReal = true
     await openPage(media())
     await settle()
-    const asked = said.find((m) => m.type === 'ticketRequest')
-    act(() => window.__dominevoEmbedPage?.ticketAnswer({ requestId: asked?.requestId, refused: 'NOT_FOUND' }))
+    for (const asked of said.filter((m) => m.type === 'ticketRequest')) {
+      act(() => window.__dominevoEmbedPage?.ticketAnswer({ requestId: asked.requestId, refused }))
+    }
+    await settle(10_000)
+    expect(FakePeer.all).toEqual([])
+    expect(transports()).toEqual([[A, 'media', null]])
+  })
+
+  it('a camera of a person’s choice may be woken; a page the host loaded again by itself may not wake it', async () => {
+    await openPage(media())
+    expect(player().isAsked).toBe(true)
+    host.takeCamera({ request: 'r1', config: media(B, { unasked: true }) })
     await settle()
+    expect(player()).toMatchObject({ camera: B, isAsked: false })
+    act(() => controls().reconnect())
+    expect(player().isAsked).toBe(true)
+    act(() => controls().reconnect(true))
+    expect(player().isAsked).toBe(false)
+    act(() => window.__dominevoEmbedPage?.setDevice({ deviceId: A }))
+    await settle()
+    expect(player()).toMatchObject({ camera: A, isAsked: true })
+  })
+
+  it('a swap says for itself which player the new camera opens on', async () => {
+    await openPage(media())
+    shows()
+    act(() => window.__dominevoEmbedPage?.setDevice({ deviceId: B, media: false }))
     await playing()
-    expect(transports()).toEqual([
-      [A, 'media', null],
-      [A, 'webrtc', 'hub-cannot'],
-    ])
-    host.takeCamera({ request: 'r1', config: media(B) })
+    expect(isMedia()).toBe(false)
+    act(() => window.__dominevoEmbedPage?.setDevice({ deviceId: A, media: true }))
     await settle()
-    // The host remembers it, and offers the media connection no more (`src/live/live-plane.ts`).
-    expect(transports().slice(2)).toEqual([[B, 'media', null]])
-    expect(said.filter((m) => m.type === 'ticketRequest')).toHaveLength(2)
+    expect(isMedia()).toBe(true)
   })
 
   it('a failure stays here, is told to the host, and every attempt is in the log', async () => {

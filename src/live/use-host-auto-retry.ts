@@ -64,8 +64,8 @@ export interface HostAutoRetryInput {
   readonly status: PlayerStatus
   /** The app's connection to the hub the surface loads from (`useConnection`). */
   readonly connection: HostRetryConnection
-  /** Rebuild the player surface (WebView / iframe reload). */
-  readonly rebuild: () => void
+  /** Rebuild the player surface (WebView / iframe reload). Only a person's rebuild may wake the camera. */
+  readonly rebuild: (byPerson: boolean) => void
   /** Have the page try again now, with its surface and its last picture as they are. */
   readonly askPage: () => void
 }
@@ -196,7 +196,7 @@ export function useHostAutoRetry({
         logRetry('warn', deviceId, 'stuck connecting — rebuilding the surface', {
           afterMs: STUCK_CONNECTING_MS,
         })
-        rebuildRef.current()
+        rebuildRef.current(false)
       }, STUCK_CONNECTING_MS)
       return clearTimer
     }
@@ -232,7 +232,7 @@ export function useHostAutoRetry({
       logRetry('warn', deviceId, 'auto-retry rebuilding the player surface', {
         attempt: action.attempt,
       })
-      rebuildRef.current()
+      rebuildRef.current(false)
     }, action.delayMs)
     return clearTimer
   }, [state, retry, hubAway, deviceId, clearTimer])
@@ -245,7 +245,7 @@ export function useHostAutoRetry({
       // A page nobody looks at has nothing to say.
       if (AppState.currentState !== 'active') return
       logRetry('warn', deviceId, 'the page went silent — rebuilding the surface', { afterMs: PAGE_SILENT_MS })
-      rebuildRef.current()
+      rebuildRef.current(false)
     }, PAGE_SILENT_MS)
     return () => clearInterval(timer)
   }, [status, hubAway, deviceId])
@@ -262,7 +262,7 @@ export function useHostAutoRetry({
     logRetry('warn', deviceId, 'manual retry — budget reset, rebuilding now', {
       reason: reasonRef.current,
     })
-    rebuildRef.current()
+    rebuildRef.current(true)
   }, [clearTimer, deviceId, retry])
 
   return { retryNow, settling }
