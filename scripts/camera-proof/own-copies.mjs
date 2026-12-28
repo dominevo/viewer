@@ -1,0 +1,28 @@
+/** Modules `module-state.mjs` reports and a second copy of which is still harmless: why, for each. */
+const CONSTANT = 'the call builds a constant from constants'
+const CACHE = 'a cache of a pure read; a second one costs a second read'
+
+export const OWN_COPIES = new Map([
+  ['src/accessories/accessory-icon-keys.ts', CONSTANT],
+  ['src/components/camera/remote/app-brand-icons.ts', CONSTANT],
+  ['src/components/camera/theater/EventThumb.tsx', CONSTANT],
+  ['src/components/camera/theater/HeatmapBar.tsx', CONSTANT],
+  ['src/components/camera/theater/TimelinePlaybackBar.tsx', CONSTANT],
+  ['src/components/camera/theater/playback-bar-fit.ts', CONSTANT],
+  ['src/components/camera/theater/timeline-scale-tokens.ts', CONSTANT],
+  ['src/components/camera/theater/TimelineCompactBar.tsx', CONSTANT],
+  ['src/components/camera/theater/TimelineOverlayPanel.tsx', CONSTANT],
+  ['src/components/notifications/rule-editor.ts', CONSTANT],
+  ['src/components/ui/GlassSurface.tsx', 'the native view classes come from the shared packages'],
+  ['src/data/nc-alarm.ts', CONSTANT],
+  ['src/data/nc-target-instances.ts', CONSTANT],
+  ['src/data/notification-center.ts', CONSTANT],
+  ['src/data/track-media-groups.ts', CONSTANT],
+  ['src/device-page/kind-schemas.ts', CONSTANT],
+  ['src/lib/date-locale.ts', CONSTANT],
+  ['src/store/reel-highlight.ts', CONSTANT],
+  ['src/theme/motion.ts', CONSTANT],
+  ['src/device-levels/RowMeasure.tsx', CONSTANT],
+  ['src/device-cert/sha256.ts', CONSTANT],
+  ['src/data/event-label-vocabulary.ts', CACHE],
+])
