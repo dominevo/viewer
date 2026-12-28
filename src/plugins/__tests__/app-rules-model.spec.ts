@@ -34,6 +34,16 @@ function present<T>(value: T | null | undefined): T {
 const { ruleWithUnknownTargets, ruleDamaged, kindOfALaterVersion } = fixture.unreadable
 const calendarsSource = present(fixture.listSources.sources[0])
 
+describe('how a rule is delivered', () => {
+  it('a time in front this app cannot read costs only that time', () => {
+    const rule = present(fixture.list.rules[0])
+    const read = (delivery: unknown) => present(readAppRuleList({ ...fixture.list, rules: [{ ...rule, delivery }] })).rules[0]
+    expect(read({ keepInFrontMin: 2 })?.delivery).toEqual({ keepInFrontMin: 2 })
+    expect(read({ keepInFrontMin: 'long' })?.delivery).toEqual({})
+    expect(read('later')).toMatchObject({ id: rule.id })
+  })
+})
+
 describe('readAppRuleSources', () => {
   it.each([
     ['a person', fixture.listSources],

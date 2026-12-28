@@ -17,7 +17,7 @@ vi.mock('../../connection/ConnectionProvider.js', () => ({
   useConnection: () => ({ controller: { getSystem: () => ({ trpcClient: { notificationRules: { testRule: { mutate } } } }) } }),
 }))
 
-const { NcDryRunUnknownLockMethodError, useNcDryRunRule, withoutActions } = await import('../use-nc-rule-test.js')
+const { NcDryRunUnknownLockMethodError, NcDryRunUnknownServiceValueError, useNcDryRunRule, withoutActions } = await import('../use-nc-rule-test.js')
 const { ncReadErrorKey } = await import('../nc-errors.js')
 const { default: en } = await import('../../../locales/en.json')
 const { default: it_ } = await import('../../../locales/it.json')
@@ -54,6 +54,23 @@ describe('withoutActions and lockMethods', () => {
     expect(key).toBe('v2.nc.rules.test.dryRun.unknownLockMethod')
     expect(en.v2.nc.rules.test.dryRun.unknownLockMethod).toBeTruthy()
     expect(it_.v2.nc.rules.test.dryRun.unknownLockMethod).toBeTruthy()
+  })
+})
+
+describe('withoutActions and serviceValue', () => {
+  const GATE = { ref: { service: 'sample', value: 'level' }, operator: 'gt', value: 3 }
+  const gated = (serviceValue: unknown): NcRuleInput => NcRuleInputSchema.parse({ ...rule(), conditions: { sensorKinds: ['lock'], serviceValue } })
+
+  it('is sent as it is', () => {
+    expect(withoutActions(gated(GATE)).conditions.serviceValue).toEqual(GATE)
+    expect(withoutActions(rule()).conditions).not.toHaveProperty('serviceValue')
+  })
+
+  it('refuses one it would send without something the rule says', () => {
+    expect(() => withoutActions(gated({ ...GATE, operator: 'later' }))).toThrow(NcDryRunUnknownServiceValueError)
+    expect(() => withoutActions(gated({ ...GATE, later: true }))).toThrow(NcDryRunUnknownServiceValueError)
+    expect(en.v2.nc.rules.test.dryRun.unknownServiceValue).toBeTruthy()
+    expect(it_.v2.nc.rules.test.dryRun.unknownServiceValue).toBeTruthy()
   })
 })
 

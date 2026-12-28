@@ -1904,6 +1904,7 @@
             "incomplete": "Give the rule a name and a target before a dry-run.",
             "more": "Showing {{shown}} of {{total}} records.",
             "targetsFailed": "Couldn't load your targets, so the dry-run can't build this rule. Go back and open it again.",
+            "unknownServiceValue": "This rule has a service condition this app does not fully know, so the dry run would not test the rule you see. Update the app and try again.",
             "unknownLockMethod": "This rule names a lock method this app does not know, so the dry run would not test the rule you see. Update the app and try again."
           },
           "now": {

@@ -1904,6 +1904,7 @@
             "incomplete": "Dai alla regola un nome e una destinazione prima di simularla.",
             "more": "Mostrati {{shown}} di {{total}} record.",
             "targetsFailed": "Impossibile caricare le tue destinazioni, quindi la simulazione non può costruire questa regola. Torna indietro e riaprila.",
+            "unknownServiceValue": "Questa regola ha una condizione su un servizio che l'app non conosce del tutto, quindi la prova non verificherebbe la regola che vedi. Aggiorna l'app e riprova.",
             "unknownLockMethod": "Questa regola indica un metodo della serratura che l'app non conosce, quindi la prova non verificherebbe la regola che vedi. Aggiorna l'app e riprova."
           },
           "now": {

@@ -52,6 +52,8 @@ export interface NcSensorTransitionChoice {
 }
 
 const PREFIX = 'v2.nc.rules.editor.sensorTransition'
+/** The same choices, named as a lock does them. */
+const LOCK_PREFIX = 'v2.nc.rules.editor.sensorTransition.lock'
 
 /** The i18n key under which a CHOICE value is named (`''` is `both`). */
 function choiceKey(value: NcSensorTransitionChoiceValue): string {
@@ -103,12 +105,12 @@ export function sensorTransitionChoices(
             : [{ value, label: option.label, ...(option.hint !== undefined ? { hint: option.hint } : {}) }]
         })
       : LOCAL_CHOICES
-  const words = sensorTransitionReadsAsLock(sensorKinds) ? `${PREFIX}.lock` : PREFIX
+  const lock = sensorTransitionReadsAsLock(sensorKinds)
   return source.map((choice) => ({
     value: choice.value,
-    labelKey: `${words}.${choiceKey(choice.value)}`,
+    labelKey: lock ? `${LOCK_PREFIX}.${choiceKey(choice.value)}` : `${PREFIX}.${choiceKey(choice.value)}`,
     fallbackLabel: choice.label,
-    hintKey: `${words}.hint.${choiceKey(choice.value)}`,
+    hintKey: lock ? `${LOCK_PREFIX}.hint.${choiceKey(choice.value)}` : `${PREFIX}.hint.${choiceKey(choice.value)}`,
     ...(choice.hint !== undefined ? { hint: choice.hint } : {}),
   }))
 }

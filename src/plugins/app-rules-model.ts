@@ -51,6 +51,12 @@ export interface AppRuleKnownTarget {
   readonly enabled: boolean
 }
 
+/** How a rule is delivered, beside its settings. What is not said is what the kind does by itself. */
+export interface AppRuleDelivery {
+  /** Minutes the notification stays in front on the phone; 0: it does not. */
+  readonly keepInFrontMin?: number
+}
+
 /** A rule as a change answers it: without the addon, which the caller named. */
 export interface SourceRule {
   readonly id: string
@@ -64,6 +70,7 @@ export interface SourceRule {
   readonly targets: AppRuleTargets
   /** Present: about every id of `targets`, and one that is missing here is gone. Absent: nothing is known of them. */
   readonly knownTargets?: readonly AppRuleKnownTarget[]
+  readonly delivery?: AppRuleDelivery
   readonly summary?: string
   readonly readOnly?: boolean
   readonly lastSentAt?: number
@@ -293,6 +300,13 @@ function readKnownTargets(raw: unknown, ruleId: string): Pick<SourceRule, 'known
   return {}
 }
 
+/** A value this app cannot read is left out, as if the rule did not say: it never costs the rule. */
+function readDelivery(raw: unknown): Pick<SourceRule, 'delivery'> {
+  if (!isRecord(raw)) return {}
+  const { keepInFrontMin } = raw
+  return { delivery: isInteger(keepInFrontMin) && keepInFrontMin >= 0 ? { keepInFrontMin } : {} }
+}
+
 function readSourceRule(raw: unknown): SourceRule | null {
   if (!isRecord(raw)) return null
   const { id, kindId, name, enabled, ownerUserId, config, rev, summary, readOnly, lastSentAt, createdAt, updatedAt } = raw
@@ -301,7 +315,7 @@ function readSourceRule(raw: unknown): SourceRule | null {
   if (ownerUserId !== null && !isId(ownerUserId)) return null
   if (!isInteger(rev) || rev < 0 || !isInteger(createdAt) || !isInteger(updatedAt)) return null
   if (!isMaybeText(summary) || !isMaybeFlag(readOnly) || !isMaybeInteger(lastSentAt)) return null
-  return { id, kindId, name, enabled, ownerUserId, config, rev, targets, ...readKnownTargets(raw['knownTargets'], id), summary, readOnly, lastSentAt, createdAt, updatedAt }
+  return { id, kindId, name, enabled, ownerUserId, config, rev, targets, ...readKnownTargets(raw['knownTargets'], id), ...readDelivery(raw['delivery']), summary, readOnly, lastSentAt, createdAt, updatedAt }
 }
 
 function readRule(raw: unknown): AppRule | null {
