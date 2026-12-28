@@ -85,7 +85,7 @@ describe('snapshot freshness', () => {
   it('paints local files without a Bearer, and never disk-caches them twice', () => {
     const hook = read('data/use-snapshot.ts')
     expect(hook).toContain("!uri.startsWith('file:')")
-    const image = read('components/camera/SnapshotImage.tsx')
+    const image = read('components/snapshot/SnapshotImage.tsx')
     // `expo-image`'s disk cache is what the file cache replaces on native.
     // Letting it copy our files back in would double every snapshot write and
     // restore the unnameable store the whole design removes.
@@ -101,7 +101,7 @@ describe('snapshot freshness', () => {
   })
 
   it('never renders the painted frame without a current candidate', () => {
-    const source = read('components/camera/SnapshotImage.tsx')
+    const source = read('components/snapshot/SnapshotImage.tsx')
     // No candidate → no image at all (the old `candidate ?? painted` fallback).
     expect(source).toContain('if (candidate === null) return null')
     expect(source).not.toContain('candidate ?? painted')
