@@ -10,6 +10,7 @@
  * A module with state that is neither shared nor listed in `own-copies.mjs`, and a package nobody decided about,
  * fail the build.
  */
+import { Buffer } from 'node:buffer'
 import { createRequire } from 'node:module'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -40,8 +41,20 @@ const PLAIN_SHARED = ['zod', '@dominevo/types/client']
 const packageOf = (id) => id.split('/').slice(0, id.startsWith('@') ? 2 : 1).join('/')
 const mayCopy = (id) => COPIED_PACKAGES.some((p) => id === p || packageOf(id) === p)
 
+export const PLATFORMS = ['ios', 'android', 'web']
+
+/**
+ * On the web the preset is not told its platform: it would point every `react-native` import inside
+ * react-native-web, past the host's. So the platform the code asks about is written in before the preset runs;
+ * otherwise the preset writes `undefined` and the page takes its native branches.
+ */
+const WEB_PLATFORM = [
+  [require.resolve('babel-preset-expo/build/plugins/define-plugin'), { 'Platform.OS': 'web', 'process.env.EXPO_OS': 'web' }],
+  [require.resolve('babel-preset-expo/build/plugins/minify-platform-select-plugin'), { platform: 'web' }],
+]
+
 /** The Babel pass Metro would give this file, with ES modules left for esbuild. */
-function transformOwn(file, platform) {
+export function transformOwn(file, platform) {
   const result = babel.transformSync(readFileSync(file, 'utf8'), {
     filename: file,
     babelrc: false,
@@ -49,10 +62,10 @@ function transformOwn(file, platform) {
     compact: false,
     comments: false,
     sourceType: 'module',
+    plugins: platform === 'web' ? WEB_PLATFORM : [],
     presets: [[require.resolve('babel-preset-expo'), { disableImportExportTransform: true }]],
     caller: {
-      // Named `web`, the preset would point every `react-native` import inside react-native-web, past the host's.
-      name: 'metro', bundler: 'metro', platform: platform === 'web' ? undefined : 'ios', engine: platform === 'web' ? undefined : 'hermes',
+      name: 'metro', bundler: 'metro', platform: platform === 'web' ? undefined : platform, engine: platform === 'web' ? undefined : 'hermes',
       supportsStaticESM: true, supportsReactCompiler: true, isDev: false, isServer: false, isNodeModule: false, projectRoot: ROOT,
     },
   })
@@ -113,7 +126,7 @@ export async function buildCameraProof({ platform, outFile, minify = true, share
     format: 'cjs', platform: 'neutral', target: 'es2020', supported: { 'dynamic-import': false },
     mainFields: ['module', 'main'], conditions: platform === 'web' ? ['browser', 'module', 'import'] : ['react-native', 'module', 'import'],
     resolveExtensions: resolveExtensions(platform), logOverride: { 'ignored-bare-import': 'silent' },
-    define: { 'process.env.NODE_ENV': '"production"', __DEV__: 'false', 'process.env.EXPO_OS': JSON.stringify(platform === 'web' ? 'web' : 'ios') },
+    define: { 'process.env.NODE_ENV': '"production"', __DEV__: 'false', 'process.env.EXPO_OS': JSON.stringify(platform) },
     legalComments: 'none', logLevel: 'warning',
     plugins: [viewerPlugin(platform, shellModuleFiles(ROOT), new Set([...hostModuleIds(ROOT), ...(sharePlain ? PLAIN_SHARED : [])]), report)],
   })
@@ -137,8 +150,8 @@ export async function buildCameraProof({ platform, outFile, minify = true, share
 async function main() {
   const at = process.argv.indexOf('--out')
   const out = resolve(at === -1 ? join(ROOT, 'assets/camera-proof') : process.argv[at + 1])
-  for (const platform of ['ios', 'web']) {
-    const r = await buildCameraProof({ platform, outFile: join(out, `page-${platform === 'web' ? 'web' : 'native'}.jsbundle`), minify: !process.argv.includes('--no-minify'), sharePlain: process.argv.includes('--share-plain') })
+  for (const platform of PLATFORMS) {
+    const r = await buildCameraProof({ platform, outFile: join(out, `page-${platform}.jsbundle`), minify: !process.argv.includes('--no-minify'), sharePlain: process.argv.includes('--share-plain') })
     const { inputs, shell, host, ...numbers } = r
     process.stdout.write(`${JSON.stringify({ ...numbers, shell: shell.length, host: host.length })}\n`)
     if (process.argv.includes('--detail')) process.stdout.write(`host: ${host.join(' ')}\nshell: ${shell.map((s) => s.slice(SHELL_PREFIX.length)).join(' ')}\n${Object.entries(inputs).sort((a, b) => b[1].bytesInOutput - a[1].bytesInOutput).slice(0, 25).map(([f, v]) => `${v.bytesInOutput} ${f}`).join('\n')}\n`)

@@ -114,7 +114,6 @@ export const SHELL_PACKAGES: ShellModules = {
   'expo-device': () => require('expo-device'),
   'expo-file-system/legacy': () => require('expo-file-system/legacy'),
   'expo-glass-effect': () => require('expo-glass-effect'),
-  'expo-haptics': () => require('expo-haptics'),
   'expo-linking': () => require('expo-linking'),
   'expo-modules-core': () => require('expo-modules-core'),
   'expo-sharing': () => require('expo-sharing'),
