@@ -108,7 +108,7 @@ function playerCallsSince(from: number): readonly PlayerCall[] {
 function reconnectsSince(from: number): number {
   return injectedWebViewScripts()
     .slice(from)
-    .filter((script) => script.includes('__dominevoEmbed.reconnect()')).length
+    .filter((script) => script.includes('__dominevoEmbed.reconnect(')).length
 }
 
 function embedSays(payload: Record<string, unknown>): void {
@@ -185,6 +185,8 @@ describe('recorded playback across the app leaving the foreground', () => {
     appGoes('inactive')
     appGoes('active')
     expect(reconnectsSince(from)).toBe(1)
+    // Nobody asked: a camera that fell asleep meanwhile is not woken by it.
+    expect(injectedWebViewScripts().slice(from).some((script) => script.includes('__dominevoEmbed.reconnect(true)'))).toBe(true)
 
     embedSays({ type: 'state', state: 'connecting' })
     embedSays({ type: 'state', state: 'playing' })
