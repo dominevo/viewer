@@ -7,6 +7,7 @@
  * A read that failed never takes the place of an answer: the last good one stays. A status that was never read is `null`, and
  * the page then claims no reading; a field that is missing is `null` too.
  */
+import { useEffect } from 'react'
 import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
 import type { HeroModel } from '@dominevo/types'
 import { z } from 'zod'
@@ -14,6 +15,7 @@ import { z } from 'zod'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capQuery, isCapClient } from '../data/cap-query.js'
 import { RECONCILE_MS } from '../data/reconcile.js'
+import { log } from '../lib/logger.js'
 import { DEVICE_EXTRAS_ROOT } from './history/past-keys.js'
 import { KIND_READS, type KindReadInput } from './kind-reads.js'
 
@@ -153,16 +155,26 @@ export function useBindsAny(deviceId: number, caps: readonly string[], active: b
   return fresh && query.data !== undefined ? caps.some((cap) => query.data.has(cap)) : undefined
 }
 
-/** Whether the device lists this method, or lists none of its methods. `false` until it has answered. Not asked when `asked` is false. */
-export function useImplements(deviceId: number, cap: string, method: string, asked: boolean): boolean {
+/**
+ * Whether the device lists this method, or lists none of its methods. Not asked when `asked` is false. `null` = that could not
+ * be read and is asked again, `undefined` = not yet.
+ */
+export function useImplements(deviceId: number, cap: string, method: string, asked: boolean): boolean | null | undefined {
   const { client, connected } = useClient()
-  const { data } = useQuery<StatusAnswer['methods']>({
+  const { data, errorUpdateCount } = useQuery<StatusAnswer['methods']>({
     queryKey: bindingsKey(deviceId),
     enabled: asked && connected,
     staleTime: BINDINGS_STALE_MS,
+    refetchInterval: ({ state }) => (state.data === undefined && state.status === 'error' ? HELD_RETRY_MS : false),
     queryFn: () => readMethods(client, deviceId),
   })
-  return data !== undefined && implementsMethod({ status: {}, methods: data }, cap, method)
+  // Counted, not the state of the query: that one says "pending" again at each new try.
+  const failed = asked && data === undefined && errorUpdateCount > 0
+  useEffect(() => {
+    if (failed) log.warn('device-page', 'what the device implements could not be read: the control is drawn blocked', { tags: { deviceId }, cap, method })
+  }, [failed, deviceId, cap, method])
+  if (data === undefined) return failed ? null : undefined
+  return implementsMethod({ status: {}, methods: data }, cap, method)
 }
 
 const reading = z.number().nullable().default(null)

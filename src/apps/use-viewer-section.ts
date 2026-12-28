@@ -19,7 +19,8 @@ export interface ViewerSectionInput {
   readonly covered: boolean
 }
 
-export function useViewerSection({ noNativeApp, covered }: ViewerSectionInput): void {
+/** Answers whether the move of the launch is over: made and on screen, or none to make. */
+export function useViewerSection({ noNativeApp, covered }: ViewerSectionInput): boolean {
   const router = useRouter()
   const pathname = usePathname()
   const lastCamera = useLastCameraStore((s) => s.launch)
@@ -27,7 +28,8 @@ export function useViewerSection({ noNativeApp, covered }: ViewerSectionInput): 
   const memory = useMemo(() => places?.viewer(), [places])
   const [read, setRead] = useState<PlaceSession | null>(null)
   const [decided, setDecided] = useState(false)
-  const [restored, setRestored] = useState(false)
+  /** Where the section was opened from; `null` = none was opened. */
+  const [restoredFrom, setRestoredFrom] = useState<string | null>(null)
   /** Where the decision was made: until the route has moved from there nothing was chosen, and nothing is written. */
   const decidedAt = useRef<string | null>(null)
   const [linksBefore] = useState(() => launchActs().links)
@@ -63,7 +65,7 @@ export function useViewerSection({ noNativeApp, covered }: ViewerSectionInput): 
       decidedAt.current = pathname
       setDecided(true)
       if (plan.kind === 'stay') return
-      setRestored(true)
+      setRestoredFrom(pathname)
       // Counted before the section is drawn: one that throws in its first render leaves no effect to do it.
       memory.opening()
       setViewerTrial(() => {
@@ -94,5 +96,7 @@ export function useViewerSection({ noNativeApp, covered }: ViewerSectionInput): 
       setViewerTrial(null)
       memory.opened()
     })
-  }, [memory, restored])
+  }, [memory, restoredFrom])
+
+  return !on || (decided && restoredFrom !== pathname)
 }

@@ -46,7 +46,7 @@ import { PageArtwork } from './PageArtwork.js'
 import { ActionButtons, PowerButtons } from './PageButtons.js'
 import { PageCard, ValueLine } from './PageCard.js'
 import { HEADLINE_GLYPH, PageHeadline } from './PageHeadline.js'
-import { linkedAction, pageView, type PageLabel } from './page-model.js'
+import { controlIds, linkedAction, pageView, type PageLabel } from './page-model.js'
 import { CycleProgress } from './CycleProgress.js'
 import { SeekBlock } from './SeekBlock.js'
 import { PageScroll } from './PageScroll.js'
@@ -100,12 +100,13 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOpen
   const status = useKindStatus(model, active, admin)
   const answer = status.data ?? (status.isError ? null : undefined)
   const kind = useMemo(() => kindView(model, answer, { word: (key, values) => t(key, values ?? {}), language: i18n.language, units, now, mayCommand: canActuate, admin }), [admin, answer, canActuate, i18n.language, model, now, t, units])
-  // The web card of a switch has it only where it can be set; a generic device's card does not look.
+  // The web card of a switch has it only where it can be set; a generic device's card does not look. Only an answer takes it
+  // away: until there is one it is drawn, and takes no press.
   const asksMotion = model.type !== 'generic' && model.rows.some((row) => row.id === MOTION_ROW)
   const setsMotion = useImplements(deviceId, MOTION_ROW, 'setMotionTrigger', active && asksMotion)
   const composed = useMemo(() => {
     const whole = kind?.model ?? withPageParts(withPhoneWords(model, (key) => t(key)), (key) => t(key), units)
-    return asksMotion && !setsMotion ? { ...whole, rows: whole.rows.filter((row) => row.id !== MOTION_ROW) } : whole
+    return asksMotion && setsMotion === false ? { ...whole, rows: whole.rows.filter((row) => row.id !== MOTION_ROW) } : whole
   }, [asksMotion, kind, model, setsMotion, t, units])
   const reading = useMemo(() => settingReading(model, units), [model, units])
   // A feeder that is feeding has no feed to offer: a yes to a question left open must not send a second portion.
@@ -120,8 +121,10 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOpen
   const headlineSince = kind !== null && kind.headline !== '' ? kind.since : view.headlineSince
   const since = headlineSince === null ? '' : sinceText(headlineSince, now, (key, opts) => t(key, opts))
   const shared = { locale, commands, tone: view.tone, offline: view.offline }
-  const held = kind?.held ?? view.held
-  const note = kind?.note ?? (view.note === null ? null : words(view.note))
+  const waiting = asksMotion && typeof setsMotion !== 'boolean' ? model.rows.filter((row) => row.id === MOTION_ROW).flatMap(controlIds) : []
+  const held = new Set([...(kind?.held ?? view.held), ...waiting])
+  const readNote = asksMotion && setsMotion === null ? t('v2.devicePage.motionUnknown') : null
+  const note = kind?.note ?? (view.note === null ? readNote : words(view.note))
   const [failedLink, setFailedLink] = useState<string | null>(null)
   const openPage = (key: string, url: string): void => {
     setFailedLink(null)

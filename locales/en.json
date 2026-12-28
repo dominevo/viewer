@@ -6399,6 +6399,7 @@
       "off": "Off",
       "timerLeft": "{{time}} left",
       "switch": "Switch",
+      "motionUnknown": "Could not check whether motion following can be changed. Trying again.",
       "readOnly": "Read only: you do not have permission to command it",
       "consumption": "Consumption",
       "activity": "Activity",

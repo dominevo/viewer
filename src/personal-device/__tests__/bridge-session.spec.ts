@@ -31,7 +31,7 @@ beforeEach(() => {
   resetRouterStub()
   onForeground.mockClear()
   session = { loading: false, token: null }
-  useAppStore.setState({ active: { appId: null }, launchSettled: true, viewerVisit: null })
+  useAppStore.setState({ active: { appId: null }, launchSettled: true, launchRouted: true, viewerVisit: null })
 })
 afterEach(cleanup)
 
@@ -80,10 +80,12 @@ describe('the setup is seen, whatever app is open', () => {
   })
 
   it('waits for the launch, which may still open an app over it', () => {
-    useAppStore.setState({ launchSettled: false })
+    useAppStore.setState({ launchSettled: false, launchRouted: false })
     signedIn()
     expect(pushes()).toBe(0)
     act(() => useAppStore.getState().settleLaunch('notes'))
+    expect(pushes()).toBe(0)
+    act(() => useAppStore.getState().markLaunchRouted())
     expect(pushes()).toBe(1)
     expect(useAppStore.getState().viewerVisit).toMatchObject({ appId: 'notes' })
   })

@@ -357,20 +357,29 @@ function offeredRows(model: HeroModel): readonly HeroRow[] {
 /** Whether a switch follows motion is drawn on its web card also to a person who may not change it; a generic device's card hides it. */
 const isDrawnBlocked = ({ type }: HeroModel, row: HeroRow): boolean => row.id === MOTION_ROW && type !== 'generic' && !isStatusKind(type)
 
+export const controlIds = (row: HeroRow): readonly string[] => row.controls.map((c) => (c.kind === 'action' ? c.action.id : c.id))
+
 function blockedIds(model: HeroModel): readonly string[] {
-  return model.rows.filter((row) => model.gated.includes(row.id) && isDrawnBlocked(model, row)).flatMap((row) => row.controls.map((c) => (c.kind === 'action' ? c.action.id : c.id)))
+  return model.rows.filter((row) => model.gated.includes(row.id) && isDrawnBlocked(model, row)).flatMap(controlIds)
 }
 
+/** What the hub titles a device with when its switch leads. */
+const SWITCH_TITLES: ReadonlySet<string> = new Set(['On', 'Off', UNKNOWN])
+
 /**
- * The hub states since when the switch is on or off. The headline may be about something else: a fault, a reading of a
- * generic device, what a kind reads from its own capability.
+ * Whether the headline is what the switch says, and so has held since the switch changed. Of a lamp and a fan it is. Of any
+ * other kind the hub's words must be those of a switch, and come from it: a cover, a humidifier or a plug that shows a
+ * temperature may have a switch too, and "On" may be the humidifier's own.
  */
 function isSwitchTitled(model: HeroModel): boolean {
   const kind = partKind(model)
   if (kind === 'siren' || kind === 'control') return true
   if (model.state === 'alert' || isStatusKind(model.type)) return false
+  if (leadingSwitch(model) !== undefined) return true
+  if (!SWITCH_TITLES.has(model.title.en)) return false
   const words = model.provenance.filter(({ partId }) => partId === 'state')
-  return model.type !== 'generic' || (words.length > 0 && words.every(({ cap }) => cap === 'switch'))
+  // Whatever else a plug reads, a title of on or off is its switch's.
+  return model.type === 'switch' || (words.length > 0 && words.every(({ cap }) => cap === 'switch'))
 }
 
 /** The kinds whose switch has no other place to be read in when the headline is about something else. */
@@ -438,7 +447,7 @@ function heldOf(model: HeroModel, adjustments: readonly AdjustBlock[], swatches:
   if (kind === 'lock') return new Set(statedLock(model)?.doorOpen === true ? [LOCK_ID] : [])
   if (kind === 'appliance') return new Set((appliancePartOf(model)?.startBlocked ?? null) === null ? [] : appliancePartOf(model)?.commands.map((c) => c.id).filter(startsCycle))
   // Shown as on the web card, and taken only while it is on.
-  if (kind === 'media' && mediaPartOf(model)?.phase === 'off') return new Set(model.rows.flatMap((row) => row.controls.map((c) => (c.kind === 'action' ? c.action.id : c.id))))
+  if (kind === 'media' && mediaPartOf(model)?.phase === 'off') return new Set(model.rows.flatMap(controlIds))
   if (model.ownPower?.on !== false || (kind !== 'light' && kind !== 'fan' && kind !== 'climate')) return new Set()
   const drawn = adjustments.flatMap((block) => block.controls.map((c) => c.id))
   // A mode chosen while it is off starts it in that mode.

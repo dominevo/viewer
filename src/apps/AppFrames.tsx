@@ -38,7 +38,8 @@ export function AppFrames(): React.JSX.Element {
   // A page of the shell (General settings, a server's Settings) is a screen of the shell stack above this one: the frame
   // stays mounted AND drawn under it, and only stops answering Back, which the page on top owns.
   const focused = useFrameShown()
-  // A page of the Viewer the app opened: a screen below this layer, so the frame steps aside, still mounted (planning#1691).
+  // A page of the Viewer opened over the app: a screen below this layer, so the frame, web or plugin, steps aside, still
+  // mounted (planning#1691).
   const visited = useViewerVisited()
   useViewerVisitEnd()
   const info = activeId === null ? null : findApp(catalog, activeId)
@@ -63,8 +64,11 @@ export function AppFrames(): React.JSX.Element {
   return (
     <>
       {framed ? (
-        <View style={[styles.overlay, { backgroundColor: colors.background }]}
-          testID="app-host-frame">
+        <View
+          style={visited ? [styles.overlay, styles.keptHidden] : [styles.overlay, { backgroundColor: colors.background }]}
+          pointerEvents={visited ? 'none' : 'auto'}
+          testID="app-host-frame"
+        >
           <EmbeddedApp key={info.app.id} info={info} title={t(info.app.label.key, { defaultValue: info.app.label.fallback })} />
         </View>
       ) : null}
@@ -78,7 +82,7 @@ export function AppFrames(): React.JSX.Element {
           <Suspense fallback={kept ? null : <ActivityIndicator color={colors.primary} />}>
             <PluginAppFrame
               info={frame}
-              visible={!kept && focused && !visited}
+              visible={!kept && focused}
               {...(!kept ? { initialPath: entryPath ?? '/', launchSeq } : {})}
               title={t(frame.app.label.key, { defaultValue: frame.app.label.fallback })}
             />

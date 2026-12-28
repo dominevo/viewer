@@ -6399,6 +6399,7 @@
       "off": "Spento",
       "timerLeft": "Mancano {{time}}",
       "switch": "Interruttore",
+      "motionUnknown": "Non è stato possibile verificare se il segui movimento si può cambiare. Nuovo tentativo in corso.",
       "readOnly": "Sola lettura: non hai il permesso di comandarlo",
       "consumption": "Consumi",
       "activity": "Attività",
