@@ -16,9 +16,10 @@ import { BAND_ID, statedClimate, type ClimatePart } from './climate-part.js'
 import { statedAlarm, type AlarmPart } from './alarm-part.js'
 import { statedMedia, type MediaPart } from './media-part.js'
 import { commandRule } from './command-safety.js'
-import { partKind, ROW_LABEL_KEYS, type PartKind } from './native-page.js'
+import { MOTION_ROW, partKind, ROW_LABEL_KEYS, type PartKind } from './native-page.js'
 import { LOCK_ID, MODE_ID, TARGET_ID, SAVED_PRESET_PREFIX, SEEK_ID, seekControl, SETTING_ID, startsCycle, WHITE_ID } from './page-compose.js'
 import { statedControl, statedLight, statedLock, statedPowerCycle, statedSince, statedSiren, type Rgb, type SirenAmount } from './page-parts.js'
+import { isStatusKind } from './kind-status.js'
 import { statedFaults, statedId, statedOfflineSince, statedVolts } from './stated-fields.js'
 
 export type HeroPill = NonNullable<HeroRow['pills']>[number]
@@ -112,11 +113,13 @@ export interface PageView {
   readonly artworkUrl: string | null
   readonly power: PowerButton | null
   readonly timer: boolean
+  /** When a run that is going ends, for a person who may not touch it; `null` = none, or it is in the timer's own place. */
+  readonly timerUntil: number | null
   readonly actions: readonly { readonly key: string; readonly actions: readonly HeroAction[] }[]
   readonly adjustments: readonly AdjustBlock[]
   /** The controls that are drawn and take no press now: a colour of a lamp that is off, the bolt of an open door. */
   readonly held: ReadonlySet<string>
-  /** Why the main command waits. */
+  /** Why the main command waits, or a control is drawn blocked. */
   readonly note: PageLabel | null
   /** 0..100 of the cycle of an appliance. */
   readonly progress: number | null
@@ -317,8 +320,9 @@ function valuesOf(model: HeroModel, rows: readonly HeroRow[], lead: HeroMeasurem
   const tiles = [...model.sideTiles.left, ...model.sideTiles.right].filter((tile) => !spent.has(statedId(tile)))
   const named = new Set(tiles.map(statedId))
   const measurements = (model.measurements ?? []).filter((m) => !spent.has(m.quantity) && !named.has(m.quantity))
+  const measuredIds = new Set<string>(measurements.map((m) => m.quantity))
   // A row that only says something (a contact) and that nothing above has said.
-  const spoken = model.rows.filter((row) => row.controls.length === 0 && (row.pills ?? []).length === 0 && !NAMED_ROWS.has(row.id) && row.placement !== 'scene' && row.id !== TIMER_ROW && !model.gated.includes(row.id))
+  const spoken = model.rows.filter((row) => row.controls.length === 0 && (row.pills ?? []).length === 0 && !NAMED_ROWS.has(row.id) && !measuredIds.has(row.id) && row.placement !== 'scene' && row.id !== TIMER_ROW && !model.gated.includes(row.id))
   return [
     ...tiles.map((tile, i): ValueRow => ({ key: `tile-${i}`, label: { text: heroText(tile.label, locale) }, value: reported(tile.value, locale), at: tile.at ?? null })),
     ...measurements.map((m): ValueRow => ({ key: `measure-${m.quantity}`, label: { key: MEASURE_LABEL_KEYS[m.quantity] ?? 'v2.devicePage.measure.text' }, value: measured(m, locale), at: null })),
@@ -347,13 +351,37 @@ function linkText(signal: number | null, label: string | null): string | null {
 /** The rows with the controls this person gets on this device. */
 function offeredRows(model: HeroModel): readonly HeroRow[] {
   const offered = (control: HeroControl): boolean => !('call' in control) || commandRule(model, control.call) !== 'never'
-  return model.rows.map((row) => ({ ...row, controls: model.gated.includes(row.id) ? [] : row.controls.filter(offered) }))
+  return model.rows.map((row) => ({ ...row, controls: model.gated.includes(row.id) && !isDrawnBlocked(model, row) ? [] : row.controls.filter(offered) }))
 }
 
-/** The hub states since when the switch is on or off; the words of a generic device may be those of another capability. */
-function isSwitchTitled({ type, provenance }: HeroModel): boolean {
-  const words = provenance.filter(({ partId }) => partId === 'state')
-  return type !== 'generic' || (words.length > 0 && words.every(({ cap }) => cap === 'switch'))
+/** Whether a switch follows motion is drawn on its web card also to a person who may not change it; a generic device's card hides it. */
+const isDrawnBlocked = ({ type }: HeroModel, row: HeroRow): boolean => row.id === MOTION_ROW && type !== 'generic' && !isStatusKind(type)
+
+function blockedIds(model: HeroModel): readonly string[] {
+  return model.rows.filter((row) => model.gated.includes(row.id) && isDrawnBlocked(model, row)).flatMap((row) => row.controls.map((c) => (c.kind === 'action' ? c.action.id : c.id)))
+}
+
+/**
+ * The hub states since when the switch is on or off. The headline may be about something else: a fault, a reading of a
+ * generic device, what a kind reads from its own capability.
+ */
+function isSwitchTitled(model: HeroModel): boolean {
+  const kind = partKind(model)
+  if (kind === 'siren' || kind === 'control') return true
+  if (model.state === 'alert' || isStatusKind(model.type)) return false
+  const words = model.provenance.filter(({ partId }) => partId === 'state')
+  return model.type !== 'generic' || (words.length > 0 && words.every(({ cap }) => cap === 'switch'))
+}
+
+/** The kinds whose switch has no other place to be read in when the headline is about something else. */
+const SAYS_SWITCH: ReadonlySet<PartKind | null> = new Set<PartKind | null>([null, 'plug', 'light', 'fan'])
+
+function switchValue(model: HeroModel, headline: string, word: PageWords): readonly ValueRow[] {
+  if (model.ownPower?.source !== 'switch' || model.state === 'offline' || !SAYS_SWITCH.has(partKind(model)) || isSwitchTitled(model)) return []
+  const { on } = model.ownPower
+  const value = on === null ? null : switchText(on, word)
+  // A kind read from its own capability has its own words in the headline's place.
+  return value === headline && !isStatusKind(model.type) ? [] : [{ key: 'switch', label: { key: 'v2.devicePage.switch' }, value, at: null }]
 }
 
 /** How long the headline has held: offline when the hub knows since when, else the reading it shows, else the power. */
@@ -553,6 +581,7 @@ export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords =
   const adjustments = adjustmentsOf(rows, power, locale, kind === 'climate' ? TARGET_ID : kind === 'media' ? SEEK_ID : null)
   const swatches = swatchesOf(model)
   const axes = axesOf(model)
+  const blocked = blockedIds(model)
   const faulty = isFaulty(model)
   const lit = on === undefined || model.type === 'climate' ? modelLit(model) : on === true
   return {
@@ -569,14 +598,15 @@ export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords =
     artworkUrl: model.background.kind === 'artwork' ? model.background.url : null,
     power: power === null ? null : { ...power, solid: isPowerSolid(model, power, lit, faulty) },
     timer: model.timedRun !== null && !model.gated.includes('timed-run'),
+    timerUntil: model.gated.includes('timed-run') ? (model.timedRun?.activeUntil ?? null) : null,
     actions: [...powerCycleRow(model), ...rows.flatMap((row, index) => {
       if (row.id === TIMER_ROW) return []
       const actions = row.controls.flatMap((c) => (c.kind === 'action' ? [faulty ? { ...c.action, emphasis: 'normal' as const } : c.action] : []))
       return actions.length === 0 ? [] : [{ key: `${row.id}-${index}`, actions }]
     })],
     adjustments,
-    held: heldOf(model, adjustments, swatches.length, axes.length),
-    note: waitsForDoor(model, rows) ? { key: 'v2.devicePage.lock.closeDoorFirst' } : refusedStart(model, rows, locale),
+    held: new Set([...heldOf(model, adjustments, swatches.length, axes.length), ...blocked]),
+    note: waitsForDoor(model, rows) ? { key: 'v2.devicePage.lock.closeDoorFirst' } : (refusedStart(model, rows, locale) ?? (blocked.length === 0 ? null : { key: 'v2.devicePage.readOnly' })),
     progress: model.state === 'offline' ? null : (appliancePartOf(model)?.progress ?? null),
     swatches,
     axes,
@@ -584,7 +614,7 @@ export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords =
     climate: climateOf(model, rows),
     alarm: kind === 'alarm' && !model.gated.includes('page.alarm') ? (statedAlarm(model) ?? null) : null,
     seek: model.state === 'offline' ? null : seekOf(model, rows, word),
-    values: [...doorValue(model, word), ...valveValue(model), ...applianceValues(model, rows), ...mediaValues(model, rows, locale), ...blockedReadings(model, locale, word), ...valuesOf(model, rows, lead, [headline, subline], locale)],
+    values: [...switchValue(model, headline, word), ...doorValue(model, word), ...valveValue(model), ...applianceValues(model, rows), ...mediaValues(model, rows, locale), ...blockedReadings(model, locale, word), ...valuesOf(model, rows, lead, [headline, subline], locale)],
   }
 }
 

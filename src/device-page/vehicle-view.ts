@@ -1,6 +1,7 @@
 /**
  * A vehicle on its page (planning#1422): how far it still goes, and what it reports of itself. Only the fields the hub has a
- * name for are drawn; its doors, its windows, its tyres and its odometer have none yet. Its lock and its climate are devices
+ * name for are drawn; its doors, its windows, its sunroof, its tyres, its
+ * odometer and the voltage of its 12 V battery have none yet. Its lock and its climate are devices
  * of their own. The refresh its capability takes is not offered: the web card has none, and each one spends the car's quota.
  */
 import { withUnit } from './adjust-model.js'

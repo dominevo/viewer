@@ -104,6 +104,12 @@ const plug = (deviceId, on, more = {}) =>
     ...more,
   })
 
+// The roles of a switch that the web card draws as a plug, whatever scene the hub gives them.
+const PLUG_ROLES = [null, 'outlet', 'poe-port', 'binary-helper', 'floodlight', 'spotlight', 'pir-sensor', 'chime', 'autotrack', 'nightvision', 'privacy-mask', 'doorbell']
+const ARMED = { ...timer, activeUntil: now + 12 * 60_000 }
+const WITH_MOTION = { caps: ['switch', 'motion-trigger'], slices: { switch: power(true), 'motion-trigger': { enabled: true, lastChangedAt: ago } } }
+const WITH_TAMPER = (tampered) => ({ caps: ['switch', 'tamper'], slices: { switch: power(true), tamper: { tampered, lastChangedAt: now - 5 * 60_000 } } })
+
 const HEATING = {
   mode: 'heat', action: 'heating', availableModes: ['off', 'heat', 'cool', 'auto', 'dry', 'fan_only'], fanMode: 'auto', availableFanModes: ['auto', 'low', 'medium', 'high'], preset: 'eco', availablePresets: ['eco', 'away', 'sleep'],
   target: 22, targetHigh: null, targetLow: null, targetHumidity: null, currentTemp: 19.5, currentHumidity: 48, swingVertical: true, swingHorizontal: false, minTemp: 7, maxTemp: 30, tempStep: 0.5, lastActiveMode: 'heat', lastFetchedAt: now,
@@ -208,6 +214,14 @@ const samples = {
   // A role of a newer hub, which its web card draws as the plug it is.
   plugNewRole: plug(9125, true, { role: 'irrigation-pump' }),
   floodlight: plug(9126, true, { role: 'floodlight', caps: ['switch', 'timed-run'], cycles: false }),
+  ...Object.fromEntries(PLUG_ROLES.map((role, i) => [`role:${role ?? 'none'}`, plug(9401 + i, true, { role, caps: ['switch'], slices: { switch: power(true) }, cycles: false })])),
+  plugArmed: plug(9421, true, { slices: { switch: power(true), 'timed-run': ARMED } }),
+  plugArmedGated: plug(9422, true, { slices: { switch: power(true), 'timed-run': ARMED }, ...READ_ONLY }),
+  plugMotion: plug(9423, true, WITH_MOTION),
+  plugMotionGated: plug(9424, true, { ...WITH_MOTION, ...READ_ONLY }),
+  plugTampered: plug(9425, true, WITH_TAMPER(true)),
+  plugTamperedGated: plug(9426, true, { ...WITH_TAMPER(true), ...READ_ONLY }),
+  plugUntouched: plug(9427, true, WITH_TAMPER(false)),
   lamp: light(9130, true, CORAL),
   lampWhite: light(9136, true, WHITE),
   lampOff: light(9131, false, CORAL),
@@ -277,6 +291,12 @@ const status = {
   genericBare: sample(9362, 'generic', 'Sample silent box', { caps: [], slices: {} }),
   genericOffline: sample(9363, 'generic', 'Sample far box', { caps: ['switch'], slices: { switch: power(true) }, online: false }),
   genericGated: sample(9364, 'generic', 'Sample shared box', { caps: ['switch', 'timed-run'], slices: { switch: power(true), 'timed-run': timer }, ...READ_ONLY }),
+  genericArmedGated: sample(9365, 'generic', 'Sample timed box', { caps: ['switch', 'timed-run'], slices: { switch: power(true), 'timed-run': ARMED }, ...READ_ONLY }),
+  genericMotion: sample(9366, 'generic', 'Sample alert box', { caps: ['switch', 'motion-trigger'], slices: { switch: power(true), 'motion-trigger': { enabled: true, lastChangedAt: ago } } }),
+  genericDoor: sample(9367, 'generic', 'Sample gate box', { caps: ['switch', 'contact'], slices: { switch: power(true), contact: { entryOpen: true, lastChangedAt: ago } } }),
+  genericContact: sample(9368, 'generic', 'Sample contact box', { caps: ['contact'], slices: { contact: { entryOpen: true, lastChangedAt: ago } } }),
+  genericSiren: sample(9369, 'generic', 'Sample siren box', { role: 'siren', caps: ['switch'], slices: { switch: power(false) } }),
+  vehicleSwitched: sample(9353, 'vehicle', 'Sample switched car', { caps: ['vehicle', 'switch'], slices: { vehicle: vehicleStatus(now), switch: power(true) } }),
   energyMeter: sample(9332, 'energy-system', 'Sample meter', { caps: ['energy-system'], slices: {} }),
 }
 

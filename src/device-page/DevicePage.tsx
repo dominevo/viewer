@@ -37,10 +37,10 @@ import { EnergyDay } from './EnergyDay.js'
 import { isOfTheDay } from './energy-view.js'
 import { DayChartCard } from './history/charts/DayChartCard.js'
 import { FeedBlock } from './FeedBlock.js'
-import { useKindStatus, STATUS_CAPS } from './kind-status.js'
+import { useImplements, useKindStatus, STATUS_CAPS } from './kind-status.js'
 import { kindView } from './kind-view.js'
 import { KindGroups } from './KindGroups.js'
-import { partKind } from './native-page.js'
+import { MOTION_ROW, partKind } from './native-page.js'
 import { withPhoneWords } from './phone-view.js'
 import { PageArtwork } from './PageArtwork.js'
 import { ActionButtons, PowerButtons } from './PageButtons.js'
@@ -100,7 +100,13 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOpen
   const status = useKindStatus(model, active, admin)
   const answer = status.data ?? (status.isError ? null : undefined)
   const kind = useMemo(() => kindView(model, answer, { word: (key, values) => t(key, values ?? {}), language: i18n.language, units, now, mayCommand: canActuate, admin }), [admin, answer, canActuate, i18n.language, model, now, t, units])
-  const composed = useMemo(() => kind?.model ?? withPageParts(withPhoneWords(model, (key) => t(key)), (key) => t(key), units), [kind, model, t, units])
+  // The web card of a switch has it only where it can be set; a generic device's card does not look.
+  const asksMotion = model.type !== 'generic' && model.rows.some((row) => row.id === MOTION_ROW)
+  const setsMotion = useImplements(deviceId, MOTION_ROW, 'setMotionTrigger', active && asksMotion)
+  const composed = useMemo(() => {
+    const whole = kind?.model ?? withPageParts(withPhoneWords(model, (key) => t(key)), (key) => t(key), units)
+    return asksMotion && !setsMotion ? { ...whole, rows: whole.rows.filter((row) => row.id !== MOTION_ROW) } : whole
+  }, [asksMotion, kind, model, setsMotion, t, units])
   const reading = useMemo(() => settingReading(model, units), [model, units])
   // A feeder that is feeding has no feed to offer: a yes to a question left open must not send a second portion.
   const heldByKind = useMemo(() => (kind === null ? undefined : kind.feed === null || kind.feed.held ? new Set([...kind.held, FEED_ID]) : kind.held), [kind])
@@ -110,7 +116,8 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOpen
   const disarmAsked = useLinkedConfirm(model, active, commands)
 
   const words = (label: PageLabel): string => ('text' in label ? label.text : t(label.key))
-  const headlineSince = kind?.since ?? view.headlineSince
+  // A headline of the kind's own has its own time, also when that is not known.
+  const headlineSince = kind !== null && kind.headline !== '' ? kind.since : view.headlineSince
   const since = headlineSince === null ? '' : sinceText(headlineSince, now, (key, opts) => t(key, opts))
   const shared = { locale, commands, tone: view.tone, offline: view.offline }
   const held = kind?.held ?? view.held
@@ -162,7 +169,7 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOpen
       {view.progress === null ? null : <CycleProgress percent={view.progress} tone={view.tone} />}
       {view.seek === null ? null : <SeekBlock {...shared} seek={view.seek} />}
       {view.climate === null ? null : <ClimateDial {...shared} held={held} view={view.climate} icon={view.icon} />}
-      <PowerButtons {...shared} power={view.power} timerDeviceId={view.timer ? deviceId : null} />
+      <PowerButtons {...shared} power={view.power} timerDeviceId={view.timer ? deviceId : null} timerUntil={view.timerUntil} />
       {kind?.feed == null ? null : <FeedBlock {...shared} feed={kind.feed} now={now} />}
       {view.actions.map((row) => (
         <ActionButtons key={row.key} {...shared} held={held} actions={row.actions} />

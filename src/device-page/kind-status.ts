@@ -153,6 +153,18 @@ export function useBindsAny(deviceId: number, caps: readonly string[], active: b
   return fresh && query.data !== undefined ? caps.some((cap) => query.data.has(cap)) : undefined
 }
 
+/** Whether the device lists this method, or lists none of its methods. `false` until it has answered. Not asked when `asked` is false. */
+export function useImplements(deviceId: number, cap: string, method: string, asked: boolean): boolean {
+  const { client, connected } = useClient()
+  const { data } = useQuery<StatusAnswer['methods']>({
+    queryKey: bindingsKey(deviceId),
+    enabled: asked && connected,
+    staleTime: BINDINGS_STALE_MS,
+    queryFn: () => readMethods(client, deviceId),
+  })
+  return data !== undefined && implementsMethod({ status: {}, methods: data }, cap, method)
+}
+
 const reading = z.number().nullable().default(null)
 const words = z.string().nullable().default(null)
 

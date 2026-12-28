@@ -5,6 +5,7 @@ import { parseHeroModel } from '../../hero/hero-parse.js'
 import { detailKind, isNativeKind, nativePageCovers } from '../native-page.js'
 import { pageView } from '../page-model.js'
 import { cover, heater, modelOf, SAMPLE_MODELS, tx } from '../fixtures/device-models.js'
+import { kindSample, statusSamples, type KindSample } from '../fixtures/kind-models.js'
 
 const ask = (part: Partial<Parameters<typeof detailKind>[0]>) => detailKind({ knownType: null, model: undefined, failed: false, reachable: true, ...part })
 
@@ -30,6 +31,28 @@ describe('nativePageCovers', () => {
     const raw: unknown = { ...cover, rows: [{ ...cover.rows[0], controls: [{ kind: 'dial', id: 'new' }] }] }
     const parsed = parseHeroModel(raw)
     expect(parsed !== null && nativePageCovers(parsed)).toBe(false)
+  })
+})
+
+describe('a switch the web card draws as a plug', () => {
+  const ROLES: readonly KindSample[] = ['role:none', 'role:outlet', 'role:poe-port', 'role:binary-helper', 'role:floodlight', 'role:spotlight', 'role:pir-sensor', 'role:chime', 'role:autotrack', 'role:nightvision', 'role:privacy-mask', 'role:doorbell']
+
+  it.each(ROLES)('%s is drawn here whatever scene the hub gives it', (name) => {
+    const model = kindSample(name)
+    expect(`role:${model.role ?? 'none'}`).toBe(name)
+    expect(nativePageCovers(model)).toBe(true)
+    // Not the plug's own scene, which would do for a role this app does not list.
+    expect(nativePageCovers({ ...model, scene: { ...model.scene, id: 'fan' } })).toBe(true)
+  })
+})
+
+describe('a generic device that is a siren', () => {
+  const siren = statusSamples().get('genericSiren')
+  if (siren === undefined) throw new Error('no sample')
+  it('has its siren block from a hub that sends the part, and the web card from one that does not', () => {
+    expect(nativePageCovers(siren)).toBe(true)
+    expect(pageView(siren, 'en').siren).not.toBeNull()
+    expect(nativePageCovers(Object.assign({}, siren, { page: undefined }))).toBe(false)
   })
 })
 

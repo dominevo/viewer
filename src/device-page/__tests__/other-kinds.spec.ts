@@ -87,6 +87,15 @@ describe('a generic device', () => {
     const older = parseHeroModel(Object.assign({}, sample('genericGated'), { provenance: undefined }))
     expect(older === null ? null : pageView(older, 'en')).toMatchObject({ headline: 'On', headlineSince: null })
   })
+  it('says whether its switch is on when its headline is a reading', () => {
+    const values = (name: string): readonly string[] => pageView(sample(name), 'en').values.map((v) => v.key)
+    expect(values('generic')).toContain('switch')
+    expect(values('genericGated')).not.toContain('switch')
+    expect(values('genericOffline')).not.toContain('switch')
+  })
+  it('says once that its contact is open', () => {
+    for (const name of ['genericDoor', 'genericContact']) expect(pageView(sample(name), 'en').values.filter((v) => v.value === 'Open'), name).toHaveLength(1)
+  })
   it('sends nothing its web card would not: no restart', () => {
     const model = sample('generic')
     expect(JSON.stringify(model)).toContain('switch.power-cycle')

@@ -6398,6 +6398,8 @@
       "on": "Acceso",
       "off": "Spento",
       "timerLeft": "Mancano {{time}}",
+      "switch": "Interruttore",
+      "readOnly": "Sola lettura: non hai il permesso di comandarlo",
       "consumption": "Consumi",
       "activity": "Attività",
       "phase": "Fase",

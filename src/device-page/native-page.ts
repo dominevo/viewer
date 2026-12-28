@@ -61,10 +61,13 @@ const PLUG_ROLES: ReadonlySet<string | null> = new Set<`${DeviceRole}` | null>([
 /** The scene of a switch with no look of its own: a role not listed above is a plug only while the hub says so. */
 const PLUG_SCENE: HeroModel['scene']['id'] = 'plug'
 
+/** Whether the device follows motion; the web card of a switch has it in a corner. */
+export const MOTION_ROW = 'motion-trigger'
+
 /** The rows the page names and draws, with the words it names them by. */
 export const ROW_LABEL_KEYS: Readonly<Record<string, string>> = {
   'run-for': 'v2.devicePage.row.runFor',
-  'motion-trigger': 'v2.devicePage.row.motionTrigger',
+  [MOTION_ROW]: 'v2.devicePage.row.motionTrigger',
   contact: 'v2.devicePage.row.contact',
   cycle: 'v2.devicePage.row.cycle',
   cover: 'v2.devicePage.row.cover',
@@ -161,7 +164,8 @@ export function nativePageCovers(model: HeroModel): boolean {
   if (model.role === IR_ROLE) return false
   const kind = partKind(model)
   const saidByPart = (row: HeroRow): boolean => (kind === 'appliance' && APPLIANCE_ROWS.has(row.id)) || (kind === 'media' && MEDIA_ROWS.has(row.id)) || (kind === 'alarm' && row.id === ALARM_ROW) || (isStatusKind(model.type) && STATUS_ROWS.has(row.id))
-  return (isNativeKind(model) || isPartStated(model)) && model.rows.every((row) => saidByPart(row) || rowDrawable(row))
+  // A kind with a page part needs it, whatever the type: a generic siren without one would have neither power nor siren.
+  return (kind === null ? isNativeKind(model) : isPartStated(model)) && model.rows.every((row) => saidByPart(row) || rowDrawable(row))
 }
 
 export interface DetailInputs {

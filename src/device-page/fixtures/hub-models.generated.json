@@ -16737,6 +16737,2439 @@
     }
    ]
   },
+  "role:none": {
+   "deviceId": 9401,
+   "type": "switch",
+   "role": null,
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "role:outlet": {
+   "deviceId": 9402,
+   "type": "switch",
+   "role": "outlet",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "role:poe-port": {
+   "deviceId": 9403,
+   "type": "switch",
+   "role": "poe-port",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "role:binary-helper": {
+   "deviceId": 9404,
+   "type": "switch",
+   "role": "binary-helper",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "role:floodlight": {
+   "deviceId": 9405,
+   "type": "switch",
+   "role": "floodlight",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "light",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "role:spotlight": {
+   "deviceId": 9406,
+   "type": "switch",
+   "role": "spotlight",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "light",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "role:pir-sensor": {
+   "deviceId": 9407,
+   "type": "switch",
+   "role": "pir-sensor",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "radar",
+    "tone": "primary",
+    "background": "glow",
+    "animation": "halo"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "halo"
+   },
+   "scene": {
+    "id": "presence",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "role:chime": {
+   "deviceId": 9408,
+   "type": "switch",
+   "role": "chime",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "speaker",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "role:autotrack": {
+   "deviceId": 9409,
+   "type": "switch",
+   "role": "autotrack",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "role:nightvision": {
+   "deviceId": 9410,
+   "type": "switch",
+   "role": "nightvision",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "role:privacy-mask": {
+   "deviceId": 9411,
+   "type": "switch",
+   "role": "privacy-mask",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "role:doorbell": {
+   "deviceId": 9412,
+   "type": "switch",
+   "role": "doorbell",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "bell-ring",
+    "tone": "primary",
+    "background": "glow",
+    "animation": "halo"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "halo"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "plugArmed": {
+   "deviceId": 9421,
+   "type": "switch",
+   "role": "outlet",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": [
+     {
+      "id": "timer",
+      "label": {
+       "en": "Timer",
+       "it": "Timer"
+      },
+      "value": {
+       "en": "30 min",
+       "it": "30 min"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": 1800000720000,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": 12
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Stops in 12 min",
+      "it": "Si ferma tra 12 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.cancel",
+        "label": {
+         "en": "Stop",
+         "it": "Ferma"
+        },
+        "icon": "timer-off",
+        "call": {
+         "cap": "timed-run",
+         "method": "cancel",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.restart",
+        "label": {
+         "en": "Restart",
+         "it": "Riavvia"
+        },
+        "icon": "rotate-cw",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "power",
+     "reading": null,
+     "icon": "zap",
+     "value": {
+      "en": "—",
+      "it": "—"
+     },
+     "unit": "W",
+     "band": null,
+     "level": null,
+     "word": {
+      "en": "—",
+      "it": "—"
+     },
+     "tone": "muted",
+     "since": null,
+     "sinceKind": "updated",
+     "historyKey": "cap:power-meter.power"
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": {
+     "id": "switch.power-cycle",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "switch",
+      "method": "powerCycle",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
+  "plugArmedGated": {
+   "deviceId": 9422,
+   "type": "switch",
+   "role": "outlet",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": [
+     {
+      "id": "timer",
+      "label": {
+       "en": "Timer",
+       "it": "Timer"
+      },
+      "value": {
+       "en": "30 min",
+       "it": "30 min"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": 1800000720000,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": 12
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Stops in 12 min",
+      "it": "Si ferma tra 12 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.cancel",
+        "label": {
+         "en": "Stop",
+         "it": "Ferma"
+        },
+        "icon": "timer-off",
+        "call": {
+         "cap": "timed-run",
+         "method": "cancel",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.restart",
+        "label": {
+         "en": "Restart",
+         "it": "Riavvia"
+        },
+        "icon": "rotate-cw",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "power",
+     "reading": null,
+     "icon": "zap",
+     "value": {
+      "en": "—",
+      "it": "—"
+     },
+     "unit": "W",
+     "band": null,
+     "level": null,
+     "word": {
+      "en": "—",
+      "it": "—"
+     },
+     "tone": "muted",
+     "since": null,
+     "sinceKind": "updated",
+     "historyKey": "cap:power-meter.power"
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": {
+     "id": "switch.power-cycle",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "switch",
+      "method": "powerCycle",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    }
+   },
+   "gated": [
+    "page.powerCycle",
+    "own-power",
+    "timed-run",
+    "run-for"
+   ],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
+  "plugMotion": {
+   "deviceId": 9423,
+   "type": "switch",
+   "role": "outlet",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "motion-trigger",
+     "icon": "activity",
+     "status": {
+      "en": "Follows motion",
+      "it": "Segue il movimento"
+     },
+     "controls": [
+      {
+       "kind": "toggle",
+       "id": "motion-trigger.toggle",
+       "label": {
+        "en": "Follow motion",
+        "it": "Segui il movimento"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "motion-trigger.on",
+        "label": {
+         "en": "Enable",
+         "it": "Attiva"
+        },
+        "icon": "activity",
+        "call": {
+         "cap": "motion-trigger",
+         "method": "setMotionTrigger",
+         "args": {
+          "enabled": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "motion-trigger.off",
+        "label": {
+         "en": "Disable",
+         "it": "Disattiva"
+        },
+        "icon": "activity",
+        "call": {
+         "cap": "motion-trigger",
+         "method": "setMotionTrigger",
+         "args": {
+          "enabled": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": {
+     "id": "switch.power-cycle",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "switch",
+      "method": "powerCycle",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "motion-trigger",
+     "cap": "motion-trigger"
+    }
+   ]
+  },
+  "plugMotionGated": {
+   "deviceId": 9424,
+   "type": "switch",
+   "role": "outlet",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "motion-trigger",
+     "icon": "activity",
+     "status": {
+      "en": "Follows motion",
+      "it": "Segue il movimento"
+     },
+     "controls": [
+      {
+       "kind": "toggle",
+       "id": "motion-trigger.toggle",
+       "label": {
+        "en": "Follow motion",
+        "it": "Segui il movimento"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "motion-trigger.on",
+        "label": {
+         "en": "Enable",
+         "it": "Attiva"
+        },
+        "icon": "activity",
+        "call": {
+         "cap": "motion-trigger",
+         "method": "setMotionTrigger",
+         "args": {
+          "enabled": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "motion-trigger.off",
+        "label": {
+         "en": "Disable",
+         "it": "Disattiva"
+        },
+        "icon": "activity",
+        "call": {
+         "cap": "motion-trigger",
+         "method": "setMotionTrigger",
+         "args": {
+          "enabled": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": {
+     "id": "switch.power-cycle",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "switch",
+      "method": "powerCycle",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    }
+   },
+   "gated": [
+    "page.powerCycle",
+    "own-power",
+    "motion-trigger"
+   ],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "motion-trigger",
+     "cap": "motion-trigger"
+    }
+   ]
+  },
+  "plugTampered": {
+   "deviceId": 9425,
+   "type": "switch",
+   "role": "outlet",
+   "name": "Sample plug",
+   "state": "alert",
+   "stateAssumed": false,
+   "look": {
+    "icon": "triangle-alert",
+    "tone": "danger",
+    "background": "alert-wash",
+    "animation": "pulse"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "alert-wash",
+    "animation": "pulse"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "5 min ago",
+      "it": "5 min fa"
+     },
+     "tone": "danger"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Tampered",
+    "it": "Manomesso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": {
+     "id": "switch.power-cycle",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "switch",
+      "method": "powerCycle",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "state",
+     "cap": "tamper"
+    },
+    {
+     "partId": "facts",
+     "cap": "tamper"
+    }
+   ]
+  },
+  "plugTamperedGated": {
+   "deviceId": 9426,
+   "type": "switch",
+   "role": "outlet",
+   "name": "Sample plug",
+   "state": "alert",
+   "stateAssumed": false,
+   "look": {
+    "icon": "triangle-alert",
+    "tone": "danger",
+    "background": "alert-wash",
+    "animation": "pulse"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "alert-wash",
+    "animation": "pulse"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "5 min ago",
+      "it": "5 min fa"
+     },
+     "tone": "danger"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Tampered",
+    "it": "Manomesso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": {
+     "id": "switch.power-cycle",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "switch",
+      "method": "powerCycle",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    }
+   },
+   "gated": [
+    "page.powerCycle",
+    "own-power"
+   ],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "state",
+     "cap": "tamper"
+    },
+    {
+     "partId": "facts",
+     "cap": "tamper"
+    }
+   ]
+  },
+  "plugUntouched": {
+   "deviceId": 9427,
+   "type": "switch",
+   "role": "outlet",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "5 min ago",
+      "it": "5 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": {
+     "id": "switch.power-cycle",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "switch",
+      "method": "powerCycle",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "state",
+     "cap": "tamper"
+    },
+    {
+     "partId": "facts",
+     "cap": "tamper"
+    }
+   ]
+  },
   "lamp": {
    "deviceId": 9130,
    "type": "light",
@@ -30902,6 +33335,858 @@
     }
    ]
   },
+  "genericArmedGated": {
+   "deviceId": 9365,
+   "type": "generic",
+   "role": null,
+   "name": "Sample timed box",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": [
+     {
+      "id": "timer",
+      "label": {
+       "en": "Timer",
+       "it": "Timer"
+      },
+      "value": {
+       "en": "30 min",
+       "it": "30 min"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": 1800000720000,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": 12
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Stops in 12 min",
+      "it": "Si ferma tra 12 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.cancel",
+        "label": {
+         "en": "Stop",
+         "it": "Ferma"
+        },
+        "icon": "timer-off",
+        "call": {
+         "cap": "timed-run",
+         "method": "cancel",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.restart",
+        "label": {
+         "en": "Restart",
+         "it": "Riavvia"
+        },
+        "icon": "rotate-cw",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [
+    "own-power",
+    "timed-run",
+    "run-for"
+   ],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
+  "genericMotion": {
+   "deviceId": 9366,
+   "type": "generic",
+   "role": null,
+   "name": "Sample alert box",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "motion-trigger",
+     "icon": "activity",
+     "status": {
+      "en": "Follows motion",
+      "it": "Segue il movimento"
+     },
+     "controls": [
+      {
+       "kind": "toggle",
+       "id": "motion-trigger.toggle",
+       "label": {
+        "en": "Follow motion",
+        "it": "Segui il movimento"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "motion-trigger.on",
+        "label": {
+         "en": "Enable",
+         "it": "Attiva"
+        },
+        "icon": "activity",
+        "call": {
+         "cap": "motion-trigger",
+         "method": "setMotionTrigger",
+         "args": {
+          "enabled": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "motion-trigger.off",
+        "label": {
+         "en": "Disable",
+         "it": "Disattiva"
+        },
+        "icon": "activity",
+        "call": {
+         "cap": "motion-trigger",
+         "method": "setMotionTrigger",
+         "args": {
+          "enabled": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "motion-trigger",
+     "cap": "motion-trigger"
+    }
+   ]
+  },
+  "genericDoor": {
+   "deviceId": 9367,
+   "type": "generic",
+   "role": null,
+   "name": "Sample gate box",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": "open",
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "contact",
+     "icon": "door-open",
+     "status": {
+      "en": "Open",
+      "it": "Aperto"
+     },
+     "controls": []
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "contact",
+     "reading": null,
+     "icon": "door-open",
+     "value": {
+      "en": "Open",
+      "it": "Aperto"
+     },
+     "unit": null,
+     "band": null,
+     "level": 1,
+     "word": {
+      "en": "Open",
+      "it": "Aperto"
+     },
+     "tone": "warning",
+     "since": 1799997600000,
+     "sinceKind": "changed",
+     "historyKey": null
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "state",
+     "cap": "contact"
+    },
+    {
+     "partId": "scene",
+     "cap": "contact"
+    },
+    {
+     "partId": "contact",
+     "cap": "contact"
+    }
+   ]
+  },
+  "genericContact": {
+   "deviceId": 9368,
+   "type": "generic",
+   "role": null,
+   "name": "Sample contact box",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": "open",
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "contact",
+     "icon": "door-open",
+     "status": {
+      "en": "Open",
+      "it": "Aperto"
+     },
+     "controls": []
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "contact",
+     "reading": null,
+     "icon": "door-open",
+     "value": {
+      "en": "Open",
+      "it": "Aperto"
+     },
+     "unit": null,
+     "band": null,
+     "level": 1,
+     "word": {
+      "en": "Open",
+      "it": "Aperto"
+     },
+     "tone": "warning",
+     "since": 1799997600000,
+     "sinceKind": "changed",
+     "historyKey": null
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "contact"
+    },
+    {
+     "partId": "scene",
+     "cap": "contact"
+    },
+    {
+     "partId": "contact",
+     "cap": "contact"
+    }
+   ]
+  },
+  "genericSiren": {
+   "deviceId": 9369,
+   "type": "generic",
+   "role": "siren",
+   "name": "Sample siren box",
+   "state": "off",
+   "stateAssumed": false,
+   "look": {
+    "icon": "siren",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "siren",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Off",
+    "it": "Spento"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": false,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "siren": {
+     "sounding": false,
+     "title": {
+      "en": "Silent",
+      "it": "Silenziosa"
+     },
+     "endsAt": null,
+     "estimated": false,
+     "sound": {
+      "id": "siren.sound",
+      "label": {
+       "en": "Sound",
+       "it": "Suona"
+      },
+      "icon": "siren",
+      "call": {
+       "cap": "switch",
+       "method": "setState",
+       "args": {
+        "on": true
+       }
+      },
+      "emphasis": "primary",
+      "confirm": "press"
+     },
+     "stop": {
+      "id": "siren.stop",
+      "label": {
+       "en": "Stop",
+       "it": "Ferma"
+      },
+      "icon": "square",
+      "call": {
+       "cap": "switch",
+       "method": "setState",
+       "args": {
+        "on": false
+       }
+      },
+      "emphasis": "normal",
+      "confirm": null
+     },
+     "amounts": []
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "vehicleSwitched": {
+   "deviceId": 9353,
+   "type": "vehicle",
+   "role": null,
+   "name": "Sample switched car",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
   "energyMeter": {
    "deviceId": 9332,
    "type": "energy-system",
@@ -35202,6 +38487,136 @@
     "values": null
    }
   ],
+  "9353": [
+   {
+    "key": "cap:vehicle.odometer",
+    "kind": "counter",
+    "unit": "m",
+    "displayName": "Distance driven",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.range",
+    "kind": "gauge",
+    "unit": "m",
+    "displayName": "Range",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.engineOn",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Engine",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.auxBatteryLevel",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "12 V battery",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.auxBatteryVoltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "12 V voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.doors.frontLeft",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Front left door",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.doors.frontRight",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Front right door",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.doors.rearLeft",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Rear left door",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.doors.rearRight",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Rear right door",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.tyreWarnings.frontLeft",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Front left tyre warning",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.tyreWarnings.frontRight",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Front right tyre warning",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.tyreWarnings.rearLeft",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Rear left tyre warning",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.tyreWarnings.rearRight",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Rear right tyre warning",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.trunkOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Trunk",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.hoodOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Hood",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
   "9361": [
    {
     "key": "cap:switch.on",
@@ -35277,6 +38692,390 @@
     "kind": "boolean",
     "unit": null,
     "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9365": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9366": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9367": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:contact.entryOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "entryOpen",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9368": [
+   {
+    "key": "cap:contact.entryOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "entryOpen",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9369": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9401": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9402": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9403": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9404": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9405": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9406": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9407": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9408": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9409": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9410": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9411": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9412": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9421": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.power",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.energy",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.current",
+    "kind": "gauge",
+    "unit": "A",
+    "displayName": "current",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.apparentPower",
+    "kind": "gauge",
+    "unit": "VA",
+    "displayName": "apparentPower",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.powerFactor",
+    "kind": "gauge",
+    "unit": "ratio",
+    "displayName": "powerFactor",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "derived:energy.kwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "kWh used",
+    "source": "derived",
+    "values": null
+   }
+  ],
+  "9422": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.power",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.energy",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.current",
+    "kind": "gauge",
+    "unit": "A",
+    "displayName": "current",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.apparentPower",
+    "kind": "gauge",
+    "unit": "VA",
+    "displayName": "apparentPower",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.powerFactor",
+    "kind": "gauge",
+    "unit": "ratio",
+    "displayName": "powerFactor",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "derived:energy.kwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "kWh used",
+    "source": "derived",
+    "values": null
+   }
+  ],
+  "9423": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9424": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9425": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:tamper.tampered",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "tampered",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9426": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:tamper.tampered",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "tampered",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9427": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:tamper.tampered",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "tampered",
     "source": "cap",
     "values": null
    }
