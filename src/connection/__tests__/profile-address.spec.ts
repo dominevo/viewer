@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-import type { CandidateRaceOutcome } from '../candidate-probe.js'
+import { UNFINISHED_PROBE_ERROR, type CandidateRaceOutcome } from '../candidate-probe.js'
 import type { DiscoveredEndpoint } from '../endpoint-discovery.js'
 import { judgeProfileAddress } from '../profile-address.js'
 import { ServerStore, type KvStore, type ServerConfig } from '../server-store.js'
@@ -160,6 +160,30 @@ describe('SystemController and a dead profile domain', () => {
     await ctrl.connect()
     await ctrl.routeSettled()
     expect(verdicts.at(-1)).toEqual({ kind: 'replace', serverUrl: CURRENT })
+  })
+})
+
+describe('SystemController and a profile address that has not answered yet', () => {
+  it('says nothing against it until it did, and then judges it', async () => {
+    const verdicts: ProfileAddressVerdict[] = []
+    const late: (() => void)[] = []
+    const ctrl = new SystemController({
+      serverUrl: DEAD,
+      token: 'jwt',
+      candidates: [DEAD, LAN, CURRENT],
+      pageProtocol: null,
+      raceCandidatesImpl: async (urls, _timeoutMs, onLate) => {
+        const { winner, results } = await raceDeadProfile(urls)
+        late.push(() => onLate?.(results))
+        return { winner, results: results.map((r) => (r.url === DEAD ? { ...r, status: null, error: UNFINISHED_PROBE_ERROR } : r)) }
+      },
+      onProfileAddress: (v) => verdicts.push(v),
+    })
+    await ctrl.connect()
+    await ctrl.routeSettled()
+    expect(verdicts.at(-1)).toEqual({ kind: 'keep' })
+    late.at(-1)?.()
+    await vi.waitFor(() => expect(verdicts.at(-1)).toEqual({ kind: 'replace', serverUrl: CURRENT }))
   })
 })
 
