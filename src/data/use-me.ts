@@ -73,7 +73,7 @@ async function fetchMe(trpcClient: unknown): Promise<unknown> {
 
 /**
  * The language this person chose in their hub PROFILE, `null` when they chose none. It is not the app's own language
- * setting, which never touches it, and the hub puts it before the language a request states. Throws when unreadable.
+ * setting, which never touches it, and a hub may put it before the language a request states. Throws when unreadable.
  */
 export async function fetchProfileLanguage(trpcClient: unknown): Promise<string | null> {
   const raw = await fetchMe(trpcClient)

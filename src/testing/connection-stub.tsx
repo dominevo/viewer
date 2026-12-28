@@ -20,6 +20,10 @@ import type { PinRouteOutcome } from '../connection/system-controller.js'
 
 const trpcClient = createTrpcClientStub()
 
+const unanswered = { query: (): Promise<never> => new Promise<never>(() => undefined) }
+/** The two reads made over plain HTTP, never answered. */
+const hangingClient = { apps: { listApps: unanswered }, auth: { me: unanswered } }
+
 const fakeSystem = {
   serverUrl: 'http://hub.test:8080',
   trpcClient,
@@ -50,8 +54,8 @@ const fakeSystem = {
 interface StubConnection {
   state: string
   hasSystem: boolean
-  /** `false`: plain requests to the hub fail, only the socket answers. */
-  overHttp: boolean
+  /** `false`: plain requests to the hub fail, only the socket answers. `'hangs'`: they are never answered. */
+  overHttp: boolean | 'hangs'
 }
 const stubConnection: StubConnection = { state: 'connected', hasSystem: true, overHttp: true }
 
@@ -72,6 +76,7 @@ const fakeController = {
   getSystem: () => (stubConnection.hasSystem ? fakeSystem : null),
   requestClient: () => {
     if (!stubConnection.hasSystem) return null
+    if (stubConnection.overHttp === 'hangs') return { trpcClient: hangingClient, close: (): void => undefined }
     if (!stubConnection.overHttp) throw new Error('no plain request gets through')
     return { trpcClient, close: (): void => undefined }
   },

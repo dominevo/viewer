@@ -12,8 +12,8 @@
  *
  * The hub writes the names in the language it is asked in, so the list is asked again when the app changes language, and
  * the copies are kept per language (planning#1688). The language is NOT in the key of the hub's list: the apps are the same
- * ones, and a list that went away meanwhile would close the app on screen. A person with a language in their hub profile
- * gets the names in THAT one whatever is asked: shown while the hub answers, and kept under the language they are in.
+ * ones, and a list that went away meanwhile would close the app on screen. The hub may put the language of the person's
+ * profile before the one asked for: with two different ones the names are shown and kept, but not as either language's.
  *
  * Both lists are kept as the hub gave them, betas included: which build of an app this install follows is decided here,
  * from the settings of the phone (`build-choice.ts`), so the switch works offline too.
@@ -82,7 +82,7 @@ export async function fetchAppInfos(trpcClient: unknown): Promise<readonly AppIn
 interface AskedApps {
   readonly apps: readonly AppInfo[]
   readonly askedIn: string
-  /** The language the names are in, `null` when that is not certain. Not always the one asked for: a profile language wins. */
+  /** The language the names are in; `null` when that is not certain. */
   readonly writtenIn: string | null
 }
 
@@ -94,7 +94,8 @@ async function askApps(controller: SystemController): Promise<AskedApps> {
     const client = controller.requestClient()
     if (client === null) throw new Error('not connected')
     try {
-      const profile = fetchProfileLanguage(client.trpcClient).then((chosen) => chosen ?? askedIn, () => null)
+      // With another language in the profile, which of the two the hub wrote in depends on the hub.
+      const profile = fetchProfileLanguage(client.trpcClient).then((chosen) => (chosen === null || chosen === askedIn ? askedIn : null), () => null)
       const [apps, writtenIn] = await Promise.all([fetchAppInfos(client.trpcClient), profile])
       return { apps, askedIn, writtenIn }
     } finally {

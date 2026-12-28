@@ -31,13 +31,14 @@ const raw = (fallback: string): Record<string, unknown> => ({
   app: { id: 'series', label: { key: 'apps.series', fallback }, icon: { kind: 'glyph', name: 'x' }, entry: { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi: 1, version: '1' }, reach: { kind: 'hub' }, adminOnly: false, nav: [], settings: null },
 })
 let asked: string[] = []
-/** The language in the person's hub profile: the hub puts it before the one of the request. */
+/** The language in the person's hub profile, and whether the hub puts it before the one of the request. */
 let profile: string | null = null
+let profileFirst = true
 const HUB = {
   'auth.me': () => ({ id: 'u1', username: 'user', isAdmin: true, ...(profile === null ? {} : { language: profile }) }),
   'apps.listApps': () => {
     asked.push(i18n.language)
-    return [raw(NAMES[profile ?? i18n.language] ?? '?')]
+    return [raw(NAMES[(profileFirst ? profile : null) ?? i18n.language] ?? '?')]
   },
 }
 
@@ -69,6 +70,7 @@ beforeEach(async () => {
   await AsyncStorage.clear()
   resetStubConnection()
   profile = null
+  profileFirst = true
   setTestPlatform('ios')
   await speak('en')
 })
@@ -152,32 +154,57 @@ describe('a start without the hub', () => {
   })
 })
 
-describe('only the socket answers', () => {
-  it('the list is shown, and not kept as one of this language: the socket speaks the language it was opened in', async () => {
+describe('a start without the hub, with no list in the language of the app', () => {
+  it('after a change of language offline: the apps are there, in the names the phone has', async () => {
+    start()
+    await waitFor(() => expect(now()).toBe('Series'))
+    await settle()
+    offline()
+    await speak('it')
+    start()
+    await waitFor(() => expect(now()).toBe('Series'))
+  })
+
+  /** The hub puts the profile before the language asked for, or the other way round: the app cannot tell which. */
+  it.each([['the profile first', 'Serie', true], ['the request first', 'Series', false]] as const)('a profile in another language, %s: the names received stay, and are not taken for those of a language', async (_which, name, first) => {
+    profile = 'it'
+    profileFirst = first
+    start()
+    await waitFor(() => expect(now()).toBe(name))
+    await settle()
+    expect(asked).toEqual(['en'])
+    offline()
+    start()
+    await waitFor(() => expect(now()).toBe(name))
+    const stored: unknown = JSON.parse((await AsyncStorage.getItem(`${APP_LIST_STORAGE_KEY}@hub-a`)) ?? '{}')
+    expect(stored).toHaveProperty('lists', {})
+  })
+
+  it.each([['on a new install', false], ['after the update', true]] as const)('only the socket answered, %s: its list opens', async (_when, updated) => {
+    if (updated) await AsyncStorage.setItem(`${APP_LIST_STORAGE_KEY}@hub-a`, JSON.stringify({ userId: 'u1', apps: [raw('Old name')] }))
     setStubConnection({ overHttp: false })
     start()
     await waitFor(() => expect(now()).toBe('Series'))
     await settle()
     offline()
     start()
-    await settle()
-    expect(now()).toBeNull()
+    await waitFor(() => expect(now()).toBe('Series'))
+    expect(seen.all).not.toContain('Old name')
   })
 })
 
-describe('a person whose hub profile names another language than the app', () => {
-  it('the hub answers in that one: shown while it answers, asked once per change, never kept as the app\'s', async () => {
-    profile = 'it'
-    start()
-    await waitFor(() => expect(now()).toBe('Serie'))
-    await settle()
-    expect(asked).toEqual(['en'])
-    offline()
-    start()
-    await settle()
-    expect(now()).toBeNull()
-    await speak('it')
-    start()
-    await waitFor(() => expect(now()).toBe('Serie'))
+describe('a plain request that is never answered', () => {
+  it('gives way to the socket', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      setStubConnection({ overHttp: 'hangs' })
+      start()
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+      expect(now()).toBeNull()
+      await act(async () => { await vi.advanceTimersByTimeAsync(6_000) })
+      expect(now()).toBe('Series')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

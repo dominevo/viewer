@@ -36,7 +36,7 @@ type LanguageLists = Readonly<Record<string, readonly AppInfo[]>>
 
 interface StoredAppLists {
   readonly lists: LanguageLists
-  /** A list saved before languages were kept: which one its names are in is not known. */
+  /** The last list whose language is not certain: saved before languages were kept, or answered over the socket. */
   readonly unnamed: readonly AppInfo[] | null
 }
 
@@ -54,29 +54,49 @@ function parseStored(raw: string | null, userId: string): StoredAppLists {
 }
 
 /**
- * The stored list in `language`, or `null` when there is none for this person that can be read. One saved before languages
- * were kept is given in any language: names that may be of another one, once, rather than a launcher with nothing in it.
+ * The stored list in `language`; without one, the list in whatever language there is: names in another language are better
+ * than no apps (planning#909). `null` when there is none for this person that can be read.
  */
 export async function readAppList({ serverId, token }: AppListOwner, language: string): Promise<readonly AppInfo[] | null> {
   const userId = userIdOf(token)
   if (userId === null) return null
   try {
     const { lists, unnamed } = parseStored(await AsyncStorage.getItem(keyOf(serverId)), userId)
-    return lists[language] ?? unnamed
+    return lists[language] ?? unnamed ?? Object.values(lists)[0] ?? null
   } catch (e) {
     log.warn('apps', 'the saved app list could not be read', { error: e instanceof Error ? e.message : String(e) })
     return null
   }
 }
 
-/** The document after this answer: an app the hub withdrew leaves the lists of the other languages too. */
+const idOf = (info: AppInfo): string => `${info.addonId}|${info.app.id}`
+
+/** Every phrase (`{ key, fallback }`) of an app, by key. */
+function phrasesOf(value: unknown): ReadonlyMap<string, string> {
+  if (Array.isArray(value)) return new Map(value.flatMap((item) => [...phrasesOf(item)]))
+  if (!isRecord(value)) return new Map()
+  if (typeof value.key === 'string' && typeof value.fallback === 'string') return new Map([[value.key, value.fallback]])
+  return new Map(Object.values(value).flatMap((item) => [...phrasesOf(item)]))
+}
+
+/** `value` with the wording of `phrases`; a phrase that is not in it keeps its own. */
+function reworded(value: unknown, phrases: ReadonlyMap<string, string>): unknown {
+  if (Array.isArray(value)) return value.map((item) => reworded(item, phrases))
+  if (!isRecord(value)) return value
+  if (typeof value.key === 'string' && typeof value.fallback === 'string') return { ...value, fallback: phrases.get(value.key) ?? value.fallback }
+  return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, reworded(item, phrases)]))
+}
+
+/** The apps of the last answer, builds and all, in the words `list` already had for them. A new app comes in the words received. */
+function broughtUpTo(apps: readonly AppInfo[], list: readonly AppInfo[]): readonly AppInfo[] {
+  const words = new Map(list.map((info) => [idOf(info), phrasesOf(info)]))
+  return parseAppInfos(apps.map((info) => reworded(info, words.get(idOf(info)) ?? new Map()))) ?? apps
+}
+
+/** The document after this answer. Every other list follows it, or an app withdrawn or updated would come back from there. */
 function withAnswer(stored: StoredAppLists, language: string | null, apps: readonly AppInfo[]): StoredAppLists {
-  const idOf = (info: AppInfo): string => `${info.addonId}|${info.app.id}`
-  const held = new Set(apps.map(idOf))
-  const still = (list: readonly AppInfo[]): readonly AppInfo[] => list.filter((info) => held.has(idOf(info)))
-  const lists: LanguageLists = Object.fromEntries(Object.entries(stored.lists).map(([of, list]) => [of, still(list)]))
-  if (language !== null) return { lists: { ...lists, [language]: apps }, unnamed: null }
-  return { lists, unnamed: stored.unnamed === null ? null : still(stored.unnamed) }
+  const lists: LanguageLists = Object.fromEntries(Object.entries(stored.lists).map(([of, list]) => [of, broughtUpTo(apps, list)]))
+  return language === null ? { lists, unnamed: apps } : { lists: { ...lists, [language]: apps }, unnamed: null }
 }
 
 async function store({ serverId, token }: AppListOwner, language: string | null, apps: readonly AppInfo[], ticket: number): Promise<void> {
@@ -102,7 +122,7 @@ async function store({ serverId, token }: AppListOwner, language: string | null,
 /** Each write reads the document first, so they go one after the other. */
 let writing: Promise<void> = Promise.resolve()
 
-/** `language`: the one the names are in; `null` when that is not certain, and then no list is named after it. */
+/** `language`: the one the names are in; `null` when that is not certain: kept apart, and shown when there is no list in the language asked for. */
 export function writeAppList(owner: AppListOwner, language: string | null, apps: readonly AppInfo[], ticket: number): Promise<void> {
   writing = writing.then(() => store(owner, language, apps, ticket))
   return writing
