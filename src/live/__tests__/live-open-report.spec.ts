@@ -16,10 +16,15 @@ describe('parseLiveOpenReport', () => {
   })
 
   it('reads what carries the picture and how it came, a word at a time', () => {
-    const moved = { type: 'liveOpen', step: 'transport', deviceId: 7, pageMs: 1, transport: 'webrtc', fallback: 'stalls' }
+    const moved = { type: 'liveOpen', step: 'transport', deviceId: 7, pageMs: 1, transport: 'webrtc', fallback: 'sound' }
     expect(coerceLiveOpenReport(moved)).toEqual(moved)
     expect(coerceLiveOpenReport({ ...moved, fallback: 'wss://hub.test?ticket=abc' })).toEqual({ ...moved, fallback: null })
+    // What went wrong is no reason to be on WebRTC.
+    expect(coerceLiveOpenReport({ ...moved, fallback: 'no-picture' })).toEqual({ ...moved, fallback: null })
     expect(coerceLiveOpenReport({ ...moved, transport: 'pigeon' })).toBeNull()
+    const trouble = { type: 'liveOpen', step: 'trouble', deviceId: 7, pageMs: 1, failure: 'frozen' }
+    expect(coerceLiveOpenReport(trouble)).toEqual(trouble)
+    expect(coerceLiveOpenReport({ ...trouble, failure: 'sound' })).toBeNull()
     const how = {
       codec: 'h264',
       codecPath: 'converted',

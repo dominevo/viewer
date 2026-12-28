@@ -1,17 +1,24 @@
 /**
  * use-live-transport: which player a camera's live picture comes from (planning#1368). One of two, never both: the
- * hub's media connection (`MediaPicture`), or the WebRTC player. A view goes from the first to the second at most once,
- * by itself, and stays there until the camera is opened again.
+ * hub's media connection (`MediaPicture`), or the WebRTC player. It is chosen once, by what this page, this hub and
+ * this view can do. A view goes from the first to the second at most once, for something the first does not have, and
+ * stays there until the camera is opened again. A failure moves nothing: the media player tries again by itself.
  *
  * It is on WebRTC from the start when the host did not offer the media connection, and then nothing here has any
  * effect. When it was offered, every reason not to use it is told to the host.
  */
-import type { FallbackReason, HubLink, LiveSession, OpeningReport } from '@dominevo/ui-library/media-player'
+import {
+  type HandOverReason,
+  type HubLink,
+  lastPictureOf,
+  type LiveSession,
+  type MissingFunction,
+  type OpeningReport,
+} from '@dominevo/ui-library/media-player'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { LiveTransportKind } from '../../../src/live/live-open-report'
 import { type CarriedCommand, isGoLive, isStray, withCommand } from './carried-commands'
-import { lastPictureOf } from './last-picture'
-import { canReach, type PageMedia } from './page-media'
+import type { PageMedia } from './page-media'
 
 export interface LiveTransportInput<S> {
   /** `null`: the host did not offer the media connection. */
@@ -23,7 +30,7 @@ export interface LiveTransportInput<S> {
   /** Hands a command to the control channel, once that is open. */
   readonly run: (command: CarriedCommand<S>) => boolean
   /** What carries the picture, first and after a change. Not said when it was never a question. */
-  readonly onTransport: (transport: LiveTransportKind, fallback: FallbackReason | null, about: LeaveReport) => void
+  readonly onTransport: (transport: LiveTransportKind, reason: HandOverReason | null, about: LeaveReport) => void
 }
 
 export interface LeaveReport {
@@ -34,7 +41,7 @@ export interface LeaveReport {
 interface Choice {
   readonly kind: LiveTransportKind
   readonly link: HubLink | null
-  readonly why: FallbackReason | null
+  readonly why: HandOverReason | null
   /** The picture it was left with. */
   readonly still: string | null
 }
@@ -48,9 +55,9 @@ export interface LiveTransportControls<S> {
   readonly isMedia: () => boolean
   readonly holdSession: (session: LiveSession | null) => void
   /** The viewer wants what only WebRTC has. No effect there. */
-  readonly leave: (reason: FallbackReason, detail?: string | null) => void
-  /** The media player gave up, or was told to. */
-  readonly left: (reason: FallbackReason, detail: string | null, opening: OpeningReport | null) => void
+  readonly leave: (reason: MissingFunction, detail?: string | null) => void
+  /** The media player handed over. */
+  readonly left: (reason: HandOverReason, detail: string | null, opening: OpeningReport | null) => void
   /** Whether the command means nothing now: nothing at all may come of it. */
   readonly ignores: (what: string) => boolean
   /** @returns whether the command waits here. `false`: hand it to the control channel, as always. */
@@ -60,11 +67,12 @@ export interface LiveTransportControls<S> {
 
 function openingChoice<S>(input: LiveTransportInput<S>): Choice {
   const { media, hubUrl, opensInRecorded, opensMuted } = input
-  const webrtc = (why: FallbackReason | null): Choice => ({ kind: 'webrtc', link: null, why, still: null })
+  const webrtc = (why: HandOverReason | null): Choice => ({ kind: 'webrtc', link: null, why, still: null })
   if (media === null) return webrtc(null)
   if (opensInRecorded) return webrtc('command')
   if (!opensMuted) return webrtc('sound')
-  if (!canReach(hubUrl)) return webrtc('insecure-address')
+  const limit = media.limit(hubUrl)
+  if (limit !== null) return webrtc(limit)
   return { kind: 'media', link: media.linkTo(hubUrl), why: null, still: null }
 }
 

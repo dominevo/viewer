@@ -31,7 +31,8 @@ interface HeldPlayer {
   readonly onState: (state: object) => void
   readonly onServed: (picture: object) => void
   readonly onClimb: (report: object) => void
-  readonly onFallback: (reason: string, detail: string | null, report: object) => void
+  readonly onTrouble: (trouble: object) => void
+  readonly onHandOver: (reason: string, detail: string | null, report: object) => void
 }
 const held = vi.hoisted(() => ({ props: null as HeldPlayer | null, isReal: false }))
 
@@ -71,7 +72,10 @@ beforeEach(() => {
   installBrowser()
   held.props = null
   held.isReal = false
-  // jsdom counts no frames.
+  // jsdom has none of these, and counts no frames.
+  URL.createObjectURL = () => 'blob:picture'
+  URL.revokeObjectURL = () => undefined
+  vi.stubGlobal('MediaSource', class extends EventTarget { static isTypeSupported = (): boolean => true })
   Object.defineProperty(HTMLVideoElement.prototype, 'getVideoPlaybackQuality', {
     configurable: true,
     value: () => ({ totalVideoFrames: 0, droppedVideoFrames: 0 }),
@@ -93,7 +97,7 @@ function shows(): void {
     props.onSession({
       opening: OPENING,
       shownCodec: OPENING.codec,
-      handOver: (reason: string, detail: string | null) => props.onFallback(reason, detail, OPENING),
+      handOver: (reason: string, detail: string | null) => props.onHandOver(reason, detail, OPENING),
     })
     props.onServed({ served: 'low' })
     props.onState({ state: 'playing' })
@@ -158,7 +162,6 @@ describe('a page that was offered it', () => {
     ['talk', () => controls().setMic(true)],
     ['picture-in-picture', () => controls().pictureInPictureRefused()],
     ['command', () => controls().startLiveCapture()],
-    ['stalls', () => player().onFallback('stalls', null, OPENING)],
   ])('goes to WebRTC once, and stays: %s', async (reason, ask) => {
     await openPage(media())
     shows()
@@ -180,15 +183,73 @@ describe('a page that was offered it', () => {
     expect(isMedia()).toBe(false)
   })
 
-  it('falls back by itself in a browser that has no media source', async () => {
-    held.isReal = true
+  it('a browser that has no media source is on WebRTC from the start', async () => {
+    vi.stubGlobal('MediaSource', undefined)
     await openPage(media())
     await playing()
     expect(videos()).toBe(1)
+    expect(transports()).toEqual([[A, 'webrtc', 'no-media-source']])
+  })
+
+  it('a hub that turns out to have no media connection goes to WebRTC, and the next camera begins there', async () => {
+    held.isReal = true
+    await openPage(media())
+    await settle()
+    const asked = said.find((m) => m.type === 'ticketRequest')
+    act(() => window.__dominevoEmbedPage?.ticketAnswer({ requestId: asked?.requestId, refused: 'NOT_FOUND' }))
+    await settle()
+    await playing()
     expect(transports()).toEqual([
       [A, 'media', null],
-      [A, 'webrtc', 'no-media-source'],
+      [A, 'webrtc', 'hub-cannot'],
     ])
+    host.takeCamera({ request: 'r1', config: media(B) })
+    await settle()
+    expect(transports().slice(2)).toEqual([[B, 'webrtc', 'hub-cannot']])
+  })
+
+  it('a failure stays here, is told to the host, and every attempt is in the log', async () => {
+    await openPage(media())
+    shows()
+    const states = (): unknown[] =>
+      said.filter((m) => m.type === 'state').map(({ state, message, retry, isLong }) => ({ state, message, retry, isLong }))
+    const before = states().length
+    act(() => {
+      player().onTrouble({ reason: 'frozen', detail: null, failures: 1, againInMs: 0 })
+      player().onState({ state: 'connecting', waitingFor: null })
+      player().onTrouble({ reason: 'no-connection', detail: '1006', failures: 2, againInMs: 900 })
+      player().onState({ state: 'trying-again', reason: 'no-connection', isLong: false })
+      player().onState({ state: 'trying-again', reason: 'no-connection', isLong: true })
+    })
+    await settle(60_000)
+    expect(states().slice(before)).toEqual([
+      { state: 'connecting', retry: 'page' },
+      { state: 'error', message: 'no-connection', retry: 'page' },
+      { state: 'error', message: 'no-connection', retry: 'page', isLong: true },
+    ])
+    expect(isMedia()).toBe(true)
+    expect(FakePeer.all).toEqual([])
+    expect(transports()).toEqual([[A, 'media', null]])
+    act(() => {
+      player().onState({ state: 'playing' })
+      player().onState({ state: 'playing' })
+    })
+    expect(transportLogs()).toEqual([
+      expect.objectContaining({ data: { deviceId: A, reason: 'frozen', detail: null, failures: 1, againInMs: 0 } }),
+      expect.objectContaining({
+        data: { deviceId: A, reason: 'no-connection', detail: '1006', failures: 2, againInMs: 900 },
+      }),
+      expect.objectContaining({ msg: 'live picture is back', data: { deviceId: A, failures: 2 } }),
+    ])
+  })
+
+  it('the host’s "again" reaches the player that is on the screen', async () => {
+    await openPage(media())
+    shows()
+    const before = player().reconnectSignal
+    act(() => controls().reconnect())
+    expect(player().reconnectSignal).toBe(before + 1)
+    expect(isMedia()).toBe(true)
   })
 
   it('hands what was asked of the timeline to the control channel, the last word only', async () => {

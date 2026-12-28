@@ -1,7 +1,7 @@
 /**
  * answer-ticket-request: the host's half of `page-ticket.ts`. It asks the hub for one ticket, for the live socket and
- * nothing else, and tells the page. A hub that cannot give one is an answer too: the page then plays the other way at
- * once instead of waiting.
+ * nothing else, and tells the page. A "no" is an answer too, and says which: a hub without tickets, one that does not
+ * allow it, or one that may give a ticket the next time.
  */
 import type { System } from '@dominevo/sdk'
 
@@ -13,7 +13,7 @@ export const TICKET_SCOPE = 'live:ticket'
 /** `MEDIA_SOCKET_ROUTE` of `@dominevo/types/media-protocol`, whose schemas the app's own bundle does without. */
 export const LIVE_SOCKET = { addonId: 'stream-broker', prefix: 'live-ws' } as const
 
-/** What a refusal may say in the log: a message of the hub's could name an address. */
+/** The code and nothing more, for the page and the log: a message of the hub's could name an address. */
 function refusalOf(error: unknown): string {
   if (typeof error !== 'object' || error === null) return 'failed'
   const data: unknown = Reflect.get(error, 'data')

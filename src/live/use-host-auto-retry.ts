@@ -13,6 +13,10 @@
  * hub is away nothing is rebuilt and no attempt is spent; on the return both
  * timers start afresh from the player's current state.
  *
+ * A page that tries again by itself (`PlayerStatus.retry`) is left to it: the loop stands down, a manual retry goes to
+ * the page, and only a page that has said nothing for {@link PAGE_SILENT_MS} is rebuilt. Where another attempt would end
+ * the same, nobody makes one until a person asks.
+ *
  * Everything it does is logged, at `warn` or above, stamped with the camera.
  * `logger.ts` ships only `warn`/`error` outside DEBUG MODE, so an `info` retry
  * line would never reach the hub; and a line without `deviceId` cannot be
@@ -21,10 +25,11 @@
  * forget either.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { AppState } from 'react-native'
 import type { ConnectionContextValue } from '../connection/ConnectionProvider.js'
 import { log, type LogLevel } from '../lib/logger.js'
 import { FAST_FIRST_DELAY_MS, nextHostRetry } from './host-retry-schedule.js'
-import type { PlayerConnectionState } from './live-view-types.js'
+import type { PlayerStatus } from './live-view-types.js'
 
 /**
  * How long `connecting` may last before the surface is rebuilt.
@@ -35,6 +40,9 @@ import type { PlayerConnectionState } from './live-view-types.js'
  * enough that a resumed app recovers while the operator is looking at it.
  */
 const STUCK_CONNECTING_MS = 25_000
+
+/** The page says something at each of its attempts, and those are 40 seconds apart at the most. */
+export const PAGE_SILENT_MS = 120_000
 
 /** The part of the app's hub connection the loop is held on. */
 export type HostRetryConnection = Pick<ConnectionContextValue, 'state' | 'startingUp'>
@@ -52,14 +60,14 @@ function isHubAway(connection: HostRetryConnection): boolean {
 export interface HostAutoRetryInput {
   /** The camera every line of this loop is grouped by. */
   readonly deviceId: number
-  /** The player's current lifecycle state — the loop's trigger. */
-  readonly state: PlayerConnectionState
+  /** What the player said last, a new object each time. Its state is the loop's trigger, its reason is for the log. */
+  readonly status: PlayerStatus
   /** The app's connection to the hub the surface loads from (`useConnection`). */
   readonly connection: HostRetryConnection
-  /** Why it failed, when it did. Carried into the log lines only. */
-  readonly reason?: string
   /** Rebuild the player surface (WebView / iframe reload). */
   readonly rebuild: () => void
+  /** Have the page try again now, with its surface and its last picture as they are. */
+  readonly askPage: () => void
 }
 
 export interface HostAutoRetry {
@@ -95,11 +103,12 @@ function logRetry(
 
 export function useHostAutoRetry({
   deviceId,
-  state,
+  status,
   connection,
-  reason,
   rebuild,
+  askPage,
 }: HostAutoRetryInput): HostAutoRetry {
+  const { state, reason, retry } = status
   const hubAway = isHubAway(connection)
   const attemptsRef = useRef(0)
   /** The loop was held and has not started afresh yet. */
@@ -112,11 +121,13 @@ export function useHostAutoRetry({
   // must not restart an in-flight backoff — that would pin the delay at the
   // first step forever.
   const rebuildRef = useRef(rebuild)
+  const askPageRef = useRef(askPage)
   const reasonRef = useRef(reason)
   useEffect(() => {
     rebuildRef.current = rebuild
+    askPageRef.current = askPage
     reasonRef.current = reason
-  }, [rebuild, reason])
+  }, [rebuild, askPage, reason])
 
   const clearTimer = useCallback((): void => {
     if (timerRef.current !== null) {
@@ -134,7 +145,7 @@ export function useHostAutoRetry({
   useEffect(() => {
     // A stream that came back restores the full budget — a camera that drops
     // once an hour must never inherit the count from the last outage.
-    if (state === 'playing') {
+    if (state === 'playing' || retry !== undefined) {
       attemptsRef.current = 0
       heldRef.current = false
       setSettling(false)
@@ -224,18 +235,35 @@ export function useHostAutoRetry({
       rebuildRef.current()
     }, action.delayMs)
     return clearTimer
-  }, [state, hubAway, deviceId, clearTimer])
+  }, [state, retry, hubAway, deviceId, clearTimer])
   /* eslint-enable react-hooks/set-state-in-effect */
+
+  // Keyed on the status itself: each word of the page starts the wait again.
+  useEffect(() => {
+    if (status.retry !== 'page' || hubAway) return undefined
+    const timer = setInterval(() => {
+      // A page nobody looks at has nothing to say.
+      if (AppState.currentState !== 'active') return
+      logRetry('warn', deviceId, 'the page went silent — rebuilding the surface', { afterMs: PAGE_SILENT_MS })
+      rebuildRef.current()
+    }, PAGE_SILENT_MS)
+    return () => clearInterval(timer)
+  }, [status, hubAway, deviceId])
 
   const retryNow = useCallback((): void => {
     clearTimer()
     attemptsRef.current = 0
     setSettling(false)
+    if (retry !== undefined) {
+      logRetry('warn', deviceId, 'manual retry — the page tries again now', { reason: reasonRef.current })
+      askPageRef.current()
+      return
+    }
     logRetry('warn', deviceId, 'manual retry — budget reset, rebuilding now', {
       reason: reasonRef.current,
     })
     rebuildRef.current()
-  }, [clearTimer, deviceId])
+  }, [clearTimer, deviceId, retry])
 
   return { retryNow, settling }
 }

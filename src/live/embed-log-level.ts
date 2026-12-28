@@ -47,8 +47,8 @@ const EMBED_INFO_SCOPES: ReadonlySet<string> = new Set([
   // The receiver's half of an `auto` session: a change of the served profile or a
   // distress sample (no frames decoded, freeze, PLI burst, drops), rate-limited.
   'receiver',
-  // The media connection (planning#1368): a view that went to WebRTC and why, and the one climb of "Automatic" with its
-  // outcome. At most a few lines per opening, and only with the setting on.
+  // The media connection (planning#1368): a view that is on WebRTC and why, each attempt that failed and the picture
+  // coming back, and the one climb of "Automatic". Attempts are 30 seconds apart when a failure lasts.
   'transport',
 ])
 

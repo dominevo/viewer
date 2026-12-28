@@ -149,6 +149,7 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.settings.appIconNames.*", values: ["NeonAmber","NeonCyan","Synthwave","Midnight","Mint","Lava","Gold","Owl","Home","Constellation"] },
   { pattern: "v2.settings.audioOnOpenMode.*", values: {"file":"src/live/audio-on-open.ts","symbol":"AudioOnOpenMode"} },
   { pattern: "v2.settings.audioOnOpenModeHint.*", values: {"file":"src/live/audio-on-open.ts","symbol":"AudioOnOpenMode"} },
+  { pattern: "v2.settings.liveProtocolOption.*", values: {"file":"src/store/device-settings-store.ts","symbol":"LiveProtocol"} },
   { pattern: "v2.settings.overlaySize*", values: ["Small","Medium","Large"] },
   { pattern: "v2.settings.reelLabelMode*", values: ["Off","Icon","Label"] },
   { pattern: "v2.settings.toolbarDensity.*", values: {"file":"src/components/camera/theater/timeline-scale-tokens.ts","symbol":"ToolbarDensity"} },

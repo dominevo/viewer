@@ -11,6 +11,7 @@ import {
   type DrawnHow,
   icePathOf,
   LIVE_OPEN_MESSAGE,
+  type LiveFailure,
   type LiveFallback,
   liveProfileOf,
   type LiveOpenReport,
@@ -41,6 +42,8 @@ export interface LiveOpenReporter {
   servedProfile(profile: string): void
   /** What carries the picture from here. Only for a page that was offered the media connection. */
   transport(transport: LiveTransportKind, fallback: LiveFallback | null): void
+  /** An attempt on the media connection came to nothing. After the picture it is no matter of this opening. */
+  trouble(failure: LiveFailure): void
   /** The media connection is up. A peer connection says it by itself. */
   connected(pageMs: number): void
 }
@@ -102,6 +105,9 @@ export function createLiveOpenReporter(deps: LiveOpenReporterDeps): LiveOpenRepo
       if (drawn) return
       served = null
       deps.post({ ...now(), step: 'transport', transport, fallback })
+    },
+    trouble: (failure) => {
+      if (!drawn) deps.post({ ...now(), step: 'trouble', failure })
     },
     connected: (pageMs) => {
       if (!drawn) deps.post({ ...now(), step: 'connected', pageMs })

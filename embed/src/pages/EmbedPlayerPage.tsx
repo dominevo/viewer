@@ -85,16 +85,13 @@ import { createLiveOpenReporter } from '../embed/live-open-reporter'
 import { MediaPicture } from '../live-media/MediaPicture'
 import { howOfMedia, howOfPeer } from '../live-media/opening-words'
 import type { PageMedia } from '../live-media/page-media'
+import type { EmbedPlayerState, PlayerStateMessage } from '../../../src/live/embed-player-messages'
+import { type PlayerStateReport, stateReportOf } from '../live-media/state-report'
 import { useLiveTransport } from '../live-media/use-live-transport'
 
 // ── Outbound state contract (page → WebView) ───────────────────────────────
 
-type EmbedReportState = 'connecting' | 'playing' | 'error'
-
-interface EmbedStateMessage {
-  readonly type: 'state'
-  readonly state: EmbedReportState
-  readonly message?: string
+interface EmbedStateMessage extends PlayerStateMessage {
   /**
    * What this page's command surface supports (D483).
    *
@@ -198,12 +195,13 @@ declare global {
 }
 
 /** Post a state transition to the host (RN WebView or browser iframe). */
-function postState(post: (msg: unknown) => void, state: EmbedReportState, message?: string): void {
-  const payload: EmbedStateMessage =
-    message !== undefined
-      ? { type: 'state', state, message, caps: PAGE_CAPABILITIES }
-      : { type: 'state', state, caps: PAGE_CAPABILITIES }
+function postStateReport(post: (msg: unknown) => void, report: PlayerStateReport): void {
+  const payload: EmbedStateMessage = { type: 'state', ...report, caps: PAGE_CAPABILITIES }
   post(payload)
+}
+
+function postState(post: (msg: unknown) => void, state: EmbedPlayerState, message?: string): void {
+  postStateReport(post, message === undefined ? { state } : { state, message })
 }
 
 /**
@@ -212,7 +210,7 @@ function postState(post: (msg: unknown) => void, state: EmbedReportState, messag
  * cold-start `idle` both surface as `connecting` so the native app shows a
  * spinner rather than a hard error during a transient drop.
  */
-function toReportState(state: PlayerConnectionState): EmbedReportState {
+function toReportState(state: PlayerConnectionState): EmbedPlayerState {
   switch (state) {
     case 'playing':
       return 'playing'
@@ -460,9 +458,9 @@ function EmbedPlayer({
     opensMuted: initialMuted,
     video: () => videoElRef.current,
     run: ({ what, run }) => commandRouterRef.current.run(what, run),
-    onTransport: (kind, fallback, { detail, opening }) => {
-      liveOpen.transport(kind, fallback)
-      if (fallback === null) return
+    onTransport: (kind, reason, { detail, opening }) => {
+      liveOpen.transport(kind, reason)
+      if (reason === null) return
       // The other player starts from nothing, whatever this one had reached.
       setPlayerState('connecting')
       setServedProfile(null)
@@ -470,13 +468,15 @@ function EmbedPlayer({
         type: 'log',
         scope: 'transport',
         msg: 'live picture over WebRTC',
-        data: { deviceId, reason: fallback, detail, hadPicture: opening?.drawnMs != null },
+        data: { deviceId, reason, detail, hadPicture: opening?.drawnMs != null },
       })
     },
   })
   const { controls: transportControls } = transport
   /** When the media connection's view began, on the page's clock. */
   const mediaSinceRef = useRef(0)
+  /** Attempts of the media connection that failed since its last picture. */
+  const failuresRef = useRef(0)
   const onWebrtc = transport.kind === 'webrtc'
   // Receiver diagnostics on an `auto` (adaptive) session only; observes, decides nothing.
   const diagnosePeerConnection = useAutoReceiverDiagnostics({
@@ -1495,9 +1495,27 @@ function EmbedPlayer({
             mediaSinceRef.current = performance.now()
           }}
           onState={(s) => {
-            setPlayerState(s.state)
-            if (s.state === 'error') postState(emitHost, 'error', s.reason)
-            else postState(emitHost, s.state)
+            const report = stateReportOf(s)
+            setPlayerState(report.state)
+            postStateReport(emitHost, report)
+            if (s.state !== 'playing' || failuresRef.current === 0) return
+            emitHost({
+              type: 'log',
+              scope: 'transport',
+              msg: 'live picture is back',
+              data: { deviceId, failures: failuresRef.current },
+            })
+            failuresRef.current = 0
+          }}
+          onTrouble={(trouble) => {
+            failuresRef.current = trouble.failures
+            liveOpen.trouble(trouble.reason)
+            emitHost({
+              type: 'log',
+              scope: 'transport',
+              msg: 'live picture failed, trying again',
+              data: { deviceId, ...trouble },
+            })
           }}
           onServed={({ served }) => {
             const connectedMs = mediaSessionRef.current?.opening.connectedMs ?? null

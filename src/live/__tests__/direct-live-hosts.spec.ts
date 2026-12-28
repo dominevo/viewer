@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * planning#1368: what both real hosts tell a page about the media connection. Without the setting: nothing at all.
+ * planning#1368: what both real hosts tell a page about the media connection. With WebRTC chosen: nothing at all.
  */
 import { act, cleanup } from '@testing-library/react'
 import React from 'react'
@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '../../app/i18n.js'
 import { log } from '../../lib/logger.js'
-import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
+import { type LiveProtocol, useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { hubCalls } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
 import { LiveView as LiveViewWeb } from '../LiveView.web.js'
@@ -24,14 +24,14 @@ interface Surface {
   readonly injectedJavaScriptBeforeContentLoaded?: string
   readonly onMessage?: (event: { nativeEvent: { data: string } }) => void
 }
-const view = vi.hoisted((): { props: Surface; scripts: string[] } => ({ props: {}, scripts: [] }))
+const view = vi.hoisted((): { props: Surface; scripts: string[]; reloads: number } => ({ props: {}, scripts: [], reloads: 0 }))
 vi.mock('react-native-webview', async () => {
   const react = await import('react')
   const WebView = react.forwardRef((props: Surface, ref: React.Ref<object>) => {
     view.props = props
     react.useImperativeHandle(ref, () => ({
       injectJavaScript: (script: string) => void view.scripts.push(script),
-      reload: () => undefined,
+      reload: () => void (view.reloads += 1),
       stopLoading: () => undefined,
     }))
     return null
@@ -96,16 +96,17 @@ const HOSTS: readonly Host[] = [
   },
 ]
 
-const turn = (directLive: boolean): void =>
-  useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, directLive } }))
+const choose = (liveProtocol: LiveProtocol): void =>
+  useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol } }))
 
 beforeEach(() => {
   posted = []
   view.scripts = []
+  view.reloads = 0
 })
 afterEach(() => {
   cleanup()
-  turn(false)
+  choose('webrtc')
   vi.restoreAllMocks()
 })
 
@@ -115,19 +116,19 @@ describe.each(HOSTS)('the $name host', (host) => {
     if (host.name === 'browser') vi.spyOn(frame(), 'postMessage').mockImplementation((m: unknown) => void posted.push(m))
   }
 
-  it('offers it only with the setting, and changes nothing else in the page’s configuration', async () => {
+  it('offers it only when it was chosen, and changes nothing else in the page’s configuration', async () => {
     mount()
     const off = await host.config()
     expect(Object.keys(Object(off))).not.toContain('media')
     cleanup()
     posted = []
-    turn(true)
+    choose('hub')
     mount()
     expect(await host.config()).toEqual({ ...Object(off), media: true })
   })
 
   it('answers each question with a new ticket of its own hub, and writes it nowhere', async () => {
-    turn(true)
+    choose('hub')
     const levels = (['debug', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(log, level))
     mount({}, { 'auth.mintSocketTicket': { ticket: TICKET, expiresAt: 1 } })
     expect(hubCalls().filter(({ path }) => path === 'auth.mintSocketTicket')).toHaveLength(0)
@@ -142,7 +143,7 @@ describe.each(HOSTS)('the $name host', (host) => {
   })
 
   it('answers at once when the hub has no tickets to give', async () => {
-    turn(true)
+    choose('hub')
     mount()
     await host.say(ASK)
     expect(host.ticketAnswers()).toEqual([{ requestId: 'p-1', refused: 'failed' }])
@@ -157,6 +158,37 @@ describe.each(HOSTS)('the $name host', (host) => {
   })
 })
 
+describe.each(HOSTS)('a failure on the media connection, in the $name host', (host) => {
+  const said: PlayerStatus[] = []
+  const player = React.createRef<LiveViewHandle>()
+  const mount = (): void => {
+    said.length = 0
+    mountScreen(host.element({ deviceId: 7, ref: player, onPlayerState: (status) => said.push(status) }), { hub: {} })
+    if (host.name === 'browser') vi.spyOn(frame(), 'postMessage').mockImplementation((m: unknown) => void posted.push(m))
+  }
+
+  it('is left to the page, and says so with the way to the setting after a while', async () => {
+    mount()
+    await host.say({ type: 'state', state: 'error', message: 'frozen', retry: 'page' })
+    expect(said.at(-1)).toEqual({ state: 'error', reason: 'The picture stopped. Trying again.', retry: 'page' })
+    await host.say({ type: 'state', state: 'error', message: 'frozen', retry: 'page', isLong: true })
+    expect(said.at(-1)).toMatchObject({ offersProtocol: true })
+    expect(view.reloads).toBe(0)
+  })
+
+  it('a tap asks the page, and reloads nothing', async () => {
+    mount()
+    await host.say({ type: 'state', state: 'error', message: 'busy', retry: 'page' })
+    act(() => player.current?.retry())
+    const asked =
+      host.name === 'app'
+        ? view.scripts.filter((script) => script.includes('.reconnect()'))
+        : posted.filter((m) => Reflect.get(Object(Reflect.get(Object(m), 'command')), 'kind') === 'reconnect')
+    expect(asked).toHaveLength(1)
+    expect(view.reloads).toBe(0)
+  })
+})
+
 describe('picture in picture in the app', () => {
   const player = React.createRef<LiveViewHandle>()
   const refused = (): string[] => view.scripts.filter((script) => script.includes('pictureInPictureRefused'))
@@ -168,16 +200,16 @@ describe('picture in picture in the app', () => {
   }
 
   it('that the page could not start is told to it, so that the next try finds the other player', async () => {
-    turn(true)
+    choose('hub')
     expect(await ask(false)).toBe('unavailable')
     expect(refused()).toHaveLength(1)
   })
 
-  it('that started, or without the setting, is not', async () => {
-    turn(true)
+  it('that started, or with WebRTC chosen, is not', async () => {
+    choose('hub')
     expect(await ask(true)).toBe('started')
     cleanup()
-    turn(false)
+    choose('webrtc')
     expect(await ask(false)).toBe('unavailable')
     expect(refused()).toHaveLength(0)
   })

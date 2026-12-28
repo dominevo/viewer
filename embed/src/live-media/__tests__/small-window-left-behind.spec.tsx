@@ -54,6 +54,7 @@ function onPage() {
       onState={nothing}
       onServed={nothing}
       onClimb={nothing}
+      onTrouble={nothing}
       onSample={nothing}
     />,
   )

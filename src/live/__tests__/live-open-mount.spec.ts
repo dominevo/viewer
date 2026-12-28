@@ -42,8 +42,8 @@ const webView = (): SurfaceProps => surface.props
 
 const T0 = new Date(2026, 9, 14, 12, 0, 0).getTime()
 const KEYS = [
-  'attach', 'carrier', 'clock', 'codec', 'codecPath', 'connectedMs', 'deviceId', 'drawnBy', 'drawnMs', 'fallback',
-  'hostMountedMs', 'iceLocal', 'iceProtocol', 'iceRemote', 'mediaSource', 'origin', 'outcome', 'pageLoadedMs', 'path',
+  'attach', 'carrier', 'clock', 'codec', 'codecPath', 'connectedMs', 'deviceId', 'drawnBy', 'drawnMs', 'failures', 'fallback',
+  'hostMountedMs', 'iceLocal', 'iceProtocol', 'iceRemote', 'lastFailure', 'mediaSource', 'origin', 'outcome', 'pageLoadedMs', 'path',
   'power', 'profileRequested', 'profileServed', 'reduced', 'retries', 'shownMs', 'totalMs', 'transport', 'view', 'waitedFor',
   'warmConnection', 'warmPage',
 ]
@@ -178,6 +178,8 @@ describe.each(HOSTS)('the $name host', (host) => {
         retries: 0,
         transport: 'webrtc',
         fallback: null,
+        failures: 0,
+        lastFailure: null,
         codec: null,
         codecPath: null,
         reduced: null,

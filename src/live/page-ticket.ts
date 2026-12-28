@@ -24,7 +24,7 @@ export interface TicketRequest {
 
 export type TicketAnswer =
   | { readonly requestId: string; readonly ticket: string }
-  /** `refused` is for the log. */
+  /** `refused`: a tRPC code of the hub's, or the host's own word. The page tells a hub that cannot from a "no". */
   | { readonly requestId: string; readonly refused: string }
 
 /** The answer as a command for the page in a browser frame. */

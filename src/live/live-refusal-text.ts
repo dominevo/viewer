@@ -1,18 +1,29 @@
 /**
- * live-refusal-text: why the hub does not show a camera, in the viewer's language. The page passes on the hub's word
- * (`@dominevo/types/media-protocol`); any other failure is a sentence already, and is shown as it came.
+ * live-refusal-text: why there is no picture, in the viewer's language. The page passes on a word: the hub's own for a
+ * camera it does not show (`@dominevo/types/media-protocol`), or the media player's for what it is trying to mend. Any
+ * other failure is a sentence already, and is shown as it came.
  */
 const KEYS: Readonly<Record<string, string>> = {
   'not-found': 'v2.live.refused.notFound',
   scope: 'v2.live.refused.scope',
+  revoked: 'v2.live.refused.scope',
   'battery-asleep': 'v2.live.refused.asleep',
   'battery-unavailable': 'v2.live.refused.asleep',
-  'source-unavailable': 'v2.live.refused.camera',
-  'producer-failed': 'v2.live.refused.camera',
-  capacity: 'v2.live.refused.busy',
+  'codec-unsupported': 'v2.live.refused.codec',
+  invalid: 'v2.live.error',
+  expired: 'v2.live.error',
+  'bad-request': 'v2.live.error',
+
+  'no-source': 'v2.live.refused.camera',
   busy: 'v2.live.refused.busy',
-  'rate-limited': 'v2.live.refused.busy',
-  other: 'v2.live.error',
+  'ticket-late': 'v2.live.trouble.noAnswer',
+  'no-connection': 'v2.live.trouble.noAnswer',
+  'connection-lost': 'v2.live.trouble.lost',
+  'ticket-refused': 'v2.live.trouble.noPicture',
+  'no-picture': 'v2.live.trouble.noPicture',
+  refused: 'v2.live.trouble.noPicture',
+  frozen: 'v2.live.trouble.frozen',
+  'buffer-error': 'v2.live.trouble.decoder',
 }
 
 export function liveRefusalText(t: (key: string) => string, message: string): string {

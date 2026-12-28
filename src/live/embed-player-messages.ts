@@ -43,8 +43,22 @@ export type PlayerCommand =
 // it and a second copy in this union is exactly the fork those encoders exist
 // to prevent.
 
+/** Who tries again without a picture: the page itself, or nobody, because it would end the same. */
+const RETRIERS = ['page', 'never'] as const
+export type PlayerRetrier = (typeof RETRIERS)[number]
+
+export interface PlayerStateMessage {
+  readonly type: 'state'
+  readonly state: EmbedPlayerState
+  readonly message?: string
+  /** Absent: the host does (`use-host-auto-retry`). */
+  readonly retry?: PlayerRetrier
+  /** No picture for so long that the person may want to change the live protocol. */
+  readonly isLong?: boolean
+}
+
 export type PlayerHostMessage =
-  | { readonly type: 'state'; readonly state: EmbedPlayerState; readonly message?: string }
+  | PlayerStateMessage
   | { readonly type: 'micState'; readonly state: MicState }
   /** A highlight trigger fired its vibration action (planning#861); the host plays the haptic. */
   | { readonly type: 'highlightVibrate'; readonly intensity: HighlightVibrationIntensity }
@@ -61,14 +75,24 @@ export interface HighlightSoundRequest {
 const PLAYER_STATES: readonly EmbedPlayerState[] = ['connecting', 'playing', 'error']
 const MIC_STATES: readonly MicState[] = ['idle', 'starting', 'talking', 'error']
 
+function coercePlayerState(m: Record<string, unknown>): PlayerStateMessage | null {
+  const state = PLAYER_STATES.find((known) => known === m.state)
+  if (state === undefined) return null
+  const retry = RETRIERS.find((known) => known === m.retry)
+  return {
+    type: 'state',
+    state,
+    ...(typeof m.message === 'string' ? { message: m.message } : {}),
+    ...(retry === undefined ? {} : { retry }),
+    ...(m.isLong === true ? { isLong: true } : {}),
+  }
+}
+
 /** Validate an already-parsed embed→host message object (web postMessage). */
 export function coercePlayerHostMessage(data: unknown): PlayerHostMessage | null {
   if (typeof data !== 'object' || data === null) return null
   const m = data as Record<string, unknown>
-  if (m.type === 'state' && typeof m.state === 'string' && PLAYER_STATES.includes(m.state as EmbedPlayerState)) {
-    const state = m.state as EmbedPlayerState
-    return typeof m.message === 'string' ? { type: 'state', state, message: m.message } : { type: 'state', state }
-  }
+  if (m.type === 'state') return coercePlayerState(m)
   if (m.type === 'micState' && typeof m.state === 'string' && MIC_STATES.includes(m.state as MicState)) {
     return { type: 'micState', state: m.state as MicState }
   }

@@ -10,6 +10,24 @@ it('reaches a hub over https only', () => {
   expect(canReach('http://hub.test')).toBe(false)
 })
 
+it('knows before a camera is opened what keeps it from the media connection', async () => {
+  const none = createPageMedia(() => undefined)
+  expect(none.limit('https://hub.test')).toBe('no-media-source')
+  vi.stubGlobal('MediaSource', class { static isTypeSupported = (): boolean => true })
+  const asked: TicketRequest[] = []
+  const media = createPageMedia((request) => void asked.push(request))
+  expect(media.limit('http://hub.test')).toBe('insecure-address')
+  expect(media.limit('https://hub.test')).toBeNull()
+  expect(asked).toEqual([])
+  media.linkTo('https://hub.test').warmUp()
+  await vi.waitFor(() => expect(asked).toHaveLength(1))
+  media.ticketAnswer({ requestId: asked[0]?.requestId, refused: 'NOT_FOUND' })
+  await vi.waitFor(() => expect(media.limit('https://hub.test')).toBe('hub-cannot'))
+  // Another hub is another question.
+  expect(media.limit('https://other.test')).toBeNull()
+  media.close()
+})
+
 it('asks for nothing until a camera wants the connection, and keeps that one for the next camera', async () => {
   const asked: TicketRequest[] = []
   const media = createPageMedia((request) => void asked.push(request))

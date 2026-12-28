@@ -2958,6 +2958,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   const streamFailed = playerStatus.state === 'error' || playback.state.mode === 'error'
   const playerReason = playerStatus.reason
   const playerState = playerStatus.state
+  const offersProtocol = playerState === 'error' && playerStatus.offersProtocol === true
   const streamFaultBinding: TimelineStreamFaultBinding = useMemo(
     () => (wallShowing ? NO_PICTURE_FAULT : {
       failed: streamFailed,
@@ -2966,9 +2967,10 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
       // to its generic string — an error with no text reads as a UI glitch
       // rather than as a stream that is down, so SOMETHING is always said.
       reason: playerState === 'error' ? (playerReason ?? null) : null,
+      offersProtocol,
       onRetry: onRetryStream,
     }),
-    [wallShowing, streamFailed, playerState, playerReason, onRetryStream],
+    [wallShowing, streamFailed, playerState, playerReason, offersProtocol, onRetryStream],
   )
   // The jog (the device's chosen level, 10 s by default) routes THROUGH the machine (re-arms the seek anchor so the reconcile
   // holds the new position) rather than a raw imperative seek. The jog BASE is

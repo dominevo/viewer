@@ -30,9 +30,9 @@
  * ## The media connection against WebRTC
  *
  * The same query `by (meta_data_transport, meta_data_codec, meta_data_warmConnection)`, with `meta_data_fallback=""` for
- * the openings that stayed where they began. Both are timed at the same instants: the press, and the first picture the
- * page's video presents. With `fallback` set the time includes what was tried first. `waitedFor="waking"` is a battery
- * camera that slept. `profileRequested` is `automatic-fixed` where "Automatic" climbs once, by the page
+ * the openings that WebRTC did not take over. `fallback` is what the media connection cannot do, never what went wrong:
+ * that is `lastFailure`, with `failures` the attempts lost before the picture. Both are timed at the same instants: the
+ * press, and the first picture the page's video presents. `waitedFor="waking"` is a battery camera that slept. `profileRequested` is `automatic-fixed` where "Automatic" climbs once, by the page
  * (`embed:transport` has a line for it), and `auto` where the hub's ladder does it.
  *
  * An opening the ready page lost on the way (`live:ready` warns) counts as `warmPage` false, with the time it cost.
@@ -42,6 +42,7 @@ import {
   type DrawnHow,
   type DrawnSignal,
   type IcePath,
+  type LiveFailure,
   type LiveFallback,
   type LiveOpenReport,
   type LiveProfile,
@@ -89,6 +90,9 @@ export interface LiveOpening {
   /** What carries the picture. WebRTC unless the page says otherwise. */
   readonly transport: LiveTransportKind
   readonly fallback: LiveFallback | null
+  /** Attempts on the media connection that came to nothing. The page makes the next one itself. */
+  readonly failures: number
+  readonly lastFailure: LiveFailure | null
   readonly how: DrawnHow
   readonly retries: number
   readonly failed: boolean
@@ -135,6 +139,8 @@ export interface LiveOpenLine extends DrawnHow {
   readonly retries: number
   readonly transport: LiveTransportKind
   readonly fallback: LiveFallback | null
+  readonly failures: number
+  readonly lastFailure: LiveFailure | null
 }
 
 export const NO_ICE: IcePath = { local: null, remote: null, protocol: null }
@@ -146,6 +152,8 @@ const NO_REPORT = {
   served: null,
   transport: 'webrtc',
   fallback: null,
+  failures: 0,
+  lastFailure: null,
   how: NOTHING_KNOWN,
   pageStartMs: null,
 } as const
@@ -235,6 +243,8 @@ export function pageReported(opening: LiveOpening, report: LiveOpenReport, nowMs
     case 'transport':
       // What the first one connected says nothing about the second.
       return { ...next, transport: report.transport, fallback: report.fallback, connectedMs: null }
+    case 'trouble':
+      return { ...next, failures: next.failures + 1, lastFailure: report.failure }
     case 'drawn':
       return {
         ...next,
@@ -294,6 +304,8 @@ export function liveOpenLine(
     retries: opening.retries,
     transport: opening.transport,
     fallback: opening.fallback,
+    failures: opening.failures,
+    lastFailure: opening.lastFailure,
     ...opening.how,
   }
 }

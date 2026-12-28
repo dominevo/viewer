@@ -69,6 +69,8 @@ describe('an ordinary opening', () => {
       retries: 0,
       transport: 'webrtc',
       fallback: null,
+      failures: 0,
+      lastFailure: null,
       codec: null,
       codecPath: null,
       reduced: null,
@@ -212,7 +214,7 @@ describe('over the media connection', () => {
     waitedFor: null,
     mediaSource: 'managed',
   } as const
-  const on = (transport: 'media' | 'webrtc', fallback: 'no-picture' | null, pageMs: number): LiveOpenReport => ({
+  const on = (transport: 'media' | 'webrtc', fallback: 'command' | null, pageMs: number): LiveOpenReport => ({
     ...base,
     step: 'transport',
     transport,
@@ -243,14 +245,27 @@ describe('over the media connection', () => {
     expect(liveOpenLine(begun(), 'closed', { ...CONTEXT, requested: 'high' }, TAP + 600).profileRequested).toBe('high')
   })
 
+  it('counts the attempts that failed before the picture, on the connection it stayed on', () => {
+    let o = pageReported(begun(), { ...base, step: 'trouble', pageMs: 900, failure: 'ticket-late' }, TAP + 1_100)
+    o = pageReported(o, { ...base, step: 'trouble', pageMs: 1_900, failure: 'no-picture' }, TAP + 2_100)
+    expect(liveOpenLine(o, 'closed', CONTEXT, TAP + 3_000)).toMatchObject({
+      transport: 'media',
+      fallback: null,
+      failures: 2,
+      lastFailure: 'no-picture',
+    })
+    // Another document starts from nothing.
+    expect(liveOpenLine(pageStarted(o), 'closed', CONTEXT, TAP + 3_000)).toMatchObject({ failures: 0, lastFailure: null })
+  })
+
   it('that went to WebRTC says why, counts the time from the press, and lends it no connection', () => {
     let o = pageReported(begun(), connected(120), TAP + 320)
-    o = pageReported(o, on('webrtc', 'no-picture', 5_000), TAP + 5_200)
+    o = pageReported(o, on('webrtc', 'command', 5_000), TAP + 5_200)
     expect(o.connectedMs).toBeNull()
     o = pageReported(o, { ...base, step: 'drawn', pageMs: 5_900, signal: 'frame', served: 'low' }, TAP + 6_100)
     expect(liveOpenLine(o, 'closed', CONTEXT, TAP + 6_200)).toMatchObject({
       transport: 'webrtc',
-      fallback: 'no-picture',
+      fallback: 'command',
       connectedMs: null,
       drawnMs: 6_100,
       profileRequested: 'auto',

@@ -22,6 +22,7 @@ import type { ReadyViewPort } from './ready-view/use-ready-view.js'
 import type { WebrtcTarget } from './signaling-types.js'
 import type { PipStartResult } from './pip-request.js'
 import type { GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
+import type { PlayerRetrier } from './embed-player-messages.js'
 import type { OverlayBridge } from './overlay-bridge.js'
 import type { PlaybackMode } from '@dominevo/ui-library/playback'
 
@@ -40,6 +41,10 @@ export interface PlayerStatus {
   /** Failure text as the embed reported it (or the host's own, for a surface
    *  that never loaded). Only meaningful with `state: 'error'`. */
   readonly reason?: string
+  /** Who tries again. Absent: the host does. */
+  readonly retry?: PlayerRetrier
+  /** Without a picture for long: the notice offers the live protocol of this device. */
+  readonly offersProtocol?: boolean
 }
 
 export interface LiveViewProps {
@@ -268,7 +273,7 @@ export interface LiveViewHandle {
    */
   captureSnapshot(): Promise<FrameSnapshot>
   /**
-   * Rebuild the player surface NOW, resetting the auto-retry budget.
+   * Try again NOW, resetting the auto-retry budget: the page itself when it does that, else with a new surface.
    *
    * The recovery affordance lives on the host's playback bar — outside the
    * video's gesture layer, which is the only place a button can actually be

@@ -2,13 +2,19 @@
  * ticket-client: the page's half of `src/live/page-ticket.ts`. It asks the host and waits; whoever asked has a time
  * limit of its own. A page has one, so an answer finds its question also when the camera has changed meanwhile.
  */
-import type { Ticket, TicketReason } from '@dominevo/ui-library/media-player'
+import type { Ticket, TicketReason, TicketRefusal } from '@dominevo/ui-library/media-player'
 import { coerceTicketAnswer, TICKET_REQUEST_MESSAGE, type TicketRequest } from '../../../src/live/page-ticket'
 
 export interface TicketClient {
   readonly ask: (reason: TicketReason) => Promise<Ticket>
   /** Untrusted input. An answer nobody waits for is dropped. */
   readonly answer: (raw: unknown) => void
+}
+
+/** The hub's own word for a "no". Whatever else went wrong may go right the next time. */
+function refusalOf(refused: string): TicketRefusal {
+  if (refused === 'NOT_FOUND') return 'not-offered'
+  return refused === 'FORBIDDEN' ? 'forbidden' : 'failed'
 }
 
 export function createTicketClient(post: (request: TicketRequest) => void): TicketClient {
@@ -27,7 +33,7 @@ export function createTicketClient(post: (request: TicketRequest) => void): Tick
       if (answer === null) return
       const give = waiting.get(answer.requestId)
       waiting.delete(answer.requestId)
-      give?.('ticket' in answer ? { ok: true, ticket: answer.ticket } : { ok: false, detail: answer.refused })
+      give?.('ticket' in answer ? { ok: true, ticket: answer.ticket } : { ok: false, why: refusalOf(answer.refused), detail: answer.refused })
     },
   }
 }

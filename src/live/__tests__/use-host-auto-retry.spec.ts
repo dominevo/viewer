@@ -14,9 +14,11 @@ vi.mock('../../lib/logger.js', () => ({
   log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
 }))
 
+import { setTestAppState } from '../../testing/app-state-control.js'
 import { FAST_FIRST_DELAY_MS, HOST_RETRY_POLICY } from '../host-retry-schedule.js'
-import type { PlayerConnectionState } from '../live-view-types.js'
-import { useHostAutoRetry, type HostRetryConnection } from '../use-host-auto-retry.js'
+import type { PlayerRetrier } from '../embed-player-messages.js'
+import type { PlayerConnectionState, PlayerStatus } from '../live-view-types.js'
+import { PAGE_SILENT_MS, useHostAutoRetry, type HostRetryConnection } from '../use-host-auto-retry.js'
 
 const UP: HostRetryConnection = { state: 'connected', startingUp: false }
 /** What a drop looks like for its first seconds, and again while redialling. */
@@ -30,16 +32,25 @@ const TEN_MINUTES_MS = 600_000
 interface LoopProps {
   readonly state: PlayerConnectionState
   readonly connection: HostRetryConnection
+  readonly retry?: PlayerRetrier
 }
+
+const statusOf = ({ state, retry }: Omit<LoopProps, 'connection'>): PlayerStatus =>
+  retry === undefined ? { state } : { state, retry }
 
 function mount(initialProps: LoopProps) {
   const rebuild = vi.fn<() => void>()
-  const hook = renderHook((p: LoopProps) => useHostAutoRetry({ deviceId: 7, ...p, rebuild }), { initialProps })
-  const set = (state: PlayerConnectionState, connection: HostRetryConnection): void =>
-    hook.rerender({ state, connection })
+  const askPage = vi.fn<() => void>()
+  const hook = renderHook(
+    ({ status, connection }: { readonly status: PlayerStatus; readonly connection: HostRetryConnection }) =>
+      useHostAutoRetry({ deviceId: 7, status, connection, rebuild, askPage }),
+    { initialProps: { status: statusOf(initialProps), connection: initialProps.connection } },
+  )
+  const set = (state: PlayerConnectionState, connection: HostRetryConnection, retry?: PlayerRetrier): void =>
+    hook.rerender({ status: statusOf({ state, retry }), connection })
   const settling = (): boolean => hook.result.current.settling
   const retryNow = (): void => act(() => hook.result.current.retryNow())
-  return { rebuild, set, settling, retryNow }
+  return { rebuild, askPage, set, settling, retryNow }
 }
 
 const wait = (ms: number): void => {
@@ -49,7 +60,10 @@ const wait = (ms: number): void => {
 }
 
 beforeEach(() => vi.useFakeTimers())
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  setTestAppState('active')
+  vi.useRealTimers()
+})
 
 describe('useHostAutoRetry while the hub is away', () => {
   for (const [name, away] of [['redialling', REDIALLING], ['offline', OFFLINE]] as const) {
@@ -182,5 +196,56 @@ describe('useHostAutoRetry with the hub there', () => {
     expect(rebuild).toHaveBeenCalledTimes(1)
     wait(HOST_RETRY_POLICY.baseDelayMs * 0.4 + 1)
     expect(rebuild).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('useHostAutoRetry with a page that tries again by itself', () => {
+  it('leaves the page alone as long as it says something, in error and connecting', () => {
+    const { rebuild, set, settling } = mount({ state: 'connecting', connection: UP, retry: 'page' })
+    for (let n = 0; n < 20; n += 1) {
+      wait(40_000)
+      set(n % 2 === 0 ? 'error' : 'connecting', UP, 'page')
+      // What the page says is shown at once: it has tried before it speaks.
+      expect(settling()).toBe(false)
+    }
+    expect(rebuild).not.toHaveBeenCalled()
+  })
+
+  it('rebuilds a page that went silent, but not with the hub away, and not one nobody looks at', () => {
+    const { rebuild, set } = mount({ state: 'error', connection: OFFLINE, retry: 'page' })
+    wait(TEN_MINUTES_MS)
+    expect(rebuild).not.toHaveBeenCalled()
+    set('error', UP, 'page')
+    wait(PAGE_SILENT_MS - 1)
+    expect(rebuild).not.toHaveBeenCalled()
+    setTestAppState('background')
+    wait(PAGE_SILENT_MS)
+    expect(rebuild).not.toHaveBeenCalled()
+    setTestAppState('active')
+    wait(PAGE_SILENT_MS)
+    expect(rebuild).toHaveBeenCalledTimes(1)
+  })
+
+  it('a tap goes to the page, which keeps its last picture', () => {
+    const { rebuild, askPage, retryNow } = mount({ state: 'error', connection: UP, retry: 'page' })
+    retryNow()
+    expect(askPage).toHaveBeenCalledTimes(1)
+    expect(rebuild).not.toHaveBeenCalled()
+  })
+
+  it('makes no attempt that would end the same, until a person asks', () => {
+    const { rebuild, askPage, retryNow } = mount({ state: 'error', connection: UP, retry: 'never' })
+    wait(TEN_MINUTES_MS)
+    expect(rebuild).not.toHaveBeenCalled()
+    expect(askPage).not.toHaveBeenCalled()
+    retryNow()
+    expect(askPage).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes over a page that stopped saying it: a new camera on the other player', () => {
+    const { rebuild, set } = mount({ state: 'error', connection: UP, retry: 'never' })
+    set('error', UP)
+    wait(FAST_FIRST_DELAY_MS)
+    expect(rebuild).toHaveBeenCalledTimes(1)
   })
 })

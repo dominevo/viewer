@@ -9,7 +9,7 @@ describe('parseDeviceSettings', () => {
       overlaySize: 'medium',
       updatesTrackOverride: null,
       readyLiveView: false,
-      directLive: false,
+      liveProtocol: 'webrtc',
       cameraProof: false,
     })
   })
@@ -22,10 +22,10 @@ describe('parseDeviceSettings', () => {
     expect(parseDeviceSettings(JSON.stringify({ cameraProof: true })).cameraProof).toBe(true)
   })
 
-  it('has the direct live picture off, unless it was turned on', () => {
-    expect(parseDeviceSettings(null).directLive).toBe(false)
-    expect(parseDeviceSettings(JSON.stringify({ directLive: 1 })).directLive).toBe(false)
-    expect(parseDeviceSettings(JSON.stringify({ directLive: true })).directLive).toBe(true)
+  it('starts on WebRTC, until the other live protocol is chosen', () => {
+    expect(parseDeviceSettings(null).liveProtocol).toBe('webrtc')
+    expect(parseDeviceSettings(JSON.stringify({ liveProtocol: 'carrier pigeon' })).liveProtocol).toBe('webrtc')
+    expect(parseDeviceSettings(JSON.stringify({ liveProtocol: 'hub' })).liveProtocol).toBe('hub')
   })
 
   it('keeps a valid track override and drops an unknown one', () => {

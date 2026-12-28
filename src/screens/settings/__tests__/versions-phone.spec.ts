@@ -168,16 +168,18 @@ describe('the ready live view switch', () => {
   })
 })
 
-describe('the direct live picture switch', () => {
-  const LABEL = 'Direct live picture (trial)'
-  afterEach(() => useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, directLive: false } })))
-  it.each(['ios', 'web'] as const)('is one row of the Cameras settings on %s, off until it is turned on', (platform) => {
+describe('the live protocol choice', () => {
+  afterEach(() => useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol: 'webrtc' } })))
+  it.each(['ios', 'web'] as const)('is one row of the Cameras settings on %s, on WebRTC until the other is chosen', async (platform) => {
     setTestPlatform(platform)
     mountScreen(React.createElement(ViewingSegment), { hub: {} })
-    const row = screen.getByText(LABEL).parentElement!.parentElement!
-    expect(useDeviceSettingsStore.getState().settings.directLive).toBe(false)
-    fireEvent.click(within(row).getByRole('switch'))
-    expect(useDeviceSettingsStore.getState().settings.directLive).toBe(true)
+    const row = screen.getByText('Live protocol')
+    expect(within(row.parentElement!).getByText('WebRTC')).toBeTruthy()
+    // What the direct way does not have is said next to the choice.
+    expect(screen.getByText(/recordings and anything else .* always use WebRTC/)).toBeTruthy()
+    fireEvent.click(row)
+    fireEvent.click(await screen.findByText('Direct from the hub'))
+    expect(useDeviceSettingsStore.getState().settings.liveProtocol).toBe('hub')
   })
 })
 

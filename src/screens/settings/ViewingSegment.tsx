@@ -15,6 +15,7 @@
  * order are per-grid (the grid builder).
  */
 import React from 'react'
+import type { ViewInstance } from 'react-native'
 import { Platform, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { router } from 'expo-router'
@@ -31,7 +32,7 @@ import {
   type ToolbarDensity,
 } from '../../components/camera/theater/timeline-scale-tokens.js'
 import { useSettings } from '../../data/use-settings.js'
-import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
+import { LIVE_PROTOCOLS, type LiveProtocol, useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { OVERLAY_SIZES, type OverlaySize } from '../../components/camera/overlay/overlay-size.js'
 import {
   MOTION_HOLD_SECONDS,
@@ -51,7 +52,12 @@ type TimelineDensityChoice = TimelineDensityPreset | 'custom'
 
 const THICKNESS_PX = [1, 2, 3, 4, 6, 8] as const
 
-export function ViewingSegment() {
+export interface ViewingSegmentProps {
+  /** Around the live protocol row and its hint, for a page that scrolls to it. */
+  readonly liveProtocolRef?: React.Ref<ViewInstance>
+}
+
+export function ViewingSegment({ liveProtocolRef }: ViewingSegmentProps) {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const { settings, setGridDefault, setStreamDefault, setHighlightAppearance, setCluster } = useSettings()
@@ -61,8 +67,12 @@ export function ViewingSegment() {
   const setOverlaySize = useDeviceSettingsStore((st) => st.setOverlaySize)
   const readyLiveView = useDeviceSettingsStore((st) => st.settings.readyLiveView)
   const setReadyLiveView = useDeviceSettingsStore((st) => st.setReadyLiveView)
-  const directLive = useDeviceSettingsStore((st) => st.settings.directLive)
-  const setDirectLive = useDeviceSettingsStore((st) => st.setDirectLive)
+  const liveProtocol = useDeviceSettingsStore((st) => st.settings.liveProtocol)
+  const setLiveProtocol = useDeviceSettingsStore((st) => st.setLiveProtocol)
+  const liveProtocolOptions: readonly SelectOption<LiveProtocol>[] = LIVE_PROTOCOLS.map((protocol) => ({
+    value: protocol,
+    label: t(`v2.settings.liveProtocolOption.${protocol}`),
+  }))
   const overlaySizeOptions: readonly SelectOption<OverlaySize>[] = OVERLAY_SIZES.map((size) => ({
     value: size,
     label: t(`v2.settings.overlaySize${size === 'small' ? 'Small' : size === 'medium' ? 'Medium' : 'Large'}`),
@@ -104,6 +114,14 @@ export function ViewingSegment() {
     const values = TIMELINE_DENSITY_PRESETS[choice]
     setCluster('gapPercent', values.gapPercent)
     setCluster('cardWidthFraction', values.cardWidthFraction)
+  }
+
+  /** Under a row that has no line of its own for it. */
+  const hintStyle = {
+    color: colors.foregroundMuted,
+    fontSize: 11,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.lg,
   }
 
   return (
@@ -153,15 +171,18 @@ export function ViewingSegment() {
             onValueChange={setReadyLiveView}
           />
         )}
-        {/* On trial, on this device only: the page falls back to the usual player by itself (`live/page-ticket.ts`). */}
-        <ToggleRow
-          icon={Radio}
-          label={t('v2.settings.directLive')}
-          description={t('v2.settings.directLiveHint')}
-          value={directLive}
-          onValueChange={setDirectLive}
-          last
-        />
+        {/* This device only (`device-settings-store`). A picture that does not come links here (`live/LiveProtocolLink`). */}
+        <View ref={liveProtocolRef} collapsable={false}>
+          <SelectRow
+            icon={Radio}
+            label={t('v2.settings.liveProtocol')}
+            options={liveProtocolOptions}
+            value={liveProtocol}
+            onChange={setLiveProtocol}
+            last
+          />
+          <Text style={hintStyle}>{t('v2.settings.liveProtocolHint')}</Text>
+        </View>
       </Section>
 
       <Section title={t('v2.settings.overlays')}>
@@ -176,16 +197,7 @@ export function ViewingSegment() {
           onChange={setOverlaySize}
           last
         />
-        <Text
-          style={{
-            color: colors.foregroundMuted,
-            fontSize: 11,
-            paddingHorizontal: SPACING.xl,
-            paddingBottom: SPACING.lg,
-          }}
-        >
-          {t('v2.settings.overlaySizeHint')}
-        </Text>
+        <Text style={hintStyle}>{t('v2.settings.overlaySizeHint')}</Text>
       </Section>
 
       <Section title={t('v2.settings.timeline')}>

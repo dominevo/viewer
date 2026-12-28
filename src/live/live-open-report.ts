@@ -7,8 +7,9 @@
  *  - `connected` the peer connection is up (ICE and DTLS).
  *  - `path`      the selected candidate pair, as types only. Said again for a connection made after the picture, when
  *                no opening is there to take it: it is for `live:timeline`.
- *  - `transport` what carries the picture from here, and why, when it is not what was tried first. Only said by a page
- *                that was offered the media connection.
+ *  - `transport` what carries the picture from here, and why, when it is not the media connection. Only said by a page
+ *                that was offered that one.
+ *  - `trouble`   an attempt on the media connection failed before the picture. The page makes the next one itself.
  *  - `drawn`     the first picture was presented.
  *
  * `pageMs` is a DURATION, the milliseconds since the page's own navigation began. It is never a wall clock: the host
@@ -19,7 +20,7 @@
 
 export const LIVE_OPEN_MESSAGE = 'liveOpen'
 
-const STEPS = ['ready', 'connected', 'path', 'transport', 'drawn'] as const
+const STEPS = ['ready', 'connected', 'path', 'transport', 'trouble', 'drawn'] as const
 export type LiveOpenStep = (typeof STEPS)[number]
 
 const CANDIDATE_TYPES = ['host', 'srflx', 'prflx', 'relay'] as const
@@ -39,24 +40,32 @@ export type DrawnSignal = (typeof DRAWN_SIGNALS)[number]
 const TRANSPORTS = ['media', 'webrtc'] as const
 export type LiveTransportKind = (typeof TRANSPORTS)[number]
 
-/** Why a view that could have used the media connection is on WebRTC. */
+/** Why a page that was offered the media connection is on WebRTC: what it cannot do, never what went wrong. */
 const FALLBACKS = [
-  'insecure-address',
-  'ticket-late',
-  'ticket-refused',
-  'no-connection',
   'no-media-source',
-  'no-picture',
-  'buffer-error',
-  'stalls',
-  'connection-lost',
-  'hub-asked',
+  'insecure-address',
+  'hub-cannot',
   'sound',
   'talk',
   'picture-in-picture',
   'command',
 ] as const
 export type LiveFallback = (typeof FALLBACKS)[number]
+
+/** What went wrong on the media connection. The view stays there. */
+const FAILURES = [
+  'ticket-late',
+  'ticket-refused',
+  'no-connection',
+  'connection-lost',
+  'no-picture',
+  'frozen',
+  'buffer-error',
+  'no-source',
+  'busy',
+  'refused',
+] as const
+export type LiveFailure = (typeof FAILURES)[number]
 
 const CODECS = ['h264', 'h265'] as const
 /** `as-is`: the camera's own picture. `lower-stream`: a smaller one of the camera's, which this device can play.
@@ -115,6 +124,7 @@ export type LiveOpenReport =
       readonly transport: LiveTransportKind
       readonly fallback: LiveFallback | null
     })
+  | (ReportBase & { readonly step: 'trouble'; readonly failure: LiveFailure })
   | (ReportBase & {
       readonly step: 'drawn'
       readonly signal: DrawnSignal
@@ -176,6 +186,10 @@ export function coerceLiveOpenReport(data: unknown): LiveOpenReport | null {
   if (step === 'transport') {
     const transport = oneOf(TRANSPORTS, field('transport'))
     return transport === null ? null : { ...base, step, transport, fallback: oneOf(FALLBACKS, field('fallback')) }
+  }
+  if (step === 'trouble') {
+    const failure = oneOf(FAILURES, field('failure'))
+    return failure === null ? null : { ...base, step, failure }
   }
   if (step === 'drawn') {
     const signal = oneOf(DRAWN_SIGNALS, field('signal'))

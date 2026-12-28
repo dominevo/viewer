@@ -24,7 +24,8 @@ import {
 import { useHostAutoRetry } from './use-host-auto-retry.js'
 import { buildPlayerEmbedConfig, clipConfigOf } from './embed-player-config.js'
 import { answerTicketRequest } from './answer-ticket-request.js'
-import { liveRefusalText } from './live-refusal-text.js'
+import { LiveProtocolLink } from './LiveProtocolLink.js'
+import { playerStatusOf } from './player-status.js'
 import { coerceTicketRequest } from './page-ticket.js'
 import { useDeviceSettingsStore } from '../store/device-settings-store.js'
 import { hapticAlert } from '../lib/haptics.js'
@@ -84,8 +85,8 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   const { token } = useServer()
   const { colors } = useTheme()
   const { t } = useTranslation()
-  // On trial (`page-ticket.ts`). Read when the page is loaded, like the rest of its configuration.
-  const directLive = useDeviceSettingsStore((s) => s.settings.directLive)
+  // The hub's media connection (`page-ticket.ts`). Read when the page is loaded, like the rest of its configuration.
+  const offersMedia = useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
   // A live picture on screen keeps the screen on: the muted iframe video does
   // not reliably inhibit auto-lock in a PWA, and native gets this from its
   // audio session for free.
@@ -138,10 +139,10 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
             ...(initialSeekMs !== undefined ? { initialSeekMs } : {}),
             // The clip twin of the line above: the page opens on the file and never dials live.
             ...clipConfigOf(initialClip),
-            ...(directLive ? { media: true } : {}),
+            ...(offersMedia ? { media: true } : {}),
           })
         : {},
-    [serverUrl, token, deviceId, target, muted, showStats, highlight, overlayBridge?.overlay, initialSeekMs, initialClip, directLive],
+    [serverUrl, token, deviceId, target, muted, showStats, highlight, overlayBridge?.overlay, initialSeekMs, initialClip, offersMedia],
   )
 
   const channelRef = useRef(createEmbedChannel())
@@ -231,11 +232,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       if (msg.type === 'state') {
         // Tagged with the camera — the only grouping this line is ever read by.
         log.debug('live:state', msg.state, { deviceId, reason: msg.message })
-        setStatus(
-          msg.state === 'error' && msg.message !== undefined
-            ? { state: 'error', reason: liveRefusalText(t, msg.message) }
-            : { state: msg.state },
-        )
+        setStatus(playerStatusOf(msg, t))
         if (msg.state === 'playing') setHasPlayed(true)
       } else if (msg.type === 'micState') channelRef.current.setMicState(msg.state)
       else if (msg.type === 'highlightVibrate') hapticAlert(msg.intensity) // web: a no-op in the driver
@@ -348,13 +345,13 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   // playback bar) only makes the next attempt sooner.
   const autoRetry = useHostAutoRetry({
     deviceId,
-    state,
+    status,
     connection,
-    reason: status.reason,
     rebuild: () => {
       liveOpen.pageRetried()
       rebuildSurface()
     },
+    askPage: () => postCommand({ kind: 'reconnect' }),
   })
   // What the OPERATOR sees. A failure in its first fast retry is presented as
   // connecting: it is about to be retried in two seconds and most of them come
@@ -518,6 +515,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
                 {status.reason !== undefined ? (
                   <Text style={[styles.hint, { color: colors.foregroundMuted }]}>{status.reason}</Text>
                 ) : null}
+                {status.offersProtocol === true ? <LiveProtocolLink fontSize={styles.hint.fontSize} /> : null}
                 <Pressable
                   onPress={handleRetry}
                   style={[styles.retryButton, { borderColor: colors.border }]}

@@ -9,11 +9,14 @@ import {
   findMediaSource,
   HubLink,
   mediaSocketUrl,
+  type SystemLimit,
 } from '@dominevo/ui-library/media-player'
 import type { TicketRequest } from '../../../src/live/page-ticket'
 import { createTicketClient } from './ticket-client'
 
 export interface PageMedia {
+  /** What keeps every camera from the media connection, as far as it is known now. */
+  readonly limit: (hubUrl: string) => SystemLimit | null
   /** The connection to the hub at this address. The same one as long as the address is the same. */
   readonly linkTo: (hubUrl: string) => HubLink
   readonly answers: DecoderAnswers
@@ -51,27 +54,32 @@ export function createPageMedia(post: (request: TicketRequest) => void): PageMed
   const onOutside = (): void => {
     if (document.hidden) onVisibility()
   }
+  const linkTo = (hubUrl: string): HubLink => {
+    if (link === null) {
+      document.addEventListener('visibilitychange', onVisibility)
+      // Capturing: an event of the element need not bubble.
+      for (const event of OUTSIDE_EVENTS) document.addEventListener(event, onOutside, true)
+      link = new HubLink(
+        {
+          mintTicket: tickets.ask,
+          dialerOf: (address, ticket) => {
+            const url = canReach(address) ? mediaSocketUrl({ hubUrl: address, ticket }) : null
+            return url === null ? null : (events) => dialWebSocket(url, events)
+          },
+        },
+        hubUrl,
+      )
+    } else link.moveTo(hubUrl)
+    return link
+  }
   return {
     answers,
     ticketAnswer: tickets.answer,
     pictureGone: onOutside,
-    linkTo: (hubUrl) => {
-      if (link === null) {
-        document.addEventListener('visibilitychange', onVisibility)
-        // Capturing: an event of the element need not bubble.
-        for (const event of OUTSIDE_EVENTS) document.addEventListener(event, onOutside, true)
-        link = new HubLink(
-          {
-            mintTicket: tickets.ask,
-            dialerOf: (address, ticket) => {
-              const url = canReach(address) ? mediaSocketUrl({ hubUrl: address, ticket }) : null
-              return url === null ? null : (events) => dialWebSocket(url, events)
-            },
-          },
-          hubUrl,
-        )
-      } else link.moveTo(hubUrl)
-      return link
+    linkTo,
+    limit: (hubUrl) => {
+      if (choice === null) return 'no-media-source'
+      return canReach(hubUrl) ? linkTo(hubUrl).limit : 'insecure-address'
     },
     close: () => {
       document.removeEventListener('visibilitychange', onVisibility)

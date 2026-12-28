@@ -13,9 +13,21 @@ it('gives each question its own answer, whatever order they come in', async () =
   const second = client.ask('reconnect')
   expect(asked.map(({ reason }) => reason)).toEqual(['open', 'reconnect'])
   client.answer({ requestId: asked[1]?.requestId, ticket: 'two' })
-  client.answer({ requestId: asked[0]?.requestId, refused: 'forbidden' })
+  client.answer({ requestId: asked[0]?.requestId, refused: 'timeout' })
   await expect(second).resolves.toEqual({ ok: true, ticket: 'two' })
-  await expect(first).resolves.toEqual({ ok: false, detail: 'forbidden' })
+  await expect(first).resolves.toEqual({ ok: false, why: 'failed', detail: 'timeout' })
+})
+
+it.each([
+  ['NOT_FOUND', 'not-offered'],
+  ['FORBIDDEN', 'forbidden'],
+  ['INTERNAL_SERVER_ERROR', 'failed'],
+  ['no-hub', 'failed'],
+])('tells a hub that cannot from one that will not, and both from bad luck: %s', async (refused, why) => {
+  const { asked, client } = setup()
+  const answer = client.ask('open')
+  client.answer({ requestId: asked[0]?.requestId, refused })
+  await expect(answer).resolves.toEqual({ ok: false, why, detail: refused })
 })
 
 it('drops what nobody waits for: a second answer, an unknown one, and anything else', async () => {

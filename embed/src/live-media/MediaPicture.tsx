@@ -10,6 +10,7 @@ import {
   measureLink,
   MediaLivePlayer,
   type OpenedPicture,
+  type Trouble,
 } from '@dominevo/ui-library/media-player'
 import { type ReactElement, useEffect, useRef } from 'react'
 import type { StreamDebugSample } from '../../../src/live/stream-debug-sample'
@@ -36,12 +37,13 @@ interface MediaPictureProps<S> {
   readonly onState: (state: LiveViewState) => void
   readonly onServed: (picture: OpenedPicture) => void
   readonly onClimb: (report: ClimbReport) => void
+  readonly onTrouble: (trouble: Trouble) => void
   readonly onSample: (sample: StreamDebugSample) => void
 }
 
 export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
   const { link, hubUrl, media, controls, deviceId, target, token, posterUrl, reconnectSignal } = props
-  const { onVideoElement, onSession, onState, onServed, onClimb } = props
+  const { onVideoElement, onSession, onState, onServed, onClimb, onTrouble } = props
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const sessionRef = useRef<LiveSession | null>(null)
   const onSample = useRef(props.onSample)
@@ -86,7 +88,8 @@ export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
       onState={onState}
       onServed={onServed}
       onClimb={onClimb}
-      onFallback={controls.left}
+      onTrouble={onTrouble}
+      onHandOver={controls.left}
     />
   )
 }
