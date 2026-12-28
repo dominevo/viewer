@@ -1,11 +1,14 @@
 /**
- * use-frame-shown — is the framed app the focused screen, or is a page of the shell pushed over it (planning#1267)?
- * The frame stays mounted and drawn under that page; it only stops answering Back, which the page on top owns.
+ * use-frame-shown — is the framed app the focused screen? Not while a page of the shell is pushed over it (planning#1267),
+ * nor while it stands aside for a page of the Viewer (planning#1691): the frame stays mounted and stops answering Back, which
+ * that page owns.
  */
 import { usePathname } from 'expo-router'
 
 import { isShellScreenPath } from './native-route.js'
+import { useViewerVisited } from './use-viewer-visit.js'
 
 export function useFrameShown(): boolean {
-  return !isShellScreenPath(usePathname())
+  const visited = useViewerVisited()
+  return !isShellScreenPath(usePathname()) && !visited
 }

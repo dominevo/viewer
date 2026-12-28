@@ -41,6 +41,8 @@ export function AppHost(): React.JSX.Element {
   const wantedNative = useRef<AppId>(null)
   const restoreChecked = useRef(false)
   const pendingRoute = useRef<string | null>(null)
+  /** Where the route of the wanted native app was asked from. */
+  const replacedFrom = useRef<string | null>(null)
   /** The Viewer stands in for an app that did not open by itself: the opens counted then. Until a person opens something it is not "used last". */
   const asideAt = useRef<number | null>(null)
   // `listed` may be the list kept on the phone; `catalog` is the hub's own answer, which alone can say an app is gone.
@@ -49,6 +51,7 @@ export function AppHost(): React.JSX.Element {
   const { state: connection } = useConnection()
   const hydrated = useAppStore((s) => s.hydrated)
   const settled = useAppStore((s) => s.launchSettled)
+  const routed = useAppStore((s) => s.launchRouted)
   const preference = useAppStore((s) => s.launchPreference)
   const lastApp = useAppStore((s) => s.lastApp)
   const active = useAppStore((s) => s.active)
@@ -159,7 +162,7 @@ export function AppHost(): React.JSX.Element {
   // A launch that wants the Viewer is known without the hub; any other once its answer said it opens no route.
   const [noNativeRoute, setNoNativeRoute] = useState(false)
   const wantsViewer = hydrated && settled && carried === null && wantedOf(preference, lastApp) === null
-  useViewerSection({ noNativeApp: noNativeRoute || wantsViewer, covered: !settled || activeId !== null })
+  const sectionDone = useViewerSection({ noNativeApp: noNativeRoute || wantsViewer, covered: !settled || activeId !== null })
 
   // The wanted native-route app opens its route ONCE, when an ANSWERED list holds it — also when the
   // answer came after the launch cover gave up. A route the user already moved to is never overridden.
@@ -175,8 +178,30 @@ export function AppHost(): React.JSX.Element {
       return
     }
     pendingRoute.current = route
+    replacedFrom.current = pathname
     router.replace(route)
   }, [hydrated, settled, catalog, carried, preference, lastApp, pathname, router])
+
+  // The launch's own navigation is over once the route has moved, not when it was asked for: a page opened over it before
+  // that (the setup of the phone) would be the one replaced.
+  useEffect(() => {
+    if (!hydrated || !settled || routed) return
+    const nativeUndecided = !restoreChecked.current && (!wantsViewer || wantedNative.current !== null)
+    const moving = replacedFrom.current !== null ? pathname === replacedFrom.current : nativeUndecided || !sectionDone
+    // Nothing moves under a framed app.
+    if (activeId === null && moving) return
+    useAppStore.getState().markLaunchRouted()
+  }, [hydrated, settled, routed, catalog, wantsViewer, sectionDone, activeId, pathname])
+
+  // Bounded like the cover: a hub that never says which apps it has does not hold back what waits for the launch.
+  useEffect(() => {
+    if (!settled || routed) return undefined
+    const timer = setTimeout(() => {
+      log.warn('apps', 'the launch gave up waiting for its own page', { waitedMs: LAUNCH_COVER_MAX_MS })
+      useAppStore.getState().markLaunchRouted()
+    }, LAUNCH_COVER_MAX_MS)
+    return () => clearTimeout(timer)
+  }, [settled, routed])
 
   // Which app was used last follows the route (back gesture included), once the launch is spent.
   useEffect(() => {

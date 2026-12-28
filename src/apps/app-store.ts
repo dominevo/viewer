@@ -107,6 +107,8 @@ interface AppSwitcherState extends PersistedAppSwitcher {
   readonly launchSeq: number
   /** True once the launch resolution decided what opens first. */
   readonly launchSettled: boolean
+  /** True once the launch has also made its own navigation (the route of an app, the section of the Viewer), or has none to make. */
+  readonly launchRouted: boolean
   /** The saved server this session talks to; `open` files the app under it. */
   readonly serverId: string | null
   /** Set by a server switch: the app that was on screen, which the new server keeps when it offers it. */
@@ -133,6 +135,8 @@ interface AppSwitcherState extends PersistedAppSwitcher {
   remember: (appId: AppId) => void
   /** Spend the launch resolution once (does not touch the remembered app). */
   settleLaunch: (app: AppId) => void
+  /** The navigation of the launch is on screen: from here a page can be opened over it. */
+  markLaunchRouted: () => void
   /** A link opened the app at `path`: a Viewer route takes the screen from a framed app (and from the launch restore). */
   applyIncomingLink: (path: string) => void
   /** The Viewer route a replayed (stashed) link opened; the next session reset keeps the launch settled on it. */
@@ -190,6 +194,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   entryPath: null,
   launchSeq: 0,
   launchSettled: false,
+  launchRouted: false,
   serverId: null,
   carried: null,
   shellSheet: null,
@@ -226,6 +231,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
     if (get().launchSettled) return
     set({ active: { appId: app }, launchSettled: true, carried: null })
   },
+  markLaunchRouted: () => set({ launchRouted: true }),
   applyIncomingLink: (path) => {
     if (!opensViewerRoute(path)) return
     noteLinkOpened()
@@ -257,6 +263,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
       entryPath: null,
       framePath: null,
       launchSettled: false,
+      launchRouted: false,
       shellSheet: null,
       shellReturn: null,
       viewerVisit: null,
@@ -296,6 +303,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
       entryPath: null,
       framePath: null,
       launchSettled: replayed,
+      launchRouted: false,
       carried: null,
       shellSheet: null,
       shellReturn: null,
