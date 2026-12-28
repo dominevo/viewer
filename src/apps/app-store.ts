@@ -43,6 +43,15 @@ export interface ShellReturn {
   readonly owner: string | null
 }
 
+/**
+ * A page of the Viewer a framed app opened (planning#1691): the app stays the active one and steps aside while `owner`, the
+ * page, is mounted. `null` until the page is there.
+ */
+export interface ViewerVisit {
+  readonly appId: string
+  readonly owner: string | null
+}
+
 export interface PersistedAppSwitcher {
   readonly lastApp: AppId
   readonly launchPreference: LaunchPreference
@@ -103,6 +112,8 @@ interface AppSwitcherState extends PersistedAppSwitcher {
   readonly shellSheet: ShellSheetKind | null
   /** Where a sheet row's navigation came from, so popping Settings reopens that sheet. */
   readonly shellReturn: ShellReturn | null
+  /** The Viewer page the framed app opened, or `null`. */
+  readonly viewerVisit: ViewerVisit | null
   /** The server being switched to, while `switchServer` runs: a full-page loader names it. */
   readonly serverSwitch: { readonly name: string } | null
   /** A screen owns the whole window (fullscreen camera, grid wall): the shell rail steps aside. */
@@ -145,6 +156,12 @@ interface AppSwitcherState extends PersistedAppSwitcher {
   popShellReturn: (owner: string) => ShellSheetKind | null
   /** Any other navigation: nothing to return to. */
   clearShellReturn: () => void
+  /** A framed app is about to open a page of the Viewer. */
+  beginViewerVisit: (appId: string) => void
+  /** The page that opened takes the visit; a second page finds it taken. */
+  claimViewerVisit: (owner: string) => void
+  /** `owner` was popped: the app is on screen again. */
+  endViewerVisit: (owner: string) => void
   setServerSwitch: (target: { readonly name: string } | null) => void
   claimImmersive: (owner: string) => void
   releaseImmersive: (owner: string) => void
@@ -170,6 +187,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   carried: null,
   shellSheet: null,
   shellReturn: null,
+  viewerVisit: null,
   serverSwitch: null,
   immersiveOwners: [],
   framePath: null,
@@ -187,7 +205,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   open: (app, entryPath) => {
     const { serverId, lastAppByServer, launchPreference } = get()
     const byServer = serverId === null ? lastAppByServer : { ...lastAppByServer, [serverId]: app.appId }
-    set({ active: app, lastApp: app.appId, lastAppByServer: byServer, failedApp: null, shellSheet: null, shellReturn: null, entryPath: entryPath ?? null, launchSeq: get().launchSeq + 1, framePath: null })
+    set({ active: app, lastApp: app.appId, lastAppByServer: byServer, failedApp: null, shellSheet: null, shellReturn: null, viewerVisit: null, entryPath: entryPath ?? null, launchSeq: get().launchSeq + 1, framePath: null })
     persist({ lastApp: app.appId, launchPreference, lastAppByServer: byServer })
   },
   remember: (appId) => {
@@ -234,6 +252,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
       launchSettled: false,
       shellSheet: null,
       shellReturn: null,
+      viewerVisit: null,
     })
     persist({ lastApp, launchPreference, lastAppByServer: byServer })
   },
@@ -248,6 +267,9 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
     return held.kind
   },
   clearShellReturn: () => set((s) => (s.shellReturn === null ? s : { shellReturn: null })),
+  beginViewerVisit: (appId) => set((s) => (s.viewerVisit !== null && s.viewerVisit.appId === appId ? s : { viewerVisit: { appId, owner: null } })),
+  claimViewerVisit: (owner) => set((s) => (s.viewerVisit === null || s.viewerVisit.owner !== null ? s : { viewerVisit: { ...s.viewerVisit, owner } })),
+  endViewerVisit: (owner) => set((s) => (s.viewerVisit === null || s.viewerVisit.owner !== owner ? s : { viewerVisit: null })),
   setServerSwitch: (serverSwitch) => set({ serverSwitch }),
   claimImmersive: (owner) =>
     set((s) => (s.immersiveOwners.includes(owner) ? s : { immersiveOwners: [...s.immersiveOwners, owner] })),
@@ -266,6 +288,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
       carried: null,
       shellSheet: null,
       shellReturn: null,
+      viewerVisit: null,
       replayedLink: null,
     })
   },

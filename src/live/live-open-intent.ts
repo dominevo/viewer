@@ -22,6 +22,8 @@ export type LiveOpenOrigin =
   /** The camera screen, from the floating player, or the floating player, from the camera screen. */
   | 'overlay'
   | 'notification'
+  /** An app of the shell, through the kit. */
+  | 'app'
   | 'link'
 
 export interface LiveOpenIntent {

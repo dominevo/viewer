@@ -12,6 +12,7 @@ import { isAdminFrame } from '../shell/admin-frame.js'
 import { effectiveAppId, isShellScreenPath, planGoApp } from './native-route.js'
 import { usePlaceSession } from './use-place-session.js'
 import { viewerHome } from './viewer-section.js'
+import { useViewerVisited } from './use-viewer-visit.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { hapticTap } from '../lib/haptics.js'
 import { useShellRail } from '../hooks/use-responsive.js'
@@ -38,10 +39,13 @@ export function useActiveWebApp(): { readonly title: string; readonly plugin: bo
   const { catalog } = useAppCatalog()
   const appId = useAppStore((s) => s.active.appId)
   const pathname = usePathname()
+  const visited = useViewerVisited()
   // The admin UI frames the viewer alone: no web-app strip (planning#1055).
   if (isAdminFrame()) return null
   // A shell page over the app wears the shell's own bar, not the app's strip (planning#1267).
   if (isShellScreenPath(pathname)) return null
+  // Nor does a page of the Viewer the app opened (planning#1691).
+  if (visited) return null
   const info = appId === null ? null : findApp(catalog, appId)
   if (!isWebApp(info)) return null
   return { title: t(info.app.label.key, { defaultValue: info.app.label.fallback }), plugin: info.app.entry.kind === 'rn-plugin' }
@@ -97,6 +101,7 @@ export function useShellActions(): ShellActions {
   const pathname = usePathname()
   const { catalog } = useAppCatalog()
   const storeAppId = useAppStore((s) => s.active.appId)
+  const visited = useViewerVisited()
   const openApp = useAppStore((s) => s.open)
   const remember = useAppStore((s) => s.remember)
   const closeShellSheet = useAppStore((s) => s.closeShellSheet)
@@ -108,7 +113,7 @@ export function useShellActions(): ShellActions {
     (id: string): void => {
       hapticTap()
       closeShellSheet()
-      const plan = planGoApp({ catalog, target: id, storeAppId, pathname, home: viewerHome(places?.viewer().recall() ?? null) })
+      const plan = planGoApp({ catalog, target: id, storeAppId, pathname, visited, home: viewerHome(places?.viewer().recall() ?? null) })
       if (plan === null) return
       // The route says which native app is on screen; the store holds only a framed app.
       if (plan.appId !== null) openApp({ appId: plan.appId })
@@ -118,8 +123,9 @@ export function useShellActions(): ShellActions {
       }
       if (plan.move?.kind === 'navigate') router.navigate(plan.move.route)
       else if (plan.move?.kind === 'replace') router.replace(plan.move.route)
+      else if (plan.move?.kind === 'dismissTo') router.dismissTo(plan.move.route)
     },
-    [catalog, storeAppId, pathname, places, openApp, remember, closeShellSheet, router],
+    [catalog, storeAppId, pathname, visited, places, openApp, remember, closeShellSheet, router],
   )
   const goShellScreen = useCallback(
     (path: ShellDestination): void => {

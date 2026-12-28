@@ -1,8 +1,8 @@
-# Plugin host API (version 33)
+# Plugin host API (version 34)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 33 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 33 and refuses 34 with
+Versions 2 to 19 and 21 to 34 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 34 and refuses 35 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -989,3 +989,28 @@ While choosing, `menu`, `control`, `trailing` (the chevron) and the swipe are no
 **`SwipeRow({ actions, enabled?, children, testID? })`** is the same swipe around a row of your own. Spread **`swipeAccessibility(actions)`** on that row's `Pressable`, give the row a menu for a wide window, and pass `enabled={false}` while the list is choosing.
 
 **Chips.** `FilterChip` and the options of `FilterChips` take `leading?: ReactNode`, drawn before the label (a small face); 18 pt or less keeps the chip's height. **`ActionButton`** takes `busy?` (a spinner in place of the icon, no second press) and `inline?` (the icon beside the label, for a button alone in its row).
+
+## Host API 34
+
+API 34 adds no module id. It adds the way to the page of a device (planning#1691). Detect it by presence, once, at module level, because a hook may not come and go between renders. The bundle keeps the `hostApi` it already declares, so it still loads in an app that is not updated:
+
+```ts
+import * as kit from '@dominevo/viewer-kit'
+
+const useOpenDevice = typeof kit.useKitOpenDevice === 'function' ? kit.useKitOpenDevice : () => null
+
+const openDevice = useOpenDevice()
+const result = openDevice?.(device.id, { atMs: event.startedAt })
+```
+
+**`useKitOpenDevice(): (deviceId, options?: { atMs? }) => 'opened' | 'pending' | 'unavailable'`**. The app names a device by the id the hub gave it, the shell picks the page: a camera opens its camera page, anything else its device page. No route crosses the kit.
+
+| Answer | Meaning | The app |
+| --- | --- | --- |
+| `opened` | the page is opening | nothing to do |
+| `pending` | the device list has not answered yet, or could not be read | says so, or lets the person press again; it is not "missing" |
+| `unavailable` | the list answered and this person has no such device, or the id is not a positive whole number | says the device is not available |
+
+- **Back returns to the app as it was.** While a camera page is up the app stays mounted, with its state and place, but it is hidden and its `visible` is false: stop polling and playback as for any hidden app.
+- **`atMs`** (epoch ms, not seconds) opens a camera at that recorded moment. It is ignored for any other device, and when it is not a finite number above zero. With no recording there the camera page opens live and says so: the app does not have to check first.
+- The list is the one of the signed-in person and is read only while a component that uses the hook is mounted. Call it in the screen that has the button, not at the root of the app.

@@ -3,6 +3,7 @@
 // `router.push('/camera/<id>')` from the cameras list. Not a tab (not registered
 // in TabsNavigator's TabList); router.back() pops back to the tabs.
 import { Stack, useLocalSearchParams } from "expo-router";
+import { useViewerVisitPage } from "../../../../../src/apps/use-viewer-visit";
 import { CameraDetailScreen } from "../../../../../src/screens/CameraDetailScreen";
 
 export default function CameraDetailRoute() {
@@ -10,6 +11,8 @@ export default function CameraDetailRoute() {
   // moment — the events page / reel "go to this moment" navigation carries it
   // (without it the screen always opened LIVE and the button felt broken).
   const { id, at } = useLocalSearchParams<{ id: string; at?: string }>();
+  // An app of the shell may have opened this page: it is on screen again once this is popped.
+  useViewerVisitPage();
   const deviceId = Number(id);
   const atMs = at !== undefined ? Number(at) : Number.NaN;
   if (!Number.isFinite(deviceId)) return null;

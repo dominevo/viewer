@@ -57,8 +57,8 @@ export function effectiveAppId(catalog: AppCatalog, storeAppId: AppId, pathname:
 export interface GoAppPlan {
   /** What the store's `active.appId` becomes (a framed app, or `null`). */
   readonly appId: AppId
-  /** The route move, if any. `navigate` reuses an existing screen instead of stacking a duplicate. */
-  readonly move: { readonly kind: 'navigate' | 'replace'; readonly route: string } | null
+  /** The route move, if any. `navigate` reuses an existing screen instead of stacking a duplicate; `dismissTo` pops back to one. */
+  readonly move: { readonly kind: 'navigate' | 'replace' | 'dismissTo'; readonly route: string } | null
 }
 
 export interface GoAppInput {
@@ -66,6 +66,8 @@ export interface GoAppInput {
   readonly target: string
   readonly storeAppId: AppId
   readonly pathname: string
+  /** A page of the Viewer the framed app opened is on screen (`use-viewer-visit.ts`). */
+  readonly visited?: boolean
   /** The section the Viewer was left on (`viewer-section.ts`). */
   readonly home: string
 }
@@ -75,7 +77,7 @@ export interface GoAppInput {
  * A native app: show its route, clear any framed app. A framed app: frame it, and pop off any
  * native route so it does not stay underneath. The Viewer: clear the frame, leave a native route, and be on its last section.
  */
-export function planGoApp({ catalog, target, storeAppId, pathname, home }: GoAppInput): GoAppPlan | null {
+export function planGoApp({ catalog, target, storeAppId, pathname, visited = false, home }: GoAppInput): GoAppPlan | null {
   const info = findApp(catalog, target)
   if (info === null) return null
   // A shell page (General settings, Account) is not the Viewer's home either: a tap on the Viewer leaves it.
@@ -91,6 +93,8 @@ export function planGoApp({ catalog, target, storeAppId, pathname, home }: GoApp
     const atStart = pathOnly(pathname) === VIEWER_HOME_ROUTE && home !== VIEWER_HOME_ROUTE
     return { appId: null, move: onNative || atStart ? { kind: 'replace', route: home } : null }
   }
+  // Over a Viewer page the app opened, its own tile pops back to where it was opened from.
+  if (storeAppId === target && visited) return { appId: target, move: { kind: 'dismissTo', route: VIEWER_HOME_ROUTE } }
   // Over a shell page the framed app's own tile closes the page and reveals the app (planning#1267).
   if (storeAppId === target) return isShellScreenPath(pathname) ? { appId: target, move: { kind: 'replace', route: VIEWER_HOME_ROUTE } } : null
   return { appId: target, move: onNative ? { kind: 'replace', route: VIEWER_HOME_ROUTE } : null }

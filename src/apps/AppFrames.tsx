@@ -18,6 +18,7 @@ import { useTheme } from '../theme/theme-provider.js'
 import { findApp, hubAnswer, isWebApp } from './app-catalog.js'
 import { useAppStore } from './app-store.js'
 import { useFrameShown } from './use-frame-shown.js'
+import { useViewerVisited } from './use-viewer-visit.js'
 import { EmbeddedApp } from './EmbeddedApp.js'
 import { useKeptFrame } from './use-kept-frame.js'
 
@@ -37,6 +38,8 @@ export function AppFrames(): React.JSX.Element {
   // A page of the shell (General settings, a server's Settings) is a screen of the shell stack above this one: the frame
   // stays mounted AND drawn under it, and only stops answering Back, which the page on top owns.
   const focused = useFrameShown()
+  // A page of the Viewer the app opened: a screen below this layer, so the frame steps aside, still mounted (planning#1691).
+  const visited = useViewerVisited()
   const info = activeId === null ? null : findApp(catalog, activeId)
   const plugin = info !== null && info.app.entry.kind === 'rn-plugin' ? { ...info, app: { ...info.app, entry: info.app.entry } } : null
   // One plugin frame an app asked to keep stays mounted, hidden, behind the app on screen (`use-kept-frame.ts`).
@@ -67,14 +70,14 @@ export function AppFrames(): React.JSX.Element {
       {pluginFrames.map(({ info: frame, kept }) => (
         <View
           key={`${frame.app.id}:${String(slot.epoch)}`}
-          style={kept ? [styles.overlay, styles.keptHidden] : [styles.overlay, { backgroundColor: colors.background }]}
-          pointerEvents={kept ? 'none' : 'auto'}
+          style={kept || visited ? [styles.overlay, styles.keptHidden] : [styles.overlay, { backgroundColor: colors.background }]}
+          pointerEvents={kept || visited ? 'none' : 'auto'}
           testID={kept ? 'app-host-plugin-kept' : 'app-host-plugin'}
         >
           <Suspense fallback={kept ? null : <ActivityIndicator color={colors.primary} />}>
             <PluginAppFrame
               info={frame}
-              visible={!kept && focused}
+              visible={!kept && focused && !visited}
               {...(!kept ? { initialPath: entryPath ?? '/', launchSeq } : {})}
               title={t(frame.app.label.key, { defaultValue: frame.app.label.fallback })}
             />
