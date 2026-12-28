@@ -28,7 +28,7 @@ export interface BottomNavCapsuleProps {
   readonly pillFor: (rowWidth: number) => TabPillTarget
   /** Pin the box to the bottom of its parent (a bar drawn over a screen's content). */
   readonly absolute?: boolean
-  /** Six entries: less side margin and inner padding, the same height (`bottomNavCompact`). */
+  /** A fitted bar (the viewer's own, an app's six entries): less side margin and inner padding, the same height (`bottomNavCompact`). */
   readonly compact?: boolean
   /** The width of the entries row, whenever it is measured. */
   readonly onRowWidth?: (rowWidth: number) => void

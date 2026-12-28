@@ -151,6 +151,12 @@ export function switchControlKind(row: CameraSwitchRow, isAdmin: boolean): Switc
 export const PRIVACY_MASK_SWITCH_ID = 'privacy-mask'
 
 /**
+ * The camera's notifications. On a hub that has the personal stop (planning#1504) this tile is the
+ * PERSON's own switch and never the house-wide one the row stands for, so it has to be found.
+ */
+export const NOTIFICATIONS_SWITCH_ID = 'notifications'
+
+/**
  * The privacy mask on a camera that CAN mask and has NO zone drawn.
  *
  * The hub reports it `not-configured` (its derivation: "flipping the master

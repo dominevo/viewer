@@ -38,6 +38,7 @@ const DESTINATION_FAMILIES = [
   '/grid',
   '/grids',
   '/wall',
+  '/alerts',
   '/notifications',
   '/notifications-permission',
   '/personal-device-sensors',

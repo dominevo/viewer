@@ -32,6 +32,9 @@ export const navItems: readonly NavItem[] = [
   // only the label moved on (`nav.library`), because the tab holds the events page
   // and the review sections.
   { name: 'events', href: '/events', key: 'library', segment: '/events', icon: Zap },
+  // Alerts: which cameras alert this person and for what (planning#1504). Not the Notifications app,
+  // which reads what was delivered and holds every rule.
+  { name: 'alerts', href: '/alerts' as Href, key: 'alerts', segment: '/alerts', icon: Bell },
   // Settings is a bar entry at every width: the viewer's own settings (the shell's
   // general settings are the rail's / the avatar sheet's).
   { name: 'settings', href: '/settings', key: 'settings', segment: '/settings', icon: Settings },

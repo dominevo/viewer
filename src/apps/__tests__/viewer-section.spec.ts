@@ -68,7 +68,7 @@ afterEach(() => {
 
 describe('the section the Viewer opens on', () => {
   it('is an entry of the bar, never a page above it', () => {
-    expect(['/events', '/wall/', '/settings?x=1'].map(viewerSectionAt)).toEqual(['/events', '/wall', '/settings'])
+    expect(['/events', '/wall/', '/alerts', '/settings?x=1'].map(viewerSectionAt)).toEqual(['/events', '/wall', '/alerts', '/settings'])
     expect(['/camera/7', '/grid/3', '/settings/alarm', '/media', '/notifications', '/'].map(viewerSectionAt)).toEqual([null, null, null, null, null, null])
     expect([null, '/gone', '/camera/7', '/wall'].map(viewerHome)).toEqual(['/cameras', '/cameras', '/cameras', '/wall'])
   })

@@ -27,10 +27,8 @@ describe('the account menu', () => {
 })
 
 describe('the Viewer bottom bar, at every width', () => {
-  it('lists Cameras, Events, Wall and Settings (notifications is the bell, #883)', () => {
-    expect(navItems.map((i) => i.name).sort()).toEqual(
-      ['cameras', 'events', 'wall', 'settings'].sort(),
-    )
+  it('lists Cameras, Wall, Events, Alerts and Settings, in this order (the Notifications app is not one, #883)', () => {
+    expect(navItems.map((i) => i.name)).toEqual(['cameras', 'wall', 'events', 'alerts', 'settings'])
   })
 
   it('the tab navigator registers its tabs from the same list and draws no side rail', () => {

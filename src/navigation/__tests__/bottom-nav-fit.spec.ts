@@ -82,6 +82,32 @@ describe('fitBottomNav', () => {
   })
 })
 
+describe('the Cameras bar, five entries (planning#1504)', () => {
+  /** Measured the same way: Telecamere, Wall, Libreria, Avvisi, Impostazioni. */
+  const CAMERAS_APP = [55.4, 20.2, 36.4, 27.8, 61.2]
+  /** The Activity button at the right of the pages without a top bar, its padding included. */
+  const ACTIVITY = 72
+  const bar = (rowWidth: number, fontScale: number) => {
+    const fitted = fitBottomNav({ rowWidth, labelWidths: CAMERAS_APP, fontScale })
+    if (fitted === null) throw new Error('measured, so it must fit')
+    return fitted
+  }
+  const cut = ({ labelSize, slots }: ReturnType<typeof bar>): boolean =>
+    slots.some((slot, i) => slot < ((CAMERAS_APP[i] ?? 0) * labelSize) / BOTTOM_NAV_LABEL_SIZE)
+
+  it('grows with text at 135% on a 390 phone, and keeps its usual size on a 320 one', () => {
+    expect(bar(row(390), 1.35).labelSize).toBeCloseTo(13.5, 5)
+    expect(cut(bar(row(390), 1.35))).toBe(false)
+    expect(bar(row(320), 1).labelSize).toBe(BOTTOM_NAV_LABEL_SIZE)
+    expect(cut(bar(row(320), 1))).toBe(false)
+  })
+
+  it('cuts no label beside the Activity button either', () => {
+    expect(cut(bar(row(390) - ACTIVITY, 1.35))).toBe(false)
+    expect(cut(bar(row(320) - ACTIVITY, 1))).toBe(false)
+  })
+})
+
 describe('slotPillTarget', () => {
   it('sits on the slot of the lit entry, as wide as it', () => {
     expect(slotPillTarget(2, [40, 50, 60])).toEqual({ index: 2, x: 90, width: 60, visible: true })

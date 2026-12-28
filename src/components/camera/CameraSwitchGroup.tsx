@@ -82,12 +82,14 @@ import { useIsAdmin } from '../../data/use-me.js'
 import { useCameraSwitches, useSetCameraSwitch } from '../../data/use-camera-switches.js'
 import {
   canOperateSwitches,
+  NOTIFICATIONS_SWITCH_ID,
   switchWarningKey,
   switchControlKind,
   unavailableReasonKey,
   type CameraSwitchRow,
 } from '../../data/camera-switches.js'
 import { commandErrorText } from '../../lib/command-error-text.js'
+import { useMyDeviceStopSwitch, type MyDeviceStopSwitch } from '../../data/use-my-device-stop.js'
 
 export interface CameraSwitchGroupProps {
   readonly deviceId: number
@@ -164,6 +166,7 @@ export function CameraSwitchGroup({ deviceId }: CameraSwitchGroupProps): React.J
   // not pay a five-source per-camera fan-out for a section it will not draw.
   const { data, isLoading, isError } = useCameraSwitches(deviceId, admin)
   const setSwitch = useSetCameraSwitch(deviceId)
+  const myStop = useMyDeviceStopSwitch(deviceId, admin)
   const [gridWidth, setGridWidth] = useState(0)
 
   if (!admin) return null
@@ -202,17 +205,30 @@ export function CameraSwitchGroup({ deviceId }: CameraSwitchGroupProps): React.J
 
       {data !== undefined ? (
         <View style={styles.grid} onLayout={onGridLayout}>
-          {data.switches.map((row) => (
-            <SwitchTile
-              key={row.id}
-              row={row}
-              columns={columns}
-              gridWidth={gridWidth}
-              busy={setSwitch.isPending}
-              pending={setSwitch.isPending && setSwitch.variables?.switchId === row.id}
-              onToggle={(next) => setSwitch.mutate({ switchId: row.id, enabled: next })}
-            />
-          ))}
+          {data.switches.map((row) =>
+            row.id === NOTIFICATIONS_SWITCH_ID && myStop.state.kind !== 'unsupported' ? (
+              <MyNotificationsTile key={row.id} row={row} stop={myStop} columns={columns} gridWidth={gridWidth} />
+            ) : (
+              <SwitchTile
+                key={row.id}
+                row={row}
+                columns={columns}
+                gridWidth={gridWidth}
+                busy={setSwitch.isPending}
+                pending={setSwitch.isPending && setSwitch.variables?.switchId === row.id}
+                onToggle={(next) => setSwitch.mutate({ switchId: row.id, enabled: next })}
+              />
+            ),
+          )}
+        </View>
+      ) : null}
+
+      {myStop.error !== null && myStop.asked === undefined ? (
+        <View style={styles.stateRow}>
+          <TriangleAlert size={14} color={colors.danger} />
+          <Text style={[styles.stateText, { color: colors.danger }]}>
+            {commandErrorText(t, myStop.error, t('v2.alerts.stopWriteFailed', { error: myStop.error.message }))}
+          </Text>
         </View>
       ) : null}
 
@@ -247,6 +263,53 @@ interface SwitchTileProps {
   /** A write is in flight for THIS row specifically — shows the spinner. */
   readonly pending: boolean
   readonly onToggle: (enabled: boolean) => void
+  /** The tile cannot be flipped, for a reason that is not the hub's: said on a press. */
+  readonly blocked?: SwitchTileBlock
+}
+
+interface SwitchTileBlock {
+  readonly reason: string
+  /** Ask again for what could not be read. */
+  readonly retry?: () => void
+}
+
+interface MyNotificationsTileProps {
+  readonly row: CameraSwitchRow
+  readonly stop: MyDeviceStopSwitch
+  readonly columns: number
+  readonly gridWidth: number
+}
+
+/**
+ * The Notifications tile on a hub with the personal stop: exactly the switch of the camera's Alerts
+ * page, for the person who presses it. Until the stop is known it cannot be pressed, because the
+ * row underneath silences the camera for the whole house.
+ */
+function MyNotificationsTile({ row, stop, columns, gridWidth }: MyNotificationsTileProps): React.JSX.Element {
+  const { t } = useTranslation()
+  const { state, asked } = stop
+  const known = state.kind === 'known'
+  const on = known && !(asked ?? state.stopped) && !state.mutedForAll
+  const blocked: SwitchTileBlock | undefined =
+    state.kind === 'failed'
+      ? { reason: t('v2.alerts.stopReadFailed'), retry: stop.retry }
+      : known && state.mutedForAll
+        ? { reason: t('v2.alerts.mutedForAll') }
+        : undefined
+  const pending = asked !== undefined || state.kind === 'pending'
+  return (
+    <SwitchTile
+      // Its cost is this person's phones, not the hub's line about the whole house; nor are the hub's
+      // reasons for the house-wide control reasons for this one.
+      row={{ ...row, available: true, unavailableReason: null, enabled: on, costWhenOff: t(on ? 'v2.alerts.stopTileHint' : 'v2.alerts.stopHintStopped') }}
+      columns={columns}
+      gridWidth={gridWidth}
+      busy={pending}
+      pending={pending}
+      onToggle={(next) => stop.setStopped(!next)}
+      {...(blocked === undefined ? {} : { blocked })}
+    />
+  )
 }
 
 /**
@@ -254,14 +317,14 @@ interface SwitchTileProps {
  * offered) and the function's name underneath, always visible. Presentation
  * only — `switchControlKind` still decides whether a tap can write anything.
  */
-function SwitchTile({ row, columns, gridWidth, busy, pending, onToggle }: SwitchTileProps): React.JSX.Element {
+function SwitchTile({ row, columns, gridWidth, busy, pending, onToggle, blocked }: SwitchTileProps): React.JSX.Element {
   const { t } = useTranslation()
   const notice = useNotice()
   const { colors } = useTheme()
   // `isAdmin` here is always true: `CameraSwitchGroup` already returned null
   // otherwise, so the only two shapes a tile ever renders are the live toggle
   // and the explained-unavailable one.
-  const kind = switchControlKind(row, true)
+  const kind = blocked === undefined ? switchControlKind(row, true) : 'unavailable'
   const available = kind !== 'unavailable'
   // A LIVE control that still has something to say — today only the privacy
   // mask with no zone drawn. It stays a toggle (the button is how the feature
@@ -279,9 +342,11 @@ function SwitchTile({ row, columns, gridWidth, busy, pending, onToggle }: Switch
   const tileStyle = tileGeometry(columns, gridWidth)
   const visuals = tileVisuals(kind, row.enabled, colors, warning !== null)
 
+  const reason = blocked?.reason ?? t(unavailableReasonKey(row.unavailableReason, row.id))
   const showReason = (): void => {
     hapticTap()
-    notice({ title: row.label, message: t(unavailableReasonKey(row.unavailableReason, row.id)) })
+    if (blocked?.retry !== undefined) blocked.retry()
+    else notice({ title: row.label, message: reason })
   }
   const showCost = (): void => {
     hapticTap()
@@ -295,11 +360,12 @@ function SwitchTile({ row, columns, gridWidth, busy, pending, onToggle }: Switch
     <Pressable
       accessibilityRole={available ? 'switch' : 'button'}
       accessibilityState={available ? { checked: row.enabled, disabled: busy } : { disabled: true }}
+      {...(available ? { 'aria-checked': row.enabled } : {})}
       accessibilityLabel={row.label}
       accessibilityHint={
         available
           ? (warning ?? row.costWhenOff)
-          : t(unavailableReasonKey(row.unavailableReason, row.id))
+          : reason
       }
       disabled={busy && available}
       onPress={() => {

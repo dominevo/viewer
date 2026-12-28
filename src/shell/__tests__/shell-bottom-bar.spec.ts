@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import React from "react";
 
+import { deliverLayoutTo } from "../../testing/layout-control.js";
 import { setTestPlatform } from "../../testing/platform-control.js";
 import { useAppStore } from "../../apps/app-store.js";
 import { mountScreen } from "../../testing/mount.js";
@@ -57,6 +58,8 @@ const OLD_PREDICATE: Readonly<Record<string, boolean>> = {
   "/cameras": true,
   "/events": true,
   "/wall": true,
+  "/alerts": true,
+  "/alerts/1": true,
   "/notifications": true,
   "/settings": true,
   "/settings/cameras": true,
@@ -102,6 +105,29 @@ describe("the bottom bar belongs to the frame", () => {
   it.each(Object.entries(OLD_PREDICATE))("%s shows the bar: %s", (route, shown) => {
     const view = frame(route);
     expect(view.queryByTestId("bottom-nav") !== null).toBe(shown);
+  });
+});
+
+describe("five entries fit the bar (planning#1504)", () => {
+  it("gives each label the width it was measured at, not a fifth of the row", () => {
+    const view = frame("/alerts");
+    const probe = view.getByTestId("bottom-nav-label-probe");
+    const widths = [55.4, 20.2, 36.4, 27.8, 61.2];
+    const labels = [...probe.querySelectorAll("*")].filter((node) => node.children.length === 0);
+    expect(labels).toHaveLength(widths.length);
+    labels.forEach((node, i) => deliverLayoutTo(node, { width: widths[i] ?? 0, height: 12 }));
+    const row = probe.parentElement;
+    if (row === null) throw new Error("the probe is drawn in the entries row");
+    deliverLayoutTo(row, { width: 302, height: 52 });
+    const entry = (label: string): number => {
+      const text = [...row.querySelectorAll("*")].find((node) => node.children.length === 0 && node.textContent === label && !probe.contains(node));
+      let node: Element | null = text ?? null;
+      while (node !== null && node.parentElement !== row) node = node.parentElement;
+      if (node === null) throw new Error(`no entry ${label}`);
+      return Number.parseFloat(getComputedStyle(node).flexGrow);
+    };
+    expect(entry("Settings")).toBeCloseTo(73.2, 1);
+    expect(entry("Wall")).toBeLessThan(302 / 5);
   });
 });
 

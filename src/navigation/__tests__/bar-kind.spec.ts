@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { barKindForPath, homeBarHeight, homeBarVariant } from '../bar-kind.js'
 
 describe('the bar a route wears (#691)', () => {
-  it.each(['/cameras', '/events', '/grids', '/notifications', '/settings', '/'])('%s is a list page: the home bar', (path) => {
+  it.each(['/cameras', '/events', '/grids', '/alerts', '/notifications', '/settings', '/'])('%s is a list page: the home bar', (path) => {
     expect(barKindForPath(path)).toBe('home')
   })
 
@@ -14,6 +14,7 @@ describe('the bar a route wears (#691)', () => {
     '/settings/notifications',
     '/settings/alarm',
     '/notifications/rule/12/history',
+    '/alerts/102',
     '/rule/new',
     '/rule/12',
     '/rule/12/conditions',

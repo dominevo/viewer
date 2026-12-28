@@ -1,0 +1,84 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The camera controls and the person's alerts (planning#1504): the row that opens the camera's page, and
+ * the round Notifications button, which is the person's own stop wherever the hub has it.
+ */
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import React from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { alertCamera, alertRule, alertsHub, type AlertsHubOptions } from '../../../testing/alerts-hub.js'
+import { hubCalls } from '../../../testing/hub-stub.js'
+import { mountScreen } from '../../../testing/mount.js'
+import { routerCalls } from '../../../testing/native-stubs/expo-router.js'
+import { CameraAlertsLink } from '../CameraAlertsLink.js'
+import { CameraSwitchGroup } from '../CameraSwitchGroup.js'
+
+vi.mock('../../../connection/ConnectionProvider.js', async () => (await import('../../../testing/connection-stub.js')).connectionStubModule())
+
+afterEach(cleanup)
+
+const HOUSE_ROW = { id: 'notifications', label: 'Notifications', costWhenOff: 'Nobody is notified.', authority: 'x', available: true, unavailableReason: null, enabled: true, warning: null }
+const calls = (path: string) => hubCalls().filter((call) => call.path === path)
+
+function tile(stops: AlertsHubOptions['stops'], over: Readonly<Record<string, unknown>> = {}): void {
+  const { responses } = alertsHub({ admin: true, ...(stops === undefined ? {} : { stops }) })
+  mountScreen(React.createElement(CameraSwitchGroup, { deviceId: 1 }), {
+    hub: {
+      ...responses,
+      'pipelineOrchestrator.getCameraSwitches': { deviceId: 1, switches: [HOUSE_ROW] },
+      'pipelineOrchestrator.setCameraSwitch': { deviceId: 1, switches: [{ ...HOUSE_ROW, enabled: false }] },
+      ...over,
+    },
+  })
+}
+
+describe('the round Notifications button', () => {
+  it('is the own stop on a hub that has it: the house-wide switch is never pressed', async () => {
+    tile({ stopped: [], muted: [] })
+    await waitFor(() => expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true'))
+    fireEvent.click(screen.getByRole('switch'))
+    await waitFor(() => expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false'))
+    expect(calls('notificationRules.setMyDeviceStop').map((call) => call.input)).toEqual([{ deviceId: 1, stopped: true }])
+    expect(calls('pipelineOrchestrator.setCameraSwitch')).toHaveLength(0)
+  })
+
+  it('stays the administrator\'s switch on an older hub', async () => {
+    tile(undefined)
+    await waitFor(() => expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true'))
+    await waitFor(() => expect(calls('notificationRules.listMyDeviceStops').length).toBeGreaterThan(0))
+    fireEvent.click(await screen.findByRole('switch'))
+    await waitFor(() => expect(calls('pipelineOrchestrator.setCameraSwitch')).toHaveLength(1))
+  })
+
+  it('cannot be pressed while the stop could not be read: neither switch is asked for', async () => {
+    tile({ stopped: [], muted: [] }, { 'notificationRules.listMyDeviceStops': () => { throw new Error('down') } })
+    const button = await screen.findByRole('button', { name: 'Notifications' })
+    fireEvent.click(button)
+    expect(calls('notificationRules.setMyDeviceStop')).toHaveLength(0)
+    expect(calls('pipelineOrchestrator.setCameraSwitch')).toHaveLength(0)
+  })
+})
+
+describe('the row to the camera\'s alerts', () => {
+  const link = (options: AlertsHubOptions, onLeave = vi.fn()) => {
+    mountScreen(React.createElement(CameraAlertsLink, { deviceId: 1, onLeave }), {
+      hub: alertsHub({ cameras: [alertCamera(1, 'Porch')], ...options }).responses,
+    })
+    return onLeave
+  }
+
+  it('counts the ones that are on, closes the sheet and opens the page', async () => {
+    const onLeave = link({ rules: [alertRule('a', 'A'), alertRule('b', 'B', { enabled: false })] })
+    await screen.findByText('1 active')
+    fireEvent.click(screen.getByTestId('camera-controls-alerts-link'))
+    expect(onLeave).toHaveBeenCalledTimes(1)
+    expect(routerCalls().filter((call) => call.kind === 'push').map((call) => call.target)).toEqual([{ pathname: '/alerts/[id]', params: { id: '1' } }])
+  })
+
+  it('says it is stopped rather than counting what does not arrive', async () => {
+    link({ rules: [alertRule('a', 'A')], stops: { stopped: [1], muted: [] } })
+    await screen.findByText('Stopped')
+  })
+})
