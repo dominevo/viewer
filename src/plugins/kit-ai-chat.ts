@@ -11,7 +11,8 @@
  *   it wrote anything is asked again without the oldest exchange. It is always the SAME engine: a conversation
  *   never moves to another one because it was long.
  * - WHO ANSWERS may be named by the app (`choice`). It is part of the requirement, so the choice, the question to the
- *   person and the run are about the same one.
+ *   person and the run are about the same one. A photo in ANY turn makes it the pick for `pictures`. When the photos
+ *   were left out because the conversation did not fit, what is sent has none, and the pick for `chat` holds.
  * - What the app sends along (`ext`) and the lines nobody here knows (`onLine`) pass through unread. Once a line was
  *   handed over the answer has begun: the engine is not asked again, or the app would hear it twice.
  * - TIME. A text, or a phase of the model's work, starts the wait for the next piece again. Asking again does not:
@@ -19,7 +20,7 @@
  * - `done` says where the text really went: without its photos a chat may go to another place than the one chosen.
  * - The listener hears `thinking` once, when the run starts, then the whole text so far, and nothing after the end.
  */
-import { aiHubModelChoice, parseAiPicks } from './kit-ai-chat-pick.js'
+import { aiHubModelChoice, aiHubModelsOf } from './kit-ai-chat-pick.js'
 import type { AiChatRuns, AiEngineChatRequest, AiEngineChatTurn, AiEngineRun } from './kit-ai-engine.js'
 import { parseHubModelName } from './kit-ai-hub-offer.js'
 import { parseAiChatExt } from './kit-ai-json.js'
@@ -130,8 +131,7 @@ export function chatPlan<TSchema>(input: AiChatInput): RunPlan<TSchema, AiChatRe
   const ext = input.ext === undefined ? null : parseAiChatExt(input.ext)
   // Something the app wants the hub to know that cannot travel: sending the chat without it would hide that.
   if (input.ext !== undefined && ext === null) return null
-  const pick = parseAiPicks(choice)
-  const model = pick?.place === 'hub' ? pick.model : null
+  const models = aiHubModelsOf(choice)
   const exchanges = exchangesOf(turns)
   const instructionChars = instructions?.length ?? 0
   const images = imagesOf(turns)
@@ -161,7 +161,7 @@ export function chatPlan<TSchema>(input: AiChatInput): RunPlan<TSchema, AiChatRe
       return chatAttempts({
         runs: engine.chat,
         kept,
-        request: { instructions: instructions ?? null, languages, maxOutputChars: max(chosen.limits), reach: chosen.reach, agreed: chosen.chatAgreed, model, ext },
+        request: { instructions: instructions ?? null, languages, maxOutputChars: max(chosen.limits), reach: chosen.reach, agreed: chosen.chatAgreed, models, ext },
         onText: (textSoFar) => {
           if (isOpen()) deliver({ phase: 'writing', text: cut(textSoFar, max(chosen.limits)) })
         },

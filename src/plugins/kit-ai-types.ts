@@ -44,7 +44,7 @@ export type AiUnavailableReason =
   | 'hub-unreachable'
   /** The chat has a photo and no engine that may answer it can look at photos. Without the photo it could run. */
   | 'images-not-supported'
-  /** The model picked for this chat (`choice`) is not one the hub offers this person now. Another is never used in its place. */
+  /** The model picked for this conversation (`choice`) is not one the hub offers this person now. Another is never used in its place. */
   | 'model-not-available'
   /** The person's engine choice and the app's reach limit leave nothing. */
   | 'excluded-by-choice'
@@ -127,7 +127,7 @@ export interface AiChatRequirement {
   /** `true` when ANY turn of the conversation has a photo, however old: the whole conversation is sent. */
   readonly images?: boolean
   readonly reach?: AiReachLimit
-  /** Who answers. Absent: automatic. It never goes past what the person set on the Assistant page. */
+  /** Who answers: with `images` the pick for `pictures`, without it the one for `chat`. Absent: automatic. It never goes past what the person set on the Assistant page. */
   readonly choice?: AiAbilityPicks
 }
 export type AiRequirement = AiGenerateRequirement | AiTranslateRequirement | AiChatRequirement
@@ -137,10 +137,14 @@ export type AiAbility = 'chat' | 'pictures' | 'talk' | 'read'
 
 /**
  * What a person picked, one value per ability: `auto`, or the id of an `AiChatChoice` of that ability. Absent is
- * `auto`. Only `chat` can be picked today; a pick for an ability nobody serves is refused, never left out in silence.
+ * `auto`. One run has one model, and the conversation decides which pick holds. A pick for an ability nobody serves is
+ * refused, never left out in silence.
  */
 export interface AiAbilityPicks {
+  /** Who answers a conversation without photos. */
   readonly chat?: string
+  /** Who answers one with a photo in ANY turn. A hub that lists no models has one pick for both, `chat`. */
+  readonly pictures?: string
 }
 
 /** Who a person may pick for one ability. */
@@ -168,7 +172,11 @@ export interface AiChatChoice {
   readonly contextTokens: number | null
   /** Whether `ext` of a chat reaches it. */
   readonly takesExt: boolean
-  /** What `availability` answers for the same requirement with this choice: why it cannot be used, or what it needs first. */
+  /**
+   * What `availability` answers with this one picked for the ability of its group: without photos under `chat`, with
+   * them under `pictures`. It says why it cannot be used, or what it needs first. Under a hub that lists no models it is
+   * the answer to the requirement as it was asked.
+   */
   readonly availability: AiAvailability
 }
 
@@ -227,7 +235,7 @@ export interface AiChatInput {
   /** Reduced to the engine's own limit before the run. */
   readonly maxOutputChars?: number
   readonly reach?: AiReachLimit
-  /** Who answers: that one, or the chat fails with the reason. Absent: automatic. */
+  /** Who answers: the pick for `pictures` when a turn has a photo, the one for `chat` when none has; that one, or the chat fails with the reason. Absent: automatic. */
   readonly choice?: AiAbilityPicks
   /** For the hub, untouched: a plain JSON object of at most 64 KiB. The result says whether it was sent. */
   readonly ext?: AiJsonObject
@@ -320,7 +328,7 @@ export interface KitAi<TSchema> {
   /** One answer to a whole conversation. When it does not fit, the oldest exchanges are left out, never the last turn. */
   chat(input: AiChatInput): AiRun<AiChatResult>
   /**
-   * Who may be picked for such a conversation, per ability: `chat` alone today. An ability is listed only while one
+   * Who may be picked, per ability: `chat`, and `pictures` for a conversation with photos. An ability is listed only while one
    * of its choices can be used, so that an app draws no setting without an engine. Never sends text, as
    * `availability`. Read it again when `revision` rises.
    */

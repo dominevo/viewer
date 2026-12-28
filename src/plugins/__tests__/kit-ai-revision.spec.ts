@@ -28,7 +28,7 @@ const CHATS: readonly AiHubChat[] = [
   hubChat({ models: [MODEL] }),
   hubChat({ models: [{ ...MODEL, id: 'm-2' }] }),
   hubChat({ models: [{ ...MODEL, label: 'Large' }] }),
-  hubChat({ models: [{ ...MODEL, features: ['internet'] }] }),
+  hubChat({ models: [{ ...MODEL, features: ['home-changes'] }] }),
   hubChat({ models: [{ ...MODEL, abilities: ['chat', 'read'] }] }),
   hubChat({ models: [{ ...MODEL, limits: { ...LIMITS, contextTokens: 1 } }] }),
   hubChat({ models: [{ ...MODEL, text: { ...TEXT_DESTINATION, destinationId: 'model-x' } }] }),

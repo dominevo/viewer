@@ -170,7 +170,7 @@ describe('a chat asked for while what the hub offers is not known', () => {
     maxOutputChars: 40,
     reach: 'hub-local',
     agreed: { text: TEXT, images: null },
-    model: null,
+    models: { text: null, images: null },
     ext: null,
     onLine: null,
     onText: () => undefined,

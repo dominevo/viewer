@@ -324,7 +324,11 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
     if (known.state !== 'ready') return settled(ERROR)
     if (known.chat === null) return settled({ status: 'unavailable', reason: 'not-supported' })
     // Gone since it was chosen: the hub's default never answers in its place.
-    const offer = hubChatFor(known.chat, request.model)
+    // By what is sent now, not by what the app asked with: the photos may have been left out to make it fit.
+    const withPhoto = request.turns.some((turn) => turn.images.length > 0)
+    const { models, ...rest } = request
+    const model = withPhoto ? models.images : models.text
+    const offer = hubChatFor(known.chat, model, withPhoto)
     if (offer === null) return settled({ status: 'unavailable', reason: 'model-not-available' })
     let requestId: string
     try {
@@ -333,14 +337,14 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
       return settled(ERROR)
     }
     const { client } = state
-    const chat = runHubChat({ send: (body, signal) => deps.calls.chat(client, body, signal), photos: deps.photos, timers }, requestId, request, offer)
+    const chat = runHubChat({ send: (body, signal) => deps.calls.chat(client, body, signal), photos: deps.photos, timers }, requestId, { ...rest, model }, offer)
     live = [...live, chat.cancel]
     const result = chat.result.then(({ outcome, moved }) => {
       live = live.filter((other) => other !== chat.cancel)
       // What was read for another hub or person since is not this run's to change.
       if (seen !== null && sameAiHubLink(seen, state)) {
         if (outcome.status === 'unavailable' && outcome.reason === 'hub-session-renewing') quietly(deps.renewSession)
-        if (moved !== null) move(moved, request.model)
+        if (moved !== null) move(moved, model)
         readAgainAfter(outcome)
       }
       return outcome

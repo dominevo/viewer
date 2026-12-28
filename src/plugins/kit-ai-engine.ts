@@ -104,7 +104,7 @@ export interface AiHubModelName {
   readonly id: string
   readonly label: string
 }
-/** One model of the hub. Its photos go where its texts go: a picked model never hands them to another. */
+/** One model of the hub. It has one destination, for texts and for photos. It may look at photos and not chat. */
 export interface AiHubChatModel extends AiHubModelName {
   /** One the hub does not name is off. */
   readonly abilities: readonly AiAbility[]
@@ -153,10 +153,17 @@ export interface AiEngineChatTurn {
   /** Kit image ids, opaque here: the engine that takes photos resolves them. Empty on a turn without photos. */
   readonly images: readonly string[]
 }
-/** What the person agreed to for the hub's two destinations of a chat; `null` where they did not. */
+/** What the person agreed to for the hub's two destinations of a chat; `null` where they did not, or where none may serve it. */
 export interface AiChatAgreed {
   readonly text: AiChatGrant | null
   readonly images: AiChatGrant | null
+}
+/** The hub's models that were picked, by what the request that is SENT carries; `null` where it is the hub's own. */
+export interface AiChatModels {
+  /** For a request without photos. */
+  readonly text: string | null
+  /** For one with a photo in any turn. */
+  readonly images: string | null
 }
 export interface AiEngineChatRequest {
   readonly instructions: string | null
@@ -168,8 +175,8 @@ export interface AiEngineChatRequest {
   readonly reach: AiReach
   /** `null` for an engine on the device: nothing leaves it. */
   readonly agreed: AiChatAgreed | null
-  /** The hub's model that was picked. `null`: the engine's own. */
-  readonly model: string | null
+  /** The one that holds is known only here: the photos of a long conversation may have been left out. */
+  readonly models: AiChatModels
   /** For the hub, untouched. */
   readonly ext: AiJsonObject | null
   /** `null`: the app does not want the lines nobody here knows. */

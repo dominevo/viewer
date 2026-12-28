@@ -4,7 +4,8 @@
  *
  * - WHERE IT GOES. The turns that are really sent decide: with a photo it is the destination for photos, without one
  *   the destination for text. The person's agreement for THAT destination travels with the request, and the hub
- *   refuses, unrun, when it would go elsewhere (`consent-needed`).
+ *   refuses, unrun, when it would go elsewhere (`consent-needed`). The offer given here is already that of the model
+ *   that serves these turns, and an answer of another model than the picked one is not handed over.
  * - What the hub would refuse by its bounds is answered here with no call. `too-long` lets the chat verb ask again
  *   without the oldest exchange (`kit-ai-chat.ts`). It is also the answer when leaving out the photos has left a text
  *   the person did not agree to send: asking again could never end that, and nothing is sent.
@@ -73,24 +74,33 @@ export interface HubChatRun {
   cancel(): void
 }
 
+/** One chat for one model. */
+export interface HubChatRequest extends Omit<AiEngineChatRequest, 'models'> {
+  /** The hub's model that was picked for what these turns carry. `null`: the hub's own. */
+  readonly model: string | null
+}
+
 const ERROR: AiFailure = { status: 'error' }
 const BROKEN_CONNECTION: AiFailure = { status: 'unavailable', reason: 'hub-unreachable' }
 const noop = (): void => undefined
 
 /** The agreement this request travels under, or what it is answered without being sent. */
-function agreementFor(request: AiEngineChatRequest, offer: AiHubChat): AiChatGrant | AiFailure {
+function agreementFor(request: HubChatRequest, offer: AiHubChat): AiChatGrant | AiFailure {
   const { instructions, turns, languages, agreed } = request
   if (!languages.every(isHubLanguageTag)) return { status: 'unavailable', reason: 'language-not-supported' }
   if (agreed === null) return ERROR
   const tooLong: AiFailure = { status: 'too-long', limits: offer.limits }
-  if ((instructions?.length ?? 0) > AI_HUB_BOUNDS.instructionsChars || turns.length > offer.maxTurns) return tooLong
+  const instructionChars = instructions?.length ?? 0
+  if (instructionChars > AI_HUB_BOUNDS.instructionsChars || turns.length > offer.maxTurns) return tooLong
+  // It was fitted to the model for photos; without its photos another one may answer, with limits of its own.
+  if (instructionChars + turns.reduce((sum, turn) => sum + turn.text.length, 0) > offer.limits.maxInputChars) return tooLong
   const photos = turns.reduce((sum, turn) => sum + turn.images.length, 0)
   if (photos === 0) return agreed.text ?? tooLong
   if (offer.images === null) return { status: 'unavailable', reason: 'images-not-supported' }
   return photos > offer.images.ability.maxPerRun ? tooLong : (agreed.images ?? tooLong)
 }
 
-async function readPhotos(request: AiEngineChatRequest, offer: AiHubChat, source: AiChatPhotoSource | null): Promise<readonly HubChatPhoto[] | AiFailure> {
+async function readPhotos(request: HubChatRequest, offer: AiHubChat, source: AiChatPhotoSource | null): Promise<readonly HubChatPhoto[] | AiFailure> {
   const wanted = request.turns.flatMap((turn, place) => turn.images.map((id) => ({ turn: place, id })))
   if (wanted.length === 0) return []
   if (source === null || offer.images === null) return ERROR
@@ -105,7 +115,7 @@ async function readPhotos(request: AiEngineChatRequest, offer: AiHubChat, source
 
 const isFailure = (value: object): value is AiFailure => 'status' in value
 
-export function runHubChat(deps: HubChatDeps, requestId: string, request: AiEngineChatRequest, offer: AiHubChat): HubChatRun {
+export function runHubChat(deps: HubChatDeps, requestId: string, request: HubChatRequest, offer: AiHubChat): HubChatRun {
   const closing = new AbortController()
   let open = true
   let clearSilence: AiTimerClear = noop
@@ -195,7 +205,7 @@ export function runHubChat(deps: HubChatDeps, requestId: string, request: AiEngi
     // Stopped while the photos were read: nothing is sent.
     if (!isOpen()) return
     const { instructions, turns, languages } = request
-    const maxOutputChars = Number.isFinite(request.maxOutputChars) ? Math.floor(request.maxOutputChars) : 0
+    const maxOutputChars = Number.isFinite(request.maxOutputChars) ? Math.floor(Math.min(request.maxOutputChars, offer.limits.maxOutputChars)) : 0
     const body = hubChatBody({ requestId, instructions, turns, languages, maxOutputChars, agreed, photos, model: request.model, ext })
     // From here every rejection is the transport's: the hub's own answers are all values.
     try {

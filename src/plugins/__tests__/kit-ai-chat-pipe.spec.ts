@@ -2,94 +2,14 @@
 import type { AiSchema } from '@dominevo/types'
 import { describe, expect, it } from 'vitest'
 
-import type { AiShellSettings } from '../kit-ai-choice.js'
-import type { AiChatGrant, AiConsentItem } from '../kit-ai-consent.js'
-import { createAiEngineReader, type AiEngine } from '../kit-ai-engine.js'
-import type { AiChatPhotoSource } from '../kit-ai-hub-chat.js'
+import { createAiEngineReader } from '../kit-ai-engine.js'
 import { parseHubChat } from '../kit-ai-hub-offer.js'
 import { createAiRunner } from '../kit-ai-run.js'
 import { createAiEngineSlots } from '../kit-ai-slots.js'
 import type { AiChatInput, AiChatLine, AiChatRequirement } from '../kit-ai-types.js'
-import { deviceReady, fakeDeviceEngine, flush, languages, pretend } from './kit-ai-fakes.js'
+import { answer, ask, choicesOf, LOCAL, OFFER, ONLINE, scene, sentBy, TEXT, WANT, X_PHOTOS, X_TEXT, type Scene } from './kit-ai-chat-pipe-rig.js'
+import { flush, pretend } from './kit-ai-fakes.js'
 import { HUB_CHAT_OFFER, HUB_LIMITS, hubAvailable, hubRig } from './kit-ai-hub-fakes.js'
-
-const LOCAL = {
-  id: 'm-1',
-  label: 'Small model',
-  reach: 'hub-local',
-  destinationId: 'model-t',
-  provider: 'Local',
-  images: null,
-  abilities: ['chat', 'read'],
-  features: ['home-questions', 'memories'],
-  contextTokens: 8192,
-}
-const ONLINE = {
-  id: 'm-2',
-  label: 'Large model',
-  reach: 'hub-cloud',
-  destinationId: 'model-x',
-  provider: 'Online',
-  images: { maxPerRun: 2, maxBytes: 2048, maxTotalBytes: 4096, mimeTypes: ['image/jpeg'] },
-  abilities: ['chat', 'pictures', 'later-word'],
-  features: ['internet'],
-  contextTokens: null,
-  maxTotalChars: 5000,
-  maxOutputChars: 700,
-}
-const OFFER = { ...HUB_CHAT_OFFER, ext: true, models: [LOCAL, ONLINE] }
-const TEXT: AiChatGrant = { destinationId: 'model-t', reach: 'hub-local', images: false }
-const X_TEXT: AiChatGrant = { destinationId: 'model-x', reach: 'hub-cloud', images: false }
-const X_PHOTOS: AiChatGrant = { ...X_TEXT, images: true }
-const PHOTOS: AiChatPhotoSource = { bytes: async () => new Uint8Array([0xff, 0xd8]) }
-const WANT: AiChatRequirement = { task: 'chat', languages: ['en'] }
-
-const ask = (over: Partial<AiChatInput> = {}): AiChatInput => ({ turns: [{ role: 'person', text: 'A question' }], languages: ['en'], onProgress: () => undefined, ...over })
-
-interface SceneOptions {
-  readonly granted?: readonly AiConsentItem[]
-  readonly offer?: unknown
-  readonly settings?: Partial<AiShellSettings>
-  readonly device?: boolean
-  readonly photos?: AiChatPhotoSource | null
-}
-
-/** The real hub engine and the real runner, with a device that chats unless told. */
-async function scene({ granted = [TEXT, X_TEXT, X_PHOTOS], offer = OFFER, settings = {}, device = true, photos = PHOTOS }: SceneOptions = {}) {
-  const rig = hubRig(photos === null ? {} : { photos })
-  await rig.ready(hubAvailable('hub-local', offer))
-  const phone = fakeDeviceEngine('device-model', deviceReady({ languages: languages('en') }), { translator: false, chat: true })
-  let now: AiShellSettings = { enabled: true, engineChoice: 'automatic', consent: { loaded: true, granted }, ...settings }
-  // The fake's schema type is its own; nothing here reads a schema.
-  const engines: readonly AiEngine<AiSchema>[] = device ? [pretend(phone.engine), rig.engine] : [rig.engine]
-  const runner = createAiRunner<AiSchema>({
-    engines,
-    settings: () => now,
-    validate: () => true,
-    now: () => 1_000,
-    log: () => undefined,
-    timers: rig.time.timers,
-    slots: createAiEngineSlots(),
-    reader: createAiEngineReader(),
-  })
-  return { rig, runner, phone, set: (next: Partial<AiShellSettings>) => void (now = { ...now, ...next }) }
-}
-type Scene = Awaited<ReturnType<typeof scene>>
-
-/** The choices of the one ability there is. */
-const choicesOf = (s: Scene, requirement: AiChatRequirement) => s.runner.chatChoices(requirement).flatMap((group) => group.choices)
-
-/** The one request the hub got, once the chat was sent. */
-async function sentBy(s: Scene) {
-  await flush()
-  const [only, ...more] = s.rig.hub.chat
-  if (only === undefined || more.length > 0) throw new Error(`sent ${s.rig.hub.chat.length} times`)
-  return only
-}
-const answer = (chat: Awaited<ReturnType<typeof sentBy>>, reach: string): void => {
-  chat.write({ type: 'text', delta: 'Yes' })
-  chat.write({ type: 'done', truncated: false, reach })
-}
 
 describe('the models a hub lists', () => {
   const models = (list: unknown) => parseHubChat({ ...HUB_CHAT_OFFER, models: list }, HUB_LIMITS)?.models
@@ -109,7 +29,7 @@ describe('the models a hub lists', () => {
         id: 'm-2',
         label: 'Large model',
         abilities: ['chat', 'pictures'],
-        features: ['internet'],
+        features: ['home-changes'],
         limits: { contextTokens: null, maxInputChars: 5000, maxOutputChars: 700, maxBatch: 1 },
         text: { ...X_TEXT, provider: 'Online' },
         images: { destination: { ...X_PHOTOS, provider: 'Online' }, ability: { maxPerRun: 2, maxBytes: 2048 }, maxTotalBytes: 4096 },
@@ -135,7 +55,7 @@ describe('the models a hub lists', () => {
 
   it('count an id once, drop words that are none, and are none when they are no list', () => {
     expect(models([LOCAL, { ...ONLINE, id: 'm-1' }])).toHaveLength(1)
-    expect(models([{ ...LOCAL, features: ['internet', 'internet', 'Not A Word', 4] }])?.[0]?.features).toEqual(['internet'])
+    expect(models([{ ...LOCAL, features: ['home-changes', 'home-changes', 'Not A Word', 4] }])?.[0]?.features).toEqual(['home-changes'])
     expect([undefined, null, {}, 'x', [], [null, 4]].map(models)).toEqual([[], [], [], [], [], []])
   })
 })
@@ -153,15 +73,16 @@ describe('the list of who may answer', () => {
   it('says of every entry what `availability` says when it is picked', async () => {
     const s = await scene({ granted: [TEXT] })
     for (const requirement of [WANT, { ...WANT, images: true }, { ...WANT, reach: 'device-only' }] satisfies readonly AiChatRequirement[]) {
-      for (const choice of choicesOf(s, requirement)) expect(choice.availability).toEqual(s.runner.availability({ ...requirement, choice: { chat: choice.id } }))
+      // A group is judged for a conversation of its ability, whether or not this one has photos.
+      for (const choice of choicesOf(s, requirement)) expect(choice.availability).toEqual(s.runner.availability({ ...requirement, images: false, choice: { chat: choice.id } }))
     }
   })
 
   it('keeps one that cannot be used, with its reason', async () => {
     const s = await scene()
-    const states = choicesOf(s, { ...WANT, images: true }).map((choice) => choice.availability)
-    const blind = { state: 'unavailable', reason: 'images-not-supported' }
-    expect(states).toMatchObject([blind, blind, { state: 'available', reach: 'hub-cloud' }])
+    const states = choicesOf(s, { ...WANT, reach: 'device-only' }).map((choice) => choice.availability)
+    const outside = { state: 'unavailable', reason: 'excluded-by-choice' }
+    expect(states).toMatchObject([{ state: 'available', reach: 'device' }, outside, outside])
   })
 
   it('has one entry for a hub that lists no models, and it is what the hub does by itself', async () => {
@@ -179,17 +100,6 @@ describe('the list of who may answer', () => {
     const both = await scene()
     both.rig.link.set({ client: null, connected: false, person: 'person-a' })
     expect(choicesOf(both, WANT)).toMatchObject([{ id: 'device' }, { id: 'hub', reach: null, provider: null, availability: { state: 'unavailable', reason: 'hub-unreachable' } }])
-  })
-
-  it('has the one ability with an engine, and a model that may not chat is not in it', async () => {
-    const s = await scene({ device: false, offer: { ...OFFER, models: [LOCAL, { ...ONLINE, abilities: ['pictures', 'talk'] }] } })
-    expect(s.runner.chatChoices(WANT).map(({ ability, choices }) => [ability, choices.map((choice) => [choice.id, choice.abilities])])).toEqual([['chat', [['hub:m-1', ['chat', 'read']]]]])
-    expect(s.runner.availability({ ...WANT, choice: { chat: 'hub:m-2' } })).toEqual({ state: 'unavailable', reason: 'model-not-available' })
-  })
-
-  it('stays when only the photos of this conversation rule everybody out: the setting is what helps', async () => {
-    const s = await scene({ offer: { ...OFFER, models: [LOCAL] } })
-    expect(choicesOf(s, { ...WANT, images: true }).map((choice) => choice.availability.state)).toEqual(['unavailable', 'unavailable'])
   })
 
   it('names nobody while the person’s choice is not read; another task has nobody', async () => {
@@ -254,30 +164,6 @@ describe('a chat with a model picked', () => {
     expect(keys).toEqual([today, today])
   })
 
-  it('sends its photos to the same model, under the agreement for photos', async () => {
-    const photo = ask({ choice: { chat: 'hub:m-2' }, turns: [{ role: 'person', text: 'What is it', images: ['a'] }] })
-    const texts = await scene({ granted: [X_TEXT] })
-    expect(await texts.runner.chat(photo).result).toEqual({ status: 'consent-needed', reach: 'hub-cloud' })
-    const s = await scene({ granted: [X_PHOTOS] })
-    void s.runner.chat(photo)
-    expect((await sentBy(s)).request()).toMatchObject({ model: 'm-2', acceptedDestinationId: 'model-x' })
-  })
-
-  it('looks at photos by its own ability, whatever the hub does by itself', async () => {
-    const s = await scene({ offer: { ...OFFER, images: null } })
-    void s.runner.chat(ask({ choice: { chat: 'hub:m-2' }, turns: [{ role: 'person', text: 'What is it', images: ['a'] }] }))
-    expect((await sentBy(s)).request()).toMatchObject({ model: 'm-2', turns: [{ images: ['photo-1'] }] })
-  })
-
-  it.each([
-    ['one that cannot see', 'hub:m-1', 'images-not-supported'],
-    ['this device', 'device', 'images-not-supported'],
-  ])('never hands a photo to another: %s', async (_name, choice, reason) => {
-    const s = await scene()
-    expect(await s.runner.chat(ask({ choice: { chat: choice }, turns: [{ role: 'person', text: 'What', images: ['a'] }] })).result).toEqual({ status: 'unavailable', reason })
-    expect(s.rig.hub.runs() + s.phone.runs.total()).toBe(0)
-  })
-
   it.each(['hub:gone', 'hub:', 'elsewhere', ''])('that is not there (%s) fails with that reason, and nobody else answers', async (choice) => {
     const s = await scene()
     expect(s.runner.availability({ ...WANT, choice: { chat: choice } })).toEqual({ state: 'unavailable', reason: 'model-not-available' })
@@ -338,7 +224,7 @@ describe('a chat with a model picked', () => {
     sent.write({ type: 'error', failure: 'consent-needed', reach: 'hub-cloud', destinationId: 'model-y', provider: 'Another' })
     expect(await run.result).toEqual({ status: 'consent-needed', reach: 'hub-cloud' })
     expect(s.runner.choice({ ...WANT, choice: { chat: 'hub:m-2' } }).chosen?.consent).toEqual({ destinationId: 'model-y', reach: 'hub-cloud', images: false, provider: 'Another' })
-    expect(s.runner.choice({ ...WANT, images: true, choice: { chat: 'hub:m-2' } }).chosen?.consent).toMatchObject({ destinationId: 'model-y', images: true })
+    expect(s.runner.choice({ ...WANT, images: true, choice: { pictures: 'hub:m-2' } }).chosen?.consent).toMatchObject({ destinationId: 'model-y', images: true })
     expect(s.runner.availability({ ...WANT, choice: { chat: 'hub:m-1' } })).toMatchObject({ state: 'available' })
     expect(s.runner.choice({ ...WANT, choice: { chat: 'hub' } }).chosen?.consent).toMatchObject({ destinationId: 'model-t' })
   })

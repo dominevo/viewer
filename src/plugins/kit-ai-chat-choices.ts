@@ -3,11 +3,14 @@
  *
  * - This device first, when the shell has an engine of it that chats, then the hub: one entry per model it lists, or
  *   ONE entry when it lists none (an older hub, a hub that is not reached or not asked).
- * - What each entry can do now is the answer `availability` gives to the same requirement with that entry picked:
- *   the list and a run never disagree. One that cannot be used stays in the list with its reason.
- * - The list is grouped by ability. Only `chat` has an engine now, and an ability none of whose choices can be used is
- *   left out: an app then draws no setting for it. That is judged without the photos of one conversation, which may
- *   rule out every choice while the setting is what helps.
+ * - The list is grouped by ability: `chat`, and `pictures` for who answers a conversation with photos. A model is in
+ *   the group of each ability the hub names for it. An ability none of whose choices can be used is left out: an app
+ *   then draws no setting for it.
+ * - What each entry can do now is the answer `availability` gives with that entry picked for that ability, to a
+ *   conversation OF that ability: without photos in `chat`, with them in `pictures`. The list and a run never
+ *   disagree, and the photos of one conversation do not change it. One that cannot be used stays, with its reason.
+ * - A hub that lists no models has one pick for the whole conversation (`kit-ai-chat-pick.ts`): only `chat` is listed,
+ *   and its entries are judged with the photos the app asks about.
  * - `label` is `null` for this device and for the hub itself: the shell names them in the person's language.
  */
 import { AI_DEVICE_CHOICE, AI_HUB_CHOICE, aiHubModelChoice } from './kit-ai-chat-pick.js'
@@ -44,10 +47,12 @@ function deviceChoice(engine: AiDeviceEngineSnapshot, availability: AiAvailabili
   }
 }
 
-function hubChoices(engine: AiHubEngineSnapshot, requirement: AiChatRequirement, judge: (id: string) => AiAvailability): readonly AiChatChoiceFacts[] {
-  const chat: AiHubChat | null = engine.status.state === 'ready' ? engine.status.chat : null
+const hubChatOf = (engine: AiHubEngineSnapshot | undefined): AiHubChat | null => (engine?.status.state === 'ready' ? engine.status.chat : null)
+
+function hubChoices(engine: AiHubEngineSnapshot, ability: AiAbility, requirement: AiChatRequirement, judge: (id: string) => AiAvailability): readonly AiChatChoiceFacts[] {
+  const chat = hubChatOf(engine)
   if (chat !== null && chat.models.length > 0) {
-    return chat.models.filter((model) => model.abilities.includes('chat')).map((model) => {
+    return chat.models.filter((model) => model.abilities.includes(ability)).map((model) => {
       const id = aiHubModelChoice(model.id)
       return {
         id,
@@ -84,11 +89,19 @@ const usable = ({ state }: AiAvailability): boolean => state === 'available' || 
 
 /** `availabilityOf` answers for a requirement by these same snapshots. */
 export function aiChatChoices(engines: readonly AiEngineSnapshot[], requirement: AiChatRequirement, availabilityOf: Judge): readonly AiAbilityChoiceFacts[] {
-  const judge = (id: string): AiAvailability => availabilityOf({ ...requirement, choice: { chat: id } })
-  const servesText = (id: string): boolean => usable(availabilityOf({ ...requirement, images: false, choice: { chat: id } }))
   const chatting = engines.filter((engine) => engine.tasks.includes('chat'))
   const device = chatting.find((engine) => engine.place === 'device')
   const hub = chatting.find((engine) => engine.place === 'hub')
-  const choices = [...(device === undefined ? [] : [deviceChoice(device, judge(AI_DEVICE_CHOICE))]), ...(hub === undefined ? [] : hubChoices(hub, requirement, judge))]
-  return choices.some((choice) => servesText(choice.id)) ? [{ ability: 'chat', choices }] : []
+  const listsModels = (hubChatOf(hub)?.models.length ?? 0) > 0
+
+  const group = (ability: 'chat' | 'pictures', images: boolean): AiAbilityChoiceFacts => {
+    const judge = (id: string): AiAvailability => availabilityOf({ ...requirement, images, choice: { [ability]: id } })
+    const own = device === undefined ? [] : [deviceChoice(device, judge(AI_DEVICE_CHOICE))].filter((choice) => choice.abilities.includes(ability))
+    return { ability, choices: [...own, ...(hub === undefined ? [] : hubChoices(hub, ability, requirement, judge))] }
+  }
+  if (listsModels) return [group('chat', false), group('pictures', true)].filter(({ choices }) => choices.some((choice) => usable(choice.availability)))
+
+  // The photos of one conversation may rule out every choice while the setting is what helps.
+  const chats = group('chat', false).choices.some((choice) => usable(choice.availability))
+  return chats ? [group('chat', requirement.images === true)] : []
 }

@@ -120,7 +120,7 @@ describe('a chat on the Apple model', () => {
     maxOutputChars: 5,
     reach: 'device',
     agreed: null,
-    model: null,
+    models: { text: null, images: null },
     ext: null,
     onLine: null,
     onText: () => undefined,
