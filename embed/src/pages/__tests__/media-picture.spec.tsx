@@ -100,6 +100,7 @@ function shows(): void {
     props.onSession({
       opening: OPENING,
       shownCodec: OPENING.codec,
+      setQuality: () => undefined,
       handOver: (reason: string, detail: string | null) => props.onHandOver(reason, detail, OPENING),
     })
     props.onServed({ served: 'low' })
@@ -276,6 +277,25 @@ describe('a page that was offered it', () => {
     await settle()
     expect(isMedia()).toBe(true)
     expect(player().quality).toBe('high')
+  })
+
+  it('the same quality chosen again reaches the player, which may have been refused it', async () => {
+    await openPage(media())
+    const setQuality = vi.fn()
+    act(() => player().onSession({ opening: OPENING, shownCodec: null, setQuality }))
+    act(() => controls().setTarget({ kind: 'profile', profile: 'mid' }))
+    expect(setQuality).toHaveBeenCalledWith('mid')
+  })
+
+  it('every state names the camera it is of', async () => {
+    await openPage(media())
+    shows()
+    act(() => window.__dominevoEmbedPage?.setDevice({ deviceId: B }))
+    await settle()
+    shows()
+    const states = said.filter((m) => m.type === 'state')
+    expect(states.map((m) => m.deviceId).filter((id) => id !== A && id !== B)).toEqual([])
+    expect(states.at(-1)?.deviceId).toBe(B)
   })
 
   it('the host’s "again" reaches the player that is on the screen', async () => {

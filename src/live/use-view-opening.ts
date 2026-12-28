@@ -6,14 +6,21 @@
  * while it has not said so, WebRTC. What the hub says later is for the views opened later, so a page that has to be
  * loaded again comes back on the player it had.
  *
- * Who asked: a person opens a view, and that may wake a camera on battery. The page that did so may be loaded again by
- * its host alone, and must then be told that nobody asked. A page that never said a word opened nothing.
+ * Which quality: "auto" is another one at home and away. An open view on the hub's connection keeps the one it opened
+ * with, or the network would move it to the other player.
+ *
+ * Who asked: a person opens a view, and that may wake a camera on battery, once: when the hub says that it wakes it, or
+ * opens a stream. A page that is loaded again by its host alone after that must be told that nobody asked.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AppState } from 'react-native'
 
 import { useDeviceSettingsStore } from '../store/device-settings-store.js'
 import { askLivePlaneAgain, useLivePlaneStore } from './live-plane.js'
+import type { PlayerStateMessage } from './embed-player-messages.js'
+import type { LiveOpenReport, LiveTransportKind } from './live-open-report.js'
 import type { PlayerStatus } from './live-view-types.js'
+import type { WebrtcTarget } from './signaling-types.js'
 
 export interface MediaOffer {
   /** The hub's live connection is the one set on this device. */
@@ -39,28 +46,74 @@ export function useMediaOffer(deviceId: number): MediaOffer {
   return { isHubChosen, offersMedia }
 }
 
+export interface ViewTargetInput {
+  readonly deviceId: number
+  readonly target: WebrtcTarget
+  readonly targetChoice: string | undefined
+  readonly offersMedia: boolean
+}
+
+export interface ViewTarget {
+  readonly target: WebrtcTarget
+  readonly pageReported: (report: LiveOpenReport) => void
+}
+
+export function useViewTarget({ deviceId, target, targetChoice, offersMedia }: ViewTargetInput): ViewTarget {
+  const [carrier, setCarrier] = useState<{ deviceId: number; transport: LiveTransportKind } | null>(null)
+  const isOnWebrtc = !offersMedia || (carrier?.deviceId === deviceId && carrier.transport === 'webrtc')
+  const now = { deviceId, targetChoice, target }
+  const [opened, setOpened] = useState(now)
+  const isAsked =
+    isOnWebrtc ||
+    targetChoice === undefined ||
+    opened.deviceId !== deviceId ||
+    opened.targetChoice !== targetChoice
+  const isNew = opened.deviceId !== deviceId || opened.targetChoice !== targetChoice || opened.target !== target
+  if (isAsked && isNew) setOpened(now)
+  const pageReported = useCallback((report: LiveOpenReport): void => {
+    if (report.step === 'transport') setCarrier({ deviceId: report.deviceId, transport: report.transport })
+  }, [])
+  return { target: isAsked ? target : opened.target, pageReported }
+}
+
 export interface OpeningPass {
   /** A person opens the view, or asks for it again. */
   readonly asked: () => void
-  /** The page speaks: whatever it opens, it has opened. */
-  readonly used: () => void
+  readonly pageSaid: (message: PlayerStateMessage) => void
+  readonly pageReported: (report: LiveOpenReport) => void
   /** A page loaded now is loaded without a person. */
   readonly isUsed: () => boolean
 }
 
-export function useOpeningPass(): OpeningPass {
+/** What a page says of the camera it was on before is late: it says nothing of this one. */
+export const isAbout = (message: { readonly deviceId?: number }, deviceId: number): boolean =>
+  message.deviceId === undefined || message.deviceId === deviceId
+
+export function useOpeningPass(deviceId: number): OpeningPass {
   const isUsed = useRef(false)
+  useEffect(() => {
+    // What is opened when the app is back is nobody's action.
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'background') isUsed.current = true
+    })
+    return () => sub.remove()
+  }, [])
   return useMemo(
     () => ({
       asked: () => {
         isUsed.current = false
       },
-      used: () => {
-        isUsed.current = true
+      pageSaid: (message) => {
+        if (!isAbout(message, deviceId)) return
+        if (message.isWaking === true || message.state === 'playing') isUsed.current = true
+      },
+      pageReported: (report) => {
+        if (!isAbout(report, deviceId)) return
+        if (report.step === 'connected' || report.step === 'drawn') isUsed.current = true
       },
       isUsed: () => isUsed.current,
     }),
-    [],
+    [deviceId],
   )
 }
 

@@ -2725,7 +2725,7 @@
       "failed": "Connessione fallita",
       "errorPageLoad": "Caricamento della pagina del player fallito.",
       "refused": {
-        "notFound": "L'hub non conosce questa telecamera.",
+        "notFound": "Non disponibile: questa telecamera potrebbe essere stata rimossa, o potresti non avere accesso.",
         "scope": "Non hai il permesso di vedere questa telecamera.",
         "asleep": "La telecamera dorme e non si è svegliata.",
         "camera": "La telecamera non sta inviando immagini.",

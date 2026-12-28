@@ -5,7 +5,10 @@ import { stateReportOf } from '../state-report'
 
 it.each<[LiveViewState, object]>([
   [{ state: 'playing' }, { state: 'playing' }],
-  [{ state: 'connecting', waitingFor: 'waking' }, { state: 'connecting', retry: 'page' }],
+  [{ state: 'connecting', waitingFor: 'waking' }, { state: 'connecting', retry: 'page', isWaking: true }],
+  [{ state: 'connecting', waitingFor: null }, { state: 'connecting', retry: 'page' }],
+  // The page asks again, seldom: the hub may only not know the camera yet.
+  [{ state: 'error', reason: 'not-found', isFinal: false }, { state: 'error', message: 'not-found', retry: 'page' }],
   [
     { state: 'trying-again', reason: 'frozen', isLong: false },
     { state: 'error', message: 'frozen', retry: 'page' },

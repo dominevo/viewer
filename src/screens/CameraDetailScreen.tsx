@@ -520,12 +520,16 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   // without a second path. An explicit High / Mid / Low is never clamped. The
   // chip keeps the PREFERENCE and says "(remote)" while the clamp applies.
   const routeChannel = useRouteChannel()
+  // How often the person chose: the same quality again asks for it again.
+  const [choices, setChoices] = useState(0)
+  const targetChoice = `${quality}:${choices}`
   const liveTarget = useMemo(
     () => qualityToTargetForRoute(quality, routeChannel),
-    [quality, routeChannel],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new choice is a new object, which tells the player
+    [quality, routeChannel, choices],
   )
   const onQualityChange = useCallback(
-    (q: StreamQuality) => { setQuality(q); setCameraQuality(deviceId, q) },
+    (q: StreamQuality) => { setQuality(q); setChoices((n) => n + 1); setCameraQuality(deviceId, q) },
     [deviceId, setCameraQuality],
   )
 
@@ -3112,6 +3116,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
                 power={cameraPower}
                 muted={muted}
                 target={liveTarget}
+                targetChoice={targetChoice}
                 highlight={activeEmbedHighlight}
                 overlayBridge={overlayBridge}
                 onOverlayPress={onOverlayPress}

@@ -55,6 +55,10 @@ export interface PlayerStateMessage {
   readonly retry?: PlayerRetrier
   /** No picture for so long that the person may want to change the live protocol. */
   readonly isLong?: boolean
+  /** The hub said that it wakes the camera. */
+  readonly isWaking?: boolean
+  /** The camera it is said of. Absent from a page older than this field. */
+  readonly deviceId?: number
 }
 
 export type PlayerHostMessage =
@@ -85,6 +89,8 @@ function coercePlayerState(m: Record<string, unknown>): PlayerStateMessage | nul
     ...(typeof m.message === 'string' ? { message: m.message } : {}),
     ...(retry === undefined ? {} : { retry }),
     ...(m.isLong === true ? { isLong: true } : {}),
+    ...(m.isWaking === true ? { isWaking: true } : {}),
+    ...(typeof m.deviceId === 'number' ? { deviceId: m.deviceId } : {}),
   }
 }
 

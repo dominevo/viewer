@@ -52,6 +52,11 @@ export interface PlayerStatus {
 export interface LiveViewProps {
   readonly deviceId: number
   readonly target?: WebrtcTarget
+  /**
+   * Another value each time a person chooses a quality. A `target` that changes without it followed the network, and
+   * an open view on the hub's connection does not take it. Absent: every change of `target` counts.
+   */
+  readonly targetChoice?: string
   /** When true, the remote audio is muted. Defaults to muted — surveillance
    *  live view starts silent until the user opts in. */
   readonly muted?: boolean

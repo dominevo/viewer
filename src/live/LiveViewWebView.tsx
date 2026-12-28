@@ -91,7 +91,7 @@ import { markBoot } from '../connection/boot-timeline.js'
 import { useNativeEmbedSource } from './use-native-embed-source.js'
 import { embedCallScript } from './overlay-bridge.js'
 import { answerTicketRequest } from './answer-ticket-request.js'
-import { useDeniedView, useMediaOffer, useOpeningPass } from './use-view-opening.js'
+import { isAbout, useDeniedView, useMediaOffer, useOpeningPass, useViewTarget } from './use-view-opening.js'
 import { LiveProtocolLink } from './LiveProtocolLink.js'
 import { playerStatusOf } from './player-status.js'
 import { parseTicketRequest, ticketAnswerScript } from './page-ticket.js'
@@ -216,7 +216,8 @@ function buildBeforeContentScript(config: EmbedConfig): string {
 export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveViewWebView(
   {
     deviceId,
-    target = DEFAULT_TARGET,
+    target: wantedTarget = DEFAULT_TARGET,
+    targetChoice,
     muted = true,
     power,
     videoStyle,
@@ -251,7 +252,8 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   const { t } = useTranslation()
   // The hub's media connection (`page-ticket.ts`). Read when a page is loaded or takes a camera, like the rest of its configuration.
   const { isHubChosen, offersMedia } = useMediaOffer(deviceId)
-  const openingPass = useOpeningPass()
+  const openingPass = useOpeningPass(deviceId)
+  const { target, pageReported } = useViewTarget({ deviceId, target: wantedTarget, targetChoice, offersMedia })
   /** What an own page is loaded with, and how often it was loaded again. */
   const [ownPage, setOwnPage] = useState({ isUnasked: false, reloads: 0 })
   // The page this player draws in: its own web view, or the app's ready one (`ready-view/`).
@@ -1158,6 +1160,8 @@ go();})(); true;`
     const opened = parseLiveOpenReport(raw)
     if (opened !== null) {
       liveOpen.pageReported(opened)
+      openingPass.pageReported(opened)
+      pageReported(opened)
       timelineMeasure?.openReported(opened)
       return
     }
@@ -1173,10 +1177,11 @@ go();})(); true;`
       // reloaded — auto-retry, a fallback rebuild — re-advertises on its way
       // back up instead of leaving the host believing an older page.
       if (msg.caps !== undefined) capsRef.current = msg.caps
+      if (!isAbout(msg, deviceId)) return
       // Tagged with the camera: a state timeline that cannot be grouped per
       // camera cannot answer the only question ever asked of it.
       log.debug('live:state', msg.state, { deviceId, reason: msg.message })
-      openingPass.used()
+      openingPass.pageSaid(msg)
       const next = playerStatusOf(msg, t)
       setStatus(next)
       heard(next)
@@ -1254,7 +1259,7 @@ go();})(); true;`
         onPlaybackState?.(mode)
       }
     }
-  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, t, openingPass, heard])
+  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, t, openingPass, pageReported, heard])
   const handleMessage = useCallback((event: WebViewMessageEvent): void => handleRaw(event.nativeEvent.data), [handleRaw])
 
   useLayoutEffect(() => {

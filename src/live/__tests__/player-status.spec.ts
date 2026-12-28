@@ -23,6 +23,8 @@ describe('a state message of the page', () => {
       isDenied: true,
     })
     expect(statusOf({ state: 'error', message: 'revoked', retry: 'never' })).toMatchObject({ isDenied: true })
+    // What the hub says for a camera out of the person's reach.
+    expect(statusOf({ state: 'error', message: 'not-found', retry: 'page' })).toMatchObject({ isDenied: true })
   })
 
   it('is what it has always been from the WebRTC player', () => {
@@ -45,6 +47,8 @@ describe('the same message as it arrives', () => {
       retry: 'page',
       isLong: true,
     })
+    expect(taken({ isWaking: true, deviceId: 7 })).toMatchObject({ isWaking: true, deviceId: 7 })
+    expect(taken({ isWaking: 'yes', deviceId: '7' })).toEqual({ type: 'state', state: 'error', message: 'busy' })
     expect(taken({ retry: 'always', isLong: 'yes' })).toEqual({ type: 'state', state: 'error', message: 'busy' })
     expect(coercePlayerHostMessage({ type: 'state', state: 'asleep' })).toBeNull()
   })

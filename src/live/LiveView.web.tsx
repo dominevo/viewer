@@ -24,7 +24,7 @@ import {
 import { useHostAutoRetry } from './use-host-auto-retry.js'
 import { buildPlayerEmbedConfig, clipConfigOf } from './embed-player-config.js'
 import { answerTicketRequest } from './answer-ticket-request.js'
-import { useDeniedView, useMediaOffer, useOpeningPass } from './use-view-opening.js'
+import { isAbout, useDeniedView, useMediaOffer, useOpeningPass, useViewTarget } from './use-view-opening.js'
 import { LiveProtocolLink } from './LiveProtocolLink.js'
 import { playerStatusOf } from './player-status.js'
 import { coerceTicketRequest } from './page-ticket.js'
@@ -59,7 +59,8 @@ const COVER_FADE_MS = 220
 export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveView(
   {
     deviceId,
-    target = DEFAULT_TARGET,
+    target: wantedTarget = DEFAULT_TARGET,
+    targetChoice,
     muted = true,
     videoStyle,
     showStats = false,
@@ -87,7 +88,8 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   const { t } = useTranslation()
   // The hub's media connection (`page-ticket.ts`). Read when the page is loaded, like the rest of its configuration.
   const { offersMedia } = useMediaOffer(deviceId)
-  const openingPass = useOpeningPass()
+  const openingPass = useOpeningPass(deviceId)
+  const { target, pageReported } = useViewTarget({ deviceId, target: wantedTarget, targetChoice, offersMedia })
   // A live picture on screen keeps the screen on: the muted iframe video does
   // not reliably inhibit auto-lock in a PWA, and native gets this from its
   // audio session for free.
@@ -223,6 +225,8 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     const opened = coerceLiveOpenReport(data)
     if (opened !== null) {
       liveOpen.pageReported(opened)
+      openingPass.pageReported(opened)
+      pageReported(opened)
       timelineMeasure?.openReported(opened)
       return
     }
@@ -234,7 +238,8 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     const msg = coercePlayerHostMessage(data)
     if (msg) {
       if (msg.type === 'state') {
-        openingPass.used()
+        if (!isAbout(msg, deviceId)) return
+        openingPass.pageSaid(msg)
         // Tagged with the camera — the only grouping this line is ever read by.
         log.debug('live:state', msg.state, { deviceId, reason: msg.message })
         const next = playerStatusOf(msg, t)
@@ -292,7 +297,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       // player is left exactly as it is.
       onClipIncomplete?.(rec)
     }
-  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, liveOpen, timelineMeasure, connection, t, openingPass, heard])
+  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, liveOpen, timelineMeasure, connection, t, openingPass, pageReported, heard])
 
   const { iframeRef, src, postCommand: postCommandRaw, reload } = useEmbedIframe({
     serverUrl,

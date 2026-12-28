@@ -27,8 +27,9 @@ const KEYS: Readonly<Record<string, string>> = {
   'buffer-error': 'v2.live.trouble.decoder',
 }
 
-/** The hub's words for a person without the right to see the camera. */
-export const isDeniedWord = (message: string): boolean => message === 'scope' || message === 'revoked'
+/** The hub's words for a camera the person may not see. `not-found` is said for that as for one that was removed. */
+export const isDeniedWord = (message: string): boolean =>
+  message === 'not-found' || message === 'scope' || message === 'revoked'
 
 export function liveRefusalText(t: (key: string) => string, message: string): string {
   const key = Object.hasOwn(KEYS, message) ? KEYS[message] : undefined

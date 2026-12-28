@@ -202,8 +202,8 @@ function postStateReport(post: (msg: unknown) => void, report: PlayerStateReport
   post(payload)
 }
 
-function postState(post: (msg: unknown) => void, state: EmbedPlayerState, message?: string): void {
-  postStateReport(post, message === undefined ? { state } : { state, message })
+function postState(post: (msg: unknown) => void, deviceId: number, state: EmbedPlayerState, message?: string): void {
+  postStateReport(post, { state, deviceId, ...(message === undefined ? {} : { message }) })
 }
 
 /**
@@ -224,6 +224,10 @@ function toReportState(state: PlayerConnectionState): EmbedPlayerState {
       return 'connecting'
   }
 }
+
+const profileOf = (target: EmbedTarget): string | null => (target.kind === 'profile' ? target.profile : null)
+const isSameTarget = (one: EmbedTarget, other: EmbedTarget): boolean =>
+  one.kind === other.kind && profileOf(one) === profileOf(other)
 
 /** The profile recorded playback ENTERS at. Adaptive always starts on `low`
  *  so the first picture is the cheapest available; a bandwidth probe then
@@ -291,7 +295,7 @@ function EmbedError({ message }: { message: string }) {
   // the player will never reach `connecting`, so without this the WebView
   // would hang on its own spinner forever.
   useEffect(() => {
-    postState(emitHost, 'error', message)
+    postStateReport(emitHost, { state: 'error', message })
   }, [message])
   return (
     <div
@@ -846,7 +850,10 @@ function EmbedPlayer({
         if (!parsed.success) return
         const missing = missingForQuality(parsed.data)
         if (missing !== null) transportControls.leave(missing)
-        setTarget(parsed.data)
+        // Chosen again: the picture may have come back in another one than the hub refused before.
+        if (parsed.data.kind === 'profile') mediaSessionRef.current?.setQuality(parsed.data.profile)
+        // The same again is not another one: the WebRTC player keeps its stream.
+        setTarget((before) => (isSameTarget(before, parsed.data) ? before : parsed.data))
       },
       setStats: (next) => setStats(next),
       setHighlight: (next) => setHighlight(next),
@@ -1296,9 +1303,9 @@ function EmbedPlayer({
           posterUrl={transport.still ?? snapshot}
           onStateChange={(s) => {
             setPlayerState(s)
-            postState(emitHost, toReportState(s))
+            postState(emitHost, deviceId, toReportState(s))
           }}
-          onError={(message) => postState(emitHost, 'error', message)}
+          onError={(message) => postState(emitHost, deviceId, 'error', message)}
           // Every auto-retry attempt (and the exhaustion edge) ships to the hub
           // log pipeline tagged with this camera (`setLogDeviceTag`) — a retry
           // loop nobody can see is how a camera stays dark while looking busy.
@@ -1510,7 +1517,7 @@ function EmbedPlayer({
           onState={(s) => {
             const report = stateReportOf(s)
             setPlayerState(report.state)
-            postStateReport(emitHost, report)
+            postStateReport(emitHost, { ...report, deviceId })
             if (s.state !== 'playing' || failuresRef.current === 0) return
             emitHost({
               type: 'log',

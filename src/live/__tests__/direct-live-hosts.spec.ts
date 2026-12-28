@@ -17,6 +17,8 @@ import { forgetLivePlane, learnLivePlane, type LivePlane } from '../live-plane.j
 import { LiveView as LiveViewWeb } from '../LiveView.web.js'
 import { LiveViewWebView } from '../LiveViewWebView.js'
 import type { LiveViewHandle, LiveViewProps, PlayerStatus } from '../live-view-types.js'
+import type { WebrtcTarget } from '../signaling-types.js'
+import { emitAppState } from '../../testing/app-state-control.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
@@ -83,6 +85,8 @@ interface Host {
   readonly config: () => Promise<unknown>
   /** Every ticket answer the page got. */
   readonly ticketAnswers: () => unknown[]
+  /** Every quality the page was told. */
+  readonly targets: () => unknown[]
 }
 
 const HOSTS: readonly Host[] = [
@@ -97,6 +101,11 @@ const HOSTS: readonly Host[] = [
     ticketAnswers: () =>
       view.scripts.flatMap((script) => {
         const found = /ticketAnswer\((\{.*\})\); true;$/.exec(script)
+        return found === null ? [] : [JSON.parse(found[1] ?? '')]
+      }),
+    targets: () =>
+      view.scripts.flatMap((script) => {
+        const found = /\.setTarget\((\{.*\})\); true;$/.exec(script)
         return found === null ? [] : [JSON.parse(found[1] ?? '')]
       }),
   },
@@ -120,6 +129,11 @@ const HOSTS: readonly Host[] = [
       posted.flatMap((m) => {
         const command: unknown = Reflect.get(Object(m), 'command')
         return Reflect.get(Object(command), 'kind') === 'ticketAnswer' ? [Reflect.get(Object(command), 'value')] : []
+      }),
+    targets: () =>
+      posted.flatMap((m) => {
+        const command: unknown = Reflect.get(Object(m), 'command')
+        return Reflect.get(Object(command), 'kind') === 'setTarget' ? [Reflect.get(Object(command), 'value')] : []
       }),
   },
 ]
@@ -197,6 +211,7 @@ describe.each(HOSTS)('the $name host', (host) => {
       mount({ ref: player })
       const isUnasked = async (): Promise<boolean> => Object.hasOwn(Object(await host.config()), 'unasked')
       expect(await isUnasked()).toBe(false)
+      await host.say({ type: 'state', state: 'connecting', retry: 'page', isWaking: true })
       await host.say({ type: 'state', state: 'error', message: 'boom' })
       await act(async () => vi.advanceTimersByTimeAsync(FAST_FIRST_DELAY_MS))
       expect(await isUnasked()).toBe(true)
@@ -206,6 +221,57 @@ describe.each(HOSTS)('the $name host', (host) => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  /** The page fails, and the host loads it again by itself. */
+  async function isUnaskedAfter(...words: readonly object[]): Promise<boolean> {
+    vi.useFakeTimers()
+    try {
+      mount()
+      for (const word of words) await host.say(word)
+      await host.say({ type: 'state', state: 'error', message: 'boom' })
+      await act(async () => vi.advanceTimersByTimeAsync(FAST_FIRST_DELAY_MS))
+      return Object.hasOwn(Object(await host.config()), 'unasked')
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+  const CONNECTED = { type: 'liveOpen', step: 'connected', deviceId: 7, pageMs: 1 }
+
+  it.each<[string, readonly object[], boolean]>([
+    ['the page only connected', [{ type: 'state', state: 'connecting', retry: 'page', deviceId: 7 }], false],
+    ['the hub was waking the camera', [{ type: 'state', state: 'connecting', isWaking: true, deviceId: 7 }], true],
+    ['a stream was opened', [CONNECTED], true],
+    ['there was a picture', [{ type: 'state', state: 'playing' }], true],
+    ['another camera was woken', [{ type: 'state', state: 'connecting', isWaking: true, deviceId: 6 }], false],
+    ['another camera was opened', [{ ...CONNECTED, deviceId: 6 }], false],
+  ])('the one wake of a person is spent, or not, when the page dies and %s', async (_name, words, isSpent) => {
+    expect(await isUnaskedAfter(...words)).toBe(isSpent)
+  })
+
+  it('and is over when the app goes away before it was used', async () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      act(() => emitAppState('background'))
+      act(() => emitAppState('active'))
+      await host.say({ type: 'state', state: 'error', message: 'boom' })
+      await act(async () => vi.advanceTimersByTimeAsync(FAST_FIRST_DELAY_MS))
+      expect(Object.keys(Object(await host.config()))).toContain('unasked')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('hears nothing from a page about another camera', async () => {
+    const said: PlayerStatus[] = []
+    mount({ onPlayerState: (status) => said.push(status) })
+    await host.say({ type: 'state', state: 'error', message: 'not-found', retry: 'page', deviceId: 6 })
+    await host.say({ type: 'state', state: 'playing', deviceId: 6 })
+    expect(said).toEqual([{ state: 'connecting' }])
+    expect(hasPoster()).toBe(true)
+    await host.say({ type: 'state', state: 'playing', deviceId: 7 })
+    expect(said.at(-1)).toMatchObject({ state: 'playing' })
   })
 
   it('a page that never said a word opened nothing: the next one still opens for the person', async () => {
@@ -221,7 +287,7 @@ describe.each(HOSTS)('the $name host', (host) => {
     }
   })
 
-  it.each(['scope', 'revoked'])('takes the poster away from a person without the right (%s), until there is a picture', async (message) => {
+  it.each(['not-found', 'scope', 'revoked'])('takes the poster away from a person without the right (%s), until there is a picture', async (message) => {
     mount()
     expect(hasPoster()).toBe(true)
     await host.say({ type: 'state', state: 'error', message, retry: 'never' })
@@ -266,6 +332,77 @@ describe.each(HOSTS)('the $name host', (host) => {
     for (let n = 0; n < 6; n++) await host.say({ type: 'state', state: 'error', message: 'scope' })
     const reasons = said.flatMap(({ reason }) => (reason === undefined ? [] : [reason]))
     expect(new Set(reasons)).toEqual(new Set(['You are not allowed to see this camera.']))
+  })
+})
+
+const LOW: WebrtcTarget = { kind: 'profile', profile: 'low' }
+const HIGH: WebrtcTarget = { kind: 'profile', profile: 'high' }
+const ADAPTIVE: WebrtcTarget = { kind: 'adaptive' }
+
+describe.each(HOSTS)('the network changes under an open view, in the $name host', (host) => {
+  type Chosen = Pick<LiveViewProps, 'deviceId' | 'target' | 'targetChoice'>
+  /** Away from home, where "auto" is the lowest quality. */
+  const AWAY: Chosen = { deviceId: 7, target: LOW, targetChoice: 'auto' }
+  const HOME: Chosen = { ...AWAY, target: ADAPTIVE }
+  let set: (chosen: Chosen) => void = () => undefined
+
+  async function open(protocol: LiveProtocol = 'hub'): Promise<void> {
+    choose(protocol)
+    await hubSays('offered')
+    function Screen(): React.ReactElement {
+      const [chosen, setChosen] = React.useState(AWAY)
+      set = setChosen
+      return host.element(chosen)
+    }
+    mountScreen(React.createElement(Screen), { hub: {} })
+    if (host.name === 'browser') hearFrame()
+    view.scripts = []
+  }
+  const carriedBy = (transport: string): Promise<void> =>
+    host.say({ type: 'liveOpen', step: 'transport', deviceId: 7, pageMs: 1, transport, fallback: null })
+  const targetOf = async (): Promise<unknown> => Reflect.get(Object(await host.config()), 'target')
+
+  it('one on the hub’s connection keeps its quality, also in a page that is loaded again', async () => {
+    await open()
+    await carriedBy('media')
+    act(() => set(HOME))
+    expect(host.targets()).toEqual([])
+    expect(await targetOf()).toEqual(LOW)
+  })
+
+  it('so does one that has not said yet what carries it', async () => {
+    await open()
+    act(() => set(HOME))
+    expect(host.targets()).toEqual([])
+  })
+
+  it('a person who chooses is heard, also when they choose the same again', async () => {
+    await open()
+    await carriedBy('media')
+    act(() => set({ ...AWAY, target: HIGH, targetChoice: 'high:1' }))
+    act(() => set({ ...AWAY, target: { ...HIGH }, targetChoice: 'high:2' }))
+    act(() => set({ ...HOME, targetChoice: 'auto:3' }))
+    expect(host.targets()).toEqual([HIGH, HIGH, ADAPTIVE])
+  })
+
+  it('one on WebRTC follows the network, as it always did', async () => {
+    await open()
+    await carriedBy('webrtc')
+    act(() => set(HOME))
+    expect(host.targets()).toEqual([ADAPTIVE])
+    cleanup()
+    posted = []
+    await open('webrtc')
+    act(() => set(HOME))
+    expect(host.targets()).toEqual([ADAPTIVE])
+  })
+
+  it('and one that goes to WebRTC for something else takes the quality of now', async () => {
+    await open()
+    await carriedBy('media')
+    act(() => set(HOME))
+    await carriedBy('webrtc')
+    expect(host.targets()).toEqual([ADAPTIVE])
   })
 })
 
@@ -328,6 +465,25 @@ describe('in the app', () => {
     act(() => swap(8))
     expect(view.scripts.filter((script) => script.includes('.setDevice('))).toEqual([
       expect.stringContaining(`"media":${media}`),
+    ])
+  })
+})
+
+describe('a camera taken in place, in the app', () => {
+  it('opens with the quality for the network of now', async () => {
+    choose('hub')
+    await hubSays('offered')
+    let swap: (props: LiveViewProps) => void = () => undefined
+    function Screen(): React.ReactElement {
+      const [props, setProps] = React.useState<LiveViewProps>({ deviceId: 7, target: LOW, targetChoice: 'auto' })
+      swap = setProps
+      return React.createElement(LiveViewWebView, props)
+    }
+    mountScreen(React.createElement(Screen), { hub: {} })
+    await HOSTS[0]?.say({ type: 'state', state: 'playing', caps: ['setDevice'], deviceId: 7 })
+    act(() => swap({ deviceId: 8, target: ADAPTIVE, targetChoice: 'auto' }))
+    expect(view.scripts.filter((script) => script.includes('.setDevice('))).toEqual([
+      expect.stringContaining('"adaptive"'),
     ])
   })
 })

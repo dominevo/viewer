@@ -22,10 +22,11 @@ export function stateReportOf(state: LiveViewState): PlayerStateReport {
     case 'playing':
       return { state: 'playing' }
     case 'connecting':
-      return { state: 'connecting', retry: 'page' }
+      return { state: 'connecting', retry: 'page', ...(state.waitingFor === 'waking' ? { isWaking: true } : {}) }
     case 'trying-again':
       return { state: 'error', message: state.reason, retry: 'page', ...(offersAnother(state) ? { isLong: true } : {}) }
     case 'error':
-      return { state: 'error', message: state.reason, retry: 'never' }
+      // A camera the hub does not know yet, or that the person may not see: the page asks again, seldom.
+      return { state: 'error', message: state.reason, retry: state.reason === 'not-found' ? 'page' : 'never' }
   }
 }
