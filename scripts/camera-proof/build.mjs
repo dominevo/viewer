@@ -1,6 +1,6 @@
 /**
- * Builds the camera page as a bundle the plugin host can evaluate (planning#909, stage 4). A proof: no release
- * runs this.
+ * Builds the camera page as a bundle the plugin host can evaluate (planning#909, stage 4). A trial: only the
+ * update job (`ota-release.yml`) runs this, and a failure there never holds the update up.
  *
  *   node scripts/camera-proof/build.mjs [--platform ios|android|web] [--out <dir>] [--no-minify] [--detail]
  *

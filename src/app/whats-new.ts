@@ -38,11 +38,13 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
         'New native page for cameras: last picture, state and "Open the camera".',
         'On that page you can take a new picture or save the one you see.',
         'A privacy mask at rest is no longer counted as a function switched off.',
+        'Trial, off by default: the camera page from a separate file, in Settings > Diagnostics.',
       ],
       it: [
         'Nuova pagina nativa delle telecamere: ultima immagine, stato e "Apri la telecamera".',
         'Da quella pagina puoi aggiornare l’immagine o salvare quella che vedi.',
         'Una maschera privacy a riposo non conta più come funzione disattivata.',
+        'Prova, spenta all’inizio: pagina della telecamera da file, in Impostazioni > Diagnostica.',
       ],
     },
   },
