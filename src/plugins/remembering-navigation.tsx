@@ -6,11 +6,13 @@
  * The router itself already ignores routes whose name the navigator does not declare.
  * A restored screen that turns out to be one that plays is closed before it does (`useNonRestorableRoute`).
  */
-import React, { createContext, forwardRef, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import React, { createContext, forwardRef, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NavigationContainer, NavigationRouteContext } from '@react-navigation/native'
 
 import { log } from '../lib/logger.js'
 import type { NavMemory } from '../apps/place-memory.js'
+import { gateContainerBack } from './gated-back.js'
+import { useFrameVisible } from './kit-frame.js'
 import { routesOf, toStoredState } from './plugin-nav-memory.js'
 import { RestoreGuard, useProvedOpening } from './restore-guard.js'
 
@@ -70,6 +72,19 @@ type ContainerRef = React.ComponentRef<typeof NavigationContainer>
 export const RememberingNavigationContainer = forwardRef<ContainerRef, ContainerProps>(function RememberingNavigationContainer(props, ref) {
   const scope = useContext(PluginNavMemoryContext)
   const { initialState, onStateChange } = props
+  const visible = useFrameVisible()
+  const shown = useRef(visible)
+  useLayoutEffect(() => {
+    shown.current = visible
+  }, [visible])
+  const attach = useCallback(
+    (container: ContainerRef | null): void => {
+      if (container !== null) gateContainerBack(container, () => shown.current)
+      if (typeof ref === 'function') ref(container)
+      else if (ref !== null) ref.current = container
+    },
+    [ref],
+  )
   // Read at mount only, like the plugin's own initial state.
   const mount = useRef({ scope, initialState })
   // `run` is the key of the container: a new one starts on a new state.
@@ -113,7 +128,7 @@ export const RememberingNavigationContainer = forwardRef<ContainerRef, Container
   return (
     <RestoreGuard restored={restored} onRestoreFailed={dropMemory}>
       <RestoredContext.Provider value={inside}>
-        <NavigationContainer {...props} key={start.run} ref={ref} initialState={start.recalled ?? initialState} onStateChange={record} />
+        <NavigationContainer {...props} key={start.run} ref={attach} initialState={start.recalled ?? initialState} onStateChange={record} />
       </RestoredContext.Provider>
     </RestoreGuard>
   )

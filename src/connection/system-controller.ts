@@ -79,6 +79,12 @@ export type PinRouteOutcome =
 export type ForegroundOutcome = ResumeProbeOutcome | BackgroundResumeOutcome
 
 
+/** One or more plain requests to the hub, outside the socket. */
+export interface HubRequestClient {
+  readonly trpcClient: System['trpcClient']
+  readonly close: () => void
+}
+
 export interface SystemControllerConfig {
   readonly serverUrl: string
   readonly token?: string
@@ -843,6 +849,18 @@ export class SystemController {
 
   getSystem(): System | null {
     return this.system
+  }
+
+  /**
+   * A client that asks over plain HTTP, on the route in use. Every request states the language of the app at that moment,
+   * which the socket cannot (`hub-language.ts`). The caller closes it. `null` before `connect()`.
+   */
+  requestClient(): HubRequestClient | null {
+    if (this.system === null) return null
+    const { serverUrl } = this.system
+    const token = this.config.getLiveToken?.() ?? this.config.token
+    const http = createSystem({ serverUrl, ...(token === undefined ? {} : { token }), useWebSocket: false, getLanguage: hubLanguage })
+    return { trpcClient: http.trpcClient, close: () => http.close() }
   }
 
   /**

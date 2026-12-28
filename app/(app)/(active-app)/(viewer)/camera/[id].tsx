@@ -3,37 +3,26 @@
 // `router.push('/camera/<id>')` from the cameras list. Not a tab (not registered
 // in TabsNavigator's TabList); router.back() pops back to the tabs.
 import { Stack, useLocalSearchParams } from "expo-router";
+import { useViewerVisitPage } from "../../../../../src/apps/use-viewer-visit";
 import { CameraDetailScreen } from "../../../../../src/screens/CameraDetailScreen";
 
 export default function CameraDetailRoute() {
   // Optional `at` (epoch ms): open the camera ALREADY seeked to a recorded
   // moment — the events page / reel "go to this moment" navigation carries it
   // (without it the screen always opened LIVE and the button felt broken).
-  const { id, at } = useLocalSearchParams<{ id: string; at?: string }>();
+  // `carried`: the instant came along from another camera, nobody asked for a recording of this one.
+  const { id, at, carried } = useLocalSearchParams<{ id: string; at?: string; carried?: string }>();
+  // An app of the shell may have opened this page, or the camera this one replaced.
+  useViewerVisitPage();
   const deviceId = Number(id);
   const atMs = at !== undefined ? Number(at) : Number.NaN;
   if (!Number.isFinite(deviceId)) return null;
-  // NOT keyed by device id any more (2026-09-12, D483).
+  // NOT keyed by device id (D483): when only the params of this route change (`setParams`, a link to another camera while
+  // one is up) the screen stays and swaps the camera in place, in one render-time block of `CameraDetailScreen` (search
+  // `shownDeviceId`). Anything added there which describes THE CAMERA rather than THE SCREEN has to be reset in it.
   //
-  // It used to be: `router.replace('/camera/<id>')` re-renders this SAME route
-  // with new params, and the key forced a clean screen remount — "fresh WebRTC
-  // session, playback machine, per-camera seeds". That was deliberate and it
-  // was the reason a camera change felt like a page reload: the remount tore
-  // down the WebRTC session and paid the whole cold path again.
-  //
-  // The operator asked for the opposite («cambia semplicemente la camera nello
-  // scope corrente senza ricaricare tutto»), so the screen now stays mounted
-  // and swaps in place. Note what this does NOT cost: `replace` still updates
-  // the route, so the URL keeps naming the camera on screen and back still
-  // returns to the list. The remount was never required BY the route change —
-  // it was required by this key.
-  //
-  // What the key was buying is now explicit, in one render-time block in
-  // `CameraDetailScreen` (search `shownDeviceId`): every piece of per-camera
-  // state is reset there, and the playhead is reset AND seeded with the instant
-  // the gesture carried. Anything added to that screen which describes THE
-  // CAMERA rather than THE SCREEN has to be reset there too — there is no
-  // longer a remount to do it for free.
+  // `router.replace('/camera/<id>')`, what a switch from inside the screen does, is NOT that case: the stack router makes a
+  // new route with a new key, so this page is mounted again. Nothing of this page may assume it lives as long as a visit.
   return (
     <>
       <Stack.Screen
@@ -55,6 +44,7 @@ export default function CameraDetailRoute() {
       <CameraDetailScreen
         deviceId={deviceId}
         initialSeekMs={Number.isFinite(atMs) && atMs > 0 ? atMs : undefined}
+        seekIsCarried={carried !== undefined}
       />
     </>
   );

@@ -25,14 +25,14 @@ import { RememberingNavigationContainer } from '../remembering-navigation.js'
 
 describe('hostRequire', () => {
   it('hands plugins the remembering NavigationContainer, the rest of the module untouched', () => {
-    const mod = hostRequire()('@react-navigation/native')
+    const mod = hostRequire(() => true)('@react-navigation/native')
     if (typeof mod !== 'object' || mod === null) throw new Error('module missing')
     expect(Reflect.get(mod, 'NavigationContainer')).toBe(RememberingNavigationContainer)
     expect(typeof Reflect.get(mod, 'NavigationIndependentTree')).not.toBe('undefined')
   })
 
   it('hands plugins the marking Video as the default export of react-native-video', () => {
-    const mod = hostRequire()('react-native-video')
+    const mod = hostRequire(() => true)('react-native-video')
     if (typeof mod !== 'object' || mod === null) throw new Error('module missing')
     expect(Reflect.get(mod, 'default')).toBe(MarkingVideo)
   })

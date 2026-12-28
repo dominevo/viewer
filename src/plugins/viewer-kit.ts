@@ -333,6 +333,8 @@ export { THEME as KIT_THEME } from '../theme/tokens.js'
 export { MAX_APP_SECTIONS as KIT_MAX_APP_SECTIONS } from './app-sections-model.js'
 export { useKitHubStorage } from './kit-hub-storage.js'
 export { useKitOpenHostScreen, type KitHostScreen } from './kit-host-screen.js'
+// Host API 34: the page of a device, by id (planning#1691).
+export { useKitOpenDevice, type KitOpenDevice, type KitOpenDeviceOptions, type KitOpenDeviceResult } from './kit-open-device.js'
 export { useKitWalkie } from './kit-walkie.js'
 export type { KitWalkie, KitWalkieSupport, KitWalkieUnsupportedWhy, KitWalkieTarget, KitWalkieTargetState, KitWalkieTargets, KitWalkieRegistration, KitWalkieTalk } from './kit-walkie-model.js'
 

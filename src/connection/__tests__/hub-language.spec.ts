@@ -6,7 +6,7 @@ import { hubLanguage } from '../hub-language.js'
 import { SystemController } from '../system-controller.js'
 
 const { createSystem } = vi.hoisted(() => ({
-  createSystem: vi.fn((_config: { getLanguage?: () => string | undefined }) => ({
+  createSystem: vi.fn((_config: { getLanguage?: () => string | undefined; useWebSocket?: boolean; serverUrl?: string; token?: string }) => ({
     serverUrl: 'https://hub:4443',
     switchServerUrl: vi.fn(),
     reconnect: vi.fn(),
@@ -48,5 +48,17 @@ describe('the SDK is created with the language getter', () => {
     expect(config?.getLanguage?.()).toBe('it')
     await i18n.changeLanguage('en')
     expect(config?.getLanguage?.()).toBe('en')
+  })
+
+  it('a request of its own states the language of now: over plain HTTP, on the route in use, with the live token', async () => {
+    const ctrl = new SystemController({ serverUrl: 'https://hub:4443', token: 'old', getLiveToken: () => 'live', candidates: [] })
+    expect(ctrl.requestClient()).toBeNull()
+    await ctrl.connect()
+    createSystem.mockClear()
+    expect(ctrl.requestClient()).not.toBeNull()
+    const config = createSystem.mock.calls[0]?.[0]
+    expect(config).toMatchObject({ serverUrl: 'https://hub:4443', token: 'live', useWebSocket: false })
+    await i18n.changeLanguage('it')
+    expect(config?.getLanguage?.()).toBe('it')
   })
 })

@@ -26,6 +26,7 @@ import { APP_BUILDS_CHECK_DELAY_MS, APP_BUILDS_RECHECK_MS, AppBuildsBridge } fro
 import { readyAppUpdates, useAppBuildsStore } from '../../plugins/app-builds-store.js'
 import { APP_HEALTHY_AFTER_MS } from '../../plugins/PluginAppFrame.js'
 import { DEVICE_SETTINGS_DEFAULTS, useDeviceSettingsStore } from '../../store/device-settings-store.js'
+import { useLanguageStore } from '../../store/language-store.js'
 import { useAppStore } from '../app-store.js'
 import { AppFrames } from '../AppFrames.js'
 import { AppHost } from '../AppHost.js'
@@ -106,6 +107,7 @@ beforeEach(async () => {
   index = null
   hub.asked = []
   resetStubConnection()
+  useLanguageStore.setState({ hydrated: true, serverId: 'hub-a' })
   setTestPlatform('ios')
   setTestAppState('active')
   turnBeta(false)

@@ -146,6 +146,7 @@ import {
   type PlaybackControlSink,
   type ScrubSource,
 } from '@dominevo/ui-library/playback'
+import { entrySeekStep, type EntrySeek } from '../recording/entry-seek.js'
 import { evaluateDivergence } from '../recording/position-divergence.js'
 import { log } from '../lib/logger.js'
 import { noteStepCommand, stepLog, stepTracer, type StepKind } from '../lib/step-trace.js'
@@ -228,7 +229,7 @@ import type { ZoneShape } from '../components/camera/theater/zone-filter.js'
 import { computeWideDetailSizes } from './camera-detail/wide-detail-sizes.js'
 import { BelowStreamArea } from './camera-detail/BelowStreamArea.js'
 import { resolveReelInstant } from '../live/ondemand-player.js'
-import { atParam, viewedInstant } from '../recording/viewed-instant.js'
+import { carriedAtParam, viewedInstant } from '../recording/viewed-instant.js'
 import { focusOnDemandCamera, openOnDemandPlayer } from '../store/ondemand-player-store.js'
 import { WorkspaceStage } from './camera-detail/WorkspaceStage.js'
 import { gateLiveHighlight, WALL_DEFAULT_QUALITY, type WorkspaceWallPrimary } from './camera-detail/workspace-wall-options.js'
@@ -317,6 +318,8 @@ interface CameraDetailScreenProps {
   /** Open the camera ALREADY seeked to this recorded moment (epoch ms) — set
    *  by the `?at=` route param carried by "go to this moment" navigations. */
   readonly initialSeekMs?: number
+  /** `initialSeekMs` came along from another camera: no recording there is drawn as the gap it is, never answered with live. */
+  readonly seekIsCarried?: boolean
 }
 
 /**
@@ -422,7 +425,7 @@ const EMPTY_FRAME_CLIPS: readonly Clip[] = []
 /** No safe-area padding for the page's stacks (the picture is not full-bleed). */
 const NO_EMBED_INSETS = { top: 0, left: 0, right: 0, bottom: 0 } as const
 
-export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScreenProps) {
+export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = false }: CameraDetailScreenProps) {
   const { t } = useTranslation()
   const confirm = useConfirm()
   const notice = useNotice()
@@ -724,6 +727,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   //    Go-Live remount can never re-seek to the stale deep-link instant.
   const pendingInitialSeek = useRef<number | null>(initialSeekMs ?? null)
   const [embedInitialSeek, setEmbedInitialSeek] = useState<number | undefined>(initialSeekMs)
+  /** The moment the page was opened at, until the player shows it or says there is nothing there (`entry-seek.ts`). */
+  const entryAtRef = useRef<EntrySeek | null>(initialSeekMs === undefined || seekIsCarried ? null : { deviceId, atMs: initialSeekMs })
   /**
    * The clip a freshly mounted player must open on, instead of live.
    *
@@ -1294,6 +1299,30 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     },
     [playback],
   )
+  // The question about a moment that could not be shown leaves with the camera it is about.
+  const entryQuestionRef = useRef<AbortController | null>(null)
+  useEffect(() => () => entryQuestionRef.current?.abort(), [deviceId])
+  const offerEntryAgain = useCallback(
+    async (entry: EntrySeek): Promise<void> => {
+      const question = new AbortController()
+      entryQuestionRef.current = question
+      const again = await confirm({
+        title: t('v2.theater.entryUnavailable'),
+        // A held camera is not dialled: it stays on its poster until somebody presses play.
+        message: t(liveHeldRef.current ? 'v2.theater.entryUnavailableHeld' : 'v2.theater.entryUnavailableLive'),
+        confirmLabel: t('v2.theater.entryUnavailableRetry'),
+        cancelLabel: t('v2.common.ok'),
+        signal: question.signal,
+      })
+      if (!again) return
+      // As the page was opened: a new player that carries the moment, judged as an entry again.
+      entryAtRef.current = entry
+      pendingInitialSeek.current = entry.atMs
+      setEmbedInitialSeek(entry.atMs)
+      setLiveReloadKey((k) => k + 1)
+    },
+    [confirm, t],
+  )
   // The recorded tier the embed is really on — drawn as a small badge by the
   // play control, never a message: the operator asked for High, the hub had
   // Mid here, the bar says so and nothing else moves.
@@ -1367,6 +1396,18 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
         lastEmbedStateRef.current = embed
         noteStepCommand(deviceId, 'embed-state', { embed, recPaused })
       }
+      const entry = entryAtRef.current
+      if (entry !== null && entry.deviceId === deviceId) {
+        const step = entrySeekStep({ entryMs: entry.atMs, embed, activeEpochMs: activeEpochRef.current })
+        if (step !== 'waiting') entryAtRef.current = null
+        if (step === 'empty') {
+          log.info('playback', 'nothing to play at the moment the page was opened at: live instead', { tags: { deviceId }, entryMs: entry.atMs })
+          embedFailedRef.current = false
+          playback.goLive()
+          void offerEntryAgain(entry)
+          return
+        }
+      }
       playback.reportEmbedState(embed)
       embedFailedRef.current = embed === 'error'
       // The clip's own wait: the machine ignores `loading` (it adopts only
@@ -1388,7 +1429,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
       // the RN-bridge seek, as this handler always did).
       settleInitialSeek(resolveInitialSeekAction(embed))
     },
-    [playback, settleInitialSeek, reportClipPlayerState, deviceId, recPaused],
+    [playback, settleInitialSeek, reportClipPlayerState, deviceId, recPaused, offerEntryAgain],
   )
 
   const [muted, setMuted] = useState(true)
@@ -1504,6 +1545,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
       // so the machine is in playback mode (with the anchor armed) when this
       // very report reconciles.
       settleInitialSeek('adopt')
+      entryAtRef.current = null
       playback.reportPosition(epochMs)
       const nowMs = Date.now()
       const report = evaluateDivergence({
@@ -1595,7 +1637,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
         from: deviceId,
         carrying: instant.kind === 'at' ? instant.atMs : 'live',
       })
-      router.replace(`/camera/${id}${atParam(instant)}`)
+      router.replace(`/camera/${id}${carriedAtParam(instant)}`)
     },
     [router, deviceId, playback.state],
   )
@@ -1801,6 +1843,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     // The fallback path for a page too old to take the instant with the swap:
     // the seek is re-applied when the rebuilt surface reports its first state.
     pendingInitialSeek.current = embedInitialSeek ?? null
+    if (entryAtRef.current?.deviceId !== deviceId) entryAtRef.current = null
     recordedSessionMountedRef.current = false
     liveHeldRef.current = false
     audioApplied.current = false
@@ -3043,7 +3086,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
                  against a device that will never send a frame — a spinner
                  forever, which reads as a fault rather than as a choice. */
               <View style={styles.disabledStage}>
-                <PowerOff size={34} color="#9aa0a6" /> {/* ui-check-ok: video stage — a camera picture sits on black in both themes */}
+                {/* ui-check-ok: video stage — a camera picture sits on black in both themes */}
+                <PowerOff size={34} color="#9aa0a6" />
                 <Text style={styles.disabledTitle}>{t('v2.cameras.disabledTitle')}</Text>
                 <Text style={styles.disabledHint}>{t('v2.cameras.disabledHint')}</Text>
               </View>
@@ -3130,7 +3174,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
               scrub/seek controls underneath still work. */}
           {playback.state.mode === 'gap' ? (
             <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.noRecOverlay]}>
-              <VideoOff size={28} color="#9aa0a6" /> {/* ui-check-ok: video stage — a camera picture sits on black in both themes */}
+              {/* ui-check-ok: video stage — a camera picture sits on black in both themes */}
+              <VideoOff size={28} color="#9aa0a6" />
               <Text style={styles.noRecTitle}>{t('v2.theater.noRecording')}</Text>
               <Text style={styles.noRecHint}>{t('v2.theater.noRecordingHint')}</Text>
             </View>

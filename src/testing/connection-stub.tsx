@@ -20,6 +20,10 @@ import type { PinRouteOutcome } from '../connection/system-controller.js'
 
 const trpcClient = createTrpcClientStub()
 
+const unanswered = { query: (): Promise<never> => new Promise<never>(() => undefined) }
+/** The two reads made over plain HTTP, never answered. */
+const hangingClient = { apps: { listApps: unanswered }, auth: { me: unanswered } }
+
 const fakeSystem = {
   serverUrl: 'http://hub.test:8080',
   trpcClient,
@@ -50,8 +54,10 @@ const fakeSystem = {
 interface StubConnection {
   state: string
   hasSystem: boolean
+  /** `false`: plain requests to the hub fail, only the socket answers. `'hangs'`: they are never answered. */
+  overHttp: boolean | 'hangs'
 }
-const stubConnection: StubConnection = { state: 'connected', hasSystem: true }
+const stubConnection: StubConnection = { state: 'connected', hasSystem: true, overHttp: true }
 
 export function setStubConnection(next: Partial<StubConnection>): void {
   Object.assign(stubConnection, next)
@@ -60,6 +66,7 @@ export function setStubConnection(next: Partial<StubConnection>): void {
 export function resetStubConnection(): void {
   stubConnection.state = 'connected'
   stubConnection.hasSystem = true
+  stubConnection.overHttp = true
 }
 
 const fakeController = {
@@ -67,6 +74,12 @@ const fakeController = {
    *  cold-start cache on it and would skip hydration on an empty string. */
   configuredServerUrl: 'http://hub.test:8080',
   getSystem: () => (stubConnection.hasSystem ? fakeSystem : null),
+  requestClient: () => {
+    if (!stubConnection.hasSystem) return null
+    if (stubConnection.overHttp === 'hangs') return { trpcClient: hangingClient, close: (): void => undefined }
+    if (!stubConnection.overHttp) throw new Error('no plain request gets through')
+    return { trpcClient, close: (): void => undefined }
+  },
   /** The route in use. `initial` and the configured host, because this fake has
    *  never raced anything — a stub that reported `race-won` would vouch for a
    *  decision nothing made. */
