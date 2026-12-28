@@ -40,7 +40,9 @@ import { NO_FRAME_LAUNCH, nextFrameLaunch } from '../apps/app-launch-link.js'
 import { hostRequire } from './host-modules.js'
 import { pluginCache } from './plugin-cache.js'
 import { createSectionScope, SectionScopeContext } from './app-sections-scope.js'
+import { createKitPlaceScope, KitPlaceContext, nextLinkLaunch } from './kit-place-scope.js'
 import { PluginNavMemoryContext } from './remembering-navigation.js'
+import { usePersonActs } from './person-acts.js'
 import { fetchPluginText } from './plugin-download.js'
 import { loadPlugin, type PluginLoad, type PluginLoaderDeps } from './plugin-loader.js'
 import { pluginRefOf } from './plugin-ref.js'
@@ -232,10 +234,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     () => (navTrial === null ? null : { memory: navTrial.memory, restore: initialPath === '/', acted }),
     [navTrial, initialPath, acted],
   )
-  const noteTouch = useCallback((): boolean => {
-    acted.current = true
-    return false
-  }, [acted])
+  const personActs = usePersonActs(acted)
 
   const sectionTrial = useMemo(() => (places === null ? null : createPlaceTrial(places.section(info.addonId, info.app.id))), [places, info.addonId, info.app.id])
   // One per run of the bundle, which starts its section keys over, and per launch: the same link opened twice asks twice.
@@ -243,6 +242,16 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     () => createSectionScope(sectionTrial?.memory ?? null, initialPath === '/'),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sectionTrial, initialPath, state, launchSeq],
+  )
+
+  // One per run of the bundle and per link: hiding the app, or opening it plainly again, leaves it where it is.
+  const [lastLink, setLastLink] = useState<number | null>(null)
+  const linkLaunch = nextLinkLaunch(lastLink, initialPath, visible, launchSeq)
+  if (linkLaunch !== lastLink) setLastLink(linkLaunch)
+  const placeScope = useMemo(
+    () => createKitPlaceScope(places === null ? null : { loaded: places.loaded, ready: places.ready, of: (name) => places.place(info.addonId, info.app.id, name) }, { appId: info.app.id, restore: initialPath === '/', acted }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [places, info.addonId, info.app.id, acted, linkLaunch],
   )
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
@@ -292,13 +301,14 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     // Retry must not open again on a place that took the app down.
     navTrial?.failed()
     sectionTrial?.failed()
+    placeScope.failed()
     // The next load opens another copy (`held-builds.ts`).
     if (onPhone && family !== null && state.status === 'ok') void phoneBuilds().crashed(family, state.build)
     demoted.current = true
     crashed.current = true
     useAppStore.getState().setFailedApp(appId)
     useAppStore.getState().remember(null)
-  }, [appId, onPhone, family, state, navTrial, sectionTrial])
+  }, [appId, onPhone, family, state, navTrial, sectionTrial, placeScope])
 
   // The first render of a load is measured once (the callback is new only with a new load), and the copy that stays up is the one to fall back to.
   const onFirstRender = useCallback((): void => {
@@ -346,10 +356,12 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
       <KitLaunchContext.Provider value={launch.current.params}>
       <TopInsetSpentContext.Provider value={spent}>
       <SafeAreaInsetsContext.Provider value={pluginInsets}>
-        <View style={styles.fill} onStartShouldSetResponderCapture={noteTouch}>
+        <View style={styles.fill} {...personActs}>
           <PluginNavMemoryContext.Provider value={navMemory}>
           <SectionScopeContext.Provider value={sectionScope}>
+          <KitPlaceContext.Provider value={placeScope}>
           <Body state={state} title={title} appId={info.app.id} initialPath={initialPath} onRetry={retry} onLeave={leave} onCrash={onCrash} onFirstRender={onFirstRender} t={t} />
+          </KitPlaceContext.Provider>
           </SectionScopeContext.Provider>
           </PluginNavMemoryContext.Provider>
         </View>

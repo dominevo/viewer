@@ -38,8 +38,15 @@ export class RestoreGuard extends React.Component<GuardProps, { error: Error | n
   }
 }
 
-/** Calls `held` once the opening has stood for long enough, or the person left it (the app was alive then). Returns the stop. */
+/**
+ * Calls `held` once the opening has stood for long enough, or the person left it (the app was alive then). Returns the stop.
+ * In the background it is called at once: no change will say so, and the system may end the app before the time is up.
+ */
 export function watchOpening(held: () => void): () => void {
+  if (AppState.currentState === 'background') {
+    held()
+    return () => undefined
+  }
   const timer = setTimeout(held, RESTORED_HEALTHY_AFTER_MS)
   const states = AppState.addEventListener('change', (next) => {
     if (next !== 'active') held()

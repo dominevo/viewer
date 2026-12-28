@@ -335,6 +335,8 @@ export { useKitHubStorage } from './kit-hub-storage.js'
 export { useKitOpenHostScreen, type KitHostScreen } from './kit-host-screen.js'
 // Host API 34: the page of a device, by id (planning#1691).
 export { useKitOpenDevice, type KitOpenDevice, type KitOpenDeviceOptions, type KitOpenDeviceResult } from './kit-open-device.js'
+// Host API 35: the page of an app that has no `NavigationContainer`, reopened where the person left it (planning#1685).
+export { useKitPlace, type KitPlace, type KitPlaceValue } from './kit-place.js'
 export { useKitWalkie } from './kit-walkie.js'
 export type { KitWalkie, KitWalkieSupport, KitWalkieUnsupportedWhy, KitWalkieTarget, KitWalkieTargetState, KitWalkieTargets, KitWalkieRegistration, KitWalkieTalk } from './kit-walkie-model.js'
 

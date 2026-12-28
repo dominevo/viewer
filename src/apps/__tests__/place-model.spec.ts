@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { MAX_PLACES, MAX_NAV_STATE_LENGTH, framePlaceOf, isCredentialName, isSamePage, parseNavState, parsePlaces, pathnameOf, safeSearch, serializePlaces, storableNavState } from '../place-model.js'
+import { boundKitPlaces, MAX_KIT_PLACE_LENGTH, MAX_KIT_PLACES_PER_APP, storableKitPlace, MAX_PLACES, MAX_NAV_STATE_LENGTH, framePlaceOf, isCredentialName, isSamePage, parseNavState, parsePlaces, pathnameOf, safeSearch, serializePlaces, storableNavState } from '../place-model.js'
 
 const none = new Set<string>()
 
@@ -83,18 +83,18 @@ describe('what is read back', () => {
   })
 
   it.each(['', '{', 'null', '[]', '{"userId":"a","frames":3,"navs":[1]}', '{"userId":"a","frames":{"x":{"path":"//evil"}},"navs":{"y":{"state":{}}}}'])('a damaged document is an empty one: %s', (raw) => {
-    expect(parsePlaces(raw, 'a')).toEqual({ frames: {}, navs: {}, sections: {} })
+    expect(parsePlaces(raw, 'a')).toEqual({ frames: {}, navs: {}, sections: {}, places: {} })
   })
 
   it('a document is read by the person who wrote it only', () => {
-    const doc = { frames: { admin: { path: '/devices', tries: 0, at: 1 } }, navs: {}, sections: {} }
+    const doc = { frames: { admin: { path: '/devices', tries: 0, at: 1 } }, navs: {}, sections: {}, places: {} }
     expect(parsePlaces(serializePlaces(doc, 'a'), 'a')).toEqual(doc)
-    expect(parsePlaces(serializePlaces(doc, 'a'), 'b')).toEqual({ frames: {}, navs: {}, sections: {} })
+    expect(parsePlaces(serializePlaces(doc, 'a'), 'b')).toEqual({ frames: {}, navs: {}, sections: {}, places: {} })
   })
 
   it('is bounded: the apps used longest ago go', () => {
     const frames = Object.fromEntries(Array.from({ length: MAX_PLACES + 5 }, (_, at) => [`app${String(at)}`, { path: '/x', tries: 0, at }]))
-    const read = parsePlaces(serializePlaces({ frames, navs: {}, sections: {} }, 'a'), 'a')
+    const read = parsePlaces(serializePlaces({ frames, navs: {}, sections: {}, places: {} }, 'a'), 'a')
     expect(Object.keys(read.frames)).toHaveLength(MAX_PLACES)
     expect(read.frames.app0).toBeUndefined()
   })
@@ -113,5 +113,67 @@ describe('what a screen or a page was given that is not written', () => {
 
   it('a one-time instruction of a page is not repeated', () => {
     expect(safeSearch('?tab=nodes&unlockNode=n1&returnTo=http%3A%2F%2Fhost')).toBe('?tab=nodes')
+  })
+})
+
+describe('a place an app names itself', () => {
+  it.each(['kitchen', 7, true, { kind: 'rule', id: 'r1', page: null }, { list: ['a', 'b'] }])('is kept: %j', (value) => {
+    expect(storableKitPlace('open', value)).toEqual({ value })
+  })
+
+  it.each([undefined, null, Number.NaN, () => undefined, new Date(0), { token: 'x' }, 'https://host/?access_token=abc', 'x'.repeat(MAX_KIT_PLACE_LENGTH)])('is not kept: %s', (value) => {
+    expect(storableKitPlace('open', value)).toBeNull()
+  })
+
+  it.each([
+    '550e8400-e29b-41d4-a716-446655440000', '0x00158d0001a2b3c4', '3014F711A0000FDBE9925F2F', 'a1'.repeat(32), '1234567890123456', 1234567890123456,
+    'homematic:CCU#1?ch=2', 'BidCos-RF.ABC1234567:1.PRESS_SHORT', 'what is this?', 'mode=night',
+    { nodeKey: '0x1' }, { key: 'a' }, { state: 'on' }, { session: 7, code: 'IT' }, { keyboard: true, secretary: 'x' },
+  ])('an ordinary id or word is kept: %j', (value) => {
+    expect(storableKitPlace('open', value)).toEqual({ value })
+  })
+
+  it.each(['nodeKey', 'key', 'state', 'session'])('and so is the name "%s"', (name) => {
+    expect(storableKitPlace(name, 'x')).toEqual({ value: 'x' })
+  })
+
+  it.each([
+    'Bearer abcdefghijkl', 'Authorization: Basic dXNlcjp3b3Jk', 'password=hunter2', 'mode=night&api_key=abc', `ghp_${'a1'.repeat(18)}`, `github_pat_${'a1'.repeat(18)}`, `AKIA${'ABCD'.repeat(4)}`,
+    `xoxb-${'1a'.repeat(10)}`, `glpat-${'1a'.repeat(10)}`, `sk-ant-${'1a'.repeat(20)}`, `AIza${'Ab1_-'.repeat(7)}`, `npm_${'1a'.repeat(18)}`, 'secret://x', 'a'.repeat(200), 'f'.repeat(65),
+  ])('a value that looks like a credential is not kept: %s', (value) => {
+    expect(storableKitPlace('open', value)).toBeNull()
+    expect(storableKitPlace('open', { list: [value] })).toBeNull()
+  })
+
+  it.each(['password', 'clientSecret', 'authorization', 'apiKey', 'api_key', 'APIKey', 'apikey', 'private-key', 'refreshTokens', 'authCode', 'pin'])('nor one under a member that names a secret: %s', (name) => {
+    expect(storableKitPlace('open', { [name]: 'x' })).toBeNull()
+    expect(storableKitPlace(name, 'x')).toBeNull()
+  })
+
+  it('a page of a framed app is judged as before', () => {
+    expect(safeSearch(`?key=a&state=on&session=x&q=what%3F&hex=${'a1'.repeat(32)}&tab=nodes`)).toBe('?tab=nodes')
+  })
+
+  it.each(['', 'x'.repeat(65), 'accessToken'])('nor under the name "%s"', (name) => {
+    expect(storableKitPlace(name, 'kitchen')).toBeNull()
+  })
+
+  it('a value that throws when it is read is not kept', () => {
+    const hostile = Object.defineProperty({}, 'room', { enumerable: true, get: () => { throw new Error('no') } })
+    expect(storableKitPlace('open', hostile)).toBeNull()
+  })
+
+  it('is judged again when it is read back', () => {
+    const places = { 'a|b|room': { value: 'kitchen', tries: 1, at: 2 }, 'a|b|bad': { value: { token: 'x' } }, 'a|b|none': {}, 'a|b|': { value: 'x' }, stray: { value: 'x' }, 'a|b|odd|name': { value: 'x', at: 1 } }
+    expect(parsePlaces(JSON.stringify({ userId: 'u', places }), 'u').places).toEqual({ 'a|b|room': { value: 'kitchen', tries: 1, at: 2 }, 'a|b|odd|name': { value: 'x', tries: 0, at: 1 } })
+  })
+
+  it('an app that uses many names loses its own oldest, never the place of another app', () => {
+    const many = Object.fromEntries(Array.from({ length: MAX_KIT_PLACES_PER_APP + 3 }, (_, at) => [`a|greedy|n${String(at)}`, { value: at, tries: 0, at: at + 10 }]))
+    const kept = boundKitPlaces({ 'a|quiet|room': { value: 'kitchen', tries: 0, at: 1 }, ...many })
+    expect(Object.keys(kept)).toHaveLength(MAX_KIT_PLACES_PER_APP + 1)
+    expect(kept['a|quiet|room']).toBeDefined()
+    expect(kept['a|greedy|n2']).toBeUndefined()
+    expect(kept['a|greedy|n3']).toBeDefined()
   })
 })
