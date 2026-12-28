@@ -26,7 +26,7 @@
  * `unavailable: not-supported`. Listing the page is the one change that turns both on.
  */
 import { router } from 'expo-router'
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Platform } from 'react-native'
 
@@ -42,7 +42,6 @@ import { createAssistantConsentStore } from '../store/assistant-consent-store.js
 import { assistantPerson, createAssistantSettingsPort } from '../store/assistant-settings.js'
 import { loadAppleAiNative } from './kit-ai-apple.js'
 import type { AiAbilityChoiceFacts } from './kit-ai-chat-choices.js'
-import { AI_DEVICE_CHOICE } from './kit-ai-chat-pick.js'
 import { assembleAiEngines, type AiShellEngines } from './kit-ai-engines.js'
 import { AI_HUB_SEAM, type KitAiSchema } from './kit-ai-hub.js'
 import { aiHubAccess } from './kit-ai-hub-access.js'
@@ -50,7 +49,7 @@ import { aiHubLink, isAiHubClient, NO_AI_HUB_LINK, type AiHubLinkState } from '.
 import type { AiLogSink } from './kit-ai-log.js'
 import { createAiShell, type AiShell, type AiShellApp } from './kit-ai-shell.js'
 import type { AiAbilityChoices, AiAvailability, AiChatRequirement, AiDone, AiFailure, AiRun, KitAi } from './kit-ai-types.js'
-import { useKitFrameActive } from './kit-frame.js'
+import { KitFrameContext, useKitFrameActive } from './kit-frame.js'
 import { useFrameShown } from './kit-viewer-page.js'
 
 /** The scope the assistant's lines are written under; shipped with debug mode off (`lib/logger.ts`). */
@@ -169,12 +168,12 @@ interface KitAiFrame extends Omit<KitAi<KitAiSchema>, 'revision' | 'openSettings
   setActive(active: boolean): void
 }
 
-function createKitAiFrame(shell: AiShell<KitAiSchema>): KitAiFrame {
+function createKitAiFrame(shell: AiShell<KitAiSchema>, appId: string | null): KitAiFrame {
   let app: AiShellApp<KitAiSchema> | null = null
   let active = true
   return {
     mount() {
-      const mine = shell.attach()
+      const mine = shell.attach(appId)
       mine.setActive(active)
       app = mine
       shell.start()
@@ -201,9 +200,11 @@ function createKitAiFrame(shell: AiShell<KitAiSchema>): KitAiFrame {
 /** The shell's assistant for a plugin app. Apps detect it with `typeof kit.useKitAi === 'function'`. */
 export function useKitAi(): KitAi<KitAiSchema> {
   const shell = kitAiShell()
+  // A frame draws one app for as long as it is mounted.
+  const { appId } = useContext(KitFrameContext)
   const active = useKitFrameActive()
   const shownRef = useFrameShown()
-  const [frame] = useState(() => createKitAiFrame(shell))
+  const [frame] = useState(() => createKitAiFrame(shell, appId))
   useKitAiPerson(shell)
   useEffect(() => frame.mount(), [frame])
   useEffect(() => frame.setActive(active), [frame, active])
@@ -214,14 +215,13 @@ export function useKitAi(): KitAi<KitAiSchema> {
   const { t } = useTranslation()
   const device = useAssistantDeviceWord()
   const deviceLabel = t('v2.assistant.chatChoiceDevice', { device })
-  const hubLabel = t('v2.assistant.rowHub')
   const chatChoices = useCallback(
     (requirement: AiChatRequirement): readonly AiAbilityChoices[] =>
       frame.chatChoices(requirement).map(({ ability, choices }) => ({
         ability,
-        choices: choices.map((choice) => ({ ...choice, label: choice.label ?? (choice.id === AI_DEVICE_CHOICE ? deviceLabel : hubLabel) })),
+        choices: choices.map((choice) => ({ ...choice, label: choice.label ?? deviceLabel })),
       })),
-    [frame, deviceLabel, hubLabel],
+    [frame, deviceLabel],
   )
   return useMemo(
     () => ({

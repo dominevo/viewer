@@ -1,8 +1,9 @@
 /** A chat run: what is sent, what is dropped, what the person sees while it is written (planning#1563). */
 import { describe, expect, it } from 'vitest'
-import type { AiConsentItem } from '../kit-ai-consent.js'
+import type { AiConsentItem } from '../kit-ai-consent-items.js'
 import type { AiChatInput, AiChatProgress, AiChatTurn } from '../kit-ai-types.js'
-import { EYES, LIMITS, PHOTO_DESTINATION, PHOTO_GRANT, TEXT_DESTINATION, TEXT_GRANT, deviceReady, fakeDeviceEngine, fakeHubEngine, flush, hubChat, hubReady, pretend } from './kit-ai-fakes.js'
+import { away, yesTo, yesToPhoto } from './kit-ai-chat-pipe-rig.js'
+import { HOME_ACCEPTED, EYES, LIMITS, PHOTO_DESTINATION, PHOTO_GRANT, TEXT_DESTINATION, TEXT_GRANT, deviceReady, fakeDeviceEngine, fakeHubEngine, flush, hubChat, hubReady, pretend } from './kit-ai-fakes.js'
 import { ALL_AGREED, GUT, rig, type RigOptions } from './kit-ai-run-rig.js'
 
 const person = (text: string, images?: readonly string[]): AiChatTurn => ({ role: 'person', text, ...(images === undefined ? {} : { images }) })
@@ -44,13 +45,13 @@ describe('a chat run', () => {
 
   it('answers and logs where the text really went, narrower or wider than the first choice, and refuses a place that is not one', async () => {
     const photos = { destination: { ...PHOTO_DESTINATION, reach: 'hub-cloud' }, ability: EYES, maxTotalBytes: 1500 } as const
-    const granted = [TEXT_GRANT, { ...PHOTO_GRANT, reach: 'hub-cloud' }] as const
+    const granted = [TEXT_GRANT, yesToPhoto('photo-1', 'model-p')] as const
     const started = () => {
       const r = chatRig({
         hub: fakeHubEngine(hubReady('hub-local', { chat: hubChat({ images: photos }) }), { chat: true, takesImages: true }),
-        settings: { ...ALL_AGREED, consent: { loaded: true, granted } },
+        settings: { ...ALL_AGREED, consent: { loaded: true, granted: [...granted, away()] } },
       })
-      return { r, run: r.runner.chat(chat([person('Was', ['photo-1']), assistant('Haus'), person('Und dann')]).input) }
+      return { r, run: r.runner.chat(chat([person('Was', ['photo-1']), assistant('Haus'), person('Und dann')], { conversation: 'c-1' }).input) }
     }
     const narrower = started()
     expect(narrower.r.hub.runs.chat[0]?.request.reach).toBe('hub-cloud')
@@ -70,8 +71,8 @@ describe('a chat run', () => {
     expect(await nowhere.run.result).toEqual({ status: 'error' })
 
     const wider = chatRig({
-      hub: fakeHubEngine(hubReady('hub-local', { chat: hubChat({ text: { ...TEXT_DESTINATION, reach: 'hub-cloud' } }) }), { chat: true, takesImages: true }),
-      settings: { ...ALL_AGREED, consent: { loaded: true, granted: [PHOTO_GRANT, { ...TEXT_GRANT, reach: 'hub-cloud' }] } },
+      hub: fakeHubEngine(hubReady('hub-local', { chat: hubChat({ text: [{ ...TEXT_DESTINATION, reach: 'hub-cloud' }] }) }), { chat: true, takesImages: true }),
+      settings: { ...ALL_AGREED, consent: { loaded: true, granted: [PHOTO_GRANT, yesTo('model-t')] } },
     })
     const run = wider.runner.chat(chat([person('Was', ['photo-1'])]).input)
     wider.hub.runs.chat[0]?.finish({ status: 'done', value: { text: 'Gut', truncated: false, reach: 'hub-cloud' } })
@@ -122,8 +123,7 @@ describe('photos', () => {
       r.runner.chat(chat([person('Was ist das', ['photo-1'])]).input)
       return r.hub.runs.chat[0]?.request.agreed
     }
-    expect(sent([TEXT_GRANT, PHOTO_GRANT])).toEqual({ text: TEXT_GRANT, images: PHOTO_GRANT })
-    expect(sent([PHOTO_GRANT])).toEqual({ text: null, images: PHOTO_GRANT })
+    expect(sent([TEXT_GRANT, PHOTO_GRANT])).toEqual({ text: HOME_ACCEPTED, images: HOME_ACCEPTED })
     // Only the text was agreed to: the photo is not sent at all.
     expect(sent([TEXT_GRANT, 'hub-cloud'])).toBeUndefined()
     const r = chatRig()

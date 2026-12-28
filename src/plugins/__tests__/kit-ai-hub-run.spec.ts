@@ -11,7 +11,7 @@ import { createAiEngineReader } from '../kit-ai-engine.js'
 import { createAiRunner, type AiRunner } from '../kit-ai-run.js'
 import { createAiEngineSlots } from '../kit-ai-slots.js'
 import type { AiChatInput, AiGenerateInput, AiTranslateInput } from '../kit-ai-types.js'
-import { deviceReady, fakeDeviceEngine, flush, languages, pretend, type FakeDeviceEngine } from './kit-ai-fakes.js'
+import { NO_CHAT_CONSENT, deviceReady, fakeDeviceEngine, flush, languages, pretend, type FakeDeviceEngine } from './kit-ai-fakes.js'
 import { hubAvailable, hubRig, type HubRig } from './kit-ai-hub-fakes.js'
 
 const ASK: AiGenerateInput = { prompt: 'A short question', languages: ['en'] }
@@ -35,6 +35,7 @@ async function scene(settings: AiShellSettings, device: AiDeviceEngineStatus, hu
     // The fake's schema type is its own; no schema is read in this file.
     engines: [pretend(fake.engine), rig.engine],
     settings: () => settings,
+    chatConsent: NO_CHAT_CONSENT,
     validate: () => true,
     now: () => 1_000,
     log: () => undefined,

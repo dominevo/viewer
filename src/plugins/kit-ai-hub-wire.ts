@@ -171,6 +171,7 @@ export function hubTranslateOutcome(answer: unknown, accepted: AiHubReach, limit
  */
 export function hubOutcomeIsNews(outcome: AiEngineOutcome<unknown>): boolean {
   if (outcome.status === 'unavailable') return outcome.reason !== 'hub-session-renewing'
+  if (outcome.status === 'limit-reached') return outcome.reason === 'quotas-resting'
   return outcome.status === 'consent-needed'
 }
 

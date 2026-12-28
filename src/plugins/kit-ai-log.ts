@@ -92,7 +92,8 @@ export function aiRunLogLine(facts: AiRunLogFacts): AiLogLine {
 export function aiFailureDetail(failure: AiFailure): string | null {
   if (failure.status === 'refused') return failure.by
   if (failure.status === 'unavailable') return failure.reason
-  if (failure.status === 'consent-needed') return failure.reach
+  if (failure.status === 'consent-needed') return failure.for === 'home' ? 'home' : failure.reach
+  if (failure.status === 'limit-reached') return failure.reason ?? null
   return null
 }
 
@@ -135,9 +136,9 @@ export interface AiConsentLogFacts {
   /**
    * `covered`: already agreed, nothing was asked. `joined-…`: another sheet was open; this request waited for its
    * answer and was not asked itself. `withdrawn`: whoever asked was gone before the sheet opened or before its
-   * answer was recorded; nothing was granted.
+   * answer was recorded; nothing was granted. `not-keepable`: a photo of a conversation the app did not name; not asked.
    */
-  readonly outcome: 'granted' | 'declined' | 'covered' | 'joined-granted' | 'joined-declined' | 'withdrawn'
+  readonly outcome: 'granted' | 'declined' | 'covered' | 'joined-granted' | 'joined-declined' | 'withdrawn' | 'not-keepable'
   /** Whether the answer reached the device's storage; `null` when nothing was to be written. */
   readonly stored: boolean | null
 }

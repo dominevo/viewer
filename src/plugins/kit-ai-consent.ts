@@ -1,12 +1,11 @@
 /**
  * kit-ai-consent — the person's agreement to where the text of a run goes (planning#1520).
  *
- * - A text that stays on the device asks nothing: the `device` reach is always covered (`consentCovers`, the one
- *   place for that rule), is granted without a sheet and is never stored. The question is about the hub reaches.
- * - Asked once per person and hub reach. Agreeing to a reach covers every narrower one; a wider reach asks again.
- * - A CHAT is asked about apart: per destination, the model the hub would hand it to, and for photos apart from text.
- *   A yes to photos covers the text at that destination, never the reverse; a yes to a reach covers no chat, and a
- *   yes to a chat covers no other text. A destination that has become wider asks again.
+ * - What a person can agree to, and what covers what, is `kit-ai-consent-items.ts`. A text that stays on the device
+ *   asks nothing, is granted without a sheet and is never stored.
+ * - The kit is the one that asks and the one that keeps: an app names its conversation and its photos, and has no way
+ *   to say that something was agreed to. The one thing recorded without a sheet is WHERE a conversation has been
+ *   (`place`): away once its first message went to the hub, and no longer away once this device answered in it.
  * - Stored on the device behind an injected port. The stored value is parsed here: it is never trusted.
  * - Until the stored answer has been read the state is "not loaded", and it says which: still reading, or the read
  *   FAILED. Neither is ever taken for "the person has not agreed": a reach the session does not hold is `unknown`,
@@ -35,7 +34,7 @@
  * `createAiConsent` directly (it is exported for the registry and the specs).
  */
 import type { AiChoice } from './kit-ai-choice.js'
-import type { AiHubReach } from './kit-ai-engine.js'
+import { consentCovers, consentItemsOf, consentKeepable, consentReach, itemHeld, parseAiConsent, withAiConsent, withStoredConsent, type AiConsentItem, type AiConsentNeed } from './kit-ai-consent-items.js'
 import {
   aiConsentLogLine,
   aiConsentReadLogLine,
@@ -47,40 +46,7 @@ import {
   type AiLogSink,
 } from './kit-ai-log.js'
 import { AI_CONSENT_STORE_TIMEOUT_MS, promised, safeAiTimers, settledWithin, type AiTimers } from './kit-ai-timers.js'
-import { field } from './kit-ai-parse.js'
-import type { AiConsentAnswer, AiReach } from './kit-ai-types.js'
-
-/** How far the text travels. A higher number is a wider reach. */
-export const AI_REACH_WIDTH: Readonly<Record<AiReach, number>> = { device: 0, 'hub-local': 1, 'hub-cloud': 2 }
-
-const REACHES: readonly AiReach[] = ['device', 'hub-local', 'hub-cloud']
-
-/** One destination a chat on the hub may go to. */
-export interface AiChatGrant {
-  /** The hub's own name for the model a chat goes to. Opaque: compared, never shown and never logged. */
-  readonly destinationId: string
-  readonly reach: AiHubReach
-  /** Photos may go there too. A yes to text alone never covers a photo. */
-  readonly images: boolean
-}
-
-/** A destination as the hub offers it and as the sheet shows it. */
-export interface AiChatDestination extends AiChatGrant {
-  /** The kind of provider behind it, in the hub's words. For the sheet only: not compared, not stored, not logged. */
-  readonly provider: string | null
-}
-
-/** What a person agreed to: a reach, for a text or a translation; a destination, for a chat on the hub. */
-export type AiConsentItem = AiReach | AiChatGrant
-/** What a person is asked about. */
-export type AiConsentNeed = AiReach | AiChatDestination
-
-const isReach = (item: AiConsentItem): item is AiReach => typeof item === 'string'
-export const consentReach = (item: AiConsentItem): AiReach => (isReach(item) ? item : item.reach)
-export const consentHasPhotos = (item: AiConsentItem): boolean => !isReach(item) && item.images
-export const consentProvider = (need: AiConsentNeed): string | null => (typeof need === 'string' ? null : need.provider)
-/** What a yes to this destination is: the destination without what was only shown. */
-export const grantOf = ({ destinationId, reach, images }: AiChatGrant): AiChatGrant => ({ destinationId, reach, images })
+import type { AiConsentAnswer } from './kit-ai-types.js'
 
 export interface AiConsentNotLoaded {
   readonly loaded: false
@@ -95,48 +61,9 @@ export interface AiConsentLoaded {
 }
 export type AiConsentState = AiConsentNotLoaded | AiConsentLoaded
 
-/**
- * Whether `reach` needs no question. THE one place that says a text staying on the device is never asked about:
- * `device` is covered whatever was granted, so the choice never answers `consent-needed` for it, a request for it
- * is granted without a sheet, and it is never added to the stored list.
- */
-export function consentCovers(granted: readonly AiConsentItem[], need: AiConsentItem): boolean {
-  if (need === 'device') return true
-  return granted.some((held) => {
-    // Agreeing that texts go to the hub says nothing about a chat, and the reverse.
-    if (isReach(held) !== isReach(need)) return false
-    if (AI_REACH_WIDTH[consentReach(held)] < AI_REACH_WIDTH[consentReach(need)]) return false
-    if (isReach(held) || isReach(need)) return true
-    return held.destinationId === need.destinationId && (held.images || !need.images)
-  })
-}
-
-/** The same list when `item` was already covered, so a caller can see that nothing changed. */
-export function withAiConsent(granted: readonly AiConsentItem[], item: AiConsentItem): readonly AiConsentItem[] {
-  return consentCovers(granted, item) ? granted : [...granted, isReach(item) ? item : grantOf(item)]
-}
-
 export interface AiConsentRecord {
-  readonly version: 1
+  readonly version: 2
   readonly granted: readonly AiConsentItem[]
-}
-
-function parseGrant(value: unknown): AiChatGrant | null {
-  const destinationId = field(value, 'destinationId')
-  const reach = field(value, 'reach')
-  const images = field(value, 'images')
-  if (typeof destinationId !== 'string' || destinationId === '' || typeof images !== 'boolean') return null
-  return reach === 'hub-local' || reach === 'hub-cloud' ? { destinationId, reach, images } : null
-}
-
-/** What the store gave back, reduced to what this build knows. Anything else is "nothing agreed". */
-export function parseAiConsent(stored: unknown): readonly AiConsentItem[] {
-  if (typeof stored !== 'object' || stored === null || !('granted' in stored)) return []
-  const granted: unknown = stored.granted
-  if (!Array.isArray(granted)) return []
-  const held: readonly unknown[] = granted
-  const grants = held.flatMap((item) => parseGrant(item) ?? [])
-  return [...REACHES.filter((reach) => held.includes(reach)), ...grants]
 }
 
 /** The storage of one device. `person` is an opaque id of the signed-in person on their hub. */
@@ -161,14 +88,19 @@ export interface AiConsent {
    * no (or throws), no sheet is opened, nothing is granted, and the answer is `declined`.
    */
   request(need: AiConsentNeed, ask: AiConsentAsk, stillWanted?: AiConsentStillWanted): Promise<AiConsentAnswer>
+  /**
+   * Where that conversation is being answered now. `away`: on the hub, and everything said in it so far goes there.
+   * Called by the runner for a run that starts, never for an app.
+   */
+  place(conversation: string, away: boolean): void
 }
 
 const always: AiConsentStillWanted = () => true
 
 /** The words of a log line. The destination is left out: it is the hub's, not a word of the contract. */
-const logged = (need: AiConsentItem): Pick<AiConsentLogFacts, 'reach' | 'chat'> => ({
+const logged = (need: AiConsentNeed): Pick<AiConsentLogFacts, 'reach' | 'chat'> => ({
   reach: consentReach(need),
-  chat: isReach(need) ? null : need.images ? 'photos' : 'text',
+  chat: typeof need === 'string' ? null : need.photos === null ? 'text' : 'photos',
 })
 
 /** What every consent of one shell shares. */
@@ -201,7 +133,7 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
   const say = (facts: AiConsentLogFacts): void => write(aiConsentLogLine(facts))
   const changed = (): void => quietly(deps.onChange)
   const isRead = (): boolean => read === 'ok'
-  const needsSave = (): boolean => granted.some((item) => !consentCovers(saved, item))
+  const needsSave = (): boolean => granted.some((item) => !itemHeld(saved, item))
 
   /**
    * Sends what is held and not stored. One write at a time; the answer does not say whether it landed.
@@ -217,10 +149,10 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
     /** The bound passed before this write answered: nobody is waiting for it, so what it leaves owed is its own. */
     let late = false
     const isLate = (): boolean => late
-    const landed = promised(() => deps.store.write(deps.person, { version: 1, granted: writing })).then(
+    const landed = promised(() => deps.store.write(deps.person, { version: 2, granted: writing })).then(
       () => {
         writeOut = false
-        saved = writing.reduce(withAiConsent, saved)
+        saved = writing
         // What was granted while this write was out is still owed: nothing else would send it before the next tap.
         if (isLate()) void save()
       },
@@ -253,12 +185,14 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
   const applyStored = (stored: unknown): void => {
     const held = parseAiConsent(stored)
     // An answer given while the store could not be read is kept, on top of what the store holds.
-    const merged = held.reduce(withAiConsent, granted)
+    const merged = withStoredConsent(granted, held)
     if (read === 'failed') write(aiConsentReadLogLine('recovered', null))
-    const same = isRead() && merged === granted
+    const again = isRead()
+    const same = again && merged === granted
     read = 'ok'
     granted = merged
-    saved = held.reduce(withAiConsent, saved)
+    // A read that answers after another one did says nothing newer than what was written since.
+    if (!again) saved = held
     if (!same) changed()
     void save()
   }
@@ -285,7 +219,7 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
     return reading
   }
 
-  const withdrawn = (need: AiConsentItem): AiConsentAnswer => {
+  const withdrawn = (need: AiConsentNeed): AiConsentAnswer => {
     say({ ...logged(need), outcome: 'withdrawn', stored: null })
     return 'declined'
   }
@@ -303,10 +237,11 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
     }
     // The sheet was open for as long as the person took: whoever asked may be gone. Nothing is recorded then.
     if (!wanted()) return withdrawn(need)
-    granted = withAiConsent(granted, need)
+    const given = consentItemsOf(need)
+    granted = given.reduce(withAiConsent, granted)
     changed()
     await save()
-    say({ ...logged(need), outcome: 'granted', stored: consentCovers(saved, need) })
+    say({ ...logged(need), outcome: 'granted', stored: given.every((item) => itemHeld(saved, item)) })
     return 'granted'
   }
 
@@ -325,6 +260,10 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
       say({ ...logged(need), outcome: 'covered', stored: null })
       return 'granted'
     }
+    if (!consentKeepable(need)) {
+      say({ ...logged(need), outcome: 'not-keepable', stored: null })
+      return 'declined'
+    }
     if (sheet !== null) {
       await sheet
       const covered = consentCovers(granted, need)
@@ -341,9 +280,20 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
     return open
   }
 
+  const place = (conversation: string, away: boolean): void => {
+    const known = granted.find((item) => typeof item !== 'string' && item.kind === 'conversation' && item.conversation === conversation)
+    const was = typeof known === 'object' && known.kind === 'conversation' ? known.away : null
+    // Not known is the same as not away, once the store was read: until then it may hold the opposite.
+    if (was === away || (was === null && !away && isRead())) return
+    granted = withAiConsent(granted, { kind: 'conversation', conversation, away })
+    changed()
+    void save()
+  }
+
   return {
     state: () => (isRead() ? { loaded: true, granted } : { loaded: false, read: read === 'failed' ? 'failed' : 'pending', granted }),
     load,
+    place,
     request: (need, ask, stillWanted = always) => request(need, ask, stillWanted).catch((): AiConsentAnswer => 'declined'),
   }
 }

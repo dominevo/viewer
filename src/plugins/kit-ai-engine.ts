@@ -17,7 +17,7 @@
  *
  * A one-at-a-time engine's result must settle after a cancel too: the runner keeps the engine taken until it does.
  */
-import type { AiChatDestination, AiChatGrant } from './kit-ai-consent.js'
+import type { AiChatAccepted } from './kit-ai-consent-items.js'
 import { field, isAiReach, isAiUnavailableReason, isImageAbility, parseAiLimits } from './kit-ai-parse.js'
 import type {
   AiAbility,
@@ -28,6 +28,7 @@ import type {
   AiImageAbility,
   AiJsonObject,
   AiLimits,
+  AiOwner,
   AiReach,
   AiTask,
   AiTextResult,
@@ -82,6 +83,24 @@ export type AiDeviceEngineStatus = AiEngineReady<'device'> | AiEnginePreparing |
 export interface AiEngineNotInUse {
   readonly state: 'not-in-use'
 }
+/** One online destination and its mark, as the hub compares them with what the person was shown. */
+export interface AiDestinationMark {
+  /** The hub's own name for where a chat goes. Opaque: compared, never shown and never logged. */
+  readonly destinationId: string
+  /** Its provider may use what is sent to improve its models. Always `false` for a model at home. */
+  readonly usesYourData: boolean
+}
+/** One who may answer a chat on the hub. */
+export interface AiHubCandidate extends AiDestinationMark {
+  readonly reach: AiHubReach
+  /** The kind of provider behind it, in the hub's words. For the person only: not compared, not stored, not logged. */
+  readonly provider: string | null
+  readonly owner: AiOwner
+  /** Its free quota is used up: the hub passes over it. */
+  readonly resting: boolean
+  /** `null`: it is available, or the time is not known. */
+  readonly restingUntil: number | null
+}
 /**
  * What the hub offers for a chat. It is separate from the ready status, which describes a text run: a chat, and a
  * chat with photos, may each go to another model, with its own reach and limits.
@@ -90,8 +109,8 @@ export interface AiHubChat {
   readonly limits: AiLimits
   /** The most turns a request may have. */
   readonly maxTurns: number
-  /** Where a chat without photos goes. */
-  readonly text: AiChatDestination
+  /** Who may answer a chat without photos, in the order the hub tries them. Never empty. */
+  readonly text: readonly AiHubCandidate[]
   /** Where a chat with photos goes, and how many it takes. `null`: the hub cannot look at photos. */
   readonly images: AiHubChatPhotos | null
   /** The models a person may pick one of. Empty: this hub lists none, and only its default answers. */
@@ -104,17 +123,17 @@ export interface AiHubModelName {
   readonly id: string
   readonly label: string
 }
-/** One model of the hub. It has one destination, for texts and for photos. It may look at photos and not chat. */
+/** One model of the hub that chats. It has one destination, for texts and for photos. */
 export interface AiHubChatModel extends AiHubModelName {
   /** One the hub does not name is off. */
   readonly abilities: readonly AiAbility[]
   readonly features: readonly string[]
   readonly limits: AiLimits
-  readonly text: AiChatDestination
+  readonly text: AiHubCandidate
   readonly images: AiHubChatPhotos | null
 }
 export interface AiHubChatPhotos {
-  readonly destination: AiChatDestination
+  readonly destination: AiHubCandidate
   readonly ability: AiImageAbility
   /** The most bytes of all the photos of one request. */
   readonly maxTotalBytes: number
@@ -153,17 +172,10 @@ export interface AiEngineChatTurn {
   /** Kit image ids, opaque here: the engine that takes photos resolves them. Empty on a turn without photos. */
   readonly images: readonly string[]
 }
-/** What the person agreed to for the hub's two destinations of a chat; `null` where they did not, or where none may serve it. */
+/** What the person agreed to for this conversation without photos and with them; `null` where they did not, or where nobody may serve it. */
 export interface AiChatAgreed {
-  readonly text: AiChatGrant | null
-  readonly images: AiChatGrant | null
-}
-/** The hub's models that were picked, by what the request that is SENT carries; `null` where it is the hub's own. */
-export interface AiChatModels {
-  /** For a request without photos. */
-  readonly text: string | null
-  /** For one with a photo in any turn. */
-  readonly images: string | null
+  readonly text: AiChatAccepted | null
+  readonly images: AiChatAccepted | null
 }
 export interface AiEngineChatRequest {
   readonly instructions: string | null
@@ -175,8 +187,8 @@ export interface AiEngineChatRequest {
   readonly reach: AiReach
   /** `null` for an engine on the device: nothing leaves it. */
   readonly agreed: AiChatAgreed | null
-  /** The one that holds is known only here: the photos of a long conversation may have been left out. */
-  readonly models: AiChatModels
+  /** The hub's model the person picked; `null`: nobody. Whether it serves a request with photos is known only to the engine. */
+  readonly model: string | null
   /** For the hub, untouched. */
   readonly ext: AiJsonObject | null
   /** `null`: the app does not want the lines nobody here knows. */
@@ -209,6 +221,20 @@ export interface AiEngineRun<T> {
   cancel(): void
 }
 
+/** The hub stopped before somebody the person has not agreed to. Nothing was answered: it may be asked again after a yes. */
+export interface AiEngineChatConsent {
+  readonly status: 'consent-needed'
+  readonly for: 'text' | 'images'
+  readonly reach: AiHubReach
+  /** The whole list, so that one yes covers it. Never empty. */
+  readonly destinations: readonly AiHubCandidate[]
+}
+export type AiEngineChatOutcome = AiEngineOutcome<AiEngineChatResult> | AiEngineChatConsent
+export interface AiEngineChatRun {
+  readonly result: Promise<AiEngineChatOutcome>
+  cancel(): void
+}
+
 export interface AiModelRuns<TSchema> {
   generate(request: AiEngineTextRequest): AiEngineRun<AiTextResult>
   structured(request: AiEngineStructuredRequest<TSchema>): AiEngineRun<AiValueResult>
@@ -224,7 +250,7 @@ export interface AiTranslatorRuns {
 export interface AiChatRuns {
   /** `false`: this engine never takes photos, whatever its status. `true`: its ready status says how many. */
   readonly takesImages: boolean
-  chat(request: AiEngineChatRequest): AiEngineRun<AiEngineChatResult>
+  chat(request: AiEngineChatRequest): AiEngineChatRun
 }
 
 interface AiEngineRuns<TSchema> {
@@ -284,22 +310,23 @@ function wellFormedCapabilities(capabilities: unknown): boolean {
   )
 }
 
-function wellFormedDestination(destination: unknown, images: boolean): boolean {
+function wellFormedDestination(destination: unknown): boolean {
   const reach = field(destination, 'reach')
   const provider = field(destination, 'provider')
   if (provider !== null && typeof provider !== 'string') return false
-  return typeof field(destination, 'destinationId') === 'string' && isAiReach(reach) && reach !== 'device' && field(destination, 'images') === images
+  return typeof field(destination, 'destinationId') === 'string' && isAiReach(reach) && reach !== 'device' && typeof field(destination, 'usesYourData') === 'boolean' && typeof field(destination, 'resting') === 'boolean'
 }
 
-/** What a chat may be and where it goes: the hub's own default, or one of its models. */
-function wellFormedOffer(offer: unknown): boolean {
+/** What a chat may be and where it goes: the hub's own list, or one of its models. */
+function wellFormedOffer(offer: unknown, destinations: unknown): boolean {
   const images = field(offer, 'images')
   const ability = field(images, 'ability')
   return (
     (parseAiLimits(field(offer, 'limits'))?.maxOutputChars ?? 0) >= 1 &&
-    wellFormedDestination(field(offer, 'text'), false) &&
-    (images === null ||
-      (wellFormedDestination(field(images, 'destination'), true) && ability !== null && isImageAbility(ability) && typeof field(images, 'maxTotalBytes') === 'number'))
+    Array.isArray(destinations) &&
+    destinations.length > 0 &&
+    destinations.every(wellFormedDestination) &&
+    (images === null || (wellFormedDestination(field(images, 'destination')) && ability !== null && isImageAbility(ability) && typeof field(images, 'maxTotalBytes') === 'number'))
   )
 }
 
@@ -307,11 +334,11 @@ function wellFormedHubChat(chat: unknown): boolean {
   if (chat === null) return true
   const models = field(chat, 'models')
   return (
-    wellFormedOffer(chat) &&
+    wellFormedOffer(chat, field(chat, 'text')) &&
     typeof field(chat, 'maxTurns') === 'number' &&
     typeof field(chat, 'takesExt') === 'boolean' &&
     Array.isArray(models) &&
-    models.every((model) => typeof field(model, 'id') === 'string' && typeof field(model, 'label') === 'string' && Array.isArray(field(model, 'abilities')) && Array.isArray(field(model, 'features')) && wellFormedOffer(model))
+    models.every((model) => typeof field(model, 'id') === 'string' && typeof field(model, 'label') === 'string' && Array.isArray(field(model, 'abilities')) && Array.isArray(field(model, 'features')) && wellFormedOffer(model, [field(model, 'text')]))
   )
 }
 

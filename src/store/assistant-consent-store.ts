@@ -3,8 +3,8 @@
  * `AiConsentStore` of `plugins/kit-ai-consent.ts` over a `KvStore`.
  *
  * DEVICE level, one copy per hub AND signed-in person, like the assistant's settings next to it: the key ends with
- * `assistantPerson` (`assistant-settings.ts`). What is stored is the list of reaches the person agreed to, never a
- * text. The value read back is handed over unparsed: the consent model parses it and trusts none of it.
+ * `assistantPerson` (`assistant-settings.ts`). What is stored is what the person agreed to (how far, whom, which
+ * photo by its id) and which conversations were on the hub, never a text. The value read back is handed over unparsed: the consent model parses it and trusts none of it.
  */
 import type { KvStore } from '../connection/server-store.js'
 import type { AiConsentStore } from '../plugins/kit-ai-consent.js'

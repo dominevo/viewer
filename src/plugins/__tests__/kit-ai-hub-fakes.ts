@@ -13,7 +13,7 @@ import { fakeAiLog, type FakeAiLog } from './kit-ai-fakes.js'
 
 export const HUB_LIMITS = { contextTokens: 4096, maxInputChars: 100, maxOutputChars: 50, maxBatch: 3 }
 
-/** What `getAvailability` answers for a hub that has a model. Without `chat` it is an older hub. */
+/** What `getAvailability` answers for a hub that has a model. Without `chat` it serves none. */
 export function hubAvailable(reach: 'hub-local' | 'hub-cloud' = 'hub-local', chat?: unknown): unknown {
   return {
     state: 'available',
@@ -30,8 +30,20 @@ export const HUB_CHAT_OFFER = {
   maxTurns: 40,
   maxTotalChars: 1000,
   maxOutputChars: 500,
-  text: { reach: 'hub-local', destinationId: 'model-t', provider: 'Local' },
-  images: { maxPerRun: 4, maxBytes: 2048, maxTotalBytes: 4096, mimeTypes: ['image/jpeg'], reach: 'hub-cloud', destinationId: 'model-p', provider: 'Online' },
+  text: [{ reach: 'hub-local', destinationId: 'model-t', provider: 'Local', usesYourData: false, owner: 'house', resting: false, restingUntil: null }],
+  images: {
+    maxPerRun: 4,
+    maxBytes: 2048,
+    maxTotalBytes: 4096,
+    mimeTypes: ['image/jpeg'],
+    reach: 'hub-cloud',
+    destinationId: 'model-p',
+    provider: 'Online',
+    usesYourData: false,
+    owner: 'house',
+    resting: false,
+    restingUntil: null,
+  },
   tools: [],
 } as const
 

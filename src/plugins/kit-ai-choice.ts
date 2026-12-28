@@ -20,19 +20,19 @@
  * - `images-not-supported` promises that the chat runs without the photo, so it is said only when an engine that
  *   cannot look at photos would run it. When none would, the reason is the one that holds without the photo too.
  * - The hub says for a chat where it goes, apart from its other runs: a chat has the reach, the limits and the photos
- *   of that offer. A hub that offers none is an older one, and serves no chat.
+ *   of that offer. A hub that offers none serves no chat.
  * - An app may name who answers a chat (`choice`, `kit-ai-chat-pick.ts`). It narrows within what the person set, and
- *   it is the only candidate then: when it cannot answer the reason is its own, and nobody answers in its place.
- *   One run has one model. A chat with a photo follows the pick for `pictures`, and is automatic without one: the
- *   pick for `chat` does not refuse the photo, and its model does not get it.
- * - The reach, the limits and the agreement are always those of the one that serves. A photo that makes a
- *   conversation go elsewhere needs the person's yes to THAT place, whatever they agreed to before.
+ *   it is the only candidate then: when it cannot answer the reason is its own, and nobody answers in its place. This
+ *   device picked means that a photo never leaves it. A model of the hub that cannot look at photos leaves a photo to
+ *   the hub's own for photos.
+ * - The reach, the limits and the agreement are always those of the one that serves (`kit-ai-consent-items.ts`).
  * - Consent is checked last, for the engine that was picked. A missing consent never moves the choice to another
  *   engine.
  */
-import { aiPickFor, hubChatFor, hubTextWithoutPhotos } from './kit-ai-chat-pick.js'
-import { consentCovers, grantOf, type AiChatDestination, type AiChatGrant, type AiConsentItem, type AiConsentNeed, type AiConsentState } from './kit-ai-consent.js'
-import type { AiChatAgreed, AiEngineId, AiEngineLanguage, AiEnginePlace, AiEngineSnapshot, AiHubChat, AiHubEngineStatus, AiHubReady } from './kit-ai-engine.js'
+import { aiPickOf, hubChatFor } from './kit-ai-chat-pick.js'
+import type { AiConsentState } from './kit-ai-consent.js'
+import { consentCovers, firstToAnswer, photosAccepted, textAccepted, type AiChatNeed, type AiConsentItem, type AiConsentNeed } from './kit-ai-consent-items.js'
+import type { AiChatAgreed, AiEngineId, AiEngineLanguage, AiEnginePlace, AiEngineSnapshot, AiHubChat, AiHubReady } from './kit-ai-engine.js'
 import { aiLanguagesVerdict } from './kit-ai-language.js'
 import type {
   AiAvailability,
@@ -160,27 +160,59 @@ function languageVerdict(reach: AiReach, declared: readonly AiEngineLanguage[] |
   return null
 }
 
+/** What a chat asks for, whoever may answer it. */
+interface Conversation {
+  readonly name: string | null
+  /** `null`: it has no photo. Empty: it has, and the app did not say which. */
+  readonly photos: readonly string[] | null
+  readonly earlier: boolean
+  readonly picked: boolean
+}
+
+const NO_CONVERSATION: Conversation = { name: null, photos: null, earlier: false, picked: false }
+
+function conversationOf(requirement: AiRequirement): Conversation {
+  if (requirement.task !== 'chat') return NO_CONVERSATION
+  const turns = Array.isArray(requirement.turns) ? requirement.turns : []
+  const ids = turns.flatMap((turn) => (Array.isArray(turn?.images) ? turn.images : [])).filter((id) => typeof id === 'string')
+  const { conversation } = requirement
+  const name = typeof conversation === 'string' && conversation !== '' ? conversation : null
+  // The last turn of the person is the one to answer; whatever stands before it is an earlier message.
+  const before = turns.length - (turns.at(-1)?.role === 'person' ? 1 : 0)
+  return {
+    name,
+    photos: ids.length > 0 || requirement.images === true ? [...new Set(ids)] : null,
+    earlier: name !== null && before > 0,
+    picked: aiPickOf(requirement.choice) !== undefined,
+  }
+}
+
 /** A chat on the hub, by the hub's own offer. A photo the hub cannot look at is `cannotSee`. */
-function hubChatVerdict(id: AiEngineId, status: AiHubReady, withPhoto: boolean): Verdict {
+function hubChatVerdict(id: AiEngineId, status: AiHubReady, conversation: Conversation): Verdict {
   const offer = status.chat
   if (offer === null) return { kind: 'unavailable', reason: 'not-supported' }
-  const destination = withPhoto && offer.images !== null ? offer.images.destination : offer.text
+  const { name, photos, earlier, picked } = conversation
+  const seeing = photos === null ? null : offer.images
+  const destinations = seeing === null ? offer.text : [seeing.destination]
+  const first = firstToAnswer(destinations)
+  if (first === null) return { kind: 'unavailable', reason: 'not-supported' }
+  const need: AiChatNeed = { kind: 'chat', destinations, photos: seeing === null ? null : photos, conversation: name, earlier, picked, every: false }
   return {
     kind: 'usable',
     chosen: {
       id,
-      reach: destination.reach,
+      reach: first.reach,
       limits: offer.limits,
       capabilities: { structured: status.capabilities.structured, incremental: true, offline: false, images: offer.images?.ability ?? null },
       oneRunAtATime: status.oneRunAtATime,
-      consent: destination,
+      consent: need,
     },
     offer,
   }
 }
 
 /** Everything but the photos of a chat: those are `cannotSee`. */
-function verdictOf(engine: AiEngineSnapshot, requirement: AiRequirement): Verdict {
+function verdictOf(engine: AiEngineSnapshot, requirement: AiRequirement, conversation: Conversation): Verdict {
   const { status } = engine
   // The hub was not asked because the choice sends nothing there; a run that still names it is told so.
   if (status.state === 'not-in-use') return { kind: 'unavailable', reason: 'excluded-by-choice' }
@@ -190,7 +222,7 @@ function verdictOf(engine: AiEngineSnapshot, requirement: AiRequirement): Verdic
   if (status.state === 'unavailable') return { kind: 'unavailable', reason: status.reason }
   const language = languageVerdict(status.reach, status.languages, wantedLanguages(requirement))
   if (language !== null) return language
-  if (requirement.task === 'chat' && status.reach !== 'device') return hubChatVerdict(engine.id, status, requirement.images === true)
+  if (requirement.task === 'chat' && status.reach !== 'device') return hubChatVerdict(engine.id, status, conversation)
   return {
     kind: 'usable',
     chosen: { id: engine.id, reach: status.reach, limits: status.limits, capabilities: status.capabilities, oneRunAtATime: status.oneRunAtATime, consent: status.reach },
@@ -201,14 +233,13 @@ function verdictOf(engine: AiEngineSnapshot, requirement: AiRequirement): Verdic
 const none = (availability: AiAvailability): AiChoice => ({ availability, chosen: null })
 const unavailable = (reason: AiUnavailableReason): AiChoice => none({ state: 'unavailable', reason })
 
-/** `text`: where the conversation goes when it is sent without photos. `null`: nowhere. */
-function chatAgreed(text: AiChatDestination | null, offer: AiHubChat, granted: readonly AiConsentItem[]): AiChatAgreed {
-  const held = (grant: AiChatGrant | null): AiChatGrant | null => (grant !== null && consentCovers(granted, grant) ? grantOf(grant) : null)
-  return { text: held(text), images: held(offer.images?.destination ?? null) }
+/** The photos may be left out to make a conversation fit, so both are looked up. */
+function chatAgreed(offer: AiHubChat, { photos, name }: Conversation, granted: readonly AiConsentItem[]): AiChatAgreed {
+  return { text: textAccepted(granted, offer.text), images: offer.images === null || photos === null ? null : photosAccepted(granted, offer.images.destination, photos, name) }
 }
 
-function withConsent(verdict: Usable, text: AiChatDestination | null, consent: AiConsentState): AiChoice {
-  const chosen: AiChosenEngine = { ...verdict.chosen, chatAgreed: verdict.offer === null ? null : chatAgreed(text, verdict.offer, consent.granted) }
+function withConsent(verdict: Usable, conversation: Conversation, consent: AiConsentState): AiChoice {
+  const chosen: AiChosenEngine = { ...verdict.chosen, chatAgreed: verdict.offer === null ? null : chatAgreed(verdict.offer, conversation, consent.granted) }
   // What the person agreed to in this session holds, whether or not the store was read.
   if (consentCovers(consent.granted, chosen.consent)) {
     return { availability: { state: 'available', reach: chosen.reach, limits: chosen.limits, capabilities: chosen.capabilities }, chosen }
@@ -228,9 +259,6 @@ function reasonsWithoutPhoto(verdicts: readonly Verdict[]): readonly AiUnavailab
   return verdicts.flatMap((verdict) => (verdict.kind === 'unavailable' ? [verdict.reason] : []))
 }
 
-/** What the hub last said; `null` where the shell has no hub. */
-const hubStatusOf = (engines: readonly AiEngineSnapshot[]): AiHubEngineStatus | null => engines.find((engine) => engine.place === 'hub')?.status ?? null
-
 /** The hub's engine as it is for the picked model. `null`: the hub answered, and does not list it. */
 function pickedModel(engine: AiEngineSnapshot, model: string, withPhoto: boolean): AiEngineSnapshot | null {
   if (engine.place !== 'hub' || engine.status.state !== 'ready' || engine.status.chat === null) return engine
@@ -241,9 +269,9 @@ function pickedModel(engine: AiEngineSnapshot, model: string, withPhoto: boolean
 export function chooseAiEngine(facts: AiChoiceFacts): AiChoice {
   if (!facts.enabled) return unavailable('switched-off')
   const { requirement } = facts
-  const withPhoto = requirement.task === 'chat' && requirement.images === true
-  const hub = hubStatusOf(facts.engines)
-  const pick = requirement.task === 'chat' ? aiPickFor(requirement.choice, withPhoto, hub) : undefined
+  const conversation = conversationOf(requirement)
+  const withPhoto = conversation.photos !== null
+  const pick = requirement.task === 'chat' ? aiPickOf(requirement.choice) : undefined
   if (pick === null) return unavailable('model-not-available')
   const places = allowedPlaces(facts.engineChoice, requirement.reach ?? 'any').filter((place) => pick === undefined || place === pick.place)
   if (places.length === 0) return unavailable('excluded-by-choice')
@@ -253,19 +281,15 @@ export function chooseAiEngine(facts: AiChoiceFacts): AiChoice {
   const engines = seen.filter((engine) => engine !== null)
   const candidates = places.flatMap((place) => engines.filter((engine) => engine.place === place && engine.tasks.includes(requirement.task)))
 
-  /** Where the hub would send this conversation without photos: its photos may be left out to make it fit. */
-  const textFor = ({ offer }: Usable): AiChatDestination | null =>
-    withPhoto && hub?.state === 'ready' && hub.chat !== null ? hubTextWithoutPhotos(hub.chat, requirement.choice) : (offer?.text ?? null)
-
   let reasons: readonly AiUnavailableReason[] = []
   /** The first engine, in order, that is being made ready. */
   let preparing: AiReach | null = null
   /** What the engines that cannot look at photos would say to this chat without them. */
   let withoutPhoto: readonly Verdict[] = []
   for (const engine of candidates) {
-    const verdict = verdictOf(engine, requirement)
+    const verdict = verdictOf(engine, requirement, conversation)
     if (withPhoto && cannotSee(engine)) withoutPhoto = [...withoutPhoto, verdict]
-    else if (verdict.kind === 'usable') return withConsent(verdict, textFor(verdict), facts.consent)
+    else if (verdict.kind === 'usable') return withConsent(verdict, conversation, facts.consent)
     else if (verdict.kind === 'unknown') return none({ state: 'unknown' })
     else if (verdict.kind === 'preparing') preparing = preparing ?? verdict.reach
     else reasons = [...reasons, verdict.reason]

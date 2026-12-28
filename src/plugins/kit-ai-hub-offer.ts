@@ -1,16 +1,16 @@
 /**
  * kit-ai-hub-offer — what the hub says about chat in its availability (planning#1563), read field by field. Pure.
  *
- * A hub without the field is an older one and serves no chat. An offer that is not of this shape is taken the same
- * way, and the rest of that hub still works.
+ * Who may answer is a LIST, and that is the only form read: a hub that says nothing of chat, names one destination in
+ * its place, or lists nobody serves no chat, and the rest of that hub still works.
  *
- * The models a person may pick from (planning#1665) are read one by one: one this build cannot read is left out, and
- * a hub that lists none it can read is taken as one that lists none.
+ * The members of the list and the models a person may pick (planning#1665) are read one by one, and one this build
+ * cannot read whole is left out. Nothing is guessed for it: a member the sheet cannot describe is never agreed to, and
+ * the hub stops before it.
  */
-import type { AiChatDestination } from './kit-ai-consent.js'
-import type { AiHubChat, AiHubChatModel, AiHubChatPhotos, AiHubModelName, AiHubReach } from './kit-ai-engine.js'
+import type { AiHubCandidate, AiHubChat, AiHubChatModel, AiHubChatPhotos, AiHubModelName, AiHubReach } from './kit-ai-engine.js'
 import { field, oneOf } from './kit-ai-parse.js'
-import type { AiAbility, AiLimits } from './kit-ai-types.js'
+import type { AiAbility, AiLimits, AiOwner } from './kit-ai-types.js'
 
 /** The one kind of photo that is sent. */
 export const HUB_CHAT_PHOTO_TYPE = 'image/jpeg'
@@ -26,6 +26,7 @@ const LABEL_CHARS = 60
 /** As much as the hub takes of a destination, which it is sent back in the same way. */
 const ID_CHARS = 200
 const MODELS = 50
+const CANDIDATES = 20
 const FEATURES = 32
 const FEATURE = /^[a-z][a-z0-9-]{0,39}$/
 
@@ -38,16 +39,36 @@ function parseLine(value: unknown, chars: number): string | null {
 /** The kind of provider, as a person reads it on the sheet. `null` when there is none to show: the chat works without. */
 const parseProvider = (value: unknown): string | null => parseLine(value, PROVIDER_CHARS)
 
-/** Where the hub would send a chat, with (`images`) or without photos. */
-export function parseDestination(value: unknown, images: boolean): AiChatDestination | null {
+const isOwner = oneOf<AiOwner>({ house: true, mine: true })
+
+type Rest = Pick<AiHubCandidate, 'resting' | 'restingUntil'>
+const AWAKE: Rest = { resting: false, restingUntil: null }
+
+function parseRest(value: unknown): Rest | null {
+  const resting = field(value, 'resting')
+  const until = field(value, 'restingUntil')
+  return typeof resting === 'boolean' ? { resting, restingUntil: atLeastOne(until) ? until : null } : null
+}
+
+function parsePlace(value: unknown, rest: Rest | null): AiHubCandidate | null {
   const reach = field(value, 'reach')
   const destinationId = field(value, 'destinationId')
-  if (!isAiHubReach(reach) || typeof destinationId !== 'string' || destinationId === '') return null
-  return { destinationId, reach, images, provider: parseProvider(field(value, 'provider')) }
+  const usesYourData = field(value, 'usesYourData')
+  const owner = field(value, 'owner')
+  if (rest === null || !isAiHubReach(reach) || typeof destinationId !== 'string' || destinationId === '' || destinationId.length > ID_CHARS) return null
+  if (typeof usesYourData !== 'boolean' || !isOwner(owner)) return null
+  return { destinationId, reach, provider: parseProvider(field(value, 'provider')), usesYourData: reach === 'hub-cloud' && usesYourData, owner, ...rest }
+}
+
+/** One who may answer a chat. `null`: not one a person could be told about in full. */
+export const parseCandidate = (value: unknown): AiHubCandidate | null => parsePlace(value, parseRest(value))
+
+export function parseCandidates(value: unknown): readonly AiHubCandidate[] {
+  return Array.isArray(value) ? value.slice(0, CANDIDATES).flatMap((entry) => parseCandidate(entry) ?? []) : []
 }
 
 /** `null` for a hub that takes no photos, whatever its reason, and for an offer this build cannot use. */
-function parsePhotos(value: unknown, destination: AiChatDestination | null): AiHubChatPhotos | null {
+function parsePhotos(value: unknown, destination: AiHubCandidate | null): AiHubChatPhotos | null {
   const maxPerRun = field(value, 'maxPerRun')
   const maxBytes = field(value, 'maxBytes')
   const maxTotalBytes = field(value, 'maxTotalBytes')
@@ -78,9 +99,11 @@ function parseFeatures(value: unknown): readonly string[] {
 /** `null`: not a model this build can offer. `chat`: what holds for a model that says nothing of its own. */
 function parseModel(value: unknown, chat: AiLimits): AiHubChatModel | null {
   const name = parseHubModelName(value)
-  const text = parseDestination(value, false)
-  if (name === null || text === null) return null
+  // A model has no quota of its own in the offer: when it rests the hub says so to the run.
+  const text = parsePlace(value, AWAKE)
   const abilities = parseAbilities(field(value, 'abilities'))
+  // One that only looks at photos is nobody's to pick: the hub uses it by itself.
+  if (name === null || text === null || !abilities.includes('chat')) return null
   const contextTokens = field(value, 'contextTokens')
   const maxTotalChars = field(value, 'maxTotalChars')
   const maxOutputChars = field(value, 'maxOutputChars')
@@ -95,7 +118,7 @@ function parseModel(value: unknown, chat: AiLimits): AiHubChatModel | null {
       maxBatch: 1,
     },
     text,
-    images: abilities.includes('pictures') ? parsePhotos(field(value, 'images'), { ...text, images: true }) : null,
+    images: abilities.includes('pictures') ? parsePhotos(field(value, 'images'), text) : null,
   }
 }
 
@@ -110,15 +133,15 @@ export function parseHubChat(value: unknown, hub: AiLimits): AiHubChat | null {
   const maxTurns = field(value, 'maxTurns')
   const maxTotalChars = field(value, 'maxTotalChars')
   const maxOutputChars = field(value, 'maxOutputChars')
-  const text = parseDestination(field(value, 'text'), false)
-  if (text === null || !atLeastOne(maxTurns) || !atLeastOne(maxTotalChars) || !atLeastOne(maxOutputChars)) return null
+  const text = parseCandidates(field(value, 'text'))
+  if (text.length === 0 || !atLeastOne(maxTurns) || !atLeastOne(maxTotalChars) || !atLeastOne(maxOutputChars)) return null
   const limits: AiLimits = { contextTokens: hub.contextTokens, maxInputChars: maxTotalChars, maxOutputChars, maxBatch: 1 }
   const images = field(value, 'images')
   return {
     limits,
     maxTurns,
     text,
-    images: parsePhotos(images, parseDestination(images, true)),
+    images: parsePhotos(images, parseCandidate(images)),
     models: parseModels(field(value, 'models'), limits),
     takesExt: field(value, 'ext') === true,
   }

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { AiShellFacts } from '../kit-ai-choice.js'
-import type { AiConsentItem } from '../kit-ai-consent.js'
+import type { AiConsentItem } from '../kit-ai-consent-items.js'
 import type { AiEngineSnapshot, AiHubChat, AiHubChatModel, AiHubEngineStatus } from '../kit-ai-engine.js'
 import { advanceAiRevision, AI_REVISION_START, aiFactsSignature } from '../kit-ai-revision.js'
+import { away, yesTo, yesToPhoto } from './kit-ai-chat-pipe-rig.js'
 import { CAPABILITIES, EYES, LIMITS, PHOTO_DESTINATION, PHOTO_GRANT, TEXT_DESTINATION, TEXT_GRANT, deviceReady, hubChat, hubReady, languages } from './kit-ai-fakes.js'
 
 const DOWNLOADING: AiEngineSnapshot = { id: 'device-model', place: 'device', tasks: ['generate'], status: { state: 'preparing' } }
@@ -17,10 +18,17 @@ const CHATS: readonly AiHubChat[] = [
   hubChat({ images: null }),
   hubChat({ maxTurns: 39 }),
   hubChat({ limits: { ...LIMITS, maxInputChars: 99 } }),
-  hubChat({ text: { ...TEXT_DESTINATION, destinationId: 'model-x' } }),
-  hubChat({ text: { ...TEXT_DESTINATION, reach: 'hub-cloud' } }),
+  hubChat({ text: [{ ...TEXT_DESTINATION, destinationId: 'model-x' }] }),
+  hubChat({ text: [{ ...TEXT_DESTINATION, reach: 'hub-cloud' }] }),
+  hubChat({ text: [{ ...TEXT_DESTINATION, usesYourData: true }] }),
+  hubChat({ text: [{ ...TEXT_DESTINATION, owner: 'mine' }] }),
+  hubChat({ text: [{ ...TEXT_DESTINATION, resting: true }] }),
+  hubChat({ text: [{ ...TEXT_DESTINATION, resting: true, restingUntil: 9 }] }),
+  // One more who may answer, and which of the two comes first.
+  hubChat({ text: [TEXT_DESTINATION, PHOTO_DESTINATION] }),
+  hubChat({ text: [PHOTO_DESTINATION, TEXT_DESTINATION] }),
   // Only what the sheet would show.
-  hubChat({ text: { ...TEXT_DESTINATION, provider: 'Online' } }),
+  hubChat({ text: [{ ...TEXT_DESTINATION, provider: 'Online' }] }),
   hubChat({ images: { destination: { ...PHOTO_DESTINATION, destinationId: 'model-x' }, ability: EYES, maxTotalBytes: 1500 } }),
   hubChat({ images: { destination: PHOTO_DESTINATION, ability: EYES, maxTotalBytes: 1501 } }),
   hubChat({ takesExt: true }),
@@ -59,11 +67,22 @@ describe('revision', () => {
     expect(advanceAiRevision(one, { ...base, consent: { loaded: true, granted: ['hub-local', 'device'] } })).toBe(one)
   })
 
-  it('rises when a chat is agreed to, and again for its photos; the order of the answers is no change', () => {
+  it('rises with every kind of yes and with where a conversation is; the order of the answers is no change', () => {
     const agreed = (granted: readonly AiConsentItem[]): AiShellFacts => ({ ...base, consent: { loaded: true, granted } })
-    const signatures = [[], [TEXT_GRANT], [PHOTO_GRANT], [{ ...TEXT_GRANT, images: true }], [TEXT_GRANT, PHOTO_GRANT]].map((granted) => aiFactsSignature(agreed(granted)))
+    const signatures = [
+      [],
+      [TEXT_GRANT],
+      [PHOTO_GRANT],
+      [yesTo('a')],
+      [yesTo('a', true)],
+      [yesToPhoto('p-1', 'a')],
+      [yesToPhoto('p-2', 'a')],
+      [yesToPhoto('p-1', 'a', 'c-2')],
+      [away()],
+      [{ kind: 'conversation', conversation: 'c-1', away: false } as const],
+    ].map((granted) => aiFactsSignature(agreed(granted)))
     expect(new Set(signatures).size).toBe(signatures.length)
-    expect(aiFactsSignature(agreed([PHOTO_GRANT, 'hub-local', TEXT_GRANT]))).toBe(aiFactsSignature(agreed(['hub-local', TEXT_GRANT, PHOTO_GRANT])))
+    expect(aiFactsSignature(agreed([yesTo('a'), 'hub-local', TEXT_GRANT]))).toBe(aiFactsSignature(agreed(['hub-local', TEXT_GRANT, yesTo('a')])))
   })
 
   it.each<readonly [string, AiShellFacts]>([

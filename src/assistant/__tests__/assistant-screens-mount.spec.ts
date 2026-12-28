@@ -8,12 +8,13 @@ import React from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import i18n from '../../app/i18n.js'
+import type { AiSheetDestination, AiSheetFacts } from '../../plugins/kit-ai-sheet.js'
 import type { AiAvailability, AiConsentAnswer } from '../../plugins/kit-ai-types.js'
 import { AssistantPage, type AssistantPageProps } from '../../screens/settings/AssistantPage.js'
 import { DEFAULT_ASSISTANT_SETTINGS } from '../../store/assistant-settings.js'
 import { setTestPlatform } from '../../testing/platform-control.js'
 import { ThemeProvider } from '../../theme/theme-provider.js'
-import { AssistantConsentSheet, type AssistantConsentSheetProps } from '../AssistantConsentSheet.js'
+import { AssistantConsentSheet } from '../AssistantConsentSheet.js'
 import { AssistantNotice, type AssistantNoticeProps } from '../AssistantNotice.js'
 
 beforeAll(async () => {
@@ -82,8 +83,9 @@ describe('AssistantNotice', () => {
 })
 
 describe('AssistantConsentSheet', () => {
-  const mount = (props: Partial<AssistantConsentSheetProps>, onAnswer: (answer: AiConsentAnswer) => void) =>
-    themed(React.createElement(AssistantConsentSheet, { visible: true, reach: 'hub-local', photos: false, provider: null, engineChoice: 'automatic', onAnswer, testID: 'consent', ...props }))
+  const mount = (facts: Partial<AiSheetFacts>, onAnswer: (answer: AiConsentAnswer) => void) =>
+    themed(React.createElement(AssistantConsentSheet, { visible: true, facts: { reach: 'hub-local', photos: 0, destinations: [], earlier: false, fellBack: true, ...facts }, onAnswer, testID: 'consent' }))
+  const online = (provider: string, over: Partial<AiSheetDestination> = {}): AiSheetDestination => ({ provider, reach: 'hub-cloud', usesYourData: false, isNew: false, ...over })
 
   it('only Continue agrees', () => {
     const onAnswer = vi.fn()
@@ -120,26 +122,40 @@ describe('AssistantConsentSheet', () => {
     expect(view.getByText('Il testo non viene salvato nei registri.')).toBeTruthy()
   })
   it('leaves the opening sentence out when the person picked the hub', () => {
-    const view = mount({ engineChoice: 'hub' }, vi.fn())
+    const view = mount({ fellBack: false }, vi.fn())
     expect(view.getByText('Il testo viene mandato al tuo hub, che risponde con un suo modello.')).toBeTruthy()
     expect(view.queryByText(/non può farlo da solo/)).toBeNull()
   })
-  it('says that photos are sent when they are, in the title, the text and the line about the logs', () => {
-    const view = mount({ photos: true, reach: 'hub-cloud', engineChoice: 'hub' }, vi.fn())
-    expect(view.getByText('Mandare il testo e le foto a un servizio online?')).toBeTruthy()
-    expect(view.getByText('Il testo e le foto vengono mandati al tuo hub e da lì a un servizio online.')).toBeTruthy()
-    expect(view.getByText('Il tuo hub non salva il testo né le foto nei registri.')).toBeTruthy()
-  })
-  it('says the online-service version', () => {
+  it('says the online-service version of a text that is no chat', () => {
     const view = mount({ reach: 'hub-cloud' }, vi.fn())
     expect(view.getByText(/Il testo viene mandato al tuo hub e da lì a un servizio online\./)).toBeTruthy()
-    expect(view.queryByText(/Fornitore/)).toBeNull()
   })
-  it('names the kind of provider on a line of its own, and leaves the approved texts as they are', () => {
-    const view = mount({ reach: 'hub-cloud', engineChoice: 'hub', provider: 'Online & co' }, vi.fn())
-    expect(view.getByText('Fornitore: Online & co')).toBeTruthy()
-    expect(view.getByText('Mandare il testo a un servizio online?')).toBeTruthy()
-    expect(view.getByText('Il tuo hub non salva il testo nei registri.')).toBeTruthy()
+  it('names the one online service that answers, and says what it may do with the text only when it may', () => {
+    const plain = mount({ reach: 'hub-cloud', fellBack: false, destinations: [online('Online & co')] }, vi.fn())
+    expect(plain.getByText('I messaggi vanno a Online & co, che risponde.')).toBeTruthy()
+    expect(plain.queryByText(/migliorare i suoi modelli/)).toBeNull()
+    cleanup()
+    const marked = mount({ reach: 'hub-cloud', destinations: [online('Online & co', { usesYourData: true })] }, vi.fn())
+    expect(marked.getByText('Può usare quello che mandi per migliorare i suoi modelli.')).toBeTruthy()
+  })
+  it('lists everybody who may answer, the hub’s own model too, with the mark and the news on their own rows', () => {
+    const home: AiSheetDestination = { provider: 'Engine', reach: 'hub-local', usesYourData: false, isNew: false }
+    const view = mount({ reach: 'hub-cloud', fellBack: false, destinations: [home, online('One'), online('Two', { usesYourData: true, isNew: true })] }, vi.fn())
+    expect(view.getByText('È cambiato chi può rispondere. Risponde uno di questi:')).toBeTruthy()
+    for (const name of ['Il tuo hub', 'One', 'Two']) expect(view.getByText(name)).toBeTruthy()
+    expect(view.getAllByText('Può usare quello che mandi per migliorare i suoi modelli.')).toHaveLength(1)
+    expect(view.getAllByText('Nuovo')).toHaveLength(1)
+  })
+  it('asks for the photo by its name and says that it asks for every one', () => {
+    const view = mount({ reach: 'hub-cloud', photos: 1, fellBack: false, destinations: [online('One')] }, vi.fn())
+    expect(view.getByText('Mandare la foto online?')).toBeTruthy()
+    expect(view.getByText('Questa foto e i messaggi di questa chat vanno a One, che risponde.')).toBeTruthy()
+    expect(view.getByText('Te lo chiediamo per ogni foto.')).toBeTruthy()
+  })
+  it('says that the earlier messages go too', () => {
+    const view = mount({ reach: 'hub-cloud', earlier: true, fellBack: false, destinations: [online('One')] }, vi.fn())
+    expect(view.getByText('Mandare questa chat online?')).toBeTruthy()
+    expect(view.getByText('Vanno anche i messaggi precedenti di questa chat.')).toBeTruthy()
   })
 })
 

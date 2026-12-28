@@ -4,7 +4,7 @@ import { createAiEngineReader, type AiEngine, type AiEngineChatRequest, type AiE
 import { createAiRunner } from '../kit-ai-run.js'
 import { createAiEngineSlots } from '../kit-ai-slots.js'
 import { fakeAiTimers } from './kit-ai-fake-timers.js'
-import { fakeAiLog } from './kit-ai-fakes.js'
+import { NO_CHAT_CONSENT, fakeAiLog } from './kit-ai-fakes.js'
 import { fakeAppleNative, flush, MODEL_AVAILABLE, TRANSLATOR_AVAILABLE, type FakeAppleNative } from './kit-ai-apple-native-fake.js'
 
 interface Schema {
@@ -120,7 +120,7 @@ describe('a chat on the Apple model', () => {
     maxOutputChars: 5,
     reach: 'device',
     agreed: null,
-    models: { text: null, images: null },
+    model: null,
     ext: null,
     onLine: null,
     onText: () => undefined,
@@ -570,6 +570,7 @@ describe('the Apple model behind the real runner', () => {
     const runner = createAiRunner<Schema>({
       engines,
       settings: () => ({ enabled: true, engineChoice: 'automatic', consent: { loaded: true, granted: ['device'] } }),
+      chatConsent: NO_CHAT_CONSENT,
       validate: (_schema, value) => typeof value === 'object' && value !== null,
       now: () => 1000,
       log: fakeAiLog().sink,

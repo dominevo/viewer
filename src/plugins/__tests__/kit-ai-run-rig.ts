@@ -13,6 +13,7 @@ import {
   fakeHubEngine,
   hubReady,
   languages,
+  NO_CHAT_CONSENT,
   PHOTO_GRANT,
   TEXT_GRANT,
   type FakeAiLog,
@@ -63,6 +64,7 @@ export function rig(options: RigOptions = {}): Rig {
   const runner = createAiRunner<FakeSchema>({
     engines,
     settings: () => settings,
+    chatConsent: NO_CHAT_CONSENT,
     validate: (schema, value) => schema.accepts === 'object' && typeof value === 'object' && value !== null,
     now: () => now,
     log: options.sink ?? log.sink,

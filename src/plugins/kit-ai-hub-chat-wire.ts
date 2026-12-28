@@ -10,9 +10,9 @@
  *   for the app that may know it (planning#1665). A line that is not JSON
  *   is not one of the hub's, and the run is an `error`.
  */
-import type { AiChatDestination, AiChatGrant } from './kit-ai-consent.js'
-import type { AiEngineChatTurn, AiHubModelName, AiHubReach } from './kit-ai-engine.js'
-import { HUB_CHAT_PHOTO_TYPE, isAiHubReach, parseDestination, parseHubModelName } from './kit-ai-hub-offer.js'
+import type { AiChatAccepted } from './kit-ai-consent-items.js'
+import type { AiEngineChatConsent, AiEngineChatTurn, AiHubModelName, AiHubReach } from './kit-ai-engine.js'
+import { HUB_CHAT_PHOTO_TYPE, isAiHubReach, parseCandidates, parseHubModelName } from './kit-ai-hub-offer.js'
 import { hubFailure, isHubRunReason } from './kit-ai-hub-wire.js'
 import { parseAiJsonObject } from './kit-ai-json.js'
 import { field } from './kit-ai-parse.js'
@@ -36,8 +36,8 @@ export interface HubChatAsk {
   readonly turns: readonly AiEngineChatTurn[]
   readonly languages: readonly string[]
   readonly maxOutputChars: number
-  /** Where the person agreed this chat may go. */
-  readonly agreed: AiChatGrant
+  /** Where the person agreed this chat may go: for its photos when it has any, for its texts when it has none. */
+  readonly agreed: AiChatAccepted
   readonly photos: readonly HubChatPhoto[]
   /** A model the hub listed. `null`: the hub's own default, and no word of it in the request. */
   readonly model: string | null
@@ -75,7 +75,8 @@ function requestOf(ask: HubChatAsk): Readonly<Record<string, unknown>> {
     languages: [...ask.languages],
     ...(ask.maxOutputChars >= 1 ? { maxOutputChars: ask.maxOutputChars } : {}),
     acceptedReach: ask.agreed.reach,
-    ...(ask.agreed.reach === 'hub-cloud' ? { acceptedDestinationId: ask.agreed.destinationId } : {}),
+    accepted: ask.photos.length === 0 ? ask.agreed.marks : [],
+    acceptedImages: ask.photos.length === 0 ? [] : ask.agreed.marks,
     // Only to a hub that offered them: any other refuses a request with a field it does not know.
     ...(ask.model === null ? {} : { model: ask.model }),
     ...(ask.ext === null ? {} : { ext: ask.ext }),
@@ -152,9 +153,8 @@ export interface HubChatDone {
 }
 export interface HubChatFailed {
   readonly kind: 'failed'
-  readonly failure: AiFailure
-  /** Where the hub would send this chat now, when that is what the person has not agreed to. */
-  readonly destination: Omit<AiChatDestination, 'images'> | null
+  /** The shell can ask about a consent that is missing for the chat itself; one about home data is a plain failure. */
+  readonly failure: AiFailure | AiEngineChatConsent
 }
 /** The model is at work on this answer: it counts as a piece of it, with no text. Which phase it is, is not used. */
 export interface HubChatPhase {
@@ -173,15 +173,25 @@ export type HubChatLine = HubChatText | HubChatDone | HubChatFailed | HubChatPha
 
 const PHASE: HubChatPhase = { kind: 'phase' }
 const ALIVE: HubChatAlive = { kind: 'alive' }
-const BROKEN: HubChatFailed = { kind: 'failed', failure: { status: 'error' }, destination: null }
+const BROKEN: HubChatFailed = { kind: 'failed', failure: { status: 'error' } }
+
+/** The hub stopped before somebody who was not agreed to. Only the form with the whole list is understood. */
+function parseChatConsent(value: unknown): AiFailure | AiEngineChatConsent {
+  const what = field(value, 'for')
+  const destinations = parseCandidates(field(value, 'destinations'))
+  if (destinations.length === 0) return BROKEN.failure
+  const reach: AiHubReach = destinations.some((one) => one.reach === 'hub-cloud') ? 'hub-cloud' : 'hub-local'
+  if (what === 'home') return { status: 'consent-needed', reach, for: what }
+  return what === 'text' || what === 'images' ? { status: 'consent-needed', for: what, reach, destinations } : BROKEN.failure
+}
 
 /** The failure of an `error` line, or of the body of a refused request. */
 export function parseHubChatFailure(value: unknown, limits: AiLimits): HubChatFailed {
   const word = field(value, 'failure')
-  if (word === 'images-not-supported' || isHubRunReason(word)) return { kind: 'failed', failure: { status: 'unavailable', reason: word }, destination: null }
-  const failure = hubFailure({ status: word, by: field(value, 'by'), reason: field(value, 'reason'), limits: field(value, 'limits'), retryAfterMs: field(value, 'retryAfterMs'), reach: field(value, 'reach') }, limits)
-  const now = failure.status === 'consent-needed' ? parseDestination(value, false) : null
-  return { kind: 'failed', failure, destination: now === null ? null : { destinationId: now.destinationId, reach: now.reach, provider: now.provider } }
+  if (word === 'images-not-supported' || isHubRunReason(word)) return { kind: 'failed', failure: { status: 'unavailable', reason: word } }
+  if (word === 'consent-needed') return { kind: 'failed', failure: parseChatConsent(value) }
+  const said = { status: word, by: field(value, 'by'), reason: field(value, 'reason'), limits: field(value, 'limits'), retryAfterMs: field(value, 'retryAfterMs'), retryAt: field(value, 'retryAt') }
+  return { kind: 'failed', failure: hubFailure(said, limits) }
 }
 
 function parsed(text: string): unknown {

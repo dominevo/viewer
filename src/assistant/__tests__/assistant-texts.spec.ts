@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest'
 import en from '../../../locales/en.json'
 import it_ from '../../../locales/it.json'
 import type { AiAvailability, AiUnavailableReason } from '../../plugins/kit-ai-types.js'
-import { assistantConsentText } from '../assistant-consent-model.js'
+import type { AiSheetDestination, AiSheetFacts } from '../../plugins/kit-ai-sheet.js'
+import { assistantConsentText, type AssistantConsentText } from '../assistant-consent-model.js'
 import { ASSISTANT_NOTICE_ACTION_KEYS, assistantNoticeText, type AssistantNoticeCause } from '../assistant-notice-model.js'
 import { ASSISTANT_STATUS_ROWS, assistantHubHintKey, assistantStateKey } from '../assistant-status-model.js'
 import { ASSISTANT_DEVICE_NOUN_KEYS, LANGUAGE_SUBJECT_KEYS, assistantDeviceNoun, languageLine, languageSubjectForm } from '../assistant-wording.js'
@@ -205,34 +206,53 @@ describe('the state word of a row', () => {
 })
 
 describe('the consent sheet', () => {
+  const one: AiSheetDestination = { provider: 'One', reach: 'hub-cloud', usesYourData: false, isNew: false }
+  const home: AiSheetDestination = { ...one, provider: 'Engine', reach: 'hub-local' }
+  const sheet = (over: Partial<AiSheetFacts> = {}) => assistantConsentText({ reach: 'hub-local', photos: 0, destinations: [], earlier: false, fellBack: true, ...over })
+  const keysOf = ({ titleKey, bodyKey, noteKeys }: AssistantConsentText): readonly string[] => [titleKey, bodyKey, ...noteKeys]
+  const EVERY: readonly Partial<AiSheetFacts>[] = (['hub-local', 'hub-cloud'] as const).flatMap((reach) =>
+    [[], [reach === 'hub-cloud' ? one : home], [home, one], [home, { ...one, usesYourData: true, isNew: true }]].flatMap((destinations) =>
+      [0, 1, 2].flatMap((photos) => [false, true].map((earlier) => ({ reach, destinations, photos, earlier }))),
+    ),
+  )
+
   it('has a hub version and an online-service version', () => {
-    const hub = assistantConsentText('hub-local', 'automatic', false)
-    const cloud = assistantConsentText('hub-cloud', 'automatic', false)
+    const hub = sheet()
     expect(text('it', hub.titleKey)).toBe('Mandare il testo al tuo hub?')
     expect(`${filled('it', hub.leadKey ?? '', 'phone')} ${text('it', hub.bodyKey)}`).toBe(
       'Questo telefono non può farlo da solo. Il testo viene mandato al tuo hub, che risponde con un suo modello.',
     )
-    expect(text('it', hub.logKey)).toBe('Il testo non viene salvato nei registri.')
+    expect(hub.noteKeys.map((key) => text('it', key))).toEqual(['Il testo non viene salvato nei registri.'])
+    const cloud = sheet({ reach: 'hub-cloud' })
     expect(text('it', cloud.bodyKey)).toBe('Il testo viene mandato al tuo hub e da lì a un servizio online.')
     expect(cloud.titleKey).not.toBe(hub.titleKey)
-    for (const lang of ['en', 'it'] as const) for (const key of [cloud.titleKey, cloud.bodyKey, cloud.logKey, hub.titleKey, hub.bodyKey, hub.logKey]) text(lang, key)
   })
-  it('leaves "this phone cannot do it on its own" out when the person picked the hub themselves', () => {
-    for (const photos of [false, true]) {
-      expect(assistantConsentText('hub-local', 'hub', photos).leadKey).toBeNull()
-      expect(assistantConsentText('hub-cloud', 'hub', photos).leadKey).toBeNull()
-      expect(assistantConsentText('hub-local', 'automatic', photos).leadKey).not.toBeNull()
-      expect(assistantConsentText('hub-cloud', 'automatic', photos).leadKey).not.toBeNull()
+  it('has every sentence in both languages, whatever is asked', () => {
+    for (const facts of EVERY) for (const lang of ['en', 'it'] as const) for (const key of keysOf(sheet(facts))) text(lang, key)
+  })
+  it('leaves "this phone cannot do it on its own" out when nothing fell back to the hub', () => {
+    for (const facts of EVERY) {
+      expect(sheet({ ...facts, fellBack: false }).leadKey).toBeNull()
+      expect(sheet(facts).leadKey).not.toBeNull()
     }
   })
-  it('names the photos in every sentence when they are sent, and in none when they are not', () => {
+  it('names the photos in the title, the body and the line about the logs when they are sent, and nowhere when they are not', () => {
     const word = { en: /photo/i, it: /foto/i } as const
-    for (const reach of ['hub-local', 'hub-cloud'] as const) {
-      for (const photos of [false, true]) {
-        const { titleKey, bodyKey, logKey } = assistantConsentText(reach, 'automatic', photos)
-        for (const lang of ['en', 'it'] as const) for (const key of [titleKey, bodyKey, logKey]) expect(word[lang].test(text(lang, key))).toBe(photos)
-      }
+    for (const facts of EVERY) {
+      const { titleKey, bodyKey, noteKeys } = sheet(facts)
+      for (const lang of ['en', 'it'] as const) for (const key of [titleKey, bodyKey, noteKeys.at(-1) ?? '']) expect(word[lang].test(text(lang, key))).toBe((facts.photos ?? 0) > 0)
     }
-    expect(assistantConsentText('hub-cloud', 'hub', true)).not.toEqual(assistantConsentText('hub-local', 'hub', true))
+  })
+  it('says online whenever anything may leave the house, and never when nothing does', () => {
+    for (const facts of EVERY) expect(/online/.test(text('it', sheet(facts).titleKey))).toBe(facts.reach === 'hub-cloud')
+  })
+  it('never leaves the name out of a sentence that has one', () => {
+    for (const facts of EVERY.filter(({ destinations = [], photos = 0 }) => destinations.length > 0 || photos === 0)) {
+      const { bodyKey, named } = sheet(facts)
+      for (const lang of ['en', 'it'] as const) if (text(lang, bodyKey).includes('{{provider}}') && facts.destinations?.length === 1) expect(named).not.toBeNull()
+    }
+    // The hub did not say what it is called.
+    const { named } = sheet({ reach: 'hub-cloud', destinations: [{ ...one, provider: null }] })
+    expect(text('it', named?.nameKey ?? '')).toBe('un servizio online')
   })
 })

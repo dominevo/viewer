@@ -3,7 +3,8 @@
  * shell's overlays. It also marks the life of the shell for the AI owner (`plugins/kit-ai-shell.ts`).
  *
  * - The owner holds at most one request; this host draws it. An app never mounts a sheet of its own.
- * - The sheet is opened only by an app's `requestConsent`, which the contract allows only from a tap.
+ * - The sheet is opened by an app's `requestConsent`, which the contract allows only from a tap, and by a chat the hub
+ *   stopped before somebody the person has not agreed to.
  * - Every closing that is not the Continue button is `declined`: the backdrop, the back gesture, Not now.
  * - The last request stays mounted, hidden, so the sheet animates out; the owner does not present the next one
  *   until that dismissal had its time (`MODAL_DISMISS_SETTLE_MS`).
@@ -38,10 +39,7 @@ export function AssistantConsentHost(): React.JSX.Element | null {
   return (
     <AssistantConsentSheet
       visible={request !== null}
-      reach={drawn.reach}
-      photos={drawn.photos}
-      provider={drawn.provider}
-      engineChoice={drawn.engineChoice}
+      facts={drawn}
       onAnswer={(answer) => shell.answerSheet(drawn.id, answer)}
       testID="assistant-consent"
     />

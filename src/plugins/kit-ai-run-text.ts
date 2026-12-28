@@ -4,6 +4,7 @@
  * `kit-ai-chat.ts` only.
  */
 import type { AiChosenEngine } from './kit-ai-choice.js'
+import type { AiConsentNeed } from './kit-ai-consent-items.js'
 import type { AiEngine, AiEngineRun } from './kit-ai-engine.js'
 import type { AiChatLogFacts } from './kit-ai-log.js'
 import { isGenerateInput, parseAiText, parseOutputAsk } from './kit-ai-parse.js'
@@ -27,11 +28,24 @@ export const AI_ERROR: AiFailure = { status: 'error' }
 export const reject = (failure: AiFailure): Rejected => ({ ok: false, failure })
 
 /** What a run answers when the availability is not `available`. */
-export function refusalOf(availability: AiAvailability): AiFailure {
-  if (availability.state === 'consent-needed') return { status: 'consent-needed', reach: availability.reach }
+export function refusalOf(availability: AiAvailability, need: AiConsentNeed | null): AiFailure {
+  if (availability.state === 'consent-needed') {
+    const what = need === null || typeof need === 'string' ? {} : { for: need.photos === null ? ('text' as const) : ('images' as const) }
+    return { status: 'consent-needed', reach: availability.reach, ...what }
+  }
   if (availability.state === 'unavailable') return { status: 'unavailable', reason: availability.reason }
   // Still preparing, or not known: the contract has no status for a run in that state. The app reads `availability`.
   return AI_ERROR
+}
+
+/** What a run tells the runner's bounds. It counts only for a plan with a `ceilingMs`. */
+export interface AiRunPace {
+  /** A piece of the answer came: the wait for the next one starts again. */
+  heard(): void
+  /** The person is being asked, for as long as they take: no bound runs meanwhile. */
+  hold(): void
+  /** They answered: every bound starts again. */
+  go(): void
 }
 
 /** One verb's run, as the runner drives it. */
@@ -45,11 +59,8 @@ export interface RunPlan<TSchema, T> {
    * wait for the next piece. Absent: `AI_RUN_TIMEOUT_MS` bounds the whole run.
    */
   readonly ceilingMs?: number
-  /**
-   * Starts the engine. `null`: this engine has no such run. `isOpen` is false once the run has settled. `heard` says
-   * that a piece of the answer came; it counts only for a plan with a `ceilingMs`.
-   */
-  readonly launch: (engine: AiEngine<TSchema>, chosen: AiChosenEngine, isOpen: () => boolean, heard: () => void) => AiEngineRun<unknown> | null
+  /** Starts the engine. `null`: this engine has no such run. `isOpen` is false once the run has settled. */
+  readonly launch: (engine: AiEngine<TSchema>, chosen: AiChosenEngine, isOpen: () => boolean, pace: AiRunPace) => AiEngineRun<unknown> | null
   /** Reads what the engine answered as its value. Runs while the run is still open, before it settles. */
   readonly check: (value: unknown, chosen: AiChosenEngine) => Checked<T>
   /** A chat's counts for the log, as they stand when the line is written. */

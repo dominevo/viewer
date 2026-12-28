@@ -393,6 +393,7 @@ export type {
   AiGenerateInput,
   AiImageAbility,
   AiJsonObject,
+  AiOwner,
   AiJsonValue,
   AiLimits,
   AiReach,

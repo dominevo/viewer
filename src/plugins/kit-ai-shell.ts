@@ -26,8 +26,9 @@
  *   A failed read is never the defaults; the next thing an app does reads again.
  *
  * CONSENT. A text that stays on the device asks nothing; that rule lives in ONE place, `consentCovers` of
- * `kit-ai-consent.ts`, and nothing here repeats it. Only the hub reaches open the sheet, and it says when photos
- * go too and which kind of provider a chat goes to. One request at a time: `sheet()` is what the single host draws, and every way of
+ * `kit-ai-consent-items.ts`, and nothing here repeats it. Only the hub reaches open the sheet, and what it says is
+ * `kit-ai-sheet.ts`. It opens from `requestConsent`, and in the middle of a chat when the hub stops before somebody new.
+ * A conversation is kept under the app that named it: two apps with the same name for one never share a yes. One request at a time: `sheet()` is what the single host draws, and every way of
  * closing it other than the agree button is `declined`. Where modals are native, a sheet is not presented while
  * the previous one of this host is still being dismissed (`MODAL_DISMISS_SETTLE_MS`).
  *
@@ -36,15 +37,19 @@
 import { MODAL_DISMISS_SETTLE_MS, remainingDismissMs } from '../activity/present-after-dismiss.js'
 import type { AiAbilityChoiceFacts } from './kit-ai-chat-choices.js'
 import { aiPlacesInUse, type AiShellSettings } from './kit-ai-choice.js'
-import { createAiConsentRegistry, requestAiConsent, consentHasPhotos, consentProvider, consentReach, type AiConsentAsk, type AiConsentStore } from './kit-ai-consent.js'
-import { createAiEngineReader, type AiEngineSnapshot, type AiHubReach } from './kit-ai-engine.js'
+import type { AiChatConsentPort } from './kit-ai-chat.js'
+import { createAiConsentRegistry, requestAiConsent, type AiConsentAsk, type AiConsentStore } from './kit-ai-consent.js'
+import type { AiConsentItem } from './kit-ai-consent-items.js'
+import { createAiEngineReader, type AiEngineSnapshot } from './kit-ai-engine.js'
 import type { AiShellEngines } from './kit-ai-engines.js'
 import { aiLogWriter, quietly, type AiLogData, type AiLogSink } from './kit-ai-log.js'
+import { field } from './kit-ai-parse.js'
 import { aiFactsSignature } from './kit-ai-revision.js'
 import { createAiRunner, type AiRunner, type AiSchemaValidator } from './kit-ai-run.js'
+import { aiSheetOf, type AiSheetFacts } from './kit-ai-sheet.js'
 import { createAiEngineSlots } from './kit-ai-slots.js'
 import { AI_CONSENT_STORE_TIMEOUT_MS, promised, safeAiTimers, settledWithin, type AiTimerClear, type AiTimers } from './kit-ai-timers.js'
-import type { AiAvailability, AiChatRequirement, AiConsentAnswer, AiDone, AiEngineChoice, AiFailure, AiRun, KitAi } from './kit-ai-types.js'
+import type { AiAvailability, AiChatInput, AiChatRequirement, AiConsentAnswer, AiDone, AiFailure, AiRequirement, AiRun, KitAi } from './kit-ai-types.js'
 
 /** What the person set on the Assistant page: the two fields `assistant-settings.ts` stores. */
 export type AiShellChoice = Pick<AiShellSettings, 'enabled' | 'engineChoice'>
@@ -56,14 +61,8 @@ export interface AiShellSettingsPort {
 }
 
 /** The consent sheet the host draws now. */
-export interface AiSheetRequest {
+export interface AiSheetRequest extends AiSheetFacts {
   readonly id: number
-  readonly reach: AiHubReach
-  /** The text goes with photos, and the sheet must say so. */
-  readonly photos: boolean
-  /** The kind of provider a chat would go to: two online destinations must not look the same. `null`: not known. */
-  readonly provider: string | null
-  readonly engineChoice: AiEngineChoice
 }
 
 export interface AiShellDeps<TSchema> {
@@ -94,7 +93,8 @@ export interface AiShell<TSchema> {
   stop(): void
   /** `null`: nobody is signed in, or it is not known yet who. */
   setPerson(person: string | null): void
-  attach(): AiShellApp<TSchema>
+  /** `appId`: whose conversations these are. */
+  attach(appId: string | null): AiShellApp<TSchema>
   revision(): number
   /** Told after the revision rose. */
   subscribe(listener: () => void): () => void
@@ -145,6 +145,18 @@ const noop = (): void => undefined
 const UNKNOWN: AiAvailability = { state: 'unknown' }
 const UNREAD: StoredChoice = { state: 'pending', value: null }
 const ended = <T>(status: 'cancelled' | 'error'): AiRun<T> => ({ result: Promise.resolve<AiDone<T> | AiFailure>({ status }), cancel: noop })
+
+/** The longest name an app may give a conversation. */
+const CONVERSATION_CHARS = 200
+
+/** The conversation under the app that named it. A name that is not one is empty: the runner refuses it. */
+function own<T extends AiChatInput | AiChatRequirement>(appId: string | null, asked: T): T {
+  const name = field(asked, 'conversation')
+  if (name === undefined) return asked
+  const usable = typeof name === 'string' && name !== '' && name.length <= CONVERSATION_CHARS
+  return { ...asked, conversation: usable ? JSON.stringify([appId, name]) : '' }
+}
+const ownRequirement = (appId: string | null, requirement: AiRequirement): AiRequirement => (field(requirement, 'task') === 'chat' && requirement.task === 'chat' ? own(appId, requirement) : requirement)
 
 export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSchema> {
   const timers = safeAiTimers(deps.timers)
@@ -212,6 +224,8 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
   }
 
   const consents = createAiConsentRegistry({ store: deps.consentStore, onChange: refresh, log: deps.log, timers })
+
+  const grantedNow = (): readonly AiConsentItem[] => (person === null ? [] : consents.of(person).state().granted)
 
   const tellSheet = (): void => {
     for (const listener of sheetListeners) quietly(listener)
@@ -308,19 +322,19 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
   /**
    * Opens the sheet. Whether the request is still wanted (same person, app still shown) is NOT judged here: the
    * consent model checks that right before it asks and again before it records, with the check `requestConsent`
-   * gives it. The `device` reach never arrives here (`consentCovers`); the type cannot say so, so it is refused.
+   * gives it. The `device` reach never arrives here; the type cannot say so, so it is refused.
    */
   const ask =
     (owner: AppEntry): AiConsentAsk =>
     (need) =>
       new Promise<AiConsentAnswer>((resolve) => {
         const engineChoice = stored.value?.engineChoice
-        const reach = consentReach(need)
-        if (reach === 'device' || !hostPresent || pending !== null || engineChoice === undefined) return resolve('declined')
+        const facts = engineChoice === undefined ? null : aiSheetOf(need, grantedNow(), engineChoice)
+        if (facts === null || !hostPresent || pending !== null) return resolve('declined')
         const show = (): void => {
           if (pending?.resolve !== resolve) return
           sheetIds += 1
-          pending = { owner, resolve, clear: noop, request: { id: sheetIds, reach, photos: consentHasPhotos(need), provider: consentProvider(need), engineChoice } }
+          pending = { owner, resolve, clear: noop, request: { id: sheetIds, ...facts } }
           tellSheet()
         }
         // iOS drops a sheet presented while another is still being dismissed: wait out the rest of ours.
@@ -330,7 +344,7 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
         pending = { owner, resolve, clear: timers.set(show, Math.min(wait, MODAL_DISMISS_SETTLE_MS)), request: null }
       })
 
-  const attach = (): AiShellApp<TSchema> => {
+  const attach = (appId: string | null): AiShellApp<TSchema> => {
     let attached = true
     let active = true
     let built: BuiltRunner<TSchema> | null = null
@@ -340,7 +354,7 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
     const runner = (): AiRunner<TSchema> | null => {
       if (loaded === null) return null
       if (built === null || built.generation !== loaded.generation) {
-        const fresh = createAiRunner<TSchema>({ engines: loaded.made.engines, settings, validate: deps.validate, now: deps.now, log: deps.log, timers, slots, reader })
+        const fresh = createAiRunner<TSchema>({ engines: loaded.made.engines, settings, chatConsent, validate: deps.validate, now: deps.now, log: deps.log, timers, slots, reader })
         built = { generation: loaded.generation, runner: fresh }
       }
       return built.runner
@@ -348,7 +362,21 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
     const usable = (): boolean => attached && active
     const quiet = (): void => {
       entry.cancel()
+      closeOwnSheet()
+    }
+    const closeOwnSheet = (): void => {
       if (pending?.owner === entry) closeSheet('declined')
+    }
+    const chatConsent: AiChatConsentPort = {
+      async ask(need, wanted) {
+        const asker = person
+        return asker === null ? 'declined' : consents.of(asker).request(need, ask(entry), () => person === asker && usable() && wanted())
+      },
+      withdraw: closeOwnSheet,
+      granted: grantedNow,
+      place(conversation, away) {
+        if (person !== null) consents.of(person).place(conversation, away)
+      },
     }
     const run = <T>(launch: (from: AiRunner<TSchema>) => AiRun<T>): AiRun<T> => {
       if (!usable()) return ended('cancelled')
@@ -365,14 +393,14 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
     return {
       availability(requirement) {
         try {
-          return runner()?.availability(requirement) ?? UNKNOWN
+          return runner()?.availability(ownRequirement(appId, requirement)) ?? UNKNOWN
         } catch {
           return UNKNOWN
         }
       },
       chatChoices(requirement) {
         try {
-          return runner()?.chatChoices(requirement) ?? []
+          return runner()?.chatChoices(own(appId, requirement)) ?? []
         } catch {
           return []
         }
@@ -385,7 +413,7 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
           const asker = person
           const from = runner()
           if (asker === null || from === null) return 'declined'
-          return await requestAiConsent(() => from.choice(requirement), consents.of(asker), ask(entry), () => person === asker && usable())
+          return await requestAiConsent(() => from.choice(ownRequirement(appId, requirement)), consents.of(asker), ask(entry), () => person === asker && usable())
         } catch {
           return 'declined'
         }
@@ -394,7 +422,7 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
       structured: (input) => run((from) => from.structured(input)),
       stream: (input) => run((from) => from.stream(input)),
       translate: (input) => run((from) => from.translate(input)),
-      chat: (input) => run((from) => from.chat(input)),
+      chat: (input) => run((from) => from.chat(own(appId, input))),
       setActive(next) {
         if (!attached || next === active) return
         active = next

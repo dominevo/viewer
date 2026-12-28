@@ -23,9 +23,7 @@
  *   and is tried again by itself after `AI_HUB_STATUS_RETRY_MS`. After `AI_HUB_STATUS_ATTEMPTS` failures in a row
  *   it is `unavailable: hub-unreachable` and the engine stops trying until it is asked again: nobody waits for
  *   ever on a hub that does not answer, and nothing polls one.
- * A run never changes the status by itself: only a read does (the engine rule of `kit-ai-engine.ts`). The one
- * exception is a chat the hub refuses, unrun, naming where it would go now (`consent-needed`): that destination
- * replaces the one that was read, at once, because the person's next tap must ask about it and not the old one.
+ * A run never changes the status by itself: only a read does (the engine rule of `kit-ai-engine.ts`).
  *
  * RUNS. Each carries an id made here and the reach the person accepted; the hub refuses, unrun, when its reach is
  * wider. `stream` is `generate`: the hub answers a text in one piece and the runner hands that piece to the listener.
@@ -43,7 +41,7 @@
  *
  * A CHAT (planning#1563) is another road: a plain HTTP request whose answer is streamed (`kit-ai-hub-chat.ts`).
  * Closing the request is what stops it on the hub, so a chat has no `cancel` call and leaves no id behind. A hub
- * whose availability says nothing of chat is an older one: `not-supported`, with no call. One whose availability was
+ * whose availability says nothing of chat serves none: `not-supported`, with no call. One whose availability was
  * not read yet is not: that chat ends as every run asked for while the status is `unknown`. Its time has two bounds
  * of the runner, one for each wait and one for all of it.
  * A chat the hub refused because the sign-in ran out (`hub-session-renewing`) has the app renew it (`renewSession`),
@@ -60,8 +58,7 @@ import { AiSchema } from '@dominevo/types/client'
 import type { AiSchema as AiSchemaShape } from '@dominevo/types'
 
 import { hubChatFor } from './kit-ai-chat-pick.js'
-import type { AiChatDestination } from './kit-ai-consent.js'
-import type { AiEngineChatRequest, AiEngineChatResult, AiEngineOutcome, AiEngineRun, AiEngineTextRequest, AiHubEngine, AiHubEngineStatus, AiHubReach } from './kit-ai-engine.js'
+import type { AiEngineChatOutcome, AiEngineChatRequest, AiEngineChatRun, AiEngineOutcome, AiEngineRun, AiEngineTextRequest, AiHubEngine, AiHubEngineStatus, AiHubReach } from './kit-ai-engine.js'
 import type { AiHubCalls } from './kit-ai-hub-calls.js'
 import { runHubChat, type AiChatPhotoSource } from './kit-ai-hub-chat.js'
 import { sameAiHubLink, type AiHubClient, type AiHubLink, type AiHubLinkState } from './kit-ai-hub-link.js'
@@ -290,32 +287,14 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
   const limits = (): AiLimits => (reading.status.state === 'ready' ? reading.status.limits : NO_LIMITS)
 
   /** The hub's reach, policy or permission is not what was read: ask again, whatever the age of the reading. */
-  const readAgainAfter = (outcome: AiEngineOutcome<unknown>): void => {
+  const readAgainAfter = (outcome: AiEngineOutcome<unknown> | AiEngineChatOutcome): void => {
     // Nothing is read for a hub that is no longer in use.
     if (!wanted || !hubOutcomeIsNews(outcome)) return
     reading = { status: reading.status, at: null }
     read()
   }
 
-  /** The hub named where a chat with this model goes now: the next question to the person is about that. */
-  const move = (to: AiChatDestination, model: string | null): void => {
-    const now = reading.status
-    if (now.state !== 'ready' || now.chat === null) return
-    const { chat } = now
-    if (model !== null) {
-      // A picked model has one destination, with photos and without.
-      const models = chat.models.map((other) =>
-        other.id === model ? { ...other, text: { ...to, images: false }, images: other.images === null ? null : { ...other.images, destination: { ...to, images: true } } } : other,
-      )
-      reading = { ...reading, status: { ...now, chat: { ...chat, models } } }
-      return tell()
-    }
-    const images = to.images && chat.images !== null ? { ...chat.images, destination: to } : chat.images
-    reading = { ...reading, status: { ...now, chat: { ...chat, images, text: to.images ? chat.text : to } } }
-    tell()
-  }
-
-  const startChat = (request: AiEngineChatRequest): AiEngineRun<AiEngineChatResult> => {
+  const startChat = (request: AiEngineChatRequest): AiEngineChatRun => {
     const state = link()
     if (stopLink === null || !wanted || !reachable(state)) return settled({ status: 'unavailable', reason: 'hub-unreachable' })
     const known = status()
@@ -326,9 +305,7 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
     // Gone since it was chosen: the hub's default never answers in its place.
     // By what is sent now, not by what the app asked with: the photos may have been left out to make it fit.
     const withPhoto = request.turns.some((turn) => turn.images.length > 0)
-    const { models, ...rest } = request
-    const model = withPhoto ? models.images : models.text
-    const offer = hubChatFor(known.chat, model, withPhoto)
+    const offer = hubChatFor(known.chat, request.model, withPhoto)
     if (offer === null) return settled({ status: 'unavailable', reason: 'model-not-available' })
     let requestId: string
     try {
@@ -337,14 +314,13 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
       return settled(ERROR)
     }
     const { client } = state
-    const chat = runHubChat({ send: (body, signal) => deps.calls.chat(client, body, signal), photos: deps.photos, timers }, requestId, { ...rest, model }, offer)
+    const chat = runHubChat({ send: (body, signal) => deps.calls.chat(client, body, signal), photos: deps.photos, timers }, requestId, request, offer)
     live = [...live, chat.cancel]
-    const result = chat.result.then(({ outcome, moved }) => {
+    const result = chat.result.then((outcome) => {
       live = live.filter((other) => other !== chat.cancel)
       // What was read for another hub or person since is not this run's to change.
       if (seen !== null && sameAiHubLink(seen, state)) {
         if (outcome.status === 'unavailable' && outcome.reason === 'hub-session-renewing') quietly(deps.renewSession)
-        if (moved !== null) move(moved, model)
         readAgainAfter(outcome)
       }
       return outcome

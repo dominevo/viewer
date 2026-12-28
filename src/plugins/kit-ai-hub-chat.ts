@@ -3,9 +3,9 @@
  * and the timers are given; nothing is logged, and nothing here remembers a run once it has ended.
  *
  * - WHERE IT GOES. The turns that are really sent decide: with a photo it is the destination for photos, without one
- *   the destination for text. The person's agreement for THAT destination travels with the request, and the hub
- *   refuses, unrun, when it would go elsewhere (`consent-needed`). The offer given here is already that of the model
- *   that serves these turns, and an answer of another model than the picked one is not handed over.
+ *   the list for texts. What the person agreed to for THAT travels with the request, and the hub stops, unrun, before
+ *   anybody else (`consent-needed`, with its whole list). The offer given here is already that of the model that serves
+ *   these turns, and an answer of another model than the one the request names is not handed over.
  * - What the hub would refuse by its bounds is answered here with no call. `too-long` lets the chat verb ask again
  *   without the oldest exchange (`kit-ai-chat.ts`). It is also the answer when leaving out the photos has left a text
  *   the person did not agree to send: asking again could never end that, and nothing is sent.
@@ -19,8 +19,9 @@
  *   do. The run ends as `hub-session-renewing`; who has it renewed is `kit-ai-hub-engine.ts`.
  * - `cancel()` settles the run at once and closes the request; closing it is what stops the model on the hub.
  */
-import type { AiChatDestination, AiChatGrant } from './kit-ai-consent.js'
-import type { AiEngineChatRequest, AiEngineChatResult, AiEngineOutcome, AiHubChat } from './kit-ai-engine.js'
+import type { AiChatAccepted } from './kit-ai-consent-items.js'
+import type { AiHubServing } from './kit-ai-chat-pick.js'
+import type { AiEngineChatOutcome, AiEngineChatRequest, AiEngineChatRun } from './kit-ai-engine.js'
 import {
   hubChatBody,
   hubChatFailureOfStatus,
@@ -63,29 +64,12 @@ export interface HubChatDeps {
   readonly timers: AiTimers
 }
 
-export interface HubChatEnd {
-  readonly outcome: AiEngineOutcome<AiEngineChatResult>
-  /** Where the hub says this chat would go now, when that is not what the person agreed to. */
-  readonly moved: AiChatDestination | null
-}
-
-export interface HubChatRun {
-  readonly result: Promise<HubChatEnd>
-  cancel(): void
-}
-
-/** One chat for one model. */
-export interface HubChatRequest extends Omit<AiEngineChatRequest, 'models'> {
-  /** The hub's model that was picked for what these turns carry. `null`: the hub's own. */
-  readonly model: string | null
-}
-
 const ERROR: AiFailure = { status: 'error' }
 const BROKEN_CONNECTION: AiFailure = { status: 'unavailable', reason: 'hub-unreachable' }
 const noop = (): void => undefined
 
 /** The agreement this request travels under, or what it is answered without being sent. */
-function agreementFor(request: HubChatRequest, offer: AiHubChat): AiChatGrant | AiFailure {
+function agreementFor(request: AiEngineChatRequest, offer: AiHubServing): AiChatAccepted | AiFailure {
   const { instructions, turns, languages, agreed } = request
   if (!languages.every(isHubLanguageTag)) return { status: 'unavailable', reason: 'language-not-supported' }
   if (agreed === null) return ERROR
@@ -100,7 +84,7 @@ function agreementFor(request: HubChatRequest, offer: AiHubChat): AiChatGrant | 
   return photos > offer.images.ability.maxPerRun ? tooLong : (agreed.images ?? tooLong)
 }
 
-async function readPhotos(request: HubChatRequest, offer: AiHubChat, source: AiChatPhotoSource | null): Promise<readonly HubChatPhoto[] | AiFailure> {
+async function readPhotos(request: AiEngineChatRequest, offer: AiHubServing, source: AiChatPhotoSource | null): Promise<readonly HubChatPhoto[] | AiFailure> {
   const wanted = request.turns.flatMap((turn, place) => turn.images.map((id) => ({ turn: place, id })))
   if (wanted.length === 0) return []
   if (source === null || offer.images === null) return ERROR
@@ -115,19 +99,19 @@ async function readPhotos(request: HubChatRequest, offer: AiHubChat, source: AiC
 
 const isFailure = (value: object): value is AiFailure => 'status' in value
 
-export function runHubChat(deps: HubChatDeps, requestId: string, request: HubChatRequest, offer: AiHubChat): HubChatRun {
+export function runHubChat(deps: HubChatDeps, requestId: string, request: AiEngineChatRequest, offer: AiHubServing): AiEngineChatRun {
   const closing = new AbortController()
   let open = true
   let clearSilence: AiTimerClear = noop
-  let resolve: (end: HubChatEnd) => void = noop
-  const result = new Promise<HubChatEnd>((done) => {
+  let resolve: (outcome: AiEngineChatOutcome) => void = noop
+  const result = new Promise<AiEngineChatOutcome>((done) => {
     resolve = done
   })
-  const end = (outcome: AiEngineOutcome<AiEngineChatResult>, moved: AiChatDestination | null = null): void => {
+  const end = (outcome: AiEngineChatOutcome): void => {
     if (!open) return
     open = false
     clearSilence()
-    resolve({ outcome, moved })
+    resolve(outcome)
     // However it ended, nothing more is read: the request is closed and the hub has nobody left to work for.
     quietly(() => closing.abort())
   }
@@ -150,16 +134,11 @@ export function runHubChat(deps: HubChatDeps, requestId: string, request: HubCha
     return text + (lines.rest() ?? '')
   }
 
-  const fail = (value: unknown, agreed: AiChatGrant): void => {
-    const { failure, destination } = parseHubChatFailure(value, offer.limits)
-    end(failure, destination === null ? null : { ...destination, images: agreed.images })
-  }
-
   /** A hub that did not say it reads one is not sent it: it would refuse the whole request. */
   const ext = offer.takesExt ? request.ext : null
   let soFar = ''
   /** `false`: this line was the last one that counts. */
-  const take = (line: string, agreed: AiChatGrant): void => {
+  const take = (line: string, agreed: AiChatAccepted): void => {
     const said = parseHubChatLine(line, offer.limits)
     switch (said.kind) {
       case 'alive':
@@ -176,13 +155,13 @@ export function runHubChat(deps: HubChatDeps, requestId: string, request: HubCha
       case 'done':
         // A text that went further than the person accepted is not handed over as if nothing had happened.
         // Neither is an answer of another model than the picked one.
-        return end(hubReachCovered(agreed.reach, said.reach) && (request.model === null || said.model === null || said.model.id === request.model) ? { status: 'done', value: { text: soFar, truncated: said.truncated, reach: said.reach, ...(ext === null ? {} : { extSent: true }), ...(said.model === null ? {} : { model: said.model }) } } : ERROR)
+        return end(hubReachCovered(agreed.reach, said.reach) && (offer.model === null || said.model === null || said.model.id === offer.model) ? { status: 'done', value: { text: soFar, truncated: said.truncated, reach: said.reach, ...(ext === null ? {} : { extSent: true }), ...(said.model === null ? {} : { model: said.model }) } } : ERROR)
       case 'failed':
-        return end(said.failure, said.destination === null ? null : { ...said.destination, images: agreed.images })
+        return end(said.failure)
     }
   }
 
-  const follow = async (reply: HubChatReply, agreed: AiChatGrant): Promise<void> => {
+  const follow = async (reply: HubChatReply, agreed: AiChatAccepted): Promise<void> => {
     const lines = hubLineReader()
     for (let piece = await reply.read(); open && piece !== null; piece = await reply.read()) {
       heard()
@@ -206,7 +185,7 @@ export function runHubChat(deps: HubChatDeps, requestId: string, request: HubCha
     if (!isOpen()) return
     const { instructions, turns, languages } = request
     const maxOutputChars = Number.isFinite(request.maxOutputChars) ? Math.floor(Math.min(request.maxOutputChars, offer.limits.maxOutputChars)) : 0
-    const body = hubChatBody({ requestId, instructions, turns, languages, maxOutputChars, agreed, photos, model: request.model, ext })
+    const body = hubChatBody({ requestId, instructions, turns, languages, maxOutputChars, agreed, photos, model: offer.model, ext })
     // From here every rejection is the transport's: the hub's own answers are all values.
     try {
       const reply = await promised(() => deps.send(body, closing.signal))
@@ -216,7 +195,7 @@ export function runHubChat(deps: HubChatDeps, requestId: string, request: HubCha
       if (reply.status === 401) return end(hubChatFailureOfStatus(reply.status, offer.limits))
       const said = hubChatJson(await refusal(reply).catch(() => ''))
       if (field(said, 'failure') === undefined) end(hubChatFailureOfStatus(reply.status, offer.limits))
-      else fail(said, agreed)
+      else end(parseHubChatFailure(said, offer.limits).failure)
     } catch {
       end(BROKEN_CONNECTION)
     }

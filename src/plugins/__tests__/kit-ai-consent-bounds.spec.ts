@@ -81,8 +81,8 @@ describe('a store that does not answer', () => {
     r.storage.release()
     await flush()
     expect(r.storage.writes).toEqual([
-      { person: PERSON, record: { version: 1, granted: ['hub-local'] } },
-      { person: PERSON, record: { version: 1, granted: ['hub-local', 'hub-cloud'] } },
+      { person: PERSON, record: { version: 2, granted: ['hub-local'] } },
+      { person: PERSON, record: { version: 2, granted: ['hub-local', 'hub-cloud'] } },
     ])
     await r.consent.load()
     await flush()
@@ -134,7 +134,7 @@ describe('a store that does not answer', () => {
     r.storage.failWrites(false)
     await r.consent.load()
     await flush()
-    expect(r.storage.writes).toEqual([{ person: PERSON, record: { version: 1, granted: ['hub-local'] } }])
+    expect(r.storage.writes).toEqual([{ person: PERSON, record: { version: 2, granted: ['hub-local'] } }])
   })
 
   it('a write that fails late is tried once more, and one that then fails in time is not tried again', async () => {
@@ -173,8 +173,8 @@ describe('a grant made while a write is on its way', () => {
     r.storage.release()
     expect(await tap).toBe('granted')
     expect(r.storage.writes).toEqual([
-      { person: PERSON, record: { version: 1, granted: ['hub-local'] } },
-      { person: PERSON, record: { version: 1, granted: ['hub-local', 'hub-cloud'] } },
+      { person: PERSON, record: { version: 2, granted: ['hub-local'] } },
+      { person: PERSON, record: { version: 2, granted: ['hub-local', 'hub-cloud'] } },
     ])
     expect(r.lines()).toContain('ai-consent reach=hub-cloud outcome=granted stored=true')
     expect(r.time.pending()).toBe(0)
@@ -243,7 +243,7 @@ describe('a grant that did not reach the store', () => {
     expect(r.lines()).toEqual(['ai-consent-save outcome=failed cause=error', 'ai-consent reach=hub-local outcome=granted stored=false'])
     r.storage.failWrites(false)
     expect(await r.consent.request('hub-cloud', yes)).toBe('granted')
-    expect(r.storage.writes).toEqual([{ person: PERSON, record: { version: 1, granted: ['hub-local', 'hub-cloud'] } }])
+    expect(r.storage.writes).toEqual([{ person: PERSON, record: { version: 2, granted: ['hub-local', 'hub-cloud'] } }])
     expect(r.lines()).toContain('ai-consent reach=hub-cloud outcome=granted stored=true')
   })
 
@@ -257,7 +257,7 @@ describe('a grant that did not reach the store', () => {
     r.storage.failWrites(false)
     await r.consent.load()
     await flush()
-    expect(r.storage.writes).toEqual([{ person: PERSON, record: { version: 1, granted: ['hub-local'] } }])
+    expect(r.storage.writes).toEqual([{ person: PERSON, record: { version: 2, granted: ['hub-local'] } }])
     await r.consent.load()
     await flush()
     expect(r.storage.writeCalls()).toBe(2)

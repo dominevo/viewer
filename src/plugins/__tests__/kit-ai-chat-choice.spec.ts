@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { chooseAiEngine, type AiChoiceFacts } from '../kit-ai-choice.js'
 import { createAiEngineReader, type AiDeviceEngineStatus, type AiEngineSnapshot, type AiHubEngineStatus } from '../kit-ai-engine.js'
 import type { AiRequirement } from '../kit-ai-types.js'
-import type { AiConsentItem } from '../kit-ai-consent.js'
+import type { AiConsentItem } from '../kit-ai-consent-items.js'
 import { CAPABILITIES, EYES, PHOTO_GRANT, TEXT_GRANT, deviceReady, fakeDeviceEngine, fakeHubEngine, hubChat, hubReady, languages } from './kit-ai-fakes.js'
 
 const SEEING = { ...CAPABILITIES, images: EYES }

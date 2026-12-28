@@ -7,9 +7,10 @@
  * does not rise when the facts were rebuilt and say the same thing: the comparison is on a signature of their
  * content, never on object identity or on the order engines and reaches are listed in.
  */
-import { consentHasPhotos, consentReach, AI_REACH_WIDTH, type AiChatDestination, type AiChatGrant, type AiConsentItem, type AiConsentState } from './kit-ai-consent.js'
+import type { AiConsentState } from './kit-ai-consent.js'
+import type { AiConsentItem } from './kit-ai-consent-items.js'
 import type { AiShellFacts } from './kit-ai-choice.js'
-import type { AiEngineSnapshot, AiHubChat, AiHubChatPhotos } from './kit-ai-engine.js'
+import type { AiEngineSnapshot, AiHubCandidate, AiHubChat, AiHubChatPhotos } from './kit-ai-engine.js'
 import type { AiLimits } from './kit-ai-types.js'
 
 export interface AiRevision {
@@ -22,8 +23,7 @@ export const AI_REVISION_START: AiRevision = { revision: 0, signature: '' }
 
 type Part = string | number | boolean | null | readonly Part[]
 
-const grantParts = (grant: AiChatGrant): Part => [grant.destinationId, grant.reach, grant.images]
-const destinationParts = (destination: AiChatDestination): Part => [grantParts(destination), destination.provider]
+const destinationParts = (one: AiHubCandidate): Part => [one.destinationId, one.reach, one.provider, one.usesYourData, one.owner, one.resting, one.restingUntil]
 
 const limitParts = (limits: AiLimits): Part => [limits.contextTokens, limits.maxInputChars, limits.maxOutputChars, limits.maxBatch]
 const photoParts = (images: AiHubChatPhotos | null): Part =>
@@ -34,7 +34,8 @@ function chatParts(chat: AiHubChat | null): Part {
   const { limits, images } = chat
   return [
     [limitParts(limits), chat.maxTurns],
-    destinationParts(chat.text),
+    // In the hub's order: the first that is available answers.
+    chat.text.map(destinationParts),
     photoParts(images),
     chat.takesExt,
     // In the hub's order: it is the order of the list a person sees.
@@ -57,9 +58,22 @@ function statusParts(status: AiEngineSnapshot['status']): Part {
   ]
 }
 
+function itemParts(item: AiConsentItem): Part {
+  if (typeof item === 'string') return item
+  switch (item.kind) {
+    case 'home':
+      return [item.kind, item.images]
+    case 'online':
+      return [item.kind, item.destinationId, item.usesYourData]
+    case 'photo':
+      return [item.kind, item.conversation, item.photo, item.destinationId, item.usesYourData]
+    case 'conversation':
+      return [item.kind, item.conversation, item.away]
+  }
+}
+
 function consentParts(consent: AiConsentState): Part {
-  const key = (item: AiConsentItem): string => `${typeof item === 'string' ? 0 : 1}${AI_REACH_WIDTH[consentReach(item)]}${typeof item === 'string' ? '' : `${consentHasPhotos(item)}${item.destinationId}`}`
-  const granted = [...consent.granted].sort((a, b) => key(a).localeCompare(key(b))).map((item): Part => (typeof item === 'string' ? item : grantParts(item)))
+  const granted = consent.granted.map((item) => JSON.stringify(itemParts(item))).sort()
   return consent.loaded ? granted : [consent.read, granted]
 }
 

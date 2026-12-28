@@ -162,8 +162,8 @@ async function appleRig(native: FakeAppleNative | null, os = 'ios'): Promise<Rig
 describe('one owner for the whole shell', () => {
   it('loads the engines once for two apps, and not before someone asks', async () => {
     const made = rig()
-    const first = made.shell.attach()
-    const second = made.shell.attach()
+    const first = made.shell.attach('app-a')
+    const second = made.shell.attach('app-a')
     expect(made.loads()).toBe(0)
     // Reading the availability is a render: it loads nothing.
     expect(first.availability(WANT)).toEqual({ state: 'unknown' })
@@ -179,8 +179,8 @@ describe('one owner for the whole shell', () => {
     native.answer('modelStatus', MODEL_AVAILABLE)
     native.answer('translatorStatus', TRANSLATOR_AVAILABLE)
     const made = await appleRig(native)
-    const first = made.shell.attach()
-    const second = made.shell.attach()
+    const first = made.shell.attach('app-a')
+    const second = made.shell.attach('app-a')
     made.shell.start()
     expect(first.availability(WANT).state).toBe('available')
     expect(second.availability({ task: 'translate', from: 'it', to: 'de' }).state).toBe('available')
@@ -190,8 +190,8 @@ describe('one owner for the whole shell', () => {
 
   it('answers the second app busy while the first holds the one model of the device', async () => {
     const made = await ready()
-    const first = made.shell.attach().generate(ASK)
-    const second = made.shell.attach().generate(ASK)
+    const first = made.shell.attach('app-a').generate(ASK)
+    const second = made.shell.attach('app-a').generate(ASK)
     expect(await second.result).toEqual({ status: 'busy' })
     made.device.runs.generate[0]?.finish(DONE)
     expect(await first.result).toMatchObject({ status: 'done', reach: 'device', text: 'Im Flur' })
@@ -201,7 +201,7 @@ describe('one owner for the whole shell', () => {
   it('hands a chat to the engine’s chat and to no other verb', async () => {
     const device = fakeDeviceEngine('device-model', deviceReady(), { chat: true })
     const made = await ready({ load: () => ({ engines: [device.engine], subscribe: () => () => undefined, use: () => undefined, dispose: () => undefined }) })
-    const run = made.shell.attach().chat({ turns: [{ role: 'person', text: 'Wo ist das Paket' }], languages: ['de'], onProgress: () => undefined })
+    const run = made.shell.attach('app-a').chat({ turns: [{ role: 'person', text: 'Wo ist das Paket' }], languages: ['de'], onProgress: () => undefined })
     expect(device.runs.chat).toHaveLength(1)
     expect(device.runs.total()).toBe(1)
     device.runs.chat[0]?.finish(DONE)
@@ -210,7 +210,7 @@ describe('one owner for the whole shell', () => {
 
   it('stops everything on teardown and loads again for the next shell host', async () => {
     const made = await ready()
-    const run = made.shell.attach().generate(ASK)
+    const run = made.shell.attach('app-a').generate(ASK)
     made.shell.stop()
     expect(await run.result).toEqual({ status: 'cancelled' })
     expect(made.disposed()).toBe(1)
@@ -222,7 +222,7 @@ describe('one owner for the whole shell', () => {
 describe('the lifetime of an app', () => {
   it('cancels its runs when it is hidden or in the background, and starts none while it is', async () => {
     const made = await ready()
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
     const run = app.generate(ASK)
     app.setActive(false)
     expect(await run.result).toEqual({ status: 'cancelled' })
@@ -238,8 +238,8 @@ describe('the lifetime of an app', () => {
     made.shell.setPerson(ALICE)
     made.shell.start()
     await flush()
-    const gone = made.shell.attach()
-    const stays = made.shell.attach()
+    const gone = made.shell.attach('app-a')
+    const stays = made.shell.attach('app-a')
     const ended = gone.generate(ASK)
     const kept = stays.generate(ASK)
     gone.detach()
@@ -254,7 +254,7 @@ describe('the person', () => {
   it('cancels every run when the person changes, and when the hub does', async () => {
     for (const next of [BOB, ALICE_ELSEWHERE, null]) {
       const made = await ready()
-      const run = made.shell.attach().generate(ASK)
+      const run = made.shell.attach('app-a').generate(ASK)
       made.shell.setPerson(next)
       expect(await run.result).toEqual({ status: 'cancelled' })
       expect(made.device.runs.generate[0]?.cancels()).toBe(1)
@@ -269,11 +269,11 @@ describe('the person', () => {
     made.shell.setPerson(ALICE)
     made.shell.start()
     await flush()
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
     expect(app.availability(WANT)).toEqual({ state: 'consent-needed', reach: 'hub-local' })
     const asked = app.requestConsent(WANT)
     await flush()
-    expect(made.shell.sheet()).toMatchObject({ reach: 'hub-local', engineChoice: 'hub' })
+    expect(made.shell.sheet()).toMatchObject({ reach: 'hub-local', fellBack: false })
     made.shell.setPerson(BOB)
     expect(await asked).toBe('declined')
     expect(made.shell.sheet()).toBeNull()
@@ -290,7 +290,7 @@ describe('the person', () => {
     made.shell.setPerson(ALICE)
     made.shell.start()
     await flush()
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
     const asked = app.requestConsent(WANT)
     await flush()
     made.shell.answerSheet(made.shell.sheet()?.id ?? -1, 'granted')
@@ -310,7 +310,7 @@ describe('the person', () => {
     made.settings.failReads(true)
     made.shell.setPerson(ALICE)
     made.shell.start()
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
     expect(app.availability(WANT)).toEqual({ state: 'unknown' })
     await flush()
     expect(app.availability(WANT)).toEqual({ state: 'unknown' })
@@ -327,7 +327,7 @@ describe('the person', () => {
   it('has no one signed in: unknown, and nothing runs', async () => {
     const made = rig()
     made.shell.start()
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
     expect(app.availability(WANT)).toEqual({ state: 'unknown' })
     expect(await app.generate(ASK).result).toEqual({ status: 'error' })
     expect(await app.requestConsent(WANT)).toBe('declined')
@@ -335,7 +335,7 @@ describe('the person', () => {
 
   it('keeps the choice of where the assistant works per person', async () => {
     const made = await ready()
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
     expect(await made.shell.saveChoice({ enabled: true, engineChoice: 'device' })).toBe(true)
     expect(made.settings.writes).toEqual([{ person: ALICE, choice: { enabled: true, engineChoice: 'device' } }])
     expect(app.availability({ ...WANT, languages: ['ja'] })).toEqual({ state: 'unavailable', reason: 'language-not-supported' })
@@ -350,7 +350,7 @@ describe('the revision', () => {
     const native = fakeAppleNative()
     native.answer('translatorStatus', TRANSLATOR_AVAILABLE)
     const made = await appleRig(native)
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
     let told = 0
     made.shell.subscribe(() => {
       told += 1
@@ -412,7 +412,7 @@ describe('a runtime without the native module', () => {
       ['ios', null],
     ] as const) {
       const made = await appleRig(native, os)
-      const app = made.shell.attach()
+      const app = made.shell.attach('app-a')
       expect(app.availability(WANT)).toEqual({ state: 'unavailable', reason: 'not-supported' })
       expect(app.availability({ task: 'translate', from: 'it', to: 'de' })).toEqual({ state: 'unavailable', reason: 'not-supported' })
       expect(await app.generate(ASK).result).toEqual({ status: 'unavailable', reason: 'not-supported' })
@@ -431,7 +431,7 @@ describe('a runtime without the native module', () => {
         throw new Error('no engines')
       },
     })
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
     expect(app.availability(WANT)).toEqual({ state: 'unavailable', reason: 'not-supported' })
     expect(await app.generate(ASK).result).toEqual({ status: 'unavailable', reason: 'not-supported' })
   })
@@ -450,8 +450,8 @@ describe('the consent sheet', () => {
 
   it('is one at a time: a second app joins the open one', async () => {
     const made = await hubOnly()
-    const first = made.shell.attach().requestConsent(WANT)
-    const second = made.shell.attach().requestConsent(WANT)
+    const first = made.shell.attach('app-a').requestConsent(WANT)
+    const second = made.shell.attach('app-a').requestConsent(WANT)
     await flush()
     const open = made.shell.sheet()
     expect(open).not.toBeNull()
@@ -464,7 +464,7 @@ describe('the consent sheet', () => {
 
   it('is declined when dismissed, when its app is hidden, and when no host can show it', async () => {
     const made = await hubOnly()
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
     const dismissed = app.requestConsent(WANT)
     await flush()
     made.shell.answerSheet(made.shell.sheet()?.id ?? -1, 'declined')
@@ -487,7 +487,7 @@ describe('the consent sheet', () => {
 
   it('ignores the answer of a sheet that is no longer the open one', async () => {
     const made = await hubOnly()
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
     const first = app.requestConsent(WANT)
     await flush()
     const stale = made.shell.sheet()?.id ?? -1
@@ -504,7 +504,7 @@ describe('the consent sheet', () => {
 
   it('waits out its own closing sheet before the next one where modals are native, and not on the web', async () => {
     const made = await hubOnly({ nativeModals: true })
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
     const first = app.requestConsent(WANT)
     await flush()
     made.setNow(5_000)
@@ -530,7 +530,7 @@ describe('the consent sheet', () => {
     expect(await third).toBe('declined')
 
     const web = await hubOnly()
-    const webApp = web.shell.attach()
+    const webApp = web.shell.attach('app-a')
     const one = webApp.requestConsent(WANT)
     await flush()
     web.shell.answerSheet(web.shell.sheet()?.id ?? -1, 'declined')
@@ -542,7 +542,7 @@ describe('the consent sheet', () => {
 
   it('asks nothing for a text that stays on the device', async () => {
     const made = await ready()
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
     expect(app.availability(WANT)).toMatchObject({ state: 'available', reach: 'device' })
     expect(await app.requestConsent(WANT)).toBe('granted')
     expect(made.shell.sheet()).toBeNull()
@@ -577,7 +577,7 @@ describe('a shell nothing has started', () => {
     expect(made.settings.reads()).toBe(1)
     expect(made.consent.reads()).toBe(1)
     expect(made.shell.choice()).toEqual({ enabled: true, engineChoice: 'device' })
-    expect(made.shell.attach().availability(WANT)).toMatchObject({ state: 'available', reach: 'device' })
+    expect(made.shell.attach('app-a').availability(WANT)).toMatchObject({ state: 'available', reach: 'device' })
   })
 
   it('is as quiet again after it stopped, and reads the person of then at the next start', async () => {
@@ -610,7 +610,7 @@ describe('a consent request overtaken while the stored answer is being read', ()
 
   it('opens no sheet and records nothing, for neither person, when the person changed meanwhile', async () => {
     const made = await heldRead()
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
     const asked = app.requestConsent(WANT)
     await flush()
     expect(made.shell.sheet()).toBeNull()
@@ -631,7 +631,7 @@ describe('a consent request overtaken while the stored answer is being read', ()
 
   it('opens no sheet and records nothing when the app was hidden meanwhile', async () => {
     const made = await heldRead()
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
     const asked = app.requestConsent(WANT)
     await flush()
     app.setActive(false)
@@ -650,7 +650,7 @@ describe('a consent request overtaken while the stored answer is being read', ()
     made.consent.holdReads(false)
     made.consent.release()
     await flush()
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
     const asked = app.requestConsent(WANT)
     await flush()
     const open = made.shell.sheet()
@@ -677,7 +677,7 @@ describe('what the shell writes down', () => {
     native.answer('translatorStatus', TRANSLATOR_AVAILABLE)
     const log = fakeAiLog()
     const made = await ready({ load: () => assembleAiEngines<FakeSchema>({ os: 'ios', loadNative: () => native.native, hub: null, log: log.sink }) })
-    const app = made.shell.attach()
+    const app = made.shell.attach('app-a')
 
     const good = app.generate({ prompt: PROMPT, instructions: INSTRUCTIONS, languages: ['de'] })
     await flush()
@@ -713,7 +713,7 @@ describe('where a run may go is told to the engines, so the hub is asked nothing
     expect(made.used()).toEqual(['', 'device+hub'])
     // Told when it changes, not at every refresh.
     made.engineChanged()
-    made.shell.attach().availability(WANT)
+    made.shell.attach('app-a').availability(WANT)
     expect(made.used()).toEqual(['', 'device+hub'])
   })
 

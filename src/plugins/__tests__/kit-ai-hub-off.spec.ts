@@ -190,7 +190,7 @@ describe('the same tree once the page is listed', () => {
     vi.stubGlobal('fetch', fetch)
     // Somebody no other test signed in: the shell reads a person's stored agreement once.
     signIn('person-c', PICKED_HUB)
-    ctl.data.set('dominevo.v2.assistant-consent.hub-a:person-c', JSON.stringify({ version: 1, granted: [{ destinationId: 'model-t', reach: 'hub-local', images: false }] }))
+    ctl.data.set('dominevo.v2.assistant-consent.hub-a:person-c', JSON.stringify({ version: 2, granted: [{ kind: 'home', images: false }] }))
     const view = renderHook(() => useKitAi(), { wrapper: Shown })
     await settle()
     const run = view.result.current.chat({ turns: [{ role: 'person', text: 'A short question' }], languages: ['en'], onProgress: () => undefined })

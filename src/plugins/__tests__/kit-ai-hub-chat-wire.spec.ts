@@ -12,32 +12,32 @@ import {
 } from '../kit-ai-hub-chat-wire.js'
 import { parseHubChat } from '../kit-ai-hub-offer.js'
 import { parseHubAvailability } from '../kit-ai-hub-wire.js'
-import { LIMITS } from './kit-ai-fakes.js'
+import { HOME_ACCEPTED, LIMITS, PHOTO_DESTINATION, TEXT_DESTINATION } from './kit-ai-fakes.js'
 import { HUB_CHAT_OFFER, HUB_LIMITS, hubAvailable } from './kit-ai-hub-fakes.js'
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
 const offer = (over: Readonly<Record<string, unknown>> = {}) => parseHubChat({ ...HUB_CHAT_OFFER, ...over }, HUB_LIMITS)
 
 describe('what the hub offers for a chat', () => {
-  it('is read with its own limits and two destinations', () => {
+  it('is read with its own limits and who may answer', () => {
     expect(offer()).toEqual({
       limits: { contextTokens: HUB_LIMITS.contextTokens, maxInputChars: 1000, maxOutputChars: 500, maxBatch: 1 },
       maxTurns: 40,
-      text: { destinationId: 'model-t', reach: 'hub-local', images: false, provider: 'Local' },
-      images: { destination: { destinationId: 'model-p', reach: 'hub-cloud', images: true, provider: 'Online' }, ability: { maxPerRun: 4, maxBytes: 2048 }, maxTotalBytes: 4096 },
+      text: [TEXT_DESTINATION],
+      images: { destination: { ...PHOTO_DESTINATION, reach: 'hub-cloud', provider: 'Online' }, ability: { maxPerRun: 4, maxBytes: 2048 }, maxTotalBytes: 4096 },
       models: [],
       takesExt: false,
     })
   })
 
   it('has the kind of provider only as a short word of one line, and is an offer without it', () => {
-    const provider = (value: unknown) => offer({ text: { reach: 'hub-local', destinationId: 'model-t', provider: value } })?.text.provider
+    const provider = (value: unknown) => offer({ text: [{ ...TEXT_DESTINATION, provider: value }] })?.text[0]?.provider
     expect(provider('  Online  ')).toBe('Online')
     expect(provider('x'.repeat(40))).toBe('x'.repeat(40))
     for (const value of [undefined, null, 7, '', '   ', 'x'.repeat(41), 'one\ntwo']) expect(provider(value)).toBeNull()
   })
 
-  it('is in the status, and nothing there for an older hub', () => {
+  it('is in the status, and nothing there for a hub without chat', () => {
     expect(parseHubAvailability(hubAvailable('hub-local', HUB_CHAT_OFFER))).toMatchObject({ state: 'ready', chat: { maxTurns: 40 } })
     expect(parseHubAvailability(hubAvailable())).toMatchObject({ state: 'ready', chat: null })
     // An offer this build cannot use costs the chat, not the rest of the hub.
@@ -51,12 +51,12 @@ describe('what the hub offers for a chat', () => {
     ['no destination', { images: { ...HUB_CHAT_OFFER.images, destinationId: '' } }],
     ['no total', { images: { ...HUB_CHAT_OFFER.images, maxTotalBytes: undefined } }],
   ])('takes no photos, and still the text: %s', (_name, over) => {
-    expect(offer(over)).toMatchObject({ images: null, text: { destinationId: 'model-t' } })
+    expect(offer(over)).toMatchObject({ images: null, text: [{ destinationId: 'model-t' }] })
   })
 
   it.each([
-    ['no destination for the text', { text: { reach: 'hub-local', destinationId: '' } }],
-    ['a reach of the device', { text: { reach: 'device', destinationId: 'model-t' } }],
+    ['no destination for the text', { text: [{ ...TEXT_DESTINATION, destinationId: '' }] }],
+    ['a reach of the device', { text: [{ ...TEXT_DESTINATION, reach: 'device' }] }],
     ['no turns', { maxTurns: 0 }],
     ['no input', { maxTotalChars: null }],
     ['no output', { maxOutputChars: '500' }],
@@ -65,6 +65,7 @@ describe('what the hub offers for a chat', () => {
   })
 })
 
+const PAIR = { destinationId: 'model-p', usesYourData: true }
 const ASK: HubChatAsk = {
   requestId: 'run-1',
   instructions: 'Kurz',
@@ -75,7 +76,7 @@ const ASK: HubChatAsk = {
   ],
   languages: ['de'],
   maxOutputChars: 40,
-  agreed: { destinationId: 'model-p', reach: 'hub-cloud', images: true },
+  agreed: { reach: 'hub-cloud', marks: [PAIR] },
   photos: [
     { turn: 0, bytes: new Uint8Array([0xff, 0xd8, 0x0d, 0x0a, 0x00]) },
     { turn: 0, bytes: new Uint8Array([1]) },
@@ -118,7 +119,8 @@ describe('the request', () => {
       languages: ['de'],
       maxOutputChars: 40,
       acceptedReach: 'hub-cloud',
-      acceptedDestinationId: 'model-p',
+      accepted: [],
+      acceptedImages: [PAIR],
     })
   })
 
@@ -133,10 +135,10 @@ describe('the request', () => {
     }
   })
 
-  it('names nothing the hub’s strict reading would refuse: no empty instructions, no kit id, no destination of a local run', async () => {
-    const local = await requestPart({ ...ASK, instructions: null, photos: [], maxOutputChars: 0, agreed: { destinationId: 'model-t', reach: 'hub-local', images: false } })
-    expect(Object.keys(local ?? {})).toEqual(['requestId', 'turns', 'languages', 'acceptedReach'])
-    expect(local).toMatchObject({ acceptedReach: 'hub-local', turns: [{ role: 'person', text: 'Was ist das' }, { role: 'assistant', text: 'Ein Haus' }, { role: 'person', text: 'Und das' }] })
+  it('names nothing the hub’s strict reading would refuse: no empty instructions, no kit id, no pair for a run at home', async () => {
+    const local = await requestPart({ ...ASK, instructions: null, photos: [], maxOutputChars: 0, agreed: HOME_ACCEPTED })
+    expect(Object.keys(local ?? {})).toEqual(['requestId', 'turns', 'languages', 'acceptedReach', 'accepted', 'acceptedImages'])
+    expect(local).toMatchObject({ acceptedReach: 'hub-local', accepted: [], acceptedImages: [], turns: [{ role: 'person', text: 'Was ist das' }, { role: 'assistant', text: 'Ein Haus' }, { role: 'person', text: 'Und das' }] })
   })
 })
 
@@ -207,7 +209,7 @@ describe('one line', () => {
   })
 
   it('is a failed run when it is not JSON or is a known kind without its fields', () => {
-    const broken = { kind: 'failed', failure: { status: 'error' }, destination: null }
+    const broken = { kind: 'failed', failure: { status: 'error' } }
     for (const text of ['<html>', '7', 'null', '{"type":"text"}', '{"type":"done","truncated":false}', '{"type":"done","truncated":false,"reach":"device"}']) expect(parseHubChatLine(text, LIMITS)).toEqual(broken)
   })
 })
@@ -226,7 +228,7 @@ describe('a failure in the hub’s words', () => {
     // The shell's own reading of a 401, never a word of the hub.
     ['hub-session-renewing', { status: 'error' }],
   ])('%s', (word, expected) => {
-    expect(failure({ failure: word })).toEqual({ kind: 'failed', failure: expected, destination: null })
+    expect(failure({ failure: word })).toEqual({ kind: 'failed', failure: expected })
   })
 
   it('keeps when to try again, who refused and the limits', () => {
@@ -235,13 +237,17 @@ describe('a failure in the hub’s words', () => {
     expect(failure({ failure: 'too-long', limits: HUB_LIMITS }).failure).toEqual({ status: 'too-long', limits: HUB_LIMITS })
   })
 
-  it('consent-needed names where the chat would go now', () => {
-    expect(failure({ failure: 'consent-needed', reach: 'hub-cloud', destinationId: 'model-n', provider: 'Online' })).toEqual({
-      kind: 'failed',
-      failure: { status: 'consent-needed', reach: 'hub-cloud' },
-      destination: { destinationId: 'model-n', reach: 'hub-cloud', provider: 'Online' },
-    })
-    expect(failure({ failure: 'consent-needed', reach: 'hub-cloud' })).toMatchObject({ failure: { status: 'consent-needed' }, destination: null })
+  it('keeps that the free quotas rest, and until when', () => {
+    expect(failure({ failure: 'limit-reached', reason: 'quotas-resting', retryAt: 99 }).failure).toEqual({ status: 'limit-reached', retryAfterMs: null, reason: 'quotas-resting', retryAt: 99 })
+    expect(failure({ failure: 'limit-reached', reason: 'quotas-resting', retryAt: null }).failure).toEqual({ status: 'limit-reached', retryAfterMs: null, reason: 'quotas-resting', retryAt: null })
+  })
+
+  it('consent-needed says for what and names the whole list; any other form is not understood', () => {
+    const now = { ...TEXT_DESTINATION, reach: 'hub-cloud', destinationId: 'model-n' } as const
+    const said = (over: Readonly<Record<string, unknown>>) => failure({ failure: 'consent-needed', for: 'text', destinations: [{ ...now, isNew: true }], ...over }).failure
+    expect(said({})).toEqual({ status: 'consent-needed', for: 'text', reach: 'hub-cloud', destinations: [now] })
+    expect(said({ for: 'home' })).toEqual({ status: 'consent-needed', for: 'home', reach: 'hub-cloud' })
+    for (const broken of [{ for: undefined }, { for: 'voice' }, { destinations: undefined }, { destinations: [] }, { destinations: [{ destinationId: 'model-n' }] }]) expect(said(broken)).toEqual({ status: 'error' })
   })
 
   it('is guessed from the HTTP status only as far as the status says it', () => {

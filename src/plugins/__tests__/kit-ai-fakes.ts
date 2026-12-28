@@ -1,5 +1,5 @@
 /** Test doubles shared by the AI specs: engines a spec drives by hand, a consent store, a log. */
-import type {
+import type { AiHubCandidate,
   AiChatRuns,
   AiDeviceEngine,
   AiDeviceEngineStatus,
@@ -20,7 +20,9 @@ import type {
   AiHubReady,
   AiHubChat,
 } from '../kit-ai-engine.js'
-import type { AiChatDestination, AiChatGrant, AiConsentRecord, AiConsentStore } from '../kit-ai-consent.js'
+import type { AiConsentRecord, AiConsentStore } from '../kit-ai-consent.js'
+import type { AiChatConsentPort } from '../kit-ai-chat.js'
+import type { AiChatAccepted, AiConsentItem } from '../kit-ai-consent-items.js'
 import type { AiLogData, AiLogSink } from '../kit-ai-log.js'
 import type { AiCapabilities, AiImageAbility, AiLimits, AiTextResult, AiTranslateResult, AiValueResult } from '../kit-ai-types.js'
 
@@ -41,16 +43,21 @@ export function deviceReady(over: Partial<AiEngineReady<'device'>> = {}): AiEngi
 }
 
 /** Where the fake hub sends a chat, and a chat with photos: two models, so an agreement to one is not the other's. */
-export const TEXT_GRANT: AiChatGrant = { destinationId: 'model-t', reach: 'hub-local', images: false }
-export const PHOTO_GRANT: AiChatGrant = { destinationId: 'model-p', reach: 'hub-local', images: true }
+export const TEXT_GRANT: AiConsentItem = { kind: 'home', images: false }
+export const PHOTO_GRANT: AiConsentItem = { kind: 'home', images: true }
+/** What a request to a model at home says was agreed to: it has no pair. */
+export const HOME_ACCEPTED: AiChatAccepted = { reach: 'hub-local', marks: [] }
 
-/** The same two as the hub offers them, with what is only shown. */
-export const TEXT_DESTINATION: AiChatDestination = { ...TEXT_GRANT, provider: 'Local' }
-export const PHOTO_DESTINATION: AiChatDestination = { ...PHOTO_GRANT, provider: 'Local' }
+/** Two models at home, as the hub offers them. */
+export const TEXT_DESTINATION: AiHubCandidate = { destinationId: 'model-t', reach: 'hub-local', provider: 'Local', usesYourData: false, owner: 'house', resting: false, restingUntil: null }
+export const PHOTO_DESTINATION: AiHubCandidate = { ...TEXT_DESTINATION, destinationId: 'model-p' }
+
+/** A shell where nobody answers a question asked in the middle of a chat. */
+export const NO_CHAT_CONSENT: AiChatConsentPort = { ask: async () => 'declined', withdraw: () => undefined, granted: () => [], place: () => undefined }
 
 /** The offer of a hub that chats, and looks at photos. */
 export function hubChat(over: Partial<AiHubChat> = {}): AiHubChat {
-  return { limits: LIMITS, maxTurns: 40, text: TEXT_DESTINATION, images: { destination: PHOTO_DESTINATION, ability: EYES, maxTotalBytes: 1500 }, models: [], takesExt: false, ...over }
+  return { limits: LIMITS, maxTurns: 40, text: [TEXT_DESTINATION], images: { destination: PHOTO_DESTINATION, ability: EYES, maxTotalBytes: 1500 }, models: [], takesExt: false, ...over }
 }
 
 /** A hub that says nothing of chat, unless told. */
