@@ -13,7 +13,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 
-import type { ClipStillOutcome } from '../clip-still.js'
+import type { ClipStillOutcome } from '../../lib/clip-still.js'
 import { clipStillLaneKey } from '../clip-still-lane.js'
 import { forgetClipStills } from '../clip-still-memory.js'
 import { useClipStill } from '../use-clip-still.js'

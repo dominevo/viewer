@@ -4,7 +4,6 @@
     "src/account/account-sections.ts -> src/components/camera/overlay/overlay-config.ts",
     "src/account/reset-app-copies.ts -> src/components/camera/overlay/overlay-config.ts",
     "src/activity/activity-present.ts -> src/recording/export-selection.ts",
-    "src/clips/clip-still-lane.ts -> src/clips/clip-still.ts",
     "src/components/camera/overlay/OverlayFrame.tsx -> src/components/camera/overlay/overlay-size.ts",
     "src/components/camera/theater/TimelineScaleProvider.tsx -> src/components/camera/theater/timeline-scale-tokens.ts",
     "src/components/camera/theater/TimelineScroller.tsx -> src/clips/clip-timeline.ts",
