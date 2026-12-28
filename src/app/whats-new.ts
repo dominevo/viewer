@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.246',
+    date: '2026-12-28',
+    notes: {
+      en: [
+        'New native pages: generic devices and every kind of switch, those of the cameras included.',
+        'If you can only look, you now see the running timer and the "on motion" setting.',
+        'A device with a fault still says whether it is on or off.',
+        'Registering this phone, opened from an app, no longer stays hidden behind it.',
+      ],
+      it: [
+        'Nuove pagine native: dispositivi generici e ogni tipo di interruttore, compresi quelli delle telecamere.',
+        'Chi può solo guardare ora vede il timer in corso e l’impostazione "al movimento".',
+        'Un dispositivo con un guasto dice ancora se è acceso o spento.',
+        'La registrazione del telefono, aperta da un’app, non resta più nascosta dietro.',
+      ],
+    },
+  },
+  {
     version: '0.1.245',
     date: '2026-12-28',
     notes: {
