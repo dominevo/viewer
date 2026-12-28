@@ -16,7 +16,7 @@ import type { KvStore } from '../connection/server-store.js'
 import { log } from '../lib/logger.js'
 import { pruneRoutes, withRouteKey, type StoredState } from '../plugins/plugin-nav-memory.js'
 import { scopedStorageKey } from '../store/server-scope.js'
-import { boundPlaces, isSectionId, MAX_FAILED_OPENINGS, MAX_PLAYING_NAMES, NO_PLACES, parsePlaces, placesOwner, serializePlaces, storableNavState, type NavPlaceEntry, type PlacesDoc, type TextPlaceEntry } from './place-model.js'
+import { boundKitPlaces, boundPlaces, isSectionId, kitPlaceId, MAX_FAILED_OPENINGS, MAX_PLAYING_NAMES, NO_PLACES, parsePlaces, placesOwner, serializePlaces, storableKitPlace, storableNavState, type KitPlaceEntry, type NavPlaceEntry, type PlacesDoc, type TextPlaceEntry } from './place-model.js'
 
 export const APP_PLACES_STORAGE_KEY = 'dominevo.v2.app-places'
 /** How long a move waits for the next one before it is written. */
@@ -54,13 +54,25 @@ export interface NavMemory extends PlaceOpening {
   readonly forget: () => void
 }
 
+/** What one app keeps under one name of its own (`plugins/kit-place.ts`). */
+export interface KitPlaceMemory extends PlaceOpening {
+  /** `null` when there is none, or when opening on it kept failing (it is dropped then). */
+  readonly recall: () => unknown
+  /** Answers whether it could be kept; one that cannot be leaves nothing remembered. */
+  readonly remember: (value: unknown) => boolean
+  readonly forget: () => void
+}
+
 export interface PlaceSession {
+  /** Whether the stored places have been read. */
+  readonly loaded: () => boolean
   /** Resolves once the stored places are read, or after {@link PLACES_READ_WAIT_MS}. Never rejects. */
   readonly ready: () => Promise<void>
   readonly frame: (appId: string) => FrameMemory
   /** `build` is the version of the app that runs: what it said about its routes holds for that version. */
   readonly nav: (addonId: string, appId: string, build: string) => NavMemory
   readonly section: (addonId: string, appId: string) => SectionMemory
+  readonly place: (addonId: string, appId: string, name: string) => KitPlaceMemory
   /** The entry of the Viewer's own bottom bar (`viewer-section.ts`). */
   readonly viewer: () => SectionMemory
 }
@@ -136,11 +148,11 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
 
     /** What is stored, with this session's own moves over it. */
     const over = (stored: PlacesDoc): PlacesDoc => {
-      const merge = <T extends { readonly at: number; readonly tries: number }>(kind: keyof PlacesDoc, older: Readonly<Record<string, T>>, mine: Readonly<Record<string, T>>): Readonly<Record<string, T>> => {
+      const merge = <T extends { readonly at: number; readonly tries: number }>(kind: keyof PlacesDoc, older: Readonly<Record<string, T>>, mine: Readonly<Record<string, T>>, bound: (entries: Readonly<Record<string, T>>) => Readonly<Record<string, T>> = boundPlaces): Readonly<Record<string, T>> => {
         const isMine = ([at]: readonly [string, T]): boolean => touched.has(`${kind}:${at}`)
-        return boundPlaces(Object.fromEntries([...Object.entries(older).filter((entry) => !isMine(entry)), ...Object.entries(mine).filter(isMine)]))
+        return bound(Object.fromEntries([...Object.entries(older).filter((entry) => !isMine(entry)), ...Object.entries(mine).filter(isMine)]))
       }
-      return { frames: merge('frames', stored.frames, doc.frames), navs: merge('navs', stored.navs, doc.navs), sections: merge('sections', stored.sections, doc.sections) }
+      return { frames: merge('frames', stored.frames, doc.frames), navs: merge('navs', stored.navs, doc.navs), sections: merge('sections', stored.sections, doc.sections), places: merge('places', stored.places, doc.places, boundKitPlaces) }
     }
 
     const read = async (user: string): Promise<void> => {
@@ -254,8 +266,43 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
       }
     }
 
+    const place = (addonId: string, appId: string, name: string): KitPlaceMemory => {
+      const id = kitPlaceId(addonId, appId, name)
+      const at = `places:${id}`
+      const held = (): KitPlaceEntry | undefined => (closed ? undefined : doc.places[id])
+      const put = (entry: KitPlaceEntry, soon: boolean): void => change({ ...doc, places: boundKitPlaces({ ...doc.places, [id]: entry }) }, at, soon)
+      const forget = (): void => {
+        // Said before the disk answered, it holds for what is on it as well.
+        if (!loaded || held() !== undefined) change({ ...doc, places: without(doc.places, id) }, at, true)
+      }
+      const tried = (tries: number): void => {
+        const entry = held()
+        if (entry !== undefined && entry.tries !== tries) put({ ...entry, tries }, true)
+      }
+      return {
+        recall: () => {
+          const entry = held()
+          if (entry === undefined) return null
+          if (entry.tries < MAX_FAILED_OPENINGS) return entry.value
+          log.warn('plugin', 'the remembered place did not open; starting without it', { appId, tries: entry.tries })
+          forget()
+          return null
+        },
+        remember: (value) => {
+          const kept = storableKitPlace(name, value)
+          if (kept === null) forget()
+          else put({ value: kept.value, tries: held()?.tries ?? 0, at: now() }, false)
+          return kept !== null
+        },
+        forget,
+        opening: () => tried((held()?.tries ?? 0) + 1),
+        opened: () => tried(0),
+      }
+    }
+
     return {
       serverId,
+      loaded: () => loaded,
       ready: () => {
         if (loaded) return Promise.resolve()
         let wait: ReturnType<typeof setTimeout> | undefined
@@ -267,6 +314,7 @@ export function createPlaceMemory(kv: KvStore, now: () => number = Date.now): Pl
       frame: (appId) => text('frames', appId),
       nav,
       section: (addonId, appId) => text('sections', `${addonId}|${appId}`),
+      place,
       viewer: () => text('sections', 'viewer'),
       flush: write,
       close: () => {

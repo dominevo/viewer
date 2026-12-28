@@ -1,8 +1,8 @@
-# Plugin host API (version 34)
+# Plugin host API (version 35)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 34 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 34 and refuses 35 with
+Versions 2 to 19 and 21 to 35 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 35 and refuses 36 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -79,6 +79,7 @@ starts from it after an app switch, a restart and an update of the app. What an 
   as soon as it does, before a `Video` in it is rendered, unless the person has touched the app by then.
 - An app opened by a link starts on the link, not on the memory.
 - A place that takes the app down as it reopens is forgotten: Try again starts the app at its front door.
+- An app without a `NavigationContainer` keeps its page with `useKitPlace` (host API 35).
 
 ### Shell bar and section toolbar (API 3)
 
@@ -1020,3 +1021,47 @@ const result = openDevice?.(device.id, { atMs: event.startedAt })
 
 - it does not receive Android's Back: neither the `NavigationContainer` nor a `BackHandler` listener of the app is asked;
 - its sound and video are its own to stop, with `useKitFrameActive()`: the host pauses nothing, so a film or a song goes on out of sight until the app says otherwise.
+
+## Host API 35
+
+API 35 adds no module id. It adds `useKitPlace`, for an app that keeps its page in its own state (planning#1685): the open rule, the room, the chosen network. An app with a `NavigationContainer`, and the section of `AppSections`, already come back by themselves (see "Where the person was"). Detect it by presence, once, at module level, because a hook may not come and go between renders. The bundle keeps the `hostApi` it already declares, so it still loads in an app that is not updated:
+
+```tsx
+import * as kit from '@dominevo/viewer-kit'
+
+function useOwnPlace() {
+  const [value, set] = useState<unknown>(null)
+  return { ready: true, value, set }
+}
+const usePlace = typeof kit.useKitPlace === 'function' ? kit.useKitPlace : useOwnPlace
+
+function Rooms({ rooms }: { rooms: readonly Room[] | undefined }) {   // undefined: the list has not answered
+  const place = usePlace('room')
+  const roomId = typeof place.value === 'string' ? place.value : null
+  const room = rooms?.find((r) => r.id === roomId)
+  const { set } = place
+  const gone = roomId !== null && rooms !== undefined && room === undefined
+  useEffect(() => { if (gone) set(null) }, [gone, set])
+
+  if (!place.ready || (roomId !== null && rooms === undefined)) return <Skeleton />
+  if (room !== undefined) return <RoomPage room={room} onBack={() => set(null)} />
+  return <RoomList rooms={rooms} onOpen={(r) => set(r.id)} />
+}
+```
+
+**`useKitPlace(name: string): { ready: boolean; value: unknown; set(value: KitPlaceValue | null): void }`**. The place IS the state: do not keep a second copy of it. `value` changes with `set`, and every part of the app that asks for the same name sees the same place.
+
+| `ready` | `value` | Meaning | The app |
+| --- | --- | --- | --- |
+| `false` | `null` | not read yet (a slow disk; at most about a second) | draws its loading state, not its first page |
+| `true` | `null` | nothing remembered | opens its first page |
+| `true` | anything else | where the person is | checks it, then opens it |
+
+- **Check `value` before using it.** It may have been written by another version of the app. What does not have the shape you expect is treated as none.
+- **`set(null)` forgets the place.** Call it when the person goes back to the list, and when the place does not exist any more (a deleted rule, a removed room). A list that has not answered, or whose read failed, does not say the place is gone: forget only on an answer without it.
+- **A link wins.** In an app that a link, a search result or a notification opened with a path or parameters, `value` is `null` and the place of that name is over once the hook is mounted. Open what `useKitLaunchParams()` names and `set` it, so that the app reopens there. This holds for a link that reaches an app already open too. An app that is opened plainly, or shown again after it was hidden, stays where it is.
+- `set` is for where the person goes. Called before `ready` by an effect, with nobody having touched the app, it is ignored.
+- **What is kept**: plain JSON of up to 1,000 characters, under up to 8 names of an app (the ones set longest ago go first), a name of up to 64 characters. Ids, not data. A value or a name that reads as a credential (`token`, `key`, `code`, a signed URL, ...) is not kept: it works until the app is closed, and the log says so.
+- **Where**: on this device, per hub, person and app, across a restart and an update of the app, in a browser as well. It is removed when the person signs out, when somebody else signs in and when the hub is removed. `useKitStorage` is not: use that for preferences.
+- Two browser windows, or two frames of one app, do not move each other; the place set last is the one that comes back.
+- A place that takes the app down as it reopens is forgotten: Try again starts without it, and so does the app after two openings in a row that ended within seconds. Do not `set` a screen that starts to play, or a form not saved yet.

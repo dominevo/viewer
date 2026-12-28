@@ -40,6 +40,7 @@ import { NO_FRAME_LAUNCH, nextFrameLaunch } from '../apps/app-launch-link.js'
 import { hostRequire } from './host-modules.js'
 import { pluginCache } from './plugin-cache.js'
 import { createSectionScope, SectionScopeContext } from './app-sections-scope.js'
+import { createKitPlaceScope, KitPlaceContext, nextLinkLaunch } from './kit-place-scope.js'
 import { PluginNavMemoryContext } from './remembering-navigation.js'
 import { fetchPluginText } from './plugin-download.js'
 import { loadPlugin, type PluginLoad, type PluginLoaderDeps } from './plugin-loader.js'
@@ -245,6 +246,16 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     [sectionTrial, initialPath, state, launchSeq],
   )
 
+  // One per run of the bundle and per link: hiding the app, or opening it plainly again, leaves it where it is.
+  const [lastLink, setLastLink] = useState<number | null>(null)
+  const linkLaunch = nextLinkLaunch(lastLink, initialPath, visible, launchSeq)
+  if (linkLaunch !== lastLink) setLastLink(linkLaunch)
+  const placeScope = useMemo(
+    () => createKitPlaceScope(places === null ? null : { loaded: places.loaded, ready: places.ready, of: (name) => places.place(info.addonId, info.app.id, name) }, { restore: initialPath === '/', acted }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [places, info.addonId, info.app.id, acted, linkLaunch],
+  )
+
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
   // The strip or the bar already spends the top inset: the plugin sees none, the other edges unchanged.
   // Under an overlay bar or immersive nothing spent it, so the plugin sees the real one.
@@ -292,13 +303,14 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     // Retry must not open again on a place that took the app down.
     navTrial?.failed()
     sectionTrial?.failed()
+    placeScope.failed()
     // The next load opens another copy (`held-builds.ts`).
     if (onPhone && family !== null && state.status === 'ok') void phoneBuilds().crashed(family, state.build)
     demoted.current = true
     crashed.current = true
     useAppStore.getState().setFailedApp(appId)
     useAppStore.getState().remember(null)
-  }, [appId, onPhone, family, state, navTrial, sectionTrial])
+  }, [appId, onPhone, family, state, navTrial, sectionTrial, placeScope])
 
   // The first render of a load is measured once (the callback is new only with a new load), and the copy that stays up is the one to fall back to.
   const onFirstRender = useCallback((): void => {
@@ -349,7 +361,9 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
         <View style={styles.fill} onStartShouldSetResponderCapture={noteTouch}>
           <PluginNavMemoryContext.Provider value={navMemory}>
           <SectionScopeContext.Provider value={sectionScope}>
+          <KitPlaceContext.Provider value={placeScope}>
           <Body state={state} title={title} appId={info.app.id} initialPath={initialPath} onRetry={retry} onLeave={leave} onCrash={onCrash} onFirstRender={onFirstRender} t={t} />
+          </KitPlaceContext.Provider>
           </SectionScopeContext.Provider>
           </PluginNavMemoryContext.Provider>
         </View>

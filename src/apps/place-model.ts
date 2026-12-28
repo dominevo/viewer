@@ -1,7 +1,7 @@
 /**
  * place-model — what the shell may remember about where a person was in an app (planning#1685), as pure rules.
  *
- * A framed app has a hub path, a native (rn-plugin) app a navigation state. Both are written to this device
+ * A framed app has a hub path, a native (rn-plugin) app a navigation state or places it names itself. All are written to this device
  * (`place-memory.ts`), so what goes in is decided here: no sign-in or refusal page, nothing that looks like a
  * credential or a one-time code, only plain JSON, all of it bounded. What comes back is parsed the same way:
  * an old or damaged document loses the entries it cannot prove, it never throws.
@@ -19,6 +19,13 @@ export const MAX_NAV_STATE_LENGTH = 16_000
 /** Route names remembered as "starts playing by itself", per app. */
 export const MAX_PLAYING_NAMES = 20
 const MAX_DEPTH = 8
+/** The longest place an app may keep under one name, as JSON text (`plugins/kit-place.ts`). */
+export const MAX_KIT_PLACE_LENGTH = 1_000
+/** Names one app may keep; its own oldest go first. */
+export const MAX_KIT_PLACES_PER_APP = 8
+/** Places kept under names, for all the apps together. */
+const MAX_KIT_PLACES = 96
+const MAX_KIT_PLACE_NAME_LENGTH = 64
 /** The longest section id written. */
 const MAX_SECTION_ID_LENGTH = 64
 
@@ -198,6 +205,30 @@ export function isSectionId(id: string): boolean {
   return id !== '' && id.length <= MAX_SECTION_ID_LENGTH
 }
 
+/**
+ * What an app put under `name`, when it may be written: plain JSON with no credential in it, short. The answer is a copy.
+ * It judges what an app hands over and what is read back, so it answers `null` to anything, and never throws.
+ */
+export function storableKitPlace(name: string, value: unknown): { readonly value: unknown } | null {
+  if (name === '' || name.length > MAX_KIT_PLACE_NAME_LENGTH || isCredentialName(name)) return null
+  try {
+    const copy = plainJson(value, MAX_DEPTH)
+    if (copy === undefined || copy === null) return null
+    return JSON.stringify(copy).length <= MAX_KIT_PLACE_LENGTH ? { value: copy } : null
+  } catch {
+    // A getter of the app's threw.
+    return null
+  }
+}
+
+export const kitPlaceId = (addonId: string, appId: string, name: string): string => `${addonId}|${appId}|${name}`
+
+/** The app and the name a {@link kitPlaceId} was made of; `null` when it is not one. */
+function kitPlaceOf(id: string): { readonly app: string; readonly name: string } | null {
+  const [addonId, appId, ...name] = id.split('|')
+  return addonId === undefined || appId === undefined || name.length === 0 ? null : { app: `${addonId}|${appId}`, name: name.join('|') }
+}
+
 // ── The document ─────────────────────────────────────────────────────────────────────────────────
 
 interface PlaceUse {
@@ -219,31 +250,45 @@ export interface NavPlaceEntry extends PlaceUse {
   readonly build: string
 }
 
+/** A place an app keeps under a name of its own. */
+export interface KitPlaceEntry extends PlaceUse {
+  readonly value: unknown
+}
+
 export interface PlacesDoc {
   readonly frames: Readonly<Record<string, TextPlaceEntry>>
   readonly navs: Readonly<Record<string, NavPlaceEntry>>
   readonly sections: Readonly<Record<string, TextPlaceEntry>>
+  /** By {@link kitPlaceId}. */
+  readonly places: Readonly<Record<string, KitPlaceEntry>>
 }
 
-export const NO_PLACES: PlacesDoc = Object.freeze({ frames: Object.freeze({}), navs: Object.freeze({}), sections: Object.freeze({}) })
+export const NO_PLACES: PlacesDoc = Object.freeze({ frames: Object.freeze({}), navs: Object.freeze({}), sections: Object.freeze({}), places: Object.freeze({}) })
 
 /** The newest {@link MAX_PLACES} entries. */
-export function boundPlaces<T extends PlaceUse>(places: Readonly<Record<string, T>>): Readonly<Record<string, T>> {
+export function boundPlaces<T extends PlaceUse>(places: Readonly<Record<string, T>>, max: number = MAX_PLACES): Readonly<Record<string, T>> {
   const entries = Object.entries(places)
-  if (entries.length <= MAX_PLACES) return places
-  return Object.fromEntries(entries.sort(([, a], [, b]) => b.at - a.at).slice(0, MAX_PLACES))
+  if (entries.length <= max) return places
+  return Object.fromEntries(entries.sort(([, a], [, b]) => b.at - a.at).slice(0, max))
+}
+
+/** Each app's newest names, so one that uses many costs the others nothing, and a bound over all of them. */
+export function boundKitPlaces<T extends PlaceUse>(places: Readonly<Record<string, T>>): Readonly<Record<string, T>> {
+  const apps = new Set(Object.keys(places).map((id) => kitPlaceOf(id)?.app))
+  const kept = [...apps].flatMap((app) => Object.entries(boundPlaces(Object.fromEntries(Object.entries(places).filter(([id]) => kitPlaceOf(id)?.app === app)), MAX_KIT_PLACES_PER_APP)))
+  return boundPlaces(Object.fromEntries(kept), MAX_KIT_PLACES)
 }
 
 const count = (raw: unknown): number => (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? raw : 0)
 
-function parseEntries<T extends PlaceUse>(raw: unknown, parse: (entry: Record<string, unknown>, use: PlaceUse) => T | null): Readonly<Record<string, T>> {
+function parseEntries<T extends PlaceUse>(raw: unknown, parse: (entry: Record<string, unknown>, use: PlaceUse, id: string) => T | null, bound: (entries: Readonly<Record<string, T>>) => Readonly<Record<string, T>> = boundPlaces): Readonly<Record<string, T>> {
   if (!isRecord(raw)) return {}
   const out: [string, T][] = []
   for (const [app, entry] of Object.entries(raw)) {
-    const parsed = isRecord(entry) ? parse(entry, { tries: count(entry.tries), at: count(entry.at) }) : null
+    const parsed = isRecord(entry) ? parse(entry, { tries: count(entry.tries), at: count(entry.at) }, app) : null
     if (parsed !== null) out.push([app, parsed])
   }
-  return boundPlaces(Object.fromEntries(out))
+  return bound(Object.fromEntries(out))
 }
 
 /** Whose document this is; `null` for none, or a damaged one. */
@@ -275,9 +320,17 @@ export function parsePlaces(raw: string | null, userId: string): PlacesDoc {
       const state = parseNavState(entry.state)
       return state === undefined && playing.length === 0 ? null : { ...use, state, playing, build: typeof entry.build === 'string' ? entry.build : '' }
     }),
+    places: parseEntries<KitPlaceEntry>(
+      data.places,
+      (entry, use, id) => {
+        const place = storableKitPlace(kitPlaceOf(id)?.name ?? '', entry.value)
+        return place === null ? null : { ...use, value: place.value }
+      },
+      boundKitPlaces,
+    ),
   }
 }
 
 export function serializePlaces(doc: PlacesDoc, userId: string): string {
-  return JSON.stringify({ userId, frames: doc.frames, navs: doc.navs, sections: doc.sections })
+  return JSON.stringify({ userId, frames: doc.frames, navs: doc.navs, sections: doc.sections, places: doc.places })
 }

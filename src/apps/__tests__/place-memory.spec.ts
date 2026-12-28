@@ -114,6 +114,50 @@ describe('the section an app was left on', () => {
   })
 })
 
+describe('the places an app names itself', () => {
+  it('come back in a new run, one per name and app, and go with the person', async () => {
+    const first = phone()
+    const before = await signedIn(first)
+    before.place('addon', 'ccu', 'room').remember({ id: 'kitchen' })
+    before.place('addon', 'ccu', 'ccu').remember('second')
+    before.place('addon', 'other', 'room').remember('attic')
+    await first.flush()
+    const next = phone()
+    const after = await signedIn(next)
+    expect(after.place('addon', 'ccu', 'room').recall()).toEqual({ id: 'kitchen' })
+    expect(after.place('addon', 'ccu', 'ccu').recall()).toBe('second')
+    expect(after.place('addon', 'other', 'room').recall()).toBe('attic')
+    expect((await signedIn(phone(), B)).place('addon', 'ccu', 'room').recall()).toBeNull()
+    await next.forget('hub')
+    expect(disk.size).toBe(0)
+  })
+
+  it('one that cannot be kept replaces the one before it with nothing', async () => {
+    const place = (await signedIn(phone())).place('addon', 'ccu', 'room')
+    expect(place.remember('kitchen')).toBe(true)
+    expect(place.remember({ token: 'x' })).toBe(false)
+    expect(place.recall()).toBeNull()
+  })
+
+  it('one forgotten before the disk answered stays forgotten, and two windows keep each other\'s', async () => {
+    disk.set(KEY, JSON.stringify({ userId: 'person-a', places: { 'addon|ccu|room': { value: 'kitchen', tries: 0, at: 1 }, 'addon|ccu|ccu': { value: 'second', tries: 0, at: 1 } } }))
+    const memory = phone()
+    const session = memory.session('hub', A)
+    expect(session?.loaded()).toBe(false)
+    session?.place('addon', 'ccu', 'room').forget()
+    const other = phone()
+    ;(await signedIn(other)).place('addon', 'ccu', 'device').remember('lamp')
+    await other.flush()
+    await session?.ready()
+    expect(session?.loaded()).toBe(true)
+    await memory.flush()
+    const read = await signedIn(phone())
+    expect(read.place('addon', 'ccu', 'room').recall()).toBeNull()
+    expect(read.place('addon', 'ccu', 'ccu').recall()).toBe('second')
+    expect(read.place('addon', 'ccu', 'device').recall()).toBe('lamp')
+  })
+})
+
 describe('whose places they are', () => {
   it('person B never gets the page of person A, also when nothing cleared it', async () => {
     const memory = phone()
