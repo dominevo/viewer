@@ -24,6 +24,7 @@ import {
 import { useHostAutoRetry } from './use-host-auto-retry.js'
 import { buildPlayerEmbedConfig, clipConfigOf } from './embed-player-config.js'
 import { answerTicketRequest } from './answer-ticket-request.js'
+import { useLivePlaneStore } from './live-plane.js'
 import { LiveProtocolLink } from './LiveProtocolLink.js'
 import { playerStatusOf } from './player-status.js'
 import { coerceTicketRequest } from './page-ticket.js'
@@ -86,7 +87,9 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   const { colors } = useTheme()
   const { t } = useTranslation()
   // The hub's media connection (`page-ticket.ts`). Read when the page is loaded, like the rest of its configuration.
-  const offersMedia = useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
+  const isHubChosen = useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
+  const isPlaneOff = useLivePlaneStore((s) => s.plane === 'off')
+  const offersMedia = isHubChosen && !isPlaneOff
   // A live picture on screen keeps the screen on: the muted iframe video does
   // not reliably inhibit auto-lock in a PWA, and native gets this from its
   // audio session for free.

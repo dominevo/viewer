@@ -12,6 +12,7 @@ import { log } from '../../lib/logger.js'
 import { type LiveProtocol, useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { hubCalls } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
+import { forgetLivePlane, learnLivePlane } from '../live-plane.js'
 import { LiveView as LiveViewWeb } from '../LiveView.web.js'
 import { LiveViewWebView } from '../LiveViewWebView.js'
 import type { LiveViewHandle, LiveViewProps, PlayerStatus } from '../live-view-types.js'
@@ -107,6 +108,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   choose('webrtc')
+  forgetLivePlane()
   vi.restoreAllMocks()
 })
 
@@ -125,6 +127,14 @@ describe.each(HOSTS)('the $name host', (host) => {
     choose('hub')
     mount()
     expect(await host.config()).toEqual({ ...Object(off), media: true })
+  })
+
+  it('does not offer it where the hub said that it is switched off', async () => {
+    choose('hub')
+    learnLivePlane(async () => 'off')
+    await act(async () => undefined)
+    mount()
+    expect(Object.keys(Object(await host.config()))).not.toContain('media')
   })
 
   it('answers each question with a new ticket of its own hub, and writes it nowhere', async () => {

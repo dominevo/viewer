@@ -83,7 +83,9 @@ beforeEach(() => {
 })
 afterEach(removeBrowser)
 
-const media = (deviceId = A, more: object = {}): object => config(deviceId, { media: true, ...more })
+/** With a quality of its own: Automatic is not built on the media connection yet. */
+const media = (deviceId = A, more: object = {}): object =>
+  config(deviceId, { media: true, target: { kind: 'profile', profile: 'mid' }, ...more })
 
 const player = (): HeldPlayer => {
   if (held.props === null) throw new Error('the media player is not on the page')
@@ -137,7 +139,7 @@ describe('a page that was offered it', () => {
     await settle(5_000)
     expect(isMedia()).toBe(true)
     expect(videos()).toBe(1)
-    expect(player()).toMatchObject({ camera: A, quality: 'auto' })
+    expect(player()).toMatchObject({ camera: A, quality: 'mid' })
     expect(FakePeer.all).toEqual([])
     expect(transports()).toEqual([[A, 'media', null]])
     // The host forgets what it heard before `ready`.
@@ -148,6 +150,7 @@ describe('a page that was offered it', () => {
     ['sound', { muted: false }],
     ['command', { initialSeekMs: 1_700_000_000_000 }],
     ['insecure-address', { serverUrl: 'http://hub.test' }],
+    ['automatic-quality', { target: { kind: 'adaptive' } }],
   ])('opens on WebRTC from the start: %s', async (reason, more) => {
     await openPage(media(A, more))
     await settle()
@@ -162,6 +165,7 @@ describe('a page that was offered it', () => {
     ['talk', () => controls().setMic(true)],
     ['picture-in-picture', () => controls().pictureInPictureRefused()],
     ['command', () => controls().startLiveCapture()],
+    ['automatic-quality', () => controls().setTarget({ kind: 'adaptive' })],
   ])('goes to WebRTC once, and stays: %s', async (reason, ask) => {
     await openPage(media())
     shows()
@@ -191,7 +195,7 @@ describe('a page that was offered it', () => {
     expect(transports()).toEqual([[A, 'webrtc', 'no-media-source']])
   })
 
-  it('a hub that turns out to have no media connection goes to WebRTC, and the next camera begins there', async () => {
+  it('a hub that turns out to have no media connection goes to WebRTC, and the next camera asks again', async () => {
     held.isReal = true
     await openPage(media())
     await settle()
@@ -205,7 +209,9 @@ describe('a page that was offered it', () => {
     ])
     host.takeCamera({ request: 'r1', config: media(B) })
     await settle()
-    expect(transports().slice(2)).toEqual([[B, 'webrtc', 'hub-cannot']])
+    // The host remembers it, and offers the media connection no more (`src/live/live-plane.ts`).
+    expect(transports().slice(2)).toEqual([[B, 'media', null]])
+    expect(said.filter((m) => m.type === 'ticketRequest')).toHaveLength(2)
   })
 
   it('a failure stays here, is told to the host, and every attempt is in the log', async () => {
@@ -241,6 +247,15 @@ describe('a page that was offered it', () => {
       }),
       expect.objectContaining({ msg: 'live picture is back', data: { deviceId: A, failures: 2 } }),
     ])
+  })
+
+  it('another quality of its own moves nothing', async () => {
+    await openPage(media())
+    shows()
+    act(() => controls().setTarget({ kind: 'profile', profile: 'high' }))
+    await settle()
+    expect(isMedia()).toBe(true)
+    expect(player().quality).toBe('high')
   })
 
   it('the host’s "again" reaches the player that is on the screen', async () => {

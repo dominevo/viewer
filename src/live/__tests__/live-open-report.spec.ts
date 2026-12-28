@@ -18,6 +18,8 @@ describe('parseLiveOpenReport', () => {
   it('reads what carries the picture and how it came, a word at a time', () => {
     const moved = { type: 'liveOpen', step: 'transport', deviceId: 7, pageMs: 1, transport: 'webrtc', fallback: 'sound' }
     expect(coerceLiveOpenReport(moved)).toEqual(moved)
+    const automatic = { ...moved, fallback: 'automatic-quality' }
+    expect(coerceLiveOpenReport(automatic)).toEqual(automatic)
     expect(coerceLiveOpenReport({ ...moved, fallback: 'wss://hub.test?ticket=abc' })).toEqual({ ...moved, fallback: null })
     // What went wrong is no reason to be on WebRTC.
     expect(coerceLiveOpenReport({ ...moved, fallback: 'no-picture' })).toEqual({ ...moved, fallback: null })

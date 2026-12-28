@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { log } from '../../lib/logger.js'
 import { answerTicketRequest } from '../answer-ticket-request.js'
+import { forgetLivePlane } from '../live-plane.js'
 import { coerceTicketAnswer, coerceTicketRequest, parseTicketRequest, ticketAnswerScript, type TicketAnswer } from '../page-ticket.js'
 
 const ASKED = { type: 'ticketRequest', requestId: 'p-1', reason: 'open' } as const
@@ -14,7 +15,10 @@ type Hub = Parameters<typeof answerTicketRequest>[1]
 /** Only the one call the host makes. */
 const hub: Hub = Object.create(null, { trpcClient: { value: { auth: { mintSocketTicket: { mutate: mint } } } } })
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  forgetLivePlane()
+  vi.restoreAllMocks()
+})
 
 const answered = async (system: Hub): Promise<readonly TicketAnswer[]> => {
   const sent: TicketAnswer[] = []
@@ -42,10 +46,10 @@ describe('the answer', () => {
 
   it('is a refusal, at once, when there is no hub or the hub says no', async () => {
     expect(await answered(null)).toEqual([{ requestId: 'p-1', refused: 'no-hub' }])
-    mint.mockRejectedValueOnce(Object.assign(new Error('wss://192.0.2.1 said no'), { data: { code: 'NOT_FOUND' } }))
-    expect(await answered(hub)).toEqual([{ requestId: 'p-1', refused: 'NOT_FOUND' }])
     mint.mockRejectedValueOnce(new Error('wss://192.0.2.1 said no'))
     expect(await answered(hub)).toEqual([{ requestId: 'p-1', refused: 'failed' }])
+    mint.mockRejectedValueOnce(Object.assign(new Error('wss://192.0.2.1 said no'), { data: { code: 'NOT_FOUND' } }))
+    expect(await answered(hub)).toEqual([{ requestId: 'p-1', refused: 'NOT_FOUND' }])
   })
 
   it('leaves no ticket in the log', async () => {

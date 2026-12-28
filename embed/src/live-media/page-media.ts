@@ -79,7 +79,7 @@ export function createPageMedia(post: (request: TicketRequest) => void): PageMed
     linkTo,
     limit: (hubUrl) => {
       if (choice === null) return 'no-media-source'
-      return canReach(hubUrl) ? linkTo(hubUrl).limit : 'insecure-address'
+      return canReach(hubUrl) ? null : 'insecure-address'
     },
     close: () => {
       document.removeEventListener('visibilitychange', onVisibility)

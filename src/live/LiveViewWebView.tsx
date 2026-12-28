@@ -91,6 +91,7 @@ import { markBoot } from '../connection/boot-timeline.js'
 import { useNativeEmbedSource } from './use-native-embed-source.js'
 import { embedCallScript } from './overlay-bridge.js'
 import { answerTicketRequest } from './answer-ticket-request.js'
+import { useLivePlaneStore } from './live-plane.js'
 import { LiveProtocolLink } from './LiveProtocolLink.js'
 import { playerStatusOf } from './player-status.js'
 import { parseTicketRequest, ticketAnswerScript } from './page-ticket.js'
@@ -250,7 +251,9 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   const { colors } = useTheme()
   const { t } = useTranslation()
   // The hub's media connection (`page-ticket.ts`). Read when a page is loaded or takes a camera, like the rest of its configuration.
-  const offersMedia = useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
+  const isHubChosen = useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
+  const isPlaneOff = useLivePlaneStore((s) => s.plane === 'off')
+  const offersMedia = isHubChosen && !isPlaneOff
   // The page this player draws in: its own web view, or the app's ready one (`ready-view/`).
   const webViewRef = useRef<PlayerSurface | null>(null)
   const holdWebView = useCallback((view: React.ComponentRef<typeof WebView> | null): void => {
@@ -773,7 +776,7 @@ go();})(); true;`
           const confirmation = awaitPipConfirmation((result) => {
             if (pipConfirmRef.current === confirmation) pipConfirmRef.current = null
             // The next request finds the player that has always had the small window.
-            if (result === 'unavailable' && offersMedia) {
+            if (result === 'unavailable' && isHubChosen) {
               webViewRef.current?.injectJavaScript(embedCallScript('pictureInPictureRefused', true))
             }
             resolve(result)
@@ -860,7 +863,7 @@ go();})(); true;`
       // The host bar's recovery control — see `LiveViewHandle.retry`.
       retry: handleRetry,
     }),
-    [inject, deviceId, handleRetry, offersMedia],
+    [inject, deviceId, handleRetry, isHubChosen],
   )
 
   // Self-heal after backgrounding: iOS suspends the WKWebView (and kills its

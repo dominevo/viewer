@@ -17,7 +17,9 @@ import {
 } from '@dominevo/ui-library/media-player'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { LiveTransportKind } from '../../../src/live/live-open-report'
+import type { EmbedTarget } from '../embed/set-device-command'
 import { type CarriedCommand, isGoLive, isStray, withCommand } from './carried-commands'
+import { missingForQuality } from './missing-for-quality'
 import type { PageMedia } from './page-media'
 
 export interface LiveTransportInput<S> {
@@ -26,6 +28,7 @@ export interface LiveTransportInput<S> {
   readonly hubUrl: string
   readonly opensInRecorded: boolean
   readonly opensMuted: boolean
+  readonly opensWith: EmbedTarget
   readonly video: () => HTMLVideoElement | null
   /** Hands a command to the control channel, once that is open. */
   readonly run: (command: CarriedCommand<S>) => boolean
@@ -66,13 +69,13 @@ export interface LiveTransportControls<S> {
 }
 
 function openingChoice<S>(input: LiveTransportInput<S>): Choice {
-  const { media, hubUrl, opensInRecorded, opensMuted } = input
+  const { media, hubUrl, opensInRecorded, opensMuted, opensWith } = input
   const webrtc = (why: HandOverReason | null): Choice => ({ kind: 'webrtc', link: null, why, still: null })
   if (media === null) return webrtc(null)
   if (opensInRecorded) return webrtc('command')
   if (!opensMuted) return webrtc('sound')
-  const limit = media.limit(hubUrl)
-  if (limit !== null) return webrtc(limit)
+  const why = missingForQuality(opensWith) ?? media.limit(hubUrl)
+  if (why !== null) return webrtc(why)
   return { kind: 'media', link: media.linkTo(hubUrl), why: null, still: null }
 }
 

@@ -175,10 +175,10 @@ describe('the live protocol choice', () => {
     mountScreen(React.createElement(ViewingSegment), { hub: {} })
     const row = screen.getByText('Live protocol')
     expect(within(row.parentElement!).getByText('WebRTC')).toBeTruthy()
-    // What the direct way does not have is said next to the choice.
-    expect(screen.getByText(/recordings and anything else .* always use WebRTC/)).toBeTruthy()
+    // What Dominevo does not have is said next to the choice.
+    expect(screen.getByText(/automatic quality and anything else Dominevo does not have yet use WebRTC/)).toBeTruthy()
     fireEvent.click(row)
-    fireEvent.click(await screen.findByText('Direct from the hub'))
+    fireEvent.click(await screen.findByText('Dominevo'))
     expect(useDeviceSettingsStore.getState().settings.liveProtocol).toBe('hub')
   })
 })

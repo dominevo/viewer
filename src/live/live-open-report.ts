@@ -49,6 +49,7 @@ const FALLBACKS = [
   'talk',
   'picture-in-picture',
   'command',
+  'automatic-quality',
 ] as const
 export type LiveFallback = (typeof FALLBACKS)[number]
 

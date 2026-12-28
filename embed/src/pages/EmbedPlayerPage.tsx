@@ -84,6 +84,7 @@ import { useHostBox } from '../embed/use-host-box.js'
 import { createLiveOpenReporter } from '../embed/live-open-reporter'
 import { MediaPicture } from '../live-media/MediaPicture'
 import { howOfMedia, howOfPeer } from '../live-media/opening-words'
+import { missingForQuality } from '../live-media/missing-for-quality'
 import type { PageMedia } from '../live-media/page-media'
 import type { EmbedPlayerState, PlayerStateMessage } from '../../../src/live/embed-player-messages'
 import { type PlayerStateReport, stateReportOf } from '../live-media/state-report'
@@ -456,6 +457,7 @@ function EmbedPlayer({
     hubUrl: system.serverUrl,
     opensInRecorded: opensInRecorded({ initialClipId, initialSeekMs }),
     opensMuted: initialMuted,
+    opensWith: initialTarget,
     video: () => videoElRef.current,
     run: ({ what, run }) => commandRouterRef.current.run(what, run),
     onTransport: (kind, reason, { detail, opening }) => {
@@ -834,7 +836,10 @@ function EmbedPlayer({
       },
       setTarget: (next) => {
         const parsed = embedTargetSchema.safeParse(next)
-        if (parsed.success) setTarget(parsed.data)
+        if (!parsed.success) return
+        const missing = missingForQuality(parsed.data)
+        if (missing !== null) transportControls.leave(missing)
+        setTarget(parsed.data)
       },
       setStats: (next) => setStats(next),
       setHighlight: (next) => setHighlight(next),

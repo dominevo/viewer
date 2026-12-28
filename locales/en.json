@@ -889,10 +889,10 @@
       "readyLiveViewHint": "After the first camera, the next ones open faster. Uses more memory while the app is open. This phone only",
       "liveProtocol": "Live protocol",
       "liveProtocolOption": {
-        "hub": "Direct from the hub",
+        "hub": "Dominevo",
         "webrtc": "WebRTC"
       },
-      "liveProtocolHint": "How the live picture reaches you. Sound, talk, recordings and anything else the direct way does not have yet always use WebRTC. This device only.",
+      "liveProtocolHint": "How the live picture reaches you. Sound, talk, recordings, automatic quality and anything else Dominevo does not have yet use WebRTC. This device only.",
       "hubUpdatesState": "Source: {{source}} · {{launch}} · update {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "embedded build",
       "hubUpdatesDownloaded": "downloaded update",
