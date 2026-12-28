@@ -5,7 +5,8 @@
  *   asks nothing, is granted without a sheet and is never stored.
  * - The kit is the one that asks and the one that keeps: an app names its conversation and its photos, and has no way
  *   to say that something was agreed to. The one thing recorded without a sheet is WHERE a conversation has been
- *   (`place`): away once its first message went to the hub, and no longer away once this device answered in it.
+ *   (`place`): away when its first message goes to the hub and nothing is known of it, and not away once this device
+ *   answered in it. From there only a yes of the person takes it away again: a run on the hub never does.
  * - Stored on the device behind an injected port. The stored value is parsed here: it is never trusted.
  * - Until the stored answer has been read the state is "not loaded", and it says which: still reading, or the read
  *   FAILED. Neither is ever taken for "the person has not agreed": a reach the session does not hold is `unknown`,
@@ -26,6 +27,8 @@
  *   time those waits and the sheet take: a request nobody wants any more opens no sheet and records nothing.
  * - A write that answers after its bound has nobody waiting for it: when it lands, what was granted meanwhile is
  *   written at once; when it fails, ONE new attempt is made, and a second late failure waits for a grant or load.
+ * - A person whose record is deleted (somebody else signed in, or the hub was removed) is forgotten here too: what was
+ *   held in memory goes, and nothing of it is written any more (`forget`).
  * - The log sink and the change listener are not the shell's: what they throw ends there.
  *
  * THERE MUST BE EXACTLY ONE CONSENT PER PERSON AND SHELL. A write is not preceded by a fresh read: it sends what
@@ -34,7 +37,7 @@
  * `createAiConsent` directly (it is exported for the registry and the specs).
  */
 import type { AiChoice } from './kit-ai-choice.js'
-import { consentCovers, consentItemsOf, consentKeepable, consentReach, itemHeld, parseAiConsent, withAiConsent, withStoredConsent, type AiConsentItem, type AiConsentNeed } from './kit-ai-consent-items.js'
+import { consentCovers, consentItemsOf, consentKeepable, consentReach, itemHeld, parseAiConsent, withAiConsent, withOneYes, withStoredConsent, type AiConsentItem, type AiConsentNeed } from './kit-ai-consent-items.js'
 import {
   aiConsentLogLine,
   aiConsentReadLogLine,
@@ -70,6 +73,8 @@ export interface AiConsentRecord {
 export interface AiConsentStore {
   read(person: string): Promise<unknown>
   write(person: string, record: AiConsentRecord): Promise<void>
+  /** Told before the records of some people are deleted: what is held of them in memory must go with them. */
+  onForgotten(listener: (gone: (person: string) => boolean) => void): void
 }
 
 /** Shows the shell's sheet for one agreement. */
@@ -93,7 +98,16 @@ export interface AiConsent {
    * Called by the runner for a run that starts, never for an app.
    */
   place(conversation: string, away: boolean): void
+  /** The person's record is being deleted: nothing is held or written from here on. Final. */
+  forget(): void
 }
+
+/** Where that conversation is known to have been; `null`: nothing is known of it. */
+function placeOf(granted: readonly AiConsentItem[], conversation: string): boolean | null {
+  const known = granted.find((item) => typeof item !== 'string' && item.kind === 'conversation' && item.conversation === conversation)
+  return typeof known === 'object' && known.kind === 'conversation' ? known.away : null
+}
+const withPlaceAway = (granted: readonly AiConsentItem[], conversation: string): readonly AiConsentItem[] => withAiConsent(granted, { kind: 'conversation', conversation, away: true })
 
 const always: AiConsentStillWanted = () => true
 
@@ -127,6 +141,9 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
   /** A write has been sent and has not answered, in time or not. */
   let writeOut = false
   let sheet: Promise<AiConsentAnswer> | null = null
+  /** Conversations the hub answered while the store was unread: they are away unless the store knows them. */
+  let assumedAway: readonly string[] = []
+  let forgotten = false
 
   const timers = safeAiTimers(deps.timers)
   const write = aiLogWriter(deps.log)
@@ -143,7 +160,7 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
     // A grant made while a write is on its way is written after it, with everything held by then.
     if (saving !== null) return saving.then(() => save())
     // Never into a store that was not read (it may hold a wider grant), and never past a write that is still out.
-    if (!isRead() || writeOut || !needsSave()) return Promise.resolve()
+    if (forgotten || !isRead() || writeOut || !needsSave()) return Promise.resolve()
     const writing = granted
     writeOut = true
     /** The bound passed before this write answered: nobody is waiting for it, so what it leaves owed is its own. */
@@ -183,9 +200,12 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
 
   /** Takes a stored answer, whenever it arrives: in time, or after its read was given up as failed. */
   const applyStored = (stored: unknown): void => {
+    if (forgotten) return
     const held = parseAiConsent(stored)
     // An answer given while the store could not be read is kept, on top of what the store holds.
-    const merged = withStoredConsent(granted, held)
+    const known = withStoredConsent(granted, held)
+    const merged = assumedAway.filter((conversation) => placeOf(known, conversation) === null).reduce(withPlaceAway, known)
+    assumedAway = []
     if (read === 'failed') write(aiConsentReadLogLine('recovered', null))
     const again = isRead()
     const same = again && merged === granted
@@ -236,9 +256,9 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
       return 'declined'
     }
     // The sheet was open for as long as the person took: whoever asked may be gone. Nothing is recorded then.
-    if (!wanted()) return withdrawn(need)
+    if (forgotten || !wanted()) return withdrawn(need)
     const given = consentItemsOf(need)
-    granted = given.reduce(withAiConsent, granted)
+    granted = withOneYes(granted, given)
     changed()
     await save()
     say({ ...logged(need), outcome: 'granted', stored: given.every((item) => itemHeld(saved, item)) })
@@ -281,10 +301,14 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
   }
 
   const place = (conversation: string, away: boolean): void => {
-    const known = granted.find((item) => typeof item !== 'string' && item.kind === 'conversation' && item.conversation === conversation)
-    const was = typeof known === 'object' && known.kind === 'conversation' ? known.away : null
-    // Not known is the same as not away, once the store was read: until then it may hold the opposite.
-    if (was === away || (was === null && !away && isRead())) return
+    const was = placeOf(granted, conversation)
+    // What this device said in it leaves only with a yes of the person, never because the hub answered a message.
+    if (forgotten || was === away || (away && was === false)) return
+    if (away && !isRead()) {
+      // The store may know that this device answered in it: that would win.
+      if (!assumedAway.includes(conversation)) assumedAway = [...assumedAway, conversation]
+      return
+    }
     granted = withAiConsent(granted, { kind: 'conversation', conversation, away })
     changed()
     void save()
@@ -294,6 +318,12 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
     state: () => (isRead() ? { loaded: true, granted } : { loaded: false, read: read === 'failed' ? 'failed' : 'pending', granted }),
     load,
     place,
+    forget() {
+      forgotten = true
+      read = 'pending'
+      granted = []
+      assumedAway = []
+    },
     request: (need, ask, stillWanted = always) => request(need, ask, stillWanted).catch((): AiConsentAnswer => 'declined'),
   }
 }
@@ -311,6 +341,14 @@ interface RegisteredConsent {
 /** One per shell. It is what makes "one consent per person" hold without anyone having to remember it. */
 export function createAiConsentRegistry(deps: AiConsentShellDeps): AiConsentRegistry {
   let made: readonly RegisteredConsent[] = []
+  deps.store.onForgotten((gone) => {
+    const leaving = made.filter(({ person }) => gone(person))
+    if (leaving.length === 0) return
+    // Whoever comes back is asked and read anew.
+    made = made.filter((entry) => !leaving.includes(entry))
+    for (const { consent } of leaving) consent.forget()
+    quietly(deps.onChange)
+  })
   return {
     of(person) {
       const known = made.find((entry) => entry.person === person)

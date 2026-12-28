@@ -15,6 +15,11 @@
 export const AI_RUN_TIMEOUT_MS = 180_000
 /** The whole of a chat, however steadily it is written. */
 export const AI_CHAT_CEILING_MS = 600_000
+/**
+ * How long a chat waits for the person's answer to a question in the middle of it. The question then counts as not
+ * answered: the sheet closes and the run ends. It is what ends a run whose sheet never appeared.
+ */
+export const AI_CONSENT_HOLD_MS = 300_000
 /** After a cancel or a timeout, an engine that takes one run at a time is given this long to settle before it is freed. */
 export const AI_ENGINE_SETTLE_TIMEOUT_MS = 30_000
 /** A read or a write of the stored consent that has not settled after this long counts as failed. */

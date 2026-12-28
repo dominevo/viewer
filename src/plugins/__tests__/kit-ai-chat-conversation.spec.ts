@@ -1,6 +1,8 @@
 /** What the person agreed to in ONE conversation: each photo, and the earlier messages (planning#1665). The kit asks, keeps and decides. */
 import { describe, expect, it } from 'vitest'
 
+import { AI_CONSENT_KEPT } from '../kit-ai-consent-items.js'
+import { AI_STORED_ID_CHARS } from '../kit-ai-parse.js'
 import type { AiChatInput } from '../kit-ai-types.js'
 import { ask, askConsent, away, groupOffer, HOME, HOME_PHOTOS, mark, OFFER, online, replied, said, scene, sentBy, wantOf, yesTo, yesToPhoto } from './kit-ai-chat-pipe-rig.js'
 import { flush } from './kit-ai-fakes.js'
@@ -18,7 +20,9 @@ describe('a photo that goes online', () => {
     expect(s.consent.state().granted).toContainEqual(yesToPhoto('p-1', 'model-p'))
     expect(s.runner.availability(wantOf(input))).toMatchObject({ state: 'available' })
     void s.runner.chat(input)
-    expect((await sentBy(s)).request()).toMatchObject({ acceptedReach: 'hub-cloud', accepted: [], acceptedImages: [mark('model-p')] })
+    expect((await sentBy(s)).request()).toMatchObject({ acceptedReach: 'hub-cloud', accepted: [mark('model-p')], acceptedImages: [mark('model-p')] })
+    // The messages went to him with this photo. That is no yes to texts without one.
+    expect(s.consent.state().granted).not.toContainEqual(yesTo('model-p'))
   })
 
   it.each([
@@ -53,6 +57,39 @@ describe('a photo that goes online', () => {
     await flush()
     expect(s.asked).toMatchObject([{ photos: ['p-1'], destinations: [{ destinationId: 'model-q' }] }])
     expect(s.rig.hub.chat[1]?.request()).toMatchObject({ acceptedImages: [mark('model-q')], turns: [{ images: ['photo-1'] }] })
+  })
+
+  it('of several, the one that would answer is named, kept and told to the hub', async () => {
+    const s = await scene({ granted: [away(), yesToPhoto('p-1', 'model-p')], answers: 'granted' })
+    void s.runner.chat(chat(oneYes))
+    askConsent(await sentBy(s), 'images', online('model-q', { resting: true }), online('model-r'))
+    await flush()
+    expect(s.asked.map((need) => need.destinations.map((one) => one.destinationId))).toEqual([['model-r']])
+    expect(s.consent.state().granted).toContainEqual(yesToPhoto('p-1', 'model-r'))
+    expect(s.rig.hub.chat[1]?.request()).toMatchObject({ acceptedImages: [mark('model-r')] })
+  })
+
+  it('holds for every photo of a long conversation; one with more than can be kept is too long, and nobody is asked', async () => {
+    const photos = (count: number) => Array.from({ length: count }, (_, index) => said(`Photo ${index}`, [`p-${index}`]))
+    // Another conversation filled the store before.
+    const older = Array.from({ length: AI_CONSENT_KEPT.photo }, (_, index) => yesToPhoto(`old-${index}`, 'model-p', 'c-0'))
+    const s = await scene({ granted: [HOME, away(), ...older], answers: 'granted' })
+    const long = chat({ turns: photos(AI_CONSENT_KEPT.photo) })
+    expect(await s.tap(wantOf(long))).toBe('granted')
+    expect(s.runner.availability(wantOf(long))).toMatchObject({ state: 'available' })
+    const tooLong = chat({ turns: photos(AI_CONSENT_KEPT.photo + 1) })
+    expect(await s.tap(wantOf(tooLong))).toBe('declined')
+    expect(s.asked).toHaveLength(1)
+    expect(await s.runner.chat(tooLong).result).toMatchObject({ status: 'too-long' })
+    expect(s.rig.hub.runs()).toBe(0)
+  })
+
+  it('a photo whose id is too long to keep is the app’s mistake, with no sheet and nothing sent', async () => {
+    const s = await scene({ granted: [HOME], answers: 'granted' })
+    const input = chat({ turns: [said('What', ['x'.repeat(AI_STORED_ID_CHARS + 1)])] })
+    expect(await s.tap(wantOf(input))).toBe('declined')
+    expect(s.asked).toEqual([])
+    expect(await s.runner.chat(input).result).toEqual({ status: 'error' })
   })
 
   it('a photo for a model at home is asked about once for all, and has no pair', async () => {
@@ -114,6 +151,18 @@ describe('a conversation that leaves this phone', () => {
     await sentBy(s)
     expect(s.runner.availability(wantOf(chat({ turns: LATER, choice: HUB })))).toMatchObject({ state: 'available' })
     expect(s.asked).toEqual([])
+  })
+
+  it('stays here after one message without the others went to the hub: only a yes takes it away', async () => {
+    const s = await scene({ answers: 'granted' })
+    void s.runner.chat(chat({ conversation: 'new', turns: [said('My secret')], choice: { chat: 'device' } }))
+    expect(s.consent.state().granted).toContainEqual({ kind: 'conversation', conversation: 'new', away: false })
+    void s.runner.chat(chat({ conversation: 'new', turns: [said('One question')], choice: HUB }))
+    await sentBy(s)
+    const later = chat({ conversation: 'new', turns: LATER, choice: HUB })
+    expect(s.runner.availability(wantOf(later))).toMatchObject({ state: 'consent-needed' })
+    expect(await s.tap(wantOf(later))).toBe('granted')
+    expect(s.runner.availability(wantOf(later))).toMatchObject({ state: 'available' })
   })
 
   it('a no leaves everything where it was', async () => {

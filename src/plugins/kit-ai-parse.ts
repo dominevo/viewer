@@ -155,13 +155,21 @@ export function isGenerateInput(input: AiGenerateInput): boolean {
   return typeof prompt === 'string' && (instructions === undefined || typeof instructions === 'string') && isStrings(input.languages)
 }
 
+/**
+ * The longest id an answer of the person is kept under. A conversation's is its name of 200 characters under the app's
+ * id, as JSON: six characters for each one that is escaped. A photo's is the app's own word.
+ */
+export const AI_STORED_ID_CHARS = 2000
+export const isStoredId = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= AI_STORED_ID_CHARS
+
 const isChatRole = oneOf<AiChatTurn['role']>({ person: true, assistant: true })
 
 function parseChatTurn(turn: unknown): AiParsedChatTurn | null {
   const role = field(turn, 'role')
   const text = field(turn, 'text')
   const images = field(turn, 'images') ?? []
-  if (!isChatRole(role) || typeof text !== 'string' || !isStrings(images)) return null
+  // A photo whose id could not be kept could never be agreed to: the app is told now, and not asked about it for ever.
+  if (!isChatRole(role) || typeof text !== 'string' || !isStrings(images) || !images.every(isStoredId)) return null
   return role === 'assistant' && images.length > 0 ? null : { role, text, images: [...images] }
 }
 

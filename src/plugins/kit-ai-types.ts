@@ -278,8 +278,8 @@ export interface AiRunConsentNeeded {
   readonly status: 'consent-needed'
   readonly reach: AiReach
   /**
-   * What of a chat was not agreed to. `text`, `images`: `requestConsent` asks. `home`: the model wants to read the home
-   * and that yes is the hub's to keep, not the shell's. Absent for every other run.
+   * What of a chat was not agreed to. `text`, `images`: `requestConsent` asks. `home`: the model wanted to read the
+   * home and the shell's sheet got no answer; the same chat asks again. Absent for every other run.
    */
   readonly for?: 'text' | 'images' | 'home'
 }

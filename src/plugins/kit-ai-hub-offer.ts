@@ -8,7 +8,7 @@
  * cannot read whole is left out. Nothing is guessed for it: a member the sheet cannot describe is never agreed to, and
  * the hub stops before it.
  */
-import type { AiHubCandidate, AiHubChat, AiHubChatModel, AiHubChatPhotos, AiHubModelName, AiHubReach } from './kit-ai-engine.js'
+import type { AiHubCandidate, AiHubChat, AiHubChatModel, AiHubChatPhotos, AiHubHomeCandidate, AiHubModelName, AiHubReach } from './kit-ai-engine.js'
 import { field, oneOf } from './kit-ai-parse.js'
 import type { AiAbility, AiLimits, AiOwner } from './kit-ai-types.js'
 
@@ -16,6 +16,9 @@ import type { AiAbility, AiLimits, AiOwner } from './kit-ai-types.js'
 export const HUB_CHAT_PHOTO_TYPE = 'image/jpeg'
 
 export const isAiHubReach = (value: unknown): value is AiHubReach => value === 'hub-local' || value === 'hub-cloud'
+
+/** The furthest any of them is. */
+export const hubReachOf = (destinations: readonly AiHubCandidate[]): AiHubReach => (destinations.some((one) => one.reach === 'hub-cloud') ? 'hub-cloud' : 'hub-local')
 
 const atLeastOne = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 1
 
@@ -65,6 +68,15 @@ export const parseCandidate = (value: unknown): AiHubCandidate | null => parsePl
 
 export function parseCandidates(value: unknown): readonly AiHubCandidate[] {
   return Array.isArray(value) ? value.slice(0, CANDIDATES).flatMap((entry) => parseCandidate(entry) ?? []) : []
+}
+
+/** Who would be given the data of the house. The hub keeps those answers, so it says who is new; without its word nobody is said to be. */
+export function parseHomeCandidates(value: unknown): readonly AiHubHomeCandidate[] {
+  if (!Array.isArray(value)) return []
+  return value.slice(0, CANDIDATES).flatMap((entry) => {
+    const one = parseCandidate(entry)
+    return one === null ? [] : { ...one, isNew: field(entry, 'isNew') === true }
+  })
 }
 
 /** `null` for a hub that takes no photos, whatever its reason, and for an offer this build cannot use. */

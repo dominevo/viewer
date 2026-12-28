@@ -53,7 +53,11 @@ export const TEXT_DESTINATION: AiHubCandidate = { destinationId: 'model-t', reac
 export const PHOTO_DESTINATION: AiHubCandidate = { ...TEXT_DESTINATION, destinationId: 'model-p' }
 
 /** A shell where nobody answers a question asked in the middle of a chat. */
-export const NO_CHAT_CONSENT: AiChatConsentPort = { ask: async () => 'declined', withdraw: () => undefined, granted: () => [], place: () => undefined }
+export const NO_CHAT_CONSENT: AiChatConsentPort = {
+  ask: () => ({ answer: Promise.resolve('declined'), withdraw: () => undefined }),
+  askHome: () => ({ answer: Promise.resolve('not-asked'), withdraw: () => undefined }),
+  granted: () => [], place: () => undefined,
+}
 
 /** The offer of a hub that chats, and looks at photos. */
 export function hubChat(over: Partial<AiHubChat> = {}): AiHubChat {
@@ -164,7 +168,7 @@ function fakeParts(serves: FakeServes): FakeParts {
       chat: chat.started,
       total: () => [generate, structured, stream, translate, chat].reduce((sum, verb) => sum + verb.started.length, 0),
     },
-    chat: serves.chat === true ? { takesImages: serves.takesImages === true, chat: (request) => (guard(), chat.start(request)) } : null,
+    chat: serves.chat === true ? { takesImages: serves.takesImages === true, answerHome: null, chat: (request) => (guard(), chat.start(request)) } : null,
     model:
       serves.model === false
         ? null
@@ -257,6 +261,8 @@ export interface FakeConsentStore {
   /** Lets every held read and write go on, in the order they started. */
   release(): void
   reads(): number
+  /** The records of these people are deleted. */
+  forget(gone: (person: string) => boolean): void
   /** Writes that were started, whether or not they landed. */
   writeCalls(): number
 }
@@ -270,6 +276,7 @@ export function fakeConsentStore(): FakeConsentStore {
   let held: readonly (() => void)[] = []
   let reads = 0
   let writeCalls = 0
+  let listeners: readonly ((gone: (person: string) => boolean) => void)[] = []
   const writes: { readonly person: string; readonly record: AiConsentRecord }[] = []
   const hold = (): Promise<void> =>
     new Promise<void>((resolve) => {
@@ -289,6 +296,10 @@ export function fakeConsentStore(): FakeConsentStore {
       for (const go of going) go()
     },
     writeCalls: () => writeCalls,
+    forget(gone) {
+      for (const listener of listeners) listener(gone)
+      values = Object.fromEntries(Object.entries(values).filter(([person]) => !gone(person)))
+    },
     put(person, value) {
       values = { ...values, [person]: value }
     },
@@ -300,6 +311,9 @@ export function fakeConsentStore(): FakeConsentStore {
     },
     reads: () => reads,
     store: {
+      onForgotten(listener) {
+        listeners = [...listeners, listener]
+      },
       async read(person) {
         reads += 1
         if (readsHeld) await hold()

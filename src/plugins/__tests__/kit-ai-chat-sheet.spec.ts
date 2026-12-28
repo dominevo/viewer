@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { AiHubCandidate } from '../kit-ai-engine.js'
 import { createAiShell } from '../kit-ai-shell.js'
+import { AI_CONSENT_HOLD_MS } from '../kit-ai-timers.js'
 import type { AiChatInput, AiConsentAnswer } from '../kit-ai-types.js'
 import { ask, askConsent, answer, groupOffer, HOME_CANDIDATE, mark, online, PHOTOS, replied, said, wantOf, yesTo } from './kit-ai-chat-pipe-rig.js'
 import { fakeConsentStore, flush } from './kit-ai-fakes.js'
@@ -159,6 +160,36 @@ describe('a sheet in the middle of a chat', () => {
     expect(await s.run.result).toEqual({ status: 'cancelled' })
     expect(s.rig.hub.chat).toHaveLength(1)
     expect(s.store.writes).toEqual([])
+  })
+
+  it('ends by itself when nobody answers it: the sheet closes, the run is told, and a late yes is no yes', async () => {
+    const s = await stopped()
+    const id = s.shell.sheet()?.id ?? -1
+    s.rig.time.advance(AI_CONSENT_HOLD_MS - 1)
+    expect(s.shell.sheet()).not.toBeNull()
+    s.rig.time.advance(1)
+    expect(s.shell.sheet()).toBeNull()
+    s.shell.answerSheet(id, 'granted')
+    expect(await s.run.result).toEqual({ status: 'consent-needed', for: 'text', reach: 'hub-cloud' })
+    expect(s.rig.hub.chat).toHaveLength(1)
+    expect(s.store.writes).toEqual([])
+  })
+
+  it('stays open when another run of the same app is stopped, also one that waits for the same answer', async () => {
+    const s = await stopped()
+    const open = s.shell.sheet()
+    const other = s.app.chat(ask({ turns: [said('Another')] }))
+    await flush()
+    const sent = s.rig.hub.chat[1]
+    if (sent === undefined) throw new Error('not sent')
+    askConsent(sent, 'text', A, B)
+    await flush()
+    other.cancel()
+    expect(await other.result).toEqual({ status: 'cancelled' })
+    expect(s.shell.sheet()).toBe(open)
+    s.shell.answerSheet(open?.id ?? -1, 'granted')
+    await flush()
+    expect(s.rig.hub.chat).toHaveLength(3)
   })
 
   it('never opens for a run that was stopped while the stored answers were read again', async () => {

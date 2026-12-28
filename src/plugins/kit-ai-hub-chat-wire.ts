@@ -11,8 +11,8 @@
  *   is not one of the hub's, and the run is an `error`.
  */
 import type { AiChatAccepted } from './kit-ai-consent-items.js'
-import type { AiEngineChatConsent, AiEngineChatTurn, AiHubModelName, AiHubReach } from './kit-ai-engine.js'
-import { HUB_CHAT_PHOTO_TYPE, isAiHubReach, parseCandidates, parseHubModelName } from './kit-ai-hub-offer.js'
+import type { AiDestinationMark, AiEngineChatConsent, AiEngineChatTurn, AiEngineHomeConsent, AiHubModelName, AiHubReach } from './kit-ai-engine.js'
+import { HUB_CHAT_PHOTO_TYPE, hubReachOf, isAiHubReach, parseCandidates, parseHomeCandidates, parseHubModelName } from './kit-ai-hub-offer.js'
 import { hubFailure, isHubRunReason } from './kit-ai-hub-wire.js'
 import { parseAiJsonObject } from './kit-ai-json.js'
 import { field } from './kit-ai-parse.js'
@@ -38,6 +38,8 @@ export interface HubChatAsk {
   readonly maxOutputChars: number
   /** Where the person agreed this chat may go: for its photos when it has any, for its texts when it has none. */
   readonly agreed: AiChatAccepted
+  /** The online ones the person agreed to for the texts of this chat, whoever its photos go to. */
+  readonly textMarks: readonly AiDestinationMark[]
   readonly photos: readonly HubChatPhoto[]
   /** A model the hub listed. `null`: the hub's own default, and no word of it in the request. */
   readonly model: string | null
@@ -62,20 +64,34 @@ function joined(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
 
 const photoName = (index: number): string => `photo-${index + 1}`
 
+/** The most the hub takes in one list. */
+const MARKS = 20
+
+/**
+ * Who may be given the texts of this request. Those of one with photos go to whoever its photos go to as well: the sheet
+ * of the photos says so. That is so for this request alone, and is never kept as a yes to the texts.
+ */
+function acceptedOf({ agreed, photos, textMarks }: HubChatAsk): readonly AiDestinationMark[] {
+  if (photos.length === 0) return agreed.marks
+  const others = textMarks.filter((one) => !agreed.marks.some((mark) => mark.destinationId === one.destinationId))
+  return [...others.slice(0, MARKS - agreed.marks.length), ...agreed.marks]
+}
+
 /** The request as the hub reads it: strict, so nothing is in it that the contract does not name. */
 function requestOf(ask: HubChatAsk): Readonly<Record<string, unknown>> {
   const turns = ask.turns.map((turn, place) => {
     const names = ask.photos.flatMap((photo, index) => (photo.turn === place ? [photoName(index)] : []))
     return { role: turn.role, text: turn.text, ...(names.length === 0 ? {} : { images: names }) }
   })
+  const accepted = acceptedOf(ask)
   return {
     requestId: ask.requestId,
     ...(ask.instructions === null ? {} : { instructions: ask.instructions }),
     turns,
     languages: [...ask.languages],
     ...(ask.maxOutputChars >= 1 ? { maxOutputChars: ask.maxOutputChars } : {}),
-    acceptedReach: ask.agreed.reach,
-    accepted: ask.photos.length === 0 ? ask.agreed.marks : [],
+    acceptedReach: accepted.length === 0 ? 'hub-local' : 'hub-cloud',
+    accepted,
     acceptedImages: ask.photos.length === 0 ? [] : ask.agreed.marks,
     // Only to a hub that offered them: any other refuses a request with a field it does not know.
     ...(ask.model === null ? {} : { model: ask.model }),
@@ -153,8 +169,8 @@ export interface HubChatDone {
 }
 export interface HubChatFailed {
   readonly kind: 'failed'
-  /** The shell can ask about a consent that is missing for the chat itself; one about home data is a plain failure. */
-  readonly failure: AiFailure | AiEngineChatConsent
+  /** A consent that is missing names everybody it is about, so that the shell can ask. */
+  readonly failure: AiFailure | AiEngineChatConsent | AiEngineHomeConsent
 }
 /** The model is at work on this answer: it counts as a piece of it, with no text. Which phase it is, is not used. */
 export interface HubChatPhase {
@@ -176,13 +192,16 @@ const ALIVE: HubChatAlive = { kind: 'alive' }
 const BROKEN: HubChatFailed = { kind: 'failed', failure: { status: 'error' } }
 
 /** The hub stopped before somebody who was not agreed to. Only the form with the whole list is understood. */
-function parseChatConsent(value: unknown): AiFailure | AiEngineChatConsent {
+function parseChatConsent(value: unknown): HubChatFailed['failure'] {
   const what = field(value, 'for')
-  const destinations = parseCandidates(field(value, 'destinations'))
+  const listed = field(value, 'destinations')
+  if (what === 'home') {
+    const destinations = parseHomeCandidates(listed)
+    return destinations.length === 0 ? BROKEN.failure : { status: 'consent-needed', for: what, reach: hubReachOf(destinations), destinations }
+  }
+  const destinations = parseCandidates(listed)
   if (destinations.length === 0) return BROKEN.failure
-  const reach: AiHubReach = destinations.some((one) => one.reach === 'hub-cloud') ? 'hub-cloud' : 'hub-local'
-  if (what === 'home') return { status: 'consent-needed', reach, for: what }
-  return what === 'text' || what === 'images' ? { status: 'consent-needed', for: what, reach, destinations } : BROKEN.failure
+  return what === 'text' || what === 'images' ? { status: 'consent-needed', for: what, reach: hubReachOf(destinations), destinations } : BROKEN.failure
 }
 
 /** The failure of an `error` line, or of the body of a refused request. */

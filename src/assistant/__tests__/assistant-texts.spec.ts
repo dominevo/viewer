@@ -208,7 +208,7 @@ describe('the state word of a row', () => {
 describe('the consent sheet', () => {
   const one: AiSheetDestination = { provider: 'One', reach: 'hub-cloud', usesYourData: false, isNew: false }
   const home: AiSheetDestination = { ...one, provider: 'Engine', reach: 'hub-local' }
-  const sheet = (over: Partial<AiSheetFacts> = {}) => assistantConsentText({ reach: 'hub-local', photos: 0, destinations: [], earlier: false, fellBack: true, ...over })
+  const sheet = (over: Partial<AiSheetFacts> = {}) => assistantConsentText({ reach: 'hub-local', home: false, photos: 0, destinations: [], earlier: false, fellBack: true, ...over })
   const keysOf = ({ titleKey, bodyKey, noteKeys }: AssistantConsentText): readonly string[] => [titleKey, bodyKey, ...noteKeys]
   const EVERY: readonly Partial<AiSheetFacts>[] = (['hub-local', 'hub-cloud'] as const).flatMap((reach) =>
     [[], [reach === 'hub-cloud' ? one : home], [home, one], [home, { ...one, usesYourData: true, isNew: true }]].flatMap((destinations) =>
@@ -228,7 +228,7 @@ describe('the consent sheet', () => {
     expect(cloud.titleKey).not.toBe(hub.titleKey)
   })
   it('has every sentence in both languages, whatever is asked', () => {
-    for (const facts of EVERY) for (const lang of ['en', 'it'] as const) for (const key of keysOf(sheet(facts))) text(lang, key)
+    for (const facts of [...EVERY, ...EVERY.map((one_) => ({ ...one_, home: true }))]) for (const lang of ['en', 'it'] as const) for (const key of keysOf(sheet(facts))) text(lang, key)
   })
   it('leaves "this phone cannot do it on its own" out when nothing fell back to the hub', () => {
     for (const facts of EVERY) {
@@ -245,6 +245,34 @@ describe('the consent sheet', () => {
   })
   it('says online whenever anything may leave the house, and never when nothing does', () => {
     for (const facts of EVERY) expect(/online/.test(text('it', sheet(facts).titleKey))).toBe(facts.reach === 'hub-cloud')
+  })
+  it('says that everything goes online only when nobody on the list is at home', () => {
+    const body = (lang: 'en' | 'it', destinations: readonly AiSheetDestination[], about: Partial<AiSheetFacts> = {}) => text(lang, sheet({ reach: 'hub-cloud', destinations, ...about }).bodyKey)
+    const two = { ...one, provider: 'Two' }
+    expect(body('it', [one, two])).toBe('I messaggi vanno online. Risponde uno di questi:')
+    expect(body('it', [home, one])).toBe('I messaggi possono andare online. Risponde uno di questi:')
+    expect(body('en', [one, two])).toBe('The messages go online. One of these answers:')
+    expect(body('en', [one, home])).toBe('The messages may go online. One of these answers:')
+    expect(body('it', [home, { ...one, isNew: true }])).toBe('È cambiato chi può rispondere. Risponde uno di questi:')
+    expect(body('it', [home, one], { home: true })).toBe('Quello che la Chat legge della casa può andare online. Risponde uno di questi:')
+    expect(body('it', [one, two], { home: true })).toBe('Quello che la Chat legge della casa va online. Risponde uno di questi:')
+  })
+  it('about the data of the house speaks of nothing else, and says what a no does', () => {
+    const marked = sheet({ home: true, fellBack: false, reach: 'hub-cloud', destinations: [{ ...one, usesYourData: true }] })
+    expect(text('it', marked.titleKey)).toBe('Mandare i dati di casa online?')
+    expect(text('it', marked.bodyKey)).toBe('Quello che la Chat legge della casa va a {{provider}}, che risponde.')
+    expect(marked.named?.name).toBe('One')
+    expect(marked.noteKeys.map((key) => text('it', key))).toEqual([
+      'Può usare quello che mandi per migliorare i suoi modelli.',
+      'Se scegli Non ora, la Chat risponde senza i dati di casa.',
+      'Il tuo hub non salva il testo nei registri.',
+    ])
+    const group = sheet({ home: true, fellBack: false, reach: 'hub-cloud', destinations: [{ ...one, isNew: true }, { ...one, provider: 'Two' }] })
+    expect(text('it', group.bodyKey)).toBe('È cambiato chi può rispondere. Quello che la Chat legge della casa va a uno di questi:')
+    expect(group.rows.map((row) => [row.name, row.isNew])).toEqual([['One', true], ['Two', false]])
+    for (const { titleKey, bodyKey } of [marked, group]) for (const lang of ['en', 'it'] as const) for (const key of [titleKey, bodyKey]) expect(text(lang, key)).toMatch(/home|casa/)
+    // The other sheets say nothing of it.
+    for (const facts of EVERY) expect(sheet(facts).noteKeys).not.toContain('v2.assistant.consent.homeWithout')
   })
   it('never leaves the name out of a sentence that has one', () => {
     for (const facts of EVERY.filter(({ destinations = [], photos = 0 }) => destinations.length > 0 || photos === 0)) {

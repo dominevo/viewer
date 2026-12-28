@@ -84,7 +84,7 @@ describe('AssistantNotice', () => {
 
 describe('AssistantConsentSheet', () => {
   const mount = (facts: Partial<AiSheetFacts>, onAnswer: (answer: AiConsentAnswer) => void) =>
-    themed(React.createElement(AssistantConsentSheet, { visible: true, facts: { reach: 'hub-local', photos: 0, destinations: [], earlier: false, fellBack: true, ...facts }, onAnswer, testID: 'consent' }))
+    themed(React.createElement(AssistantConsentSheet, { visible: true, facts: { reach: 'hub-local', home: false, photos: 0, destinations: [], earlier: false, fellBack: true, ...facts }, onAnswer, testID: 'consent' }))
   const online = (provider: string, over: Partial<AiSheetDestination> = {}): AiSheetDestination => ({ provider, reach: 'hub-cloud', usesYourData: false, isNew: false, ...over })
 
   it('only Continue agrees', () => {

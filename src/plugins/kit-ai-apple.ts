@@ -245,6 +245,7 @@ function chatRuns(native: DominevoAppleAiNative, core: EngineCore, texts: TextLi
   return {
     // Photos in a conversation need the iOS 27 SDK (planning#1286).
     takesImages: false,
+    answerHome: null,
     chat(request) {
       const runModel = native.runModel
       if (typeof runModel !== 'function') return settled(ABSENT)

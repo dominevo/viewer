@@ -46,6 +46,8 @@
  * of the runner, one for each wait and one for all of it.
  * A chat the hub refused because the sign-in ran out (`hub-session-renewing`) has the app renew it (`renewSession`),
  * and is NEVER sent again by itself: the person does, and the request then carries the new token.
+ * What the person answers about the data of the house is the hub's to keep: `answerHome` hands it over, and says whether
+ * the hub took it.
  *
  * WHAT IS NOT SENT. What the hub would refuse by the shape of its input is answered here, as the contract's value
  * and with no call (`hubTextRefusal`, `hubTranslateRefusal`): a text over the hub's fixed bound is `too-long`, a
@@ -58,7 +60,7 @@ import { AiSchema } from '@dominevo/types/client'
 import type { AiSchema as AiSchemaShape } from '@dominevo/types'
 
 import { hubChatFor } from './kit-ai-chat-pick.js'
-import type { AiEngineChatOutcome, AiEngineChatRequest, AiEngineChatRun, AiEngineOutcome, AiEngineRun, AiEngineTextRequest, AiHubEngine, AiHubEngineStatus, AiHubReach } from './kit-ai-engine.js'
+import type { AiDestinationMark, AiEngineChatOutcome, AiEngineChatRequest, AiEngineChatRun, AiEngineOutcome, AiEngineRun, AiEngineTextRequest, AiHubEngine, AiHubEngineStatus, AiHubReach, AiHomeAnswer } from './kit-ai-engine.js'
 import type { AiHubCalls } from './kit-ai-hub-calls.js'
 import { runHubChat, type AiChatPhotoSource } from './kit-ai-hub-chat.js'
 import { sameAiHubLink, type AiHubClient, type AiHubLink, type AiHubLinkState } from './kit-ai-hub-link.js'
@@ -156,6 +158,8 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
   let stopLink: (() => void) | null = null
   let wanted = false
   let orphans: readonly Orphan[] = []
+  /** The person whose chat the hub last stopped to ask about the data of the house. */
+  let homeAsked: string | null = null
   /** The way to cancel every run that has not ended. */
   let live: readonly (() => void)[] = []
   /** The link the reading belongs to. */
@@ -318,6 +322,7 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
     live = [...live, chat.cancel]
     const result = chat.result.then((outcome) => {
       live = live.filter((other) => other !== chat.cancel)
+      if (outcome.status === 'consent-needed' && outcome.for === 'home') homeAsked = state.person
       // What was read for another hub or person since is not this run's to change.
       if (seen !== null && sameAiHubLink(seen, state)) {
         if (outcome.status === 'unavailable' && outcome.reason === 'hub-session-renewing') quietly(deps.renewSession)
@@ -326,6 +331,18 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
       return outcome
     })
     return { result, cancel: chat.cancel }
+  }
+
+  /** Only for the person who was asked, on their hub: a link that moved to somebody else is told nothing. */
+  const answerHome = async (destinations: readonly AiDestinationMark[], answer: AiHomeAnswer): Promise<boolean> => {
+    const state = link()
+    if (stopLink === null || !wanted || !reachable(state) || homeAsked === null || state.person !== homeAsked) return false
+    try {
+      await deps.calls.answerHome(state.client, destinations, answer)
+      return true
+    } catch {
+      return false
+    }
   }
 
   /**
@@ -419,7 +436,7 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
     place: 'hub',
     status,
     // Whether this hub serves one is in its status: a candidate whose offer is `null` says `not-supported`.
-    chat: { takesImages: deps.photos !== null, chat: startChat },
+    chat: { takesImages: deps.photos !== null, chat: startChat, answerHome },
     model: {
       generate: (request) => run(request.reach, (own) => hubTextRefusal(request, own), text(request, null), hubTextOutcome),
       stream: (request) => run(request.reach, (own) => hubTextRefusal(request, own), text(request, null), hubTextOutcome),
@@ -484,6 +501,7 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
       seen = null
       wanted = false
       orphans = []
+      homeAsked = null
       live = []
       forget()
       if (stop !== null) quietly(stop)

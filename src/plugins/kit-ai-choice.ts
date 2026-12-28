@@ -31,7 +31,7 @@
  */
 import { aiPickOf, hubChatFor } from './kit-ai-chat-pick.js'
 import type { AiConsentState } from './kit-ai-consent.js'
-import { consentCovers, firstToAnswer, photosAccepted, textAccepted, type AiChatNeed, type AiConsentItem, type AiConsentNeed } from './kit-ai-consent-items.js'
+import { consentCovers, firstToAnswer, photosAccepted, textAccepted, textMarks, type AiChatNeed, type AiConsentItem, type AiConsentNeed } from './kit-ai-consent-items.js'
 import type { AiChatAgreed, AiEngineId, AiEngineLanguage, AiEnginePlace, AiEngineSnapshot, AiHubChat, AiHubReady } from './kit-ai-engine.js'
 import { aiLanguagesVerdict } from './kit-ai-language.js'
 import type {
@@ -235,7 +235,7 @@ const unavailable = (reason: AiUnavailableReason): AiChoice => none({ state: 'un
 
 /** The photos may be left out to make a conversation fit, so both are looked up. */
 function chatAgreed(offer: AiHubChat, { photos, name }: Conversation, granted: readonly AiConsentItem[]): AiChatAgreed {
-  return { text: textAccepted(granted, offer.text), images: offer.images === null || photos === null ? null : photosAccepted(granted, offer.images.destination, photos, name) }
+  return { text: textAccepted(granted, offer.text), images: offer.images === null || photos === null ? null : photosAccepted(granted, offer.images.destination, photos, name), textMarks: textMarks(granted, offer.text) }
 }
 
 function withConsent(verdict: Usable, conversation: Conversation, consent: AiConsentState): AiChoice {

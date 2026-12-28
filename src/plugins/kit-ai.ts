@@ -31,6 +31,7 @@ import { useTranslation } from 'react-i18next'
 import { Platform } from 'react-native'
 
 import { asyncKvStore } from '../app/kv-async-storage.js'
+import { assistantConsentStore } from '../app/person-consent.js'
 import { useServer } from '../app/ServerProvider.js'
 import { useAssistantDeviceWord } from '../assistant/use-assistant-device.js'
 import { useOptionalConnection } from '../connection/ConnectionProvider.js'
@@ -38,7 +39,6 @@ import type { ConnState } from '../connection/recheck-policy.js'
 import { useMe } from '../data/use-me.js'
 import { log } from '../lib/logger.js'
 import { ASSISTANT_PAGE_LISTED, appPagesFor, pageHref } from '../screens/settings/settings-pages.js'
-import { createAssistantConsentStore } from '../store/assistant-consent-store.js'
 import { assistantPerson, createAssistantSettingsPort } from '../store/assistant-settings.js'
 import { loadAppleAiNative } from './kit-ai-apple.js'
 import type { AiAbilityChoiceFacts } from './kit-ai-chat-choices.js'
@@ -84,7 +84,7 @@ export function kitAiEngines(offered: boolean = assistantPageOffered()): AiShell
 function createKitAiShell(): AiShell<KitAiSchema> {
   return createAiShell<KitAiSchema>({
     loadEngines: () => kitAiEngines(),
-    consentStore: createAssistantConsentStore(asyncKvStore),
+    consentStore: assistantConsentStore,
     settings: createAssistantSettingsPort(asyncKvStore),
     validate: AI_HUB_SEAM.validate,
     now: () => Date.now(),

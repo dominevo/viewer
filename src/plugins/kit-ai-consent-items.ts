@@ -10,13 +10,13 @@
  *   the texts of a chat at home: they pass through the hub anyway.
  * - A PHOTO is one photo, for one online destination, in one conversation.
  * - A CONVERSATION is `away` while everything said in it so far may be on the hub. One the kit does not know, or one
- *   this device answered in since, is not: taking it to the hub sends the earlier messages, which is its own question
+ *   this device answered in, is not: taking it to the hub sends the earlier messages, which is its own question
  *   whatever was agreed to about the place. Not known is never a yes.
  * - The question is asked when the member that would answer NOW is not covered (the hub stops at the same point), or
  *   for every member when the hub itself stopped (`every`).
  */
 import type { AiDestinationMark, AiHubCandidate, AiHubReach } from './kit-ai-engine.js'
-import { field, isAiReach } from './kit-ai-parse.js'
+import { field, isAiReach, isStoredId } from './kit-ai-parse.js'
 import type { AiReach } from './kit-ai-types.js'
 
 /** How far the text travels. A higher number is a wider reach. */
@@ -59,10 +59,10 @@ export interface AiChatNeed {
   /** The hub stopped at a member: each one must have been agreed to, not only the first that is available. */
   readonly every: boolean
 }
-/** What a person is asked about. */
+/** What a person is asked about, and the answer kept here. Home data is not among them: that answer is the hub's. */
 export type AiConsentNeed = AiReach | AiChatNeed
 
-/** What a request to the hub says was agreed to. */
+/** What a request to the hub says was agreed to, for its texts or for its photos. */
 export interface AiChatAccepted {
   readonly reach: AiHubReach
   /** The online destinations. A model at home needs none. */
@@ -122,27 +122,38 @@ function replaces(item: AiConsentItem, held: AiConsentItem): boolean {
   }
 }
 
-/** The most of each kind that are kept; the oldest is forgotten first, and is then asked about again. */
-export const AI_CONSENT_KEPT = { online: 100, photo: 500, conversation: 300 } as const
+/**
+ * The most of each kind that are kept; the oldest is forgotten first, and is then asked about again. A conversation with
+ * more photos than that for somebody online is refused as `too-long`: no yes to it could be kept, so nobody is asked.
+ */
+export const AI_CONSENT_KEPT = { online: 100, photo: 1000, conversation: 300 } as const
 
-function bounded(granted: readonly AiConsentItem[], kind: keyof typeof AI_CONSENT_KEPT): readonly AiConsentItem[] {
-  const isKind = (item: AiConsentItem): boolean => typeof item !== 'string' && item.kind === kind
-  const over = granted.filter(isKind).length - AI_CONSENT_KEPT[kind]
-  if (over <= 0) return granted
-  const gone = new Set(granted.filter(isKind).slice(0, over))
-  return granted.filter((item) => !gone.has(item))
+const isKind = (item: AiConsentItem, kind: keyof typeof AI_CONSENT_KEPT): boolean => typeof item !== 'string' && item.kind === kind
+
+/** The list is in the order things were said: the first of a kind is its oldest. */
+function bounded(granted: readonly AiConsentItem[]): readonly AiConsentItem[] {
+  return (['online', 'photo', 'conversation'] as const).reduce<readonly AiConsentItem[]>((all, kind) => {
+    const ofKind = all.filter((item) => isKind(item, kind))
+    const gone = new Set(ofKind.slice(0, Math.max(0, ofKind.length - AI_CONSENT_KEPT[kind])))
+    return gone.size === 0 ? all : all.filter((item) => !gone.has(item))
+  }, granted)
 }
 
 /** The same list when `item` was already held, so a caller can see that nothing changed. */
 export function withAiConsent(granted: readonly AiConsentItem[], item: AiConsentItem): readonly AiConsentItem[] {
-  if (itemHeld(granted, item)) return granted
-  const next = [...granted.filter((held) => !replaces(item, held)), item]
-  return typeof item === 'string' || item.kind === 'home' ? next : bounded(next, item.kind)
+  return itemHeld(granted, item) ? granted : withOneYes(granted, [item])
+}
+
+/** Everything one yes says. The photos it covers that were agreed to before are as new as the others now. */
+export function withOneYes(granted: readonly AiConsentItem[], given: readonly AiConsentItem[]): readonly AiConsentItem[] {
+  const fresh = given.filter((item) => isKind(item, 'photo') || !itemHeld(granted, item))
+  return bounded([...granted.filter((held) => !fresh.some((item) => replaces(item, held))), ...fresh])
 }
 
 /** What the store held, under what was said in this session: where the two differ the session is the newer one. */
 export function withStoredConsent(granted: readonly AiConsentItem[], stored: readonly AiConsentItem[]): readonly AiConsentItem[] {
-  return stored.reduce<readonly AiConsentItem[]>((all, item) => (granted.some((held) => replaces(item, held)) ? all : withAiConsent(all, item)), granted)
+  const older = stored.filter((item) => !itemHeld(granted, item) && !granted.some((held) => replaces(item, held)))
+  return older.length === 0 ? granted : bounded([...older, ...granted])
 }
 
 const onlineHeld = (granted: readonly AiConsentItem[], mark: AiDestinationMark): boolean => itemHeld(granted, { kind: 'online', ...markOf(mark) })
@@ -171,12 +182,20 @@ export function photosToAsk(granted: readonly AiConsentItem[], need: AiChatNeed)
   return photosMissing(granted, destination, need.photos, need.conversation).length
 }
 
+/** More photos of one conversation would go online than a yes can be kept for. */
+export function tooManyPhotos(need: AiConsentNeed): boolean {
+  if (typeof need === 'string' || need.photos === null) return false
+  const destination = firstToAnswer(need.destinations)
+  return destination !== null && isOnline(destination) && need.photos.length > AI_CONSENT_KEPT.photo
+}
+
 /** `false`: a yes could not be kept, so asking would only ask for ever. */
 export function consentKeepable(need: AiConsentNeed): boolean {
   if (typeof need === 'string') return true
   const destination = firstToAnswer(need.destinations)
-  if (destination === null) return false
-  return need.photos === null || !isOnline(destination) || (need.conversation !== null && need.photos.length > 0)
+  if (destination === null || (need.conversation !== null && !isStoredId(need.conversation))) return false
+  if (need.photos === null || !isOnline(destination)) return true
+  return need.conversation !== null && need.photos.length > 0 && need.photos.every(isStoredId) && !tooManyPhotos(need)
 }
 
 /** Whether nothing has to be asked. */
@@ -207,11 +226,15 @@ export function consentItemsOf(need: AiConsentNeed): readonly AiConsentItem[] {
   return conversation === null ? [] : [...photos.map((photo): AiConsentItem => ({ kind: 'photo', conversation, photo, ...markOf(destination) })), ...moved]
 }
 
+/** The online ones of a hub's list that were agreed to for the texts of a chat. */
+export const textMarks = (granted: readonly AiConsentItem[], destinations: readonly AiHubCandidate[]): readonly AiDestinationMark[] =>
+  destinations.filter((one) => isOnline(one) && onlineHeld(granted, one)).map(markOf)
+
 /** What a request without photos may say. `null`: the one that would answer now was not agreed to. */
 export function textAccepted(granted: readonly AiConsentItem[], destinations: readonly AiHubCandidate[]): AiChatAccepted | null {
   const first = firstToAnswer(destinations)
   if (first === null || !textHeld(granted, first)) return null
-  const marks = destinations.filter((one) => isOnline(one) && onlineHeld(granted, one)).map(markOf)
+  const marks = textMarks(granted, destinations)
   return { reach: marks.length === 0 ? 'hub-local' : 'hub-cloud', marks }
 }
 
@@ -220,10 +243,6 @@ export function photosAccepted(granted: readonly AiConsentItem[], destination: A
   if (photos.length === 0 || photosMissing(granted, destination, photos, conversation).length > 0) return null
   return { reach: destination.reach, marks: isOnline(destination) ? [markOf(destination)] : [] }
 }
-
-/** An id longer than any this build makes is not one of them. */
-const STORED_ID_CHARS = 1000
-const isId = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= STORED_ID_CHARS
 
 function parseItem(value: unknown): AiConsentItem | null {
   if (isAiReach(value)) return value === 'device' ? null : value
@@ -235,10 +254,10 @@ function parseItem(value: unknown): AiConsentItem | null {
   const images = field(value, 'images')
   const away = field(value, 'away')
   if (kind === 'home') return typeof images === 'boolean' ? { kind, images } : null
-  if (kind === 'conversation') return isId(conversation) && typeof away === 'boolean' ? { kind, conversation, away } : null
-  if (!isId(destinationId) || typeof usesYourData !== 'boolean') return null
+  if (kind === 'conversation') return isStoredId(conversation) && typeof away === 'boolean' ? { kind, conversation, away } : null
+  if (!isStoredId(destinationId) || typeof usesYourData !== 'boolean') return null
   if (kind === 'online') return { kind, destinationId, usesYourData }
-  return kind === 'photo' && isId(conversation) && isId(photo) ? { kind, conversation, photo, destinationId, usesYourData } : null
+  return kind === 'photo' && isStoredId(conversation) && isStoredId(photo) ? { kind, conversation, photo, destinationId, usesYourData } : null
 }
 
 /** What the store gave back, reduced to what this build knows. Anything else is "nothing agreed". */

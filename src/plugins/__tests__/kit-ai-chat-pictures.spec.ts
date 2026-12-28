@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { AiChatInput, AiChatTurn } from '../kit-ai-types.js'
-import { answer, ask, away, choicesOf, HOME, LOCAL, mark, OFFER, ONLINE, replied, said, scene, sentBy, WANT, wantOf, yesTo, yesToPhoto } from './kit-ai-chat-pipe-rig.js'
+import { answer, ask, away, choicesOf, HOME, LOCAL, mark, OFFER, online, ONLINE, replied, said, scene, sentBy, WANT, wantOf, yesTo, yesToPhoto } from './kit-ai-chat-pipe-rig.js'
 import { flush, pretend } from './kit-ai-fakes.js'
 
 const LOOKER = { ...ONLINE, id: 'm-3', label: 'Looks at photos', destinationId: 'model-l', abilities: ['pictures'] }
@@ -33,6 +33,12 @@ describe('who gets a photo', () => {
     const request = (await sentBy(s)).request()
     expect(request).toMatchObject({ acceptedReach: 'hub-cloud', acceptedImages: [mark('model-p')], maxOutputChars: 500 })
     expect(fieldsOf(request)).not.toContain('model')
+  })
+
+  it('with the marks given for the texts next to his own', async () => {
+    const s = await scene({ granted: [yesTo('t'), yesToPhoto('a', 'model-p')], offer: { ...OFFER, text: [online('new'), online('t')] } })
+    void s.runner.chat(withPhoto())
+    expect((await sentBy(s)).request()).toMatchObject({ accepted: [mark('t'), mark('model-p')], acceptedImages: [mark('model-p')] })
   })
 
   it('nobody when neither can, and nothing is sent', async () => {
@@ -115,14 +121,20 @@ describe('a conversation whose photos no longer fit', () => {
     expect(await run.result).toMatchObject({ status: 'done', reach: 'hub-local', droppedTurns: 2 })
   })
 
-  it('is not sent where the person did not agree to', async () => {
-    const s = await scene({ granted: [away(), yesToPhoto('a', 'model-x')] })
+  it.each([
+    ['granted', 2],
+    ['declined', 1],
+  ] as const)('is asked about where the person did not agree to its texts, and sent only after a yes (%s)', async (answers, requests) => {
+    const s = await scene({ granted: [away(), yesToPhoto('a', 'model-x')], answers })
     const run = s.runner.chat(withPhoto({ turns: LATER, choice: { chat: 'hub:m-2' } }))
     const first = await sentBy(s)
     first.begin()
     first.write({ type: 'error', failure: 'too-long' })
-    expect(await run.result).toMatchObject({ status: 'too-long' })
-    expect(s.rig.hub.chat).toHaveLength(1)
+    await flush()
+    expect(s.asked).toMatchObject([{ photos: null, destinations: [{ destinationId: 'model-x' }] }])
+    expect(s.rig.hub.chat).toHaveLength(requests)
+    if (answers === 'declined') expect(await run.result).toEqual({ status: 'consent-needed', for: 'text', reach: 'hub-cloud' })
+    else expect(s.rig.hub.chat[1]?.request()).toMatchObject({ accepted: [mark('model-x')], acceptedImages: [] })
   })
 
   it('is measured by the limits of the hub for photos, and never sent when its last message alone is too long', async () => {

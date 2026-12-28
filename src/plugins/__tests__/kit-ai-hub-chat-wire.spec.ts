@@ -77,6 +77,7 @@ const ASK: HubChatAsk = {
   languages: ['de'],
   maxOutputChars: 40,
   agreed: { reach: 'hub-cloud', marks: [PAIR] },
+  textMarks: [],
   photos: [
     { turn: 0, bytes: new Uint8Array([0xff, 0xd8, 0x0d, 0x0a, 0x00]) },
     { turn: 0, bytes: new Uint8Array([1]) },
@@ -119,9 +120,23 @@ describe('the request', () => {
       languages: ['de'],
       maxOutputChars: 40,
       acceptedReach: 'hub-cloud',
-      accepted: [],
+      accepted: [PAIR],
       acceptedImages: [PAIR],
     })
+  })
+
+  it('with photos, names who was agreed to for the texts and whoever the photos go to, each once and with the mark of now', async () => {
+    const mark = (destinationId: string, usesYourData = false) => ({ destinationId, usesYourData })
+    const both = async (textMarks: HubChatAsk['textMarks'], agreed = ASK.agreed) => requestPart({ ...ASK, textMarks, agreed })
+    expect(await both([mark('a'), mark('b', true)])).toMatchObject({ acceptedReach: 'hub-cloud', accepted: [mark('a'), mark('b', true), PAIR], acceptedImages: [PAIR] })
+    expect(await both([mark(PAIR.destinationId), mark('b')])).toMatchObject({ accepted: [mark('b'), PAIR] })
+    // The hub takes twenty: the one the photos go to is always among them.
+    const many = Object(await both(Array.from({ length: 20 }, (_, index) => mark(`d-${index}`)))).accepted
+    expect(many).toHaveLength(20)
+    expect(many).toContainEqual(PAIR)
+    // Photos for a model at home: the texts keep what was agreed to for them, the photos name nobody online.
+    expect(await both([mark('a')], HOME_ACCEPTED)).toMatchObject({ acceptedReach: 'hub-cloud', accepted: [mark('a')], acceptedImages: [] })
+    expect(await both([], HOME_ACCEPTED)).toMatchObject({ acceptedReach: 'hub-local', accepted: [], acceptedImages: [] })
   })
 
   it('has one JPEG part per photo, byte for byte', async () => {
@@ -246,7 +261,8 @@ describe('a failure in the hub’s words', () => {
     const now = { ...TEXT_DESTINATION, reach: 'hub-cloud', destinationId: 'model-n' } as const
     const said = (over: Readonly<Record<string, unknown>>) => failure({ failure: 'consent-needed', for: 'text', destinations: [{ ...now, isNew: true }], ...over }).failure
     expect(said({})).toEqual({ status: 'consent-needed', for: 'text', reach: 'hub-cloud', destinations: [now] })
-    expect(said({ for: 'home' })).toEqual({ status: 'consent-needed', for: 'home', reach: 'hub-cloud' })
+    expect(said({ for: 'home' })).toEqual({ status: 'consent-needed', for: 'home', reach: 'hub-cloud', destinations: [{ ...now, isNew: true }] })
+    for (const destinations of [undefined, [], [{ destinationId: 'model-n' }]]) expect(said({ for: 'home', destinations })).toEqual({ status: 'error' })
     for (const broken of [{ for: undefined }, { for: 'voice' }, { destinations: undefined }, { destinations: [] }, { destinations: [{ destinationId: 'model-n' }] }]) expect(said(broken)).toEqual({ status: 'error' })
   })
 

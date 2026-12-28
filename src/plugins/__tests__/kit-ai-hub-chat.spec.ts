@@ -6,7 +6,7 @@ import { AI_HUB_CHAT_SILENCE_MS, runHubChat, type AiChatPhotoSource, type HubCha
 import { HUB_CHAT_LINE_BYTES } from '../kit-ai-hub-chat-wire.js'
 import { AI_HUB_BOUNDS } from '../kit-ai-hub-wire.js'
 import { fakeAiTimers } from './kit-ai-fake-timers.js'
-import { HOME_ACCEPTED, LIMITS, PHOTO_DESTINATION, flush, hubChat } from './kit-ai-fakes.js'
+import { HOME_ACCEPTED, LIMITS, PHOTO_DESTINATION, TEXT_DESTINATION, flush, hubChat } from './kit-ai-fakes.js'
 import { CLIENT, fakeHubCalls, type FakeHubChat } from './kit-ai-hub-fakes.js'
 
 const person = (text: string, images: readonly string[] = []): AiEngineChatTurn => ({ role: 'person', text, images })
@@ -40,7 +40,7 @@ async function started({ request = {}, offer = hubChat(), photos = ALBUM }: Opti
       languages: ['de'],
       maxOutputChars: 40,
       reach: 'hub-local',
-      agreed: { text: HOME_ACCEPTED, images: HOME_ACCEPTED },
+      agreed: { text: HOME_ACCEPTED, images: HOME_ACCEPTED, textMarks: [] },
       model: null,
       ext: null,
       onLine: null,
@@ -99,7 +99,7 @@ describe('the answer', () => {
   })
 
   it('says which of the two destinations it really used', async () => {
-    const agreed = { text: HOME_ACCEPTED, images: { reach: 'hub-cloud', marks: [{ destinationId: 'model-p', usesYourData: false }] } } as const
+    const agreed = { text: HOME_ACCEPTED, images: { reach: 'hub-cloud', marks: [{ destinationId: 'model-p', usesYourData: false }] }, textMarks: [] } as const
     const { run, sent } = await started({ request: { agreed, turns: [person('Was', ['a'])], reach: 'hub-cloud' } })
     sent().begin()
     sent().write(DONE_LINE)
@@ -236,7 +236,7 @@ describe('a stop', () => {
     const run = runHubChat(
       { send: () => new Promise((resolve) => void (answer = resolve)), photos: null, timers: time.timers },
       'run-1',
-      { instructions: null, turns: [person('Hallo')], languages: ['de'], maxOutputChars: 40, reach: 'hub-local', agreed: { text: HOME_ACCEPTED, images: null }, model: null, ext: null, onLine: null, onText: () => undefined, onHeard: () => undefined },
+      { instructions: null, turns: [person('Hallo')], languages: ['de'], maxOutputChars: 40, reach: 'hub-local', agreed: { text: HOME_ACCEPTED, images: null, textMarks: [] }, model: null, ext: null, onLine: null, onText: () => undefined, onHeard: () => undefined },
       { ...hubChat(), model: null },
     )
     await flush()
@@ -266,9 +266,9 @@ describe('where it goes', () => {
   const offer = hubChat({ images: { destination: { ...PHOTO_DESTINATION, reach: 'hub-cloud', provider: null }, ability: { maxPerRun: 2, maxBytes: 1000 }, maxTotalBytes: 1500 } })
 
   it('a photo takes it to the destination for photos, wherever in the conversation it is; without one, to the text’s', async () => {
-    const agreed = { text: HOME_ACCEPTED, images: CLOUD }
+    const agreed = { text: HOME_ACCEPTED, images: CLOUD, textMarks: [] }
     const withPhoto = await started({ offer, request: { agreed, turns: [person('Was', ['a']), { role: 'assistant', text: 'Haus', images: [] }, person('Farbe')] } })
-    expect(withPhoto.sent().request()).toMatchObject({ acceptedReach: 'hub-cloud', accepted: [], acceptedImages: [PAIR], turns: [{ images: ['photo-1'] }, {}, {}] })
+    expect(withPhoto.sent().request()).toMatchObject({ acceptedReach: 'hub-cloud', accepted: [PAIR], acceptedImages: [PAIR], turns: [{ images: ['photo-1'] }, {}, {}] })
     const textOnly = await started({ offer, request: { agreed } })
     expect(textOnly.sent().request()).toMatchObject({ acceptedReach: 'hub-local', accepted: [], acceptedImages: [] })
     for (const { sent } of [withPhoto, textOnly]) expect(sent().request()).not.toHaveProperty('acceptedDestinationId')
@@ -276,8 +276,9 @@ describe('where it goes', () => {
 
   it('nothing goes where the person did not agree to', async () => {
     expect(await unsent({ request: { agreed: null } })).toEqual({ status: 'error' })
-    expect(await unsent({ request: { agreed: { text: HOME_ACCEPTED, images: null }, turns: [person('Was', ['a'])] } })).toEqual(TOO_LONG)
-    expect(await unsent({ request: { agreed: { text: null, images: HOME_ACCEPTED } } })).toEqual(TOO_LONG)
+    expect(await unsent({ request: { agreed: { text: HOME_ACCEPTED, images: null, textMarks: [] }, turns: [person('Was', ['a'])] } })).toEqual(TOO_LONG)
+    // The photos were left out and nobody agreed to the text: that is a question, not a length.
+    expect(await unsent({ request: { agreed: { text: null, images: HOME_ACCEPTED, textMarks: [] } } })).toEqual({ status: 'consent-needed', for: 'text', reach: 'hub-local', destinations: [TEXT_DESTINATION] })
   })
 })
 

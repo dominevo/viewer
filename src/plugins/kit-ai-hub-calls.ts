@@ -1,5 +1,5 @@
 /**
- * kit-ai-hub-calls — the ONLY module of the shell's AI that calls the hub (planning#1520): the four methods of the
+ * kit-ai-hub-calls — the ONLY module of the shell's AI that calls the hub (planning#1520): the methods of the
  * `ai-assist` capability a person may use, through the typed helpers of `data/cap-query.ts`, and the hub's chat
  * route (planning#1563), whose answer is streamed over plain HTTP.
  *
@@ -17,6 +17,8 @@ import { fetch } from 'expo/fetch'
 
 import { capMutate, capMutateOrThrow, capQuery } from '../data/cap-query.js'
 import type { CapInput } from '../data/cap-types.js'
+import { pluginCapMutate } from './kit-cap-client.js'
+import type { AiDestinationMark, AiHomeAnswer } from './kit-ai-engine.js'
 import { aiHubAccess } from './kit-ai-hub-access.js'
 import type { HubChatReply } from './kit-ai-hub-chat.js'
 import type { HubChatBody } from './kit-ai-hub-chat-wire.js'
@@ -32,6 +34,8 @@ export interface AiHubCalls {
   translate(client: AiHubClient, input: AiHubTranslateCall): Promise<unknown>
   /** Sends one chat, once. Resolves when the answer begins; closing the request (`signal`) stops the run on the hub. */
   chat(client: AiHubClient, body: HubChatBody, signal: AbortSignal): Promise<HubChatReply>
+  /** What the person said about the data of the house, for each of these. The hub keeps it. */
+  answerHome(client: AiHubClient, destinations: readonly AiDestinationMark[], answer: AiHomeAnswer): Promise<unknown>
   /** Stops the caller's own run on the hub. Never rejects; `false`: the hub was not told (the call failed). */
   cancel(client: AiHubClient, requestId: string): Promise<boolean>
 }
@@ -64,6 +68,8 @@ export const aiHubCalls: AiHubCalls = {
   availability: (client) => capQuery(client, 'aiAssist', 'getAvailability', {}, { rethrow: true }),
   generate: (client, input) => capMutateOrThrow(client, 'aiAssist', 'generate', input),
   translate: (client, input) => capMutateOrThrow(client, 'aiAssist', 'translate', input),
+  // By name, as the kit's own calls: the published types still have the form for one destination.
+  answerHome: (client, destinations, answer) => pluginCapMutate(client, 'aiAssist', 'answerHomeConsent', { destinations, answer }),
   // The method answers nothing; the helper's `null` is its word for a call that failed.
   cancel: async (client, requestId) => (await capMutate(client, 'aiAssist', 'cancel', { requestId })) !== null,
 }

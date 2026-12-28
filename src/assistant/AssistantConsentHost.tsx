@@ -4,7 +4,7 @@
  *
  * - The owner holds at most one request; this host draws it. An app never mounts a sheet of its own.
  * - The sheet is opened by an app's `requestConsent`, which the contract allows only from a tap, and by a chat the hub
- *   stopped before somebody the person has not agreed to.
+ *   stopped before somebody the person has not agreed to, or who would be given the data of the house.
  * - Every closing that is not the Continue button is `declined`: the backdrop, the back gesture, Not now.
  * - The last request stays mounted, hidden, so the sheet animates out; the owner does not present the next one
  *   until that dismissal had its time (`MODAL_DISMISS_SETTLE_MS`).

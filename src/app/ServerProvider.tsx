@@ -35,6 +35,7 @@ import {
   settleNobody,
   settlePerson,
 } from './person-handover.js'
+import { forgetHubConsent, retryHubConsent } from './person-consent.js'
 import { forgetHubFiles, noteHubFilesLeaving, retryHubFiles } from './person-files.js'
 import { isSyncBaseFromAnotherTab } from '../account/sync-base-seen.js'
 import { startAgainForOtherTabsPerson } from './person-from-other-tab.js'
@@ -271,6 +272,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
         setSessionToken(fresh)
         setServers(saved)
         void retryHubFiles(saved.map((known) => known.id))
+        void retryHubConsent([...saved.map((known) => known.id), ...(activeServer === null ? [] : [activeServer.id])])
         setLastServerUrl(lastUrl)
         // Seed the connection race from the last session's cached endpoints.
         const cached = activeServer ? await store.getEndpoints(activeServer.id) : []
@@ -470,6 +472,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       await unpairWatchHub(targetId)
       if (target !== undefined) await forgetPerson(target, null)
       if (target !== undefined) await forgetHubFiles(targetId)
+      if (target !== undefined) await forgetHubConsent(targetId)
       if (wasActive) {
         startNextPerson()
         clearElectedOrigins()

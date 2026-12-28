@@ -56,7 +56,7 @@ describe('a hub that chats', () => {
     const run = s.runner.chat(ask(['a']))
     await flush()
     const [sent] = s.rig.hub.chat
-    expect(sent?.request()).toMatchObject({ requestId: 'run-1', accepted: [], acceptedImages: [mark('model-p')] })
+    expect(sent?.request()).toMatchObject({ requestId: 'run-1', accepted: [mark('model-p')], acceptedImages: [mark('model-p')] })
     sent?.begin()
     sent?.write({ type: 'text', delta: 'A house' })
     sent?.write({ type: 'done', truncated: false, reach: 'hub-cloud' })
@@ -150,7 +150,7 @@ describe('a chat asked for while what the hub offers is not known', () => {
     languages: ['en'],
     maxOutputChars: 40,
     reach: 'hub-local',
-    agreed: { text: HOME_ACCEPTED, images: null },
+    agreed: { text: HOME_ACCEPTED, images: null, textMarks: [] },
     model: null,
     ext: null,
     onLine: null,

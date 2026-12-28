@@ -16,18 +16,26 @@
  * - CONSENT. The hub may stop before somebody the person has not agreed to, unrun, naming its whole list. The shell's
  *   sheet asks then, in the middle of the run, and after the yes the SAME engine is asked again. After a no, after the
  *   first piece of an answer, or when the hub names nothing it was not just told, the run ends as `consent-needed`.
+ *   Photos go to ONE of the list, the first that is not resting: he is named, kept and told to the hub, the same one.
+ * - HOME DATA. The model may want to read the house, and the hub keeps who may be given that. The shell asks, hands the
+ *   answer to the hub and asks the SAME engine again, after a no too: the hub then answers without the data of the
+ *   house. The model asks while it works, so a text may have been shown by then; the next answer replaces it from its
+ *   start. Nobody is asked twice in one run: the hub that stops again for the same ones is told the same no, and one that
+ *   was told yes is not followed. An answer that did not come, or that the hub did not take, ends the run.
  * - WHERE A CONVERSATION IS answered is recorded when its run starts: that is how the kit knows, without the app's
  *   word, that its earlier messages were never on the hub.
  * - What the app sends along (`ext`) and the lines nobody here knows (`onLine`) pass through unread. Once a line was
  *   handed over the answer has begun: the engine is not asked again, or the app would hear it twice.
- * - TIME. A text, or a phase of the model's work, starts the wait for the next piece again. Asking again does not:
- *   it is the shell's doing and no sign that the model works. One ceiling covers every attempt.
+ * - TIME. A text, or a phase of the model's work, starts the wait for the next piece again. Asking again because it was
+ *   too long does not: it is the shell's doing and no sign that the model works. A question to the person stops every
+ *   bound and has one of its own (`AI_CONSENT_HOLD_MS`); after it the wait and the ceiling both start anew. So the
+ *   ceiling covers the attempts between two questions, and `MOST_ASKS` is what bounds the whole.
  * - `done` says where the text really went: without its photos a chat may go to another place than the one chosen.
  * - The listener hears `thinking` once, when the run starts, then the whole text so far, and nothing after the end.
  */
 import { aiHubModelChoice, aiHubModelOf } from './kit-ai-chat-pick.js'
-import { photosAccepted, textAccepted, type AiChatAccepted, type AiChatNeed, type AiConsentItem } from './kit-ai-consent-items.js'
-import type { AiChatAgreed, AiChatRuns, AiEngineChatConsent, AiEngineChatOutcome, AiEngineChatRequest, AiEngineChatRun, AiEngineChatTurn, AiEngineRun } from './kit-ai-engine.js'
+import { firstToAnswer, photosAccepted, textAccepted, type AiChatAccepted, type AiChatNeed, type AiConsentItem } from './kit-ai-consent-items.js'
+import type { AiChatAgreed, AiChatRuns, AiDestinationMark, AiEngineChatConsent, AiEngineChatOutcome, AiEngineChatRequest, AiEngineChatRun, AiEngineChatTurn, AiEngineHomeConsent, AiEngineRun, AiHomeAnswer, AiHubHomeCandidate } from './kit-ai-engine.js'
 import { parseHubModelName } from './kit-ai-hub-offer.js'
 import { parseAiChatExt } from './kit-ai-json.js'
 import { quietly } from './kit-ai-log.js'
@@ -36,12 +44,19 @@ import { AI_ERROR, checkText, cut, reject, type AiRunPace, type RunPlan } from '
 import { AI_CHAT_CEILING_MS } from './kit-ai-timers.js'
 import type { AiCapabilities, AiChatInput, AiChatLine, AiChatProgress, AiChatResult, AiConsentAnswer, AiLimits } from './kit-ai-types.js'
 
+/** One question to the person. */
+export interface AiAsked<T> {
+  readonly answer: Promise<T>
+  /** Nobody waits for it any more: its sheet closes, and no other one. */
+  withdraw(): void
+}
+
 /** What a chat needs of the shell's consent. */
 export interface AiChatConsentPort {
   /** Opens the shell's sheet and records the yes. `wanted`: the run is still going. */
-  ask(need: AiChatNeed, wanted: () => boolean): Promise<AiConsentAnswer>
-  /** The run that asked has ended: its sheet closes. */
-  withdraw(): void
+  ask(need: AiChatNeed, wanted: () => boolean): AiAsked<AiConsentAnswer>
+  /** The same sheet about the data of the house; nothing is recorded. `not-asked`: the person did not answer it. */
+  askHome(destinations: readonly AiHubHomeCandidate[], wanted: () => boolean): AiAsked<AiHomeAnswer | 'not-asked'>
   granted(): readonly AiConsentItem[]
   /** Where a conversation is answered from now on. */
   place(conversation: string, away: boolean): void
@@ -85,39 +100,92 @@ interface ChatAttempts {
   readonly onAsk: (kept: readonly Exchange[]) => void
 }
 
-const isConsentQuestion = (outcome: AiEngineChatOutcome): outcome is AiEngineChatConsent =>
-  field(outcome, 'status') === 'consent-needed' && Array.isArray(field(outcome, 'destinations')) && field(outcome, 'for') !== 'home'
+const isQuestion = (outcome: AiEngineChatOutcome): outcome is AiEngineChatConsent | AiEngineHomeConsent =>
+  field(outcome, 'status') === 'consent-needed' && Array.isArray(field(outcome, 'destinations'))
+
+const markKey = ({ destinationId, usesYourData }: AiDestinationMark): string => JSON.stringify([destinationId, usesYourData])
 
 const sameMarks = (a: AiChatAccepted | null, b: AiChatAccepted | null): boolean => JSON.stringify(a?.marks) === JSON.stringify(b?.marks)
 
 /** The engine's runs of one chat, as one run: asked again with less, or after a yes, while it gave nothing. */
 function chatAttempts({ runs, kept, request, agreed: agreedAtStart, consent, conversation, onText, onLine, pace, onAsk }: ChatAttempts): AiEngineRun<unknown> {
   let stopped = false
-  /** The app got a text or a line of this answer. */
-  let began = false
+  /** The app got a text of this answer. */
+  let wrote = false
+  /** The app got a line of it, which a second attempt would hand over again. */
+  let toldLine = false
   let agreed = agreedAtStart
-  let asking = false
+  /** What the person said about the data of the house in this run, for each one. */
+  let saidOfHome: ReadonlyMap<string, AiHomeAnswer> = new Map()
+  let withdraw: (() => void) | null = null
+
+  /**
+   * One question, for as long as the run waits for it: `null` when it was given up. `then` is part of the wait: what
+   * has to happen with the answer before the run goes on.
+   */
+  const askPerson = async <T, R>(open: (wanted: () => boolean) => AiAsked<T>, then: (answer: T) => Promise<R> | R): Promise<R | null> => {
+    let waiting = true
+    const isWaiting = (): boolean => waiting && !stopped
+    const over = new Promise<null>((resolve) => {
+      withdraw = () => {
+        waiting = false
+        withdraw = null
+        resolve(null)
+        quietly(() => asked.withdraw())
+      }
+      pace.hold(() => withdraw?.())
+    })
+    const asked = open(isWaiting)
+    const answered = asked.answer.then(
+      (answer) => (isWaiting() ? then(answer) : null),
+      () => null,
+    )
+    const result = await Promise.race([answered, over]).catch(() => null)
+    // Not on time, or stopped: whatever comes later is nobody's.
+    const kept = isWaiting() ? result : null
+    waiting = false
+    withdraw = null
+    if (!stopped) pace.go()
+    return kept
+  }
 
   /** What may be sent after the person was asked about the hub's list. `null`: they said no, or there is nothing new to say. */
   const agree = async (question: AiEngineChatConsent, exchanges: readonly Exchange[]): Promise<AiChatAgreed | null> => {
     const photos = question.for === 'images' ? [...new Set(exchanges.flat().flatMap((turn) => turn.images))] : null
-    const { destinations } = question
-    const now = (): AiChatAccepted | null => {
-      const granted = consent.granted()
-      if (photos === null) return textAccepted(granted, destinations)
-      return destinations[0] === undefined ? null : photosAccepted(granted, destinations[0], photos, conversation)
-    }
+    const first = firstToAnswer(question.destinations)
+    if (first === null) return null
+    const destinations = photos === null ? question.destinations : [first]
     const before = agreed?.[question.for] ?? null
-    asking = true
-    pace.hold()
     // What was agreed to since is granted there without a sheet.
-    const answer = await consent.ask({ kind: 'chat', destinations, photos, conversation, earlier: false, picked: request.model !== null, every: true }, () => !stopped)
-    asking = false
-    pace.go()
-    const next = answer === 'granted' ? now() : null
+    const answer = await askPerson((wanted) => consent.ask({ kind: 'chat', destinations, photos, conversation, earlier: false, picked: request.model !== null, every: true }, wanted), (said) => said)
+    if (answer !== 'granted') return null
+    const granted = consent.granted()
+    const next = photos === null ? textAccepted(granted, destinations) : photosAccepted(granted, first, photos, conversation)
     // The hub was told exactly this already: it contradicts itself, and telling it again would change nothing.
     if (next === null || sameMarks(next, before)) return null
-    return { text: agreed?.text ?? null, images: agreed?.images ?? null, [question.for]: next }
+    if (photos === null) return { text: next, images: agreed?.images ?? null, textMarks: next.marks }
+    return { text: agreed?.text ?? null, images: next, textMarks: agreed?.textMarks ?? [] }
+  }
+
+  /** Whether the hub has an answer about the data of the house, so that the chat may be asked for again. */
+  const settleHome = async ({ destinations }: AiEngineHomeConsent): Promise<boolean> => {
+    // A model at home gives nothing away: only the others are agreed to.
+    const marks = destinations.filter((one) => one.reach === 'hub-cloud').map(({ destinationId, usesYourData }): AiDestinationMark => ({ destinationId, usesYourData }))
+    const { answerHome } = runs
+    if (marks.length === 0 || answerHome === null) return false
+    const before = marks.map((mark) => saidOfHome.get(markKey(mark)))
+    // The hub uses a no up with the next run. It is told again, and the person is not asked again.
+    if (before.every((said) => said === 'not-this-time')) return (await answerHome(marks, 'not-this-time').catch(() => false)) && !stopped
+    if (before.every((said) => said === 'allow')) return false
+    const taken = await askPerson(
+      (wanted) => consent.askHome(destinations, wanted),
+      async (said) => {
+        if (said === 'not-asked') return false
+        saidOfHome = new Map([...saidOfHome, ...marks.map((mark): readonly [string, AiHomeAnswer] => [markKey(mark), said])])
+        return answerHome(marks, said)
+      },
+    )
+    return taken === true
   }
 
   const ask = (exchanges: readonly Exchange[]): AiEngineChatRun => {
@@ -130,7 +198,7 @@ function chatAttempts({ runs, kept, request, agreed: agreedAtStart, consent, con
       onText: (textSoFar) => {
         // A word of an attempt that has ended is not part of the next one's answer.
         if (over || typeof textSoFar !== 'string' || textSoFar === '') return
-        began = true
+        wrote = true
         pace.heard()
         onText(textSoFar)
       },
@@ -139,7 +207,7 @@ function chatAttempts({ runs, kept, request, agreed: agreedAtStart, consent, con
           ? null
           : (line) => {
               if (over) return
-              began = true
+              toldLine = true
               onLine(line)
             },
       onHeard: () => {
@@ -161,15 +229,21 @@ function chatAttempts({ runs, kept, request, agreed: agreedAtStart, consent, con
     let asks = 0
     for (;;) {
       const outcome = await current.result
-      if (!stopped && !began && asks < MOST_ASKS && isConsentQuestion(outcome)) {
+      if (!stopped && !toldLine && asks < MOST_ASKS && isQuestion(outcome) && (outcome.for === 'home' || !wrote)) {
         asks += 1
-        const next = await agree(outcome, left)
-        if (stopped || next === null) return outcome
-        agreed = next
+        if (outcome.for === 'home') {
+          if (!(await settleHome(outcome)) || stopped) return outcome
+          // The next answer is a whole one and replaces what was shown.
+          wrote = false
+        } else {
+          const next = await agree(outcome, left)
+          if (stopped || next === null) return outcome
+          agreed = next
+        }
         current = ask(left)
         continue
       }
-      if (stopped || began || left.length <= 1 || field(outcome, 'status') !== 'too-long') return outcome
+      if (stopped || wrote || toldLine || left.length <= 1 || field(outcome, 'status') !== 'too-long') return outcome
       left = left.slice(1)
       current = ask(left)
     }
@@ -179,7 +253,7 @@ function chatAttempts({ runs, kept, request, agreed: agreedAtStart, consent, con
     cancel() {
       stopped = true
       current.cancel()
-      if (asking) consent.withdraw()
+      withdraw?.()
     },
   }
 }

@@ -18,7 +18,8 @@
  *   `AI_ENGINE_SETTLE_TIMEOUT_MS` is given to the next run. Every timer is cleared when what it bounds settles.
  *   A CHAT is ended the same way, by two bounds: `AI_RUN_TIMEOUT_MS` without a piece of the answer (a text or a
  *   phase of the model's work, never a mere sign of life), and `AI_CHAT_CEILING_MS` for all of it. Neither runs while
- *   the person is being asked something in the middle of it.
+ *   the person is being asked something in the middle of it: that wait has a bound of its own, `AI_CONSENT_HOLD_MS`,
+ *   and then the chat goes on without an answer.
  * - The input is measured before the engine is called (`too-long`, with the limits), and the output the app asks
  *   for is reduced to the engine's own limit. An output limit that is not a positive number is `error`.
  * - A translation is all or nothing. A structured answer is checked on every engine by the injected validator: its
@@ -36,7 +37,7 @@ import type { AiChatLogFacts, AiLogSink, AiRunEvent, AiRunLogOutcome } from './k
 import { field, isTranslateInput, outcomeWord, parseAiFailure, parseAiTranslation, parseAiValue } from './kit-ai-parse.js'
 import { AI_ERROR, checkText, cut, refusalOf, reject, textPlan, type AiRunPace, type RunPlan } from './kit-ai-run-text.js'
 import type { AiEngineSlots } from './kit-ai-slots.js'
-import { AI_ENGINE_SETTLE_TIMEOUT_MS, AI_RUN_TIMEOUT_MS, safeAiTimers, type AiTimerClear, type AiTimers } from './kit-ai-timers.js'
+import { AI_CONSENT_HOLD_MS, AI_ENGINE_SETTLE_TIMEOUT_MS, AI_RUN_TIMEOUT_MS, safeAiTimers, type AiTimerClear, type AiTimers } from './kit-ai-timers.js'
 import type {
   AiAvailability,
   AiChatInput,
@@ -202,7 +203,7 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
     if (prepared === null) return refuse(ERROR, null)
     const { plan } = prepared
     const { chosen, availability } = prepared.choice
-    if (availability.state !== 'available' || chosen === null) return refuse(refusalOf(availability, chosen?.consent ?? null), chosen)
+    if (availability.state !== 'available' || chosen === null) return refuse(refusalOf(availability, chosen), chosen)
     const engine = deps.engines.find((candidate) => candidate.id === chosen.id)
     if (engine === undefined) return refuse(ERROR, chosen)
     if (plan.tooLong(chosen.limits, chosen.capabilities)) return refuse({ status: 'too-long', limits: chosen.limits }, chosen)
@@ -291,10 +292,12 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
     }
     const pace: AiRunPace = {
       heard: paced(bound),
-      hold: paced(() => {
-        clearRunBound()
-        clearCeiling()
-      }),
+      hold: (over) =>
+        paced(() => {
+          clearRunBound()
+          clearCeiling()
+          clearRunBound = timers.set(over, AI_CONSENT_HOLD_MS)
+        })(),
       go: paced(boundAll),
     }
 

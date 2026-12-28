@@ -57,7 +57,7 @@ describe('a store that does not answer', () => {
     r.storage.holdReads(false)
     r.storage.release()
     await flush()
-    expect(r.consent.state()).toEqual({ loaded: true, granted: ['hub-local', 'hub-cloud'] })
+    expect(r.consent.state()).toEqual({ loaded: true, granted: ['hub-cloud', 'hub-local'] })
     expect(r.lines()).toContain('ai-consent-read outcome=recovered')
     expect(r.time.pending()).toBe(0)
   })

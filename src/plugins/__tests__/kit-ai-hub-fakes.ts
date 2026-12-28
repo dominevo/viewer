@@ -2,7 +2,7 @@
 import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
 import { TRPCClientError } from '@trpc/client'
 
-import type { AiEngineTextRequest, AiEngineTranslateRequest } from '../kit-ai-engine.js'
+import type { AiDestinationMark, AiEngineTextRequest, AiEngineTranslateRequest, AiHomeAnswer } from '../kit-ai-engine.js'
 import type { AiHubCalls } from '../kit-ai-hub-calls.js'
 import type { AiChatPhotoSource, HubChatReply } from '../kit-ai-hub-chat.js'
 import type { HubChatBody } from '../kit-ai-hub-chat-wire.js'
@@ -155,6 +155,10 @@ export interface FakeHubCalls {
   readonly chat: FakeHubChat[]
   /** The ids the engine told the hub to stop. */
   readonly cancels: string[]
+  /** What the hub was told about the data of the house. */
+  readonly homeAnswers: { readonly destinations: readonly AiDestinationMark[]; readonly answer: AiHomeAnswer }[]
+  /** While on, such an answer is refused by the hub. */
+  refuseHomeAnswers(on: boolean): void
   /** While on, a cancel is asked for and does not reach the hub. */
   loseCancels(on: boolean): void
   /** Every call that could carry a person's text. */
@@ -167,7 +171,9 @@ export function fakeHubCalls(): FakeHubCalls {
   const translate: FakeHubCall[] = []
   const chat: FakeHubChat[] = []
   const cancels: string[] = []
+  const homeAnswers: { readonly destinations: readonly AiDestinationMark[]; readonly answer: AiHomeAnswer }[] = []
   const lost = { on: false }
+  const refused = { on: false }
   const record = (into: FakeHubCall[], client: AiHubClient, input: unknown): Promise<unknown> =>
     new Promise<unknown>((answer, reject) => {
       into.push({ client, input, answer, reject })
@@ -178,6 +184,10 @@ export function fakeHubCalls(): FakeHubCalls {
     translate,
     chat,
     cancels,
+    homeAnswers,
+    refuseHomeAnswers(on) {
+      refused.on = on
+    },
     loseCancels(on) {
       lost.on = on
     },
@@ -191,6 +201,10 @@ export function fakeHubCalls(): FakeHubCalls {
       availability: (client) => record(availability, client, {}),
       generate: (client, input) => record(generate, client, input),
       translate: (client, input) => record(translate, client, input),
+      answerHome: async (_client, destinations, answer) => {
+        if (refused.on) throw new Error('refused')
+        homeAnswers.push({ destinations, answer })
+      },
       cancel: async (_client, requestId) => {
         cancels.push(requestId)
         return !lost.on

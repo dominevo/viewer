@@ -123,7 +123,7 @@ describe('photos', () => {
       r.runner.chat(chat([person('Was ist das', ['photo-1'])]).input)
       return r.hub.runs.chat[0]?.request.agreed
     }
-    expect(sent([TEXT_GRANT, PHOTO_GRANT])).toEqual({ text: HOME_ACCEPTED, images: HOME_ACCEPTED })
+    expect(sent([TEXT_GRANT, PHOTO_GRANT])).toEqual({ text: HOME_ACCEPTED, images: HOME_ACCEPTED, textMarks: [] })
     // Only the text was agreed to: the photo is not sent at all.
     expect(sent([TEXT_GRANT, 'hub-cloud'])).toBeUndefined()
     const r = chatRig()

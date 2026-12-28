@@ -19,6 +19,7 @@ import { isOtherTokenUser, isSameTokenUser, userIdOf } from '../auth/session-tok
 import { log } from '../lib/logger.js'
 import { scopedStorageKey } from '../store/server-scope.js'
 import { forgetPersonData, retryWidgetAnswers, type PersonServer } from './person-data.js'
+import { keepConsentOfPerson } from './person-consent.js'
 import { keepFilesOfPerson } from './person-files.js'
 import { forgetPersonalDevice } from './personal-device-handover.js'
 
@@ -94,7 +95,8 @@ export async function arrivalOf(serverId: string, held: string | null, token: st
 
 /**
  * Drop everything the hub's person left, and the note. `next` is the session signed in there now, `null` when there is
- * none: the files of the apps carry their person's name, so they wait until somebody else has come.
+ * none: the files of the apps and the assistant's consent carry their person's name, so they wait until somebody else
+ * has come.
  *
  * Account copies that could not go leave a note that names NOBODY: from here on
  * they mix with those of whoever signs in, so they are no longer the person's
@@ -103,7 +105,10 @@ export async function arrivalOf(serverId: string, held: string | null, token: st
  * synced settings come back from the hub, edits not sent yet do not.
  */
 export async function forgetPerson(server: PersonServer, next: string | null): Promise<void> {
-  if (next !== null) await keepFilesOfPerson(server.id, next)
+  if (next !== null) {
+    await keepFilesOfPerson(server.id, next)
+    await keepConsentOfPerson(server.id, next)
+  }
   const settled = (await forgetPersonData(server, 'everything')) && (await dropNote(server.id))
   if (!settled) await writeNote(server.id, { userId: null })
 }
@@ -117,7 +122,8 @@ export async function holdsUnsettledCopies(serverId: string, token: string): Pro
 /**
  * `token` is the session now signed in to `server`: his own data stays, anybody
  * else's goes. Answers whether it is another person than the one who left. What the
- * widgets could not be made to forget earlier is tried again, whoever it is, and so are the files of the apps.
+ * widgets could not be made to forget earlier is tried again, whoever it is, and so are the files of the apps and the
+ * assistant's consent.
  */
 export async function settlePerson(server: PersonServer, token: string): Promise<boolean> {
   const left = await readPersonLeft(server.id)
@@ -125,6 +131,7 @@ export async function settlePerson(server: PersonServer, token: string): Promise
     if (left !== null) await dropNote(server.id)
     await retryWidgetAnswers(server.id)
     await keepFilesOfPerson(server.id, token)
+    await keepConsentOfPerson(server.id, token)
     return false
   }
   await forgetPerson(server, token)

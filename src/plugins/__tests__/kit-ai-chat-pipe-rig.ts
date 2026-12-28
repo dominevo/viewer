@@ -3,8 +3,9 @@ import type { AiSchema } from '@dominevo/types'
 
 import type { AiShellSettings } from '../kit-ai-choice.js'
 import { createAiConsent } from '../kit-ai-consent.js'
+import type { AiAsked } from '../kit-ai-chat.js'
 import type { AiChatNeed, AiConsentItem, AiConsentNeed } from '../kit-ai-consent-items.js'
-import { createAiEngineReader, type AiEngine, type AiHubCandidate } from '../kit-ai-engine.js'
+import { createAiEngineReader, type AiEngine, type AiHomeAnswer, type AiHubCandidate, type AiHubHomeCandidate } from '../kit-ai-engine.js'
 import type { AiChatPhotoSource } from '../kit-ai-hub-chat.js'
 import { createAiRunner } from '../kit-ai-run.js'
 import { createAiEngineSlots } from '../kit-ai-slots.js'
@@ -81,10 +82,12 @@ export interface SceneOptions {
   readonly photos?: AiChatPhotoSource | null
   /** What the person answers to a sheet; a sheet nobody expects is declined. */
   readonly answers?: AiConsentAnswer
+  /** What the person answers about the data of the house. */
+  readonly home?: AiHomeAnswer | 'not-asked'
 }
 
 /** The real hub engine, runner and consent, with a device that chats unless told. */
-export async function scene({ granted = [HOME, yesTo('model-x')], offer = OFFER, settings = {}, device = true, photos = PHOTOS, answers = 'declined' }: SceneOptions = {}) {
+export async function scene({ granted = [HOME, yesTo('model-x')], offer = OFFER, settings = {}, device = true, photos = PHOTOS, answers = 'declined', home = 'not-asked' }: SceneOptions = {}) {
   const rig = hubRig(photos === null ? {} : { photos })
   await rig.ready(hubAvailable('hub-local', offer))
   const phone = fakeDeviceEngine('device-model', deviceReady({ languages: languages('en') }), { translator: false, chat: true })
@@ -96,6 +99,8 @@ export async function scene({ granted = [HOME, yesTo('model-x')], offer = OFFER,
   let answer = answers
   let withdrawn = 0
   const asked: AiChatNeed[] = []
+  const homeAsked: (readonly AiHubHomeCandidate[])[] = []
+  const withdrawable = <T>(answer_: Promise<T>): AiAsked<T> => ({ answer: answer_, withdraw: () => void (withdrawn += 1) })
   const sheet = async (need: AiConsentNeed): Promise<AiConsentAnswer> => {
     if (typeof need !== 'string') asked.push(need)
     return answer
@@ -106,8 +111,11 @@ export async function scene({ granted = [HOME, yesTo('model-x')], offer = OFFER,
     engines,
     settings: () => ({ ...now, consent: consent.state() }),
     chatConsent: {
-      ask: (need, wanted) => consent.request(need, sheet, wanted),
-      withdraw: () => void (withdrawn += 1),
+      ask: (need, wanted) => withdrawable(consent.request(need, sheet, wanted)),
+      askHome: (destinations) => {
+        homeAsked.push(destinations)
+        return withdrawable(Promise.resolve(home))
+      },
       granted: () => consent.state().granted,
       place: consent.place,
     },
@@ -126,6 +134,8 @@ export async function scene({ granted = [HOME, yesTo('model-x')], offer = OFFER,
     consent,
     /** What the person was asked, in order. */
     asked,
+    /** Whom the sheet about the data of the house named, each time it opened. */
+    homeAsked,
     withdrawn: () => withdrawn,
     answerWith: (next: AiConsentAnswer) => void (answer = next),
     /** A tap on the app's button that asks. */

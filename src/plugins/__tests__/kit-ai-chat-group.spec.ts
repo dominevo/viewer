@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { parseHubChat } from '../kit-ai-hub-offer.js'
 import { answer, ask, askConsent, choicesOf, groupOffer, HOME, HOME_CANDIDATE, mark, OFFER, online, scene, sentBy, WANT, yesTo } from './kit-ai-chat-pipe-rig.js'
+import { AI_CONSENT_HOLD_MS, AI_RUN_TIMEOUT_MS } from '../kit-ai-timers.js'
 import { flush } from './kit-ai-fakes.js'
 import { HUB_CHAT_OFFER, HUB_LIMITS, hubAvailable } from './kit-ai-hub-fakes.js'
 
@@ -148,11 +149,11 @@ describe('a hub that stops at a member nobody agreed to', () => {
     expect(s.rig.hub.chat).toHaveLength(1)
   })
 
-  it('waits for the person as long as they take, and a cancel takes the question back', async () => {
+  it('waits for the person longer than for an answer, and a cancel afterwards ends the run', async () => {
     const s = await scene({ device: false, granted: [yesTo('a')], offer: groupOffer(A) })
     let settle: (value: 'granted') => void = () => undefined
     const slow = new Promise<'granted'>((resolve) => (settle = resolve))
-    // A sheet that stays open for longer than any bound of a run.
+    expect(AI_CONSENT_HOLD_MS).toBeGreaterThan(AI_RUN_TIMEOUT_MS)
     const held = s.consent.request({ kind: 'chat', destinations: [B], photos: null, conversation: null, earlier: false, picked: false, every: true }, () => slow)
     const run = s.runner.chat(ask())
     askConsent(await sentBy(s), 'text', A, B)
@@ -160,7 +161,7 @@ describe('a hub that stops at a member nobody agreed to', () => {
     // The offer is read again after such an answer; the run does not wait for it.
     s.rig.hub.availability[1]?.answer(hubAvailable('hub-local', groupOffer(A, B)))
     await flush()
-    s.rig.time.advance(60 * 60_000)
+    s.rig.time.advance(AI_CONSENT_HOLD_MS - 1)
     settle('granted')
     await held
     await flush()
@@ -168,14 +169,6 @@ describe('a hub that stops at a member nobody agreed to', () => {
     run.cancel()
     expect(await run.result).toEqual({ status: 'cancelled' })
     expect(s.withdrawn()).toBe(0)
-  })
-
-  it('that asks about home data is a value of its own: no sheet of the shell can answer it', async () => {
-    const s = await scene({ device: false, granted: [yesTo('a')], offer: groupOffer(A), answers: 'granted' })
-    const run = s.runner.chat(ask())
-    askConsent(await sentBy(s), 'home', A)
-    expect(await run.result).toEqual({ status: 'consent-needed', for: 'home', reach: 'hub-cloud' })
-    expect(s.asked).toEqual([])
   })
 
   it('that names one destination and no list is not understood', async () => {

@@ -4,7 +4,7 @@
  * `kit-ai-chat.ts` only.
  */
 import type { AiChosenEngine } from './kit-ai-choice.js'
-import type { AiConsentNeed } from './kit-ai-consent-items.js'
+import { tooManyPhotos } from './kit-ai-consent-items.js'
 import type { AiEngine, AiEngineRun } from './kit-ai-engine.js'
 import type { AiChatLogFacts } from './kit-ai-log.js'
 import { isGenerateInput, parseAiText, parseOutputAsk } from './kit-ai-parse.js'
@@ -28,8 +28,11 @@ export const AI_ERROR: AiFailure = { status: 'error' }
 export const reject = (failure: AiFailure): Rejected => ({ ok: false, failure })
 
 /** What a run answers when the availability is not `available`. */
-export function refusalOf(availability: AiAvailability, need: AiConsentNeed | null): AiFailure {
+export function refusalOf(availability: AiAvailability, chosen: AiChosenEngine | null): AiFailure {
   if (availability.state === 'consent-needed') {
+    const need = chosen?.consent ?? null
+    // Nobody can agree to it: `consent-needed` would have the app ask for ever.
+    if (chosen !== null && tooManyPhotos(chosen.consent)) return { status: 'too-long', limits: chosen.limits }
     const what = need === null || typeof need === 'string' ? {} : { for: need.photos === null ? ('text' as const) : ('images' as const) }
     return { status: 'consent-needed', reach: availability.reach, ...what }
   }
@@ -42,9 +45,9 @@ export function refusalOf(availability: AiAvailability, need: AiConsentNeed | nu
 export interface AiRunPace {
   /** A piece of the answer came: the wait for the next one starts again. */
   heard(): void
-  /** The person is being asked, for as long as they take: no bound runs meanwhile. */
-  hold(): void
-  /** They answered: every bound starts again. */
+  /** The person is being asked: no bound of the answer runs meanwhile. `over` is called when they have not answered within `AI_CONSENT_HOLD_MS`. */
+  hold(over: () => void): void
+  /** The question is over: every bound starts again. */
   go(): void
 }
 

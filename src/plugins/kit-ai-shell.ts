@@ -27,7 +27,9 @@
  *
  * CONSENT. A text that stays on the device asks nothing; that rule lives in ONE place, `consentCovers` of
  * `kit-ai-consent-items.ts`, and nothing here repeats it. Only the hub reaches open the sheet, and what it says is
- * `kit-ai-sheet.ts`. It opens from `requestConsent`, and in the middle of a chat when the hub stops before somebody new.
+ * `kit-ai-sheet.ts`. It opens from `requestConsent`, and in the middle of a chat when the hub stops before somebody new, or before
+ * it hands over the data of the house: that answer is the hub's to keep, so it is handed on and nothing is stored here.
+ * A sheet belongs to the request that opened it: the end of another run, of the same app too, does not close it.
  * A conversation is kept under the app that named it: two apps with the same name for one never share a yes. One request at a time: `sheet()` is what the single host draws, and every way of
  * closing it other than the agree button is `declined`. Where modals are native, a sheet is not presented while
  * the previous one of this host is still being dismissed (`MODAL_DISMISS_SETTLE_MS`).
@@ -37,16 +39,16 @@
 import { MODAL_DISMISS_SETTLE_MS, remainingDismissMs } from '../activity/present-after-dismiss.js'
 import type { AiAbilityChoiceFacts } from './kit-ai-chat-choices.js'
 import { aiPlacesInUse, type AiShellSettings } from './kit-ai-choice.js'
-import type { AiChatConsentPort } from './kit-ai-chat.js'
+import type { AiAsked, AiChatConsentPort } from './kit-ai-chat.js'
 import { createAiConsentRegistry, requestAiConsent, type AiConsentAsk, type AiConsentStore } from './kit-ai-consent.js'
 import type { AiConsentItem } from './kit-ai-consent-items.js'
-import { createAiEngineReader, type AiEngineSnapshot } from './kit-ai-engine.js'
+import { createAiEngineReader, type AiEngineSnapshot, type AiHomeAnswer } from './kit-ai-engine.js'
 import type { AiShellEngines } from './kit-ai-engines.js'
 import { aiLogWriter, quietly, type AiLogData, type AiLogSink } from './kit-ai-log.js'
 import { field } from './kit-ai-parse.js'
 import { aiFactsSignature } from './kit-ai-revision.js'
 import { createAiRunner, type AiRunner, type AiSchemaValidator } from './kit-ai-run.js'
-import { aiSheetOf, type AiSheetFacts } from './kit-ai-sheet.js'
+import { aiHomeSheetOf, aiSheetOf, type AiSheetFacts } from './kit-ai-sheet.js'
 import { createAiEngineSlots } from './kit-ai-slots.js'
 import { AI_CONSENT_STORE_TIMEOUT_MS, promised, safeAiTimers, settledWithin, type AiTimerClear, type AiTimers } from './kit-ai-timers.js'
 import type { AiAvailability, AiChatInput, AiChatRequirement, AiConsentAnswer, AiDone, AiFailure, AiRequirement, AiRun, KitAi } from './kit-ai-types.js'
@@ -132,9 +134,17 @@ interface AppEntry {
   cancel(): void
 }
 
-interface PendingSheet {
+/** `closed`: the sheet went without an answer of the person. */
+type SheetEnd = AiConsentAnswer | 'closed'
+
+/** Who opened a sheet: one per request, so that nobody closes another's. */
+interface SheetTicket {
   readonly owner: AppEntry
-  readonly resolve: (answer: AiConsentAnswer) => void
+}
+
+interface PendingSheet {
+  readonly ticket: SheetTicket
+  readonly resolve: (end: SheetEnd) => void
   /** Stops the wait for the previous sheet to finish closing. */
   readonly clear: AiTimerClear
   /** `null` while that wait goes on. */
@@ -231,13 +241,13 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
     for (const listener of sheetListeners) quietly(listener)
   }
 
-  const closeSheet = (answer: AiConsentAnswer): void => {
+  const closeSheet = (end: SheetEnd): void => {
     const open = pending
     if (open === null) return
     pending = null
     quietly(open.clear)
     if (open.request !== null) sheetClosedAt = deps.now()
-    open.resolve(answer)
+    open.resolve(end)
     if (open.request !== null) tellSheet()
   }
 
@@ -311,7 +321,7 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
     const was = loaded
     if (was === null) return
     cancelEveryRun()
-    closeSheet('declined')
+    closeSheet('closed')
     quietly(was.stop)
     quietly(() => was.made.dispose())
     loaded = null
@@ -322,27 +332,32 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
   /**
    * Opens the sheet. Whether the request is still wanted (same person, app still shown) is NOT judged here: the
    * consent model checks that right before it asks and again before it records, with the check `requestConsent`
-   * gives it. The `device` reach never arrives here; the type cannot say so, so it is refused.
+   * gives it. `null` facts: there is nothing to show.
    */
+  const open = (ticket: SheetTicket, facts: AiSheetFacts | null): Promise<SheetEnd> =>
+    new Promise<SheetEnd>((resolve) => {
+      if (facts === null || !hostPresent || pending !== null) return resolve('closed')
+      const show = (): void => {
+        if (pending?.resolve !== resolve) return
+        sheetIds += 1
+        pending = { ticket, resolve, clear: noop, request: { id: sheetIds, ...facts } }
+        tellSheet()
+      }
+      // iOS drops a sheet presented while another is still being dismissed: wait out the rest of ours.
+      const wait = deps.nativeModals ? remainingDismissMs(sheetClosedAt, deps.now()) : 0
+      pending = { ticket, resolve, clear: noop, request: null }
+      if (wait <= 0) return show()
+      pending = { ticket, resolve, clear: timers.set(show, Math.min(wait, MODAL_DISMISS_SETTLE_MS)), request: null }
+    })
+
+  /** The `device` reach never arrives here; the type cannot say so, so `aiSheetOf` has nothing to show for it. */
   const ask =
-    (owner: AppEntry): AiConsentAsk =>
-    (need) =>
-      new Promise<AiConsentAnswer>((resolve) => {
-        const engineChoice = stored.value?.engineChoice
-        const facts = engineChoice === undefined ? null : aiSheetOf(need, grantedNow(), engineChoice)
-        if (facts === null || !hostPresent || pending !== null) return resolve('declined')
-        const show = (): void => {
-          if (pending?.resolve !== resolve) return
-          sheetIds += 1
-          pending = { owner, resolve, clear: noop, request: { id: sheetIds, ...facts } }
-          tellSheet()
-        }
-        // iOS drops a sheet presented while another is still being dismissed: wait out the rest of ours.
-        const wait = deps.nativeModals ? remainingDismissMs(sheetClosedAt, deps.now()) : 0
-        pending = { owner, resolve, clear: noop, request: null }
-        if (wait <= 0) return show()
-        pending = { owner, resolve, clear: timers.set(show, Math.min(wait, MODAL_DISMISS_SETTLE_MS)), request: null }
-      })
+    (ticket: SheetTicket): AiConsentAsk =>
+    async (need) => {
+      const engineChoice = stored.value?.engineChoice
+      const end = await open(ticket, engineChoice === undefined ? null : aiSheetOf(need, grantedNow(), engineChoice))
+      return end === 'granted' ? 'granted' : 'declined'
+    }
 
   const attach = (appId: string | null): AiShellApp<TSchema> => {
     let attached = true
@@ -365,14 +380,28 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
       closeOwnSheet()
     }
     const closeOwnSheet = (): void => {
-      if (pending?.owner === entry) closeSheet('declined')
+      if (pending?.ticket.owner === entry) closeSheet('closed')
+    }
+    /** `put` opens the sheet of this one request, and `stillWanted` says whether anybody still wants its answer. */
+    const asked = <T>(wanted: () => boolean, nobody: T, put: (asker: string, ticket: SheetTicket, stillWanted: () => boolean) => Promise<T>): AiAsked<T> => {
+      const asker = person
+      const ticket: SheetTicket = { owner: entry }
+      return {
+        answer: asker === null ? Promise.resolve(nobody) : put(asker, ticket, () => person === asker && usable() && wanted()),
+        withdraw() {
+          if (pending?.ticket === ticket) closeSheet('closed')
+        },
+      }
     }
     const chatConsent: AiChatConsentPort = {
-      async ask(need, wanted) {
-        const asker = person
-        return asker === null ? 'declined' : consents.of(asker).request(need, ask(entry), () => person === asker && usable() && wanted())
-      },
-      withdraw: closeOwnSheet,
+      ask: (need, wanted) => asked<AiConsentAnswer>(wanted, 'declined', (asker, ticket, still) => consents.of(asker).request(need, ask(ticket), still)),
+      askHome: (destinations, wanted) =>
+        asked<AiHomeAnswer | 'not-asked'>(wanted, 'not-asked', async (_asker, ticket, still) => {
+          const end = still() ? await open(ticket, aiHomeSheetOf(destinations)) : 'closed'
+          const answer = end === 'closed' || !still() ? 'not-asked' : end === 'granted' ? 'allow' : 'not-this-time'
+          note('home-asked', { answer })
+          return answer
+        }),
       granted: grantedNow,
       place(conversation, away) {
         if (person !== null) consents.of(person).place(conversation, away)
@@ -413,7 +442,7 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
           const asker = person
           const from = runner()
           if (asker === null || from === null) return 'declined'
-          return await requestAiConsent(() => from.choice(ownRequirement(appId, requirement)), consents.of(asker), ask(entry), () => person === asker && usable())
+          return await requestAiConsent(() => from.choice(ownRequirement(appId, requirement)), consents.of(asker), ask({ owner: entry }), () => person === asker && usable())
         } catch {
           return 'declined'
         }
@@ -444,7 +473,7 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
     setPerson(next) {
       if (next === person) return
       cancelEveryRun()
-      closeSheet('declined')
+      closeSheet('closed')
       person = next
       stored = UNREAD
       reads += 1
@@ -495,7 +524,7 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
     },
     setSheetHost(present) {
       hostPresent = present
-      if (!present) closeSheet('declined')
+      if (!present) closeSheet('closed')
     },
   }
 }

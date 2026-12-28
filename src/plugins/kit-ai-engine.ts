@@ -176,6 +176,8 @@ export interface AiEngineChatTurn {
 export interface AiChatAgreed {
   readonly text: AiChatAccepted | null
   readonly images: AiChatAccepted | null
+  /** The online ones agreed to for the texts, also when the one that would answer now is not among them. */
+  readonly textMarks: readonly AiDestinationMark[]
 }
 export interface AiEngineChatRequest {
   readonly instructions: string | null
@@ -200,6 +202,9 @@ export interface AiEngineChatRequest {
    */
   readonly onHeard: () => void
 }
+/** `not-this-time`: the hub answers this chat without the data of the house, and asks again another time. */
+export type AiHomeAnswer = 'allow' | 'not-this-time'
+
 /** The answer to a chat. */
 export interface AiEngineChatResult extends AiTextResult {
   /** Where the text really went, when the engine has more than one place for a chat. Absent: the reach of its status. */
@@ -229,7 +234,20 @@ export interface AiEngineChatConsent {
   /** The whole list, so that one yes covers it. Never empty. */
   readonly destinations: readonly AiHubCandidate[]
 }
-export type AiEngineChatOutcome = AiEngineOutcome<AiEngineChatResult> | AiEngineChatConsent
+/** One who would be given the data of the house. */
+export interface AiHubHomeCandidate extends AiHubCandidate {
+  /** By the hub, which keeps these answers: this one was not agreed to, or not with this mark. */
+  readonly isNew: boolean
+}
+/** The model wants to read the house and the hub has no yes for somebody who would be given it. The answer is the hub's to keep. */
+export interface AiEngineHomeConsent {
+  readonly status: 'consent-needed'
+  readonly for: 'home'
+  readonly reach: AiHubReach
+  /** The whole list. Never empty. */
+  readonly destinations: readonly AiHubHomeCandidate[]
+}
+export type AiEngineChatOutcome = AiEngineOutcome<AiEngineChatResult> | AiEngineChatConsent | AiEngineHomeConsent
 export interface AiEngineChatRun {
   readonly result: Promise<AiEngineChatOutcome>
   cancel(): void
@@ -251,6 +269,11 @@ export interface AiChatRuns {
   /** `false`: this engine never takes photos, whatever its status. `true`: its ready status says how many. */
   readonly takesImages: boolean
   chat(request: AiEngineChatRequest): AiEngineChatRun
+  /**
+   * Hands over what the person said about the data of the house, for each of these. `false`: it was not taken, and
+   * nothing may count on it. Never rejects. `null`: this engine never asks.
+   */
+  readonly answerHome: ((destinations: readonly AiDestinationMark[], answer: AiHomeAnswer) => Promise<boolean>) | null
 }
 
 interface AiEngineRuns<TSchema> {

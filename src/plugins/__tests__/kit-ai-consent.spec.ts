@@ -3,11 +3,13 @@ import { createAiConsent, requestAiConsent, type AiConsent, type AiConsentAsk } 
 import {
   AI_CONSENT_KEPT,
   consentCovers,
+  consentItemsOf,
   firstToAnswer,
   parseAiConsent,
   photosAccepted,
   textAccepted,
   withAiConsent,
+  withOneYes,
   withStoredConsent,
   type AiChatNeed,
   type AiConsentItem,
@@ -181,15 +183,34 @@ describe('consent to a chat on the hub', () => {
   })
 
   it('what was said in this session is newer than what the store held about the same thing', () => {
-    expect(withStoredConsent([yesTo('a', true), away()], [yesTo('a'), yesTo('b'), { kind: 'conversation', conversation: 'c-1', away: false }])).toEqual([yesTo('a', true), away(), yesTo('b')])
+    expect(withStoredConsent([yesTo('a', true), away()], [yesTo('a'), yesTo('b'), { kind: 'conversation', conversation: 'c-1', away: false }])).toEqual([yesTo('b'), yesTo('a', true), away()])
+    const full = Array.from({ length: AI_CONSENT_KEPT.photo }, (_, index) => yesToPhoto(`p-${index}`, 'a'))
+    // What was said before the store was read is the newest: a full store does not push it out.
+    expect(withStoredConsent([yesToPhoto('p-now', 'a')], full)).toEqual([...full.slice(1), yesToPhoto('p-now', 'a')])
   })
 
   it('does not grow for ever: the oldest photo is forgotten, and is asked about again', () => {
+    expect(AI_CONSENT_KEPT.photo).toBe(1000)
     const all = Array.from({ length: AI_CONSENT_KEPT.photo + 1 }, (_, index) => yesToPhoto(`p-${index}`, 'a')).reduce(withAiConsent, [HOME])
     expect(all).toHaveLength(AI_CONSENT_KEPT.photo + 1)
     expect(all[0]).toEqual(HOME)
     expect(consentCovers(all, { ...photo, photos: ['p-0'] })).toBe(false)
     expect(consentCovers(all, { ...photo, photos: [`p-${AI_CONSENT_KEPT.photo}`] })).toBe(true)
+  })
+
+  it('one yes is kept whole, also over photos agreed to long ago, and the limit holds', () => {
+    const old = Array.from({ length: AI_CONSENT_KEPT.photo }, (_, index) => yesToPhoto(`p-${index}`, 'a'))
+    const given = Array.from({ length: AI_CONSENT_KEPT.photo }, (_, index) => `p-${index < 100 ? index : index + 100}`)
+    const all = withOneYes(old, consentItemsOf({ ...photo, photos: given }))
+    expect(consentCovers(all, { ...photo, photos: given })).toBe(true)
+    expect(all).toHaveLength(AI_CONSENT_KEPT.photo)
+    expect(parseAiConsent({ version: 2, granted: all })).toEqual(all)
+  })
+
+  it('reads back a conversation whose name is written with escapes only', () => {
+    const conversation = JSON.stringify(['chat', '\u0001'.repeat(200)])
+    expect(conversation.length).toBeGreaterThan(1000)
+    expect(parseAiConsent({ version: 2, granted: [away(conversation)] })).toEqual([away(conversation)])
   })
 
   it('says in the log whether photos were asked about, and never where they went', async () => {
@@ -251,7 +272,7 @@ describe('consent of one person', () => {
     r.storage.failReads(false)
     expect(await r.consent.request('hub-cloud', () => Promise.resolve('declined'))).toBe('granted')
     await flush()
-    expect(r.consent.state()).toEqual({ loaded: true, granted: ['hub-local', 'hub-cloud'] })
+    expect(r.consent.state()).toEqual({ loaded: true, granted: ['hub-cloud', 'hub-local'] })
     // The store already holds the wider reach: there is nothing to write.
     expect(r.storage.writeCalls()).toBe(0)
   })
