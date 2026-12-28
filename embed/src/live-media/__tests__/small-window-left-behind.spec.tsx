@@ -1,0 +1,80 @@
+/**
+ * planning#1368: a player that leaves the page while its small window is open over a hidden tab. The browser tells the
+ * element, which is no longer in the page, so nothing reaches the document: the page has to look again by itself.
+ */
+import { cleanup, render } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { MediaPicture } from '../MediaPicture'
+import { createPageMedia } from '../page-media'
+import type { LiveTransportControls } from '../use-live-transport'
+
+const nothing = (): void => undefined
+const controls: LiveTransportControls<never> = {
+  isMedia: () => true,
+  holdSession: nothing,
+  leave: nothing,
+  left: nothing,
+  ignores: () => false,
+  carry: () => false,
+  channelUp: nothing,
+}
+
+beforeEach(() => {
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(nothing)
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+  // jsdom counts no frames.
+  Object.defineProperty(HTMLVideoElement.prototype, 'getVideoPlaybackQuality', {
+    configurable: true,
+    value: () => ({ totalVideoFrames: 0, droppedVideoFrames: 0 }),
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  Reflect.deleteProperty(document, 'pictureInPictureElement')
+  Reflect.deleteProperty(HTMLVideoElement.prototype, 'getVideoPlaybackQuality')
+})
+
+function onPage() {
+  const media = createPageMedia(nothing)
+  const link = media.linkTo('https://hub.test')
+  const hidden = vi.spyOn(link, 'hidden')
+  const page = render(
+    <MediaPicture
+      link={link}
+      hubUrl="https://hub.test"
+      media={media}
+      controls={controls}
+      deviceId={7}
+      target={{ kind: 'adaptive' }}
+      token="t"
+      reconnectSignal={0}
+      onVideoElement={nothing}
+      onSession={nothing}
+      onState={nothing}
+      onServed={nothing}
+      onClimb={nothing}
+      onSample={nothing}
+    />,
+  )
+  return { media, hidden, page, video: page.container.querySelector('video') }
+}
+
+it('lets go of the connection when the player goes with its small window', () => {
+  const { media, hidden, page, video } = onPage()
+  // The browser may still name the element for a moment after it left the page.
+  Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, get: () => video })
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  document.dispatchEvent(new Event('visibilitychange'))
+  expect(hidden.mock.calls).toEqual([[true]])
+  page.unmount()
+  expect(hidden.mock.calls).toEqual([[true], [false]])
+  media.close()
+})
+
+it('keeps it when the player goes from a page that is looked at', () => {
+  const { media, hidden, page } = onPage()
+  page.unmount()
+  expect(hidden).not.toHaveBeenCalled()
+  media.close()
+})

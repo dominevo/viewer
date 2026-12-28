@@ -18,6 +18,8 @@ export interface PageMedia {
   readonly linkTo: (hubUrl: string) => HubLink
   readonly answers: DecoderAnswers
   readonly ticketAnswer: (raw: unknown) => void
+  /** A player left the page. A small window it had goes with it, and the document is not told. */
+  readonly pictureGone: () => void
   readonly close: () => void
 }
 
@@ -29,7 +31,8 @@ export function canReach(hubUrl: string): boolean {
 const OUTSIDE_EVENTS = ['enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged'] as const
 
 function isWatchedOutside(): boolean {
-  if (document.pictureInPictureElement != null) return true
+  // An element that left the page is still named for a moment.
+  if (document.pictureInPictureElement?.isConnected === true) return true
   return Array.from(document.querySelectorAll('video')).some(
     (video) => video.webkitPresentationMode === 'picture-in-picture',
   )
@@ -51,6 +54,7 @@ export function createPageMedia(post: (request: TicketRequest) => void): PageMed
   return {
     answers,
     ticketAnswer: tickets.answer,
+    pictureGone: onOutside,
     linkTo: (hubUrl) => {
       if (link === null) {
         document.addEventListener('visibilitychange', onVisibility)

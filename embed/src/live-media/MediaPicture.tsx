@@ -61,6 +61,9 @@ export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
     return () => window.clearInterval(timer)
   }, [])
 
+  // An effect ends after its element left the page, so the page finds the small window gone.
+  useEffect(() => () => media.pictureGone(), [media])
+
   return (
     <MediaLivePlayer
       link={link}
