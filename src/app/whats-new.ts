@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.244',
+    date: '2026-12-28',
+    notes: {
+      en: [
+        'New native pages: energy system, services and virtual machines, gateways, containers, weather, notifiers.',
+        'Energy: step back through the past days, with totals, sources, battery and charts.',
+        'A command you confirm after the device has changed is no longer sent, and the app tells you.',
+        'Notification texts: the list of variables is complete again.',
+      ],
+      it: [
+        'Nuove pagine native: impianto energia, servizi e macchine virtuali, gateway, contenitori, meteo, notifiche.',
+        'Energia: scorri i giorni passati, con totali, fonti, batteria e grafici.',
+        'Un comando confermato dopo che il dispositivo è cambiato non parte più, e l’app te lo dice.',
+        'Testi delle notifiche: l’elenco delle variabili è di nuovo completo.',
+      ],
+    },
+  },
+  {
     version: '0.1.243',
     date: '2026-12-28',
     notes: {
