@@ -966,7 +966,7 @@ function EmbedPlayer({
         withSession('scrubStart', (current) => current.begin(dragId))
       },
       scrubTo: (epochMs, m, v) => {
-        if (!Number.isFinite(epochMs)) return
+        if (!Number.isFinite(epochMs) || transportControls.ignores('scrubTo')) return
         overlayFeed.seek(epochMs)
         // Both halves or neither: a mode without its velocity would put a
         // guessed number into the hub's per-drag percentiles (the server

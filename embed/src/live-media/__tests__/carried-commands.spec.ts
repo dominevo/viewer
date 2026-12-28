@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { type CarriedCommand, withCommand } from '../carried-commands'
+import { type CarriedCommand, isStray, withCommand } from '../carried-commands'
 
 const heldAfter = (...asked: string[]): string[] =>
   asked
@@ -15,4 +15,11 @@ it.each([
   ['back to live leaves nothing to do', ['setRate', 'playClip', 'seek', 'goLive'], []],
 ])('%s', (_name, asked, held) => {
   expect(heldAfter(...asked)).toEqual(held)
+})
+
+it('takes a still for a stray sample outside a drag only', () => {
+  const drag = [{ what: 'scrubStart', run: () => true }]
+  expect(isStray([], 'scrubTo')).toBe(true)
+  expect(isStray(drag, 'scrubTo')).toBe(false)
+  expect(isStray([], 'seek')).toBe(false)
 })

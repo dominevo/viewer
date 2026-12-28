@@ -29,4 +29,8 @@ export function withCommand<S>(
   return [...kept, next]
 }
 
+/** A still is asked for in a drag; outside one it is a stray sample. */
+export const isStray = <S>(held: readonly CarriedCommand<S>[], what: string): boolean =>
+  what === 'scrubTo' && !held.some((command) => command.what === 'scrubStart')
+
 export const isGoLive = (what: string): boolean => what === GO_LIVE

@@ -26,6 +26,8 @@ export function canReach(hubUrl: string): boolean {
   return /^https:/i.test(hubUrl)
 }
 
+const OUTSIDE_EVENTS = ['enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged'] as const
+
 function isWatchedOutside(): boolean {
   if (document.pictureInPictureElement != null) return true
   return Array.from(document.querySelectorAll('video')).some(
@@ -42,12 +44,18 @@ export function createPageMedia(post: (request: TicketRequest) => void): PageMed
     if (document.hidden) link?.hidden(isWatchedOutside())
     else link?.visible()
   }
+  /** The small window opens and closes over a page that stays hidden: nothing else tells. */
+  const onOutside = (): void => {
+    if (document.hidden) onVisibility()
+  }
   return {
     answers,
     ticketAnswer: tickets.answer,
     linkTo: (hubUrl) => {
       if (link === null) {
         document.addEventListener('visibilitychange', onVisibility)
+        // Capturing: an event of the element need not bubble.
+        for (const event of OUTSIDE_EVENTS) document.addEventListener(event, onOutside, true)
         link = new HubLink(
           {
             mintTicket: tickets.ask,
@@ -63,6 +71,7 @@ export function createPageMedia(post: (request: TicketRequest) => void): PageMed
     },
     close: () => {
       document.removeEventListener('visibilitychange', onVisibility)
+      for (const event of OUTSIDE_EVENTS) document.removeEventListener(event, onOutside, true)
       link?.close()
       link = null
     },

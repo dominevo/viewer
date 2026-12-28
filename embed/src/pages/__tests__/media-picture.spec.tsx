@@ -209,6 +209,19 @@ describe('a page that was offered it', () => {
     expect(isMedia()).toBe(true)
   })
 
+  it('a still asked for outside a drag moves nothing; a drag does', async () => {
+    await openPage(media())
+    shows()
+    act(() => controls().scrubTo(1_700_000_000_000))
+    await settle()
+    expect(isMedia()).toBe(true)
+    act(() => controls().scrubStart('d1'))
+    act(() => controls().scrubTo(1_700_000_060_000))
+    const channel = await playing()
+    expect(isMedia()).toBe(false)
+    expect(channel.sent.join('\n')).toContain('1700000060000')
+  })
+
   it('a recording waits for the other player to have a picture, not for this one', async () => {
     await openPage(media())
     shows()

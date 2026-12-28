@@ -9,7 +9,7 @@
 import type { FallbackReason, HubLink, LiveSession, OpeningReport } from '@dominevo/ui-library/media-player'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { LiveTransportKind } from '../../../src/live/live-open-report'
-import { type CarriedCommand, isGoLive, withCommand } from './carried-commands'
+import { type CarriedCommand, isGoLive, isStray, withCommand } from './carried-commands'
 import { lastPictureOf } from './last-picture'
 import { canReach, type PageMedia } from './page-media'
 
@@ -51,6 +51,8 @@ export interface LiveTransportControls<S> {
   readonly leave: (reason: FallbackReason, detail?: string | null) => void
   /** The media player gave up, or was told to. */
   readonly left: (reason: FallbackReason, detail: string | null, opening: OpeningReport | null) => void
+  /** Whether the command means nothing now: nothing at all may come of it. */
+  readonly ignores: (what: string) => boolean
   /** @returns whether the command waits here. `false`: hand it to the control channel, as always. */
   readonly carry: (command: CarriedCommand<S>) => boolean
   readonly channelUp: (channel: Pick<RTCDataChannel, 'readyState' | 'addEventListener'>) => void
@@ -102,6 +104,7 @@ export function useLiveTransport<S>(input: LiveTransportInput<S>): LiveTransport
       },
       leave,
       left,
+      ignores: (what) => held !== null && isStray(held, what),
       carry: (command) => {
         if (held === null) return false
         held = withCommand(held, command)

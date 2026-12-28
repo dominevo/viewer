@@ -21,6 +21,37 @@ it('asks for nothing until a camera wants the connection, and keeps that one for
   media.close()
 })
 
+it('lets go of the connection when the small window over a hidden page closes', async () => {
+  vi.useFakeTimers()
+  const media = createPageMedia(() => undefined)
+  const link = media.linkTo('https://hub.test')
+  const hidden = vi.spyOn(link, 'hidden')
+  const video = document.body.appendChild(document.createElement('video'))
+  const outside = vi.fn<() => Element | null>(() => video)
+  Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, get: outside })
+  const away = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  document.dispatchEvent(new Event('visibilitychange'))
+  expect(hidden.mock.calls).toEqual([[true]])
+  outside.mockReturnValue(null)
+  // The event need not bubble.
+  video.dispatchEvent(new Event('leavepictureinpicture'))
+  expect(hidden.mock.calls).toEqual([[true], [false]])
+  // A page that is looked at is not concerned.
+  away.mockReturnValue(false)
+  const visible = vi.spyOn(link, 'visible')
+  video.dispatchEvent(new Event('webkitpresentationmodechanged'))
+  expect(hidden).toHaveBeenCalledTimes(2)
+  expect(visible).not.toHaveBeenCalled()
+  media.close()
+  away.mockReturnValue(true)
+  video.dispatchEvent(new Event('leavepictureinpicture'))
+  expect(hidden).toHaveBeenCalledTimes(2)
+  away.mockRestore()
+  Reflect.deleteProperty(document, 'pictureInPictureElement')
+  video.remove()
+  vi.useRealTimers()
+})
+
 it('puts the ticket in the address of the socket, and nowhere else', async () => {
   const dialled: string[] = []
   class Socket extends EventTarget {
