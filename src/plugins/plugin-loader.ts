@@ -15,6 +15,7 @@ import type { ComponentType } from 'react'
 import { isRecord } from '../data/cap-query.js'
 import { log } from '../lib/logger.js'
 import { HOST_API, type HostRequire } from './host-registry.js'
+import { proofOf } from './build-proof.js'
 import type { HeldBuilds } from './held-builds.js'
 import { buildKey } from './held-index.js'
 import type { PluginCache } from './plugin-cache.js'
@@ -188,7 +189,7 @@ async function keep(ref: PluginRef, deps: PluginLoaderDeps, source: string, verd
     return
   }
   if (deps.held !== undefined) {
-    await deps.held.store(ref.family, ref.build, source, ref.version, ref.beta)
+    await deps.held.store(ref.family, ref.build, source, ref.version, ref.beta, proofOf(ref.signed))
     return
   }
   await store(deps, ref.cacheKey, source)
@@ -222,6 +223,8 @@ export async function loadPlugin(ref: PluginRef, deps: PluginLoaderDeps): Promis
 
 /** The build the hub lists: from a browser's cache, else downloaded. */
 async function loadListed(ref: PluginRef, deps: PluginLoaderDeps, patienceMs: number | null = null): Promise<PluginLoad> {
+  // Not a mismatch: a newer version of this app would not open it either.
+  if (ref.withdrawn || deps.held?.withdrawn(ref.family, ref.build) === true) return { status: 'eval-error', message: 'this build of the app was withdrawn' } // i18n-ok: logged diagnostic, never drawn
   if (ref.hostApi > HOST_API || ref.unfit !== null) return { status: 'host-mismatch', required: ref.hostApi, host: HOST_API, ...(ref.unfit === null ? {} : { missing: ref.unfit.missing }) }
 
   if (deps.held === undefined) {

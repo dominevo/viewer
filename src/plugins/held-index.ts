@@ -3,6 +3,7 @@
  * they serve are told in `held-builds.ts`.
  */
 import { isRecord } from '../data/cap-query.js'
+import { CHECKSUM, mergedProofs, parseProofs, type BuildProofs } from './build-proof.js'
 import { compareBuildVersions } from './build-version.js'
 
 export interface IndexEntry {
@@ -10,6 +11,8 @@ export interface IndexEntry {
   readonly next: string | null
   /** The version each held build was listed as: a build that is a checksum does not say it. */
   readonly versions: Readonly<Record<string, string>>
+  /** What was signed of the held builds. An index from before it has none, and an older app reads the rest without it. */
+  readonly proofs: BuildProofs
   /** Which held builds were fetched as beta and are not (yet) the stable one. */
   readonly betas: readonly string[]
   /** Builds that crashed or never came up; the latest {@link MAX_MARKS}. */
@@ -23,7 +26,7 @@ export interface IndexEntry {
 }
 export type BuildIndex = Readonly<Record<string, IndexEntry>>
 
-export const EMPTY: IndexEntry = { proven: null, next: null, versions: {}, betas: [], failed: [], strikes: {}, struck: {}, opening: null }
+export const EMPTY: IndexEntry = { proven: null, next: null, versions: {}, proofs: {}, betas: [], failed: [], strikes: {}, struck: {}, opening: null }
 
 /** Marks kept per app: enough for the builds a hub can go back to, without growing for ever. */
 const MAX_MARKS = 10
@@ -31,8 +34,6 @@ const MAX_MARKS = 10
 export const STRIKES_TO_FAIL = 2
 /** How long a mark made by strikes holds. */
 export const STRUCK_FOR_MS = 24 * 60 * 60_000
-
-export const CHECKSUM = /^[0-9a-f]{64}$/
 
 export function parseIndex(text: string | null): BuildIndex {
   if (text === null) return {}
@@ -46,7 +47,7 @@ export function parseIndex(text: string | null): BuildIndex {
     return Object.fromEntries(
       Object.entries(raw).flatMap(([family, entry]) =>
         isRecord(entry)
-          ? [[family, { proven: id(entry.proven), next: id(entry.next), versions: names(entry.versions), betas: ids(entry.betas), failed: ids(entry.failed), strikes: counts(entry.strikes), struck: counts(entry.struck), opening: id(entry.opening) }]]
+          ? [[family, { proven: id(entry.proven), next: id(entry.next), versions: names(entry.versions), proofs: parseProofs(entry.proofs), betas: ids(entry.betas), failed: ids(entry.failed), strikes: counts(entry.strikes), struck: counts(entry.struck), opening: id(entry.opening) }]]
           : [],
       ),
     )
@@ -104,6 +105,7 @@ export function joined(here: IndexEntry, before: IndexEntry, held: readonly stri
     next: side.next,
     opening: here.opening,
     versions: { ...other.versions, ...side.versions },
+    proofs: mergedProofs(other.proofs, side.proofs),
     betas: [...new Set([...other.betas, ...side.betas])],
     failed: [...new Set([...other.failed.filter((id) => id !== side.proven), ...side.failed])].slice(-MAX_MARKS),
     strikes: { ...other.strikes, ...side.strikes },

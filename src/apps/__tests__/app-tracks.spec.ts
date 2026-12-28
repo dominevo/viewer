@@ -25,6 +25,7 @@ import { createMemoryPluginCache, type PluginCache } from '../../plugins/plugin-
 import { APP_BUILDS_CHECK_DELAY_MS, APP_BUILDS_RECHECK_MS, AppBuildsBridge } from '../../plugins/AppBuildsBridge.js'
 import { readyAppUpdates, useAppBuildsStore } from '../../plugins/app-builds-store.js'
 import { APP_HEALTHY_AFTER_MS } from '../../plugins/PluginAppFrame.js'
+import type { WithdrawnBuild } from '../../plugins/withdrawn-builds.js'
 import { DEVICE_SETTINGS_DEFAULTS, useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { useLanguageStore } from '../../store/language-store.js'
 import { useAppStore } from '../app-store.js'
@@ -46,6 +47,11 @@ vi.mock('../../plugins/sha256.js', () => ({ sha256Hex: async (text: string) => c
 const phone = vi.hoisted(() => ({ held: null as HeldBuilds | null, files: null as PluginCache | null }))
 vi.mock('../../plugins/plugin-cache.js', async (orig) => ({ ...(await orig<typeof import('../../plugins/plugin-cache.js')>()), pluginCache: () => phone.files }))
 vi.mock('../../plugins/phone-builds.js', () => ({ phoneBuilds: () => phone.held }))
+const recalled = vi.hoisted(() => ({ list: [] as readonly WithdrawnBuild[] }))
+vi.mock('../../plugins/withdrawn-builds.js', async (orig) => {
+  const real = await orig<typeof import('../../plugins/withdrawn-builds.js')>()
+  return { ...real, isWithdrawn: (build: WithdrawnBuild) => real.isWithdrawn(build, recalled.list), isWithdrawnCopy: (family: string, version: string) => real.isWithdrawnCopy(family, version, recalled.list) }
+})
 
 const bundle = (version: string): string => `
   var React = require('react');
@@ -106,6 +112,7 @@ beforeEach(async () => {
   cache = createMemoryPluginCache()
   index = null
   hub.asked = []
+  recalled.list = []
   resetStubConnection()
   useLanguageStore.setState({ hydrated: true, serverId: 'hub-a' })
   setTestPlatform('ios')
@@ -221,6 +228,36 @@ describe('a beta made for a newer app than this one', () => {
     await round()
     expect(shown(view)).toBe('0.2.3')
     expect(hub.asked).toEqual(['s.js'])
+  })
+})
+
+describe('a build withdrawn by an update of this app', () => {
+  it('gives way at the next start to the copy that last stayed up, and is not fetched again', async () => {
+    serve('0.2.3', null)
+    await start()
+    await pass(APP_HEALTHY_AFTER_MS + 100)
+    serve('0.3.0', null)
+    await listAgain()
+    await round()
+    expect(ready()).toEqual([['0.3.0', false]])
+    recalled.list = [{ addonId: 'addon-p1', appId: 'p1', version: '0.3.0' }]
+    hub.asked = []
+    expect(shown(await start())).toBe('0.2.3')
+    await round()
+    expect(hub.asked).toEqual([])
+    expect(ready()).toEqual([])
+  })
+  it('that is all there is shows the refusal, not an empty screen', async () => {
+    serve('0.3.0', null)
+    await start()
+    await pass(APP_HEALTHY_AFTER_MS + 100)
+    recalled.list = [{ addonId: 'addon-p1', appId: 'p1', version: '0.3.0' }]
+    hub.asked = []
+    const view = await start()
+    await round()
+    expect(shown(view)).toBeNull()
+    expect(view.getByTestId('plugin-leave')).toBeTruthy()
+    expect(hub.asked).toEqual([])
   })
 })
 

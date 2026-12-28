@@ -7,7 +7,7 @@ import { evaluatePlugin, HELD_PATIENCE_MS, loadPlugin, type PluginLoaderDeps } f
 import { pluginRefOf, type PluginRef } from '../plugin-ref.js'
 
 const GOOD = 'module.exports.default = function Root() { return null }; module.exports.hostApi = 1'
-const ref: PluginRef = { family: 'hub1|media|native.js', formerly: 'hub1|media|native.js', beta: false, unfit: null, fallback: null, build: '1.0.0', version: '1.0.0', sha256: null, bytes: null, identified: true, cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
+const ref: PluginRef = { family: 'hub1|media|native.js', formerly: 'hub1|media|native.js', beta: false, unfit: null, withdrawn: false, signed: { addonId: 'media', appId: 'media', version: '1.0.0', hostApi: 1, nativeSha256: null, webSha256: null, signature: null }, fallback: null, build: '1.0.0', version: '1.0.0', sha256: null, bytes: null, identified: true, cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
 
 function deps(over: Partial<PluginLoaderDeps> = {}): PluginLoaderDeps {
   return {
@@ -345,6 +345,16 @@ describe('a download that stalls', () => {
     // Ends the stalled one, which would hold the later specs.
     await downloadOnce(ref, async () => GOOD, true)
   })
+})
+
+it('a copy stored because it was opened keeps what was signed of it', async () => {
+  const sha256 = 'a'.repeat(64)
+  const signed = { ...ref.signed, nativeSha256: sha256, webSha256: 'b'.repeat(64), signature: { keyId: 'apps-1', value: 'c2ln' } }
+  const cache = createMemoryPluginCache()
+  const held = createHeldBuilds({ cache, storage: { read: async () => null, write: async () => undefined } })
+  await loadPlugin({ ...ref, build: sha256, sha256, signed }, deps({ cache, held }))
+  await settled()
+  expect(held.proof(ref.family, sha256)).toEqual({ version: signed.version, hostApi: 1, webSha256: signed.webSha256, signature: signed.signature })
 })
 
 describe('when the copies on the phone failed', () => {
