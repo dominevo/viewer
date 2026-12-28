@@ -17,6 +17,8 @@
  */
 import { describe, it, expect, vi } from 'vitest'
 
+import { audioKindId } from '../event-kinds.js'
+
 // Every icon name statically imported by `event-kind-icons.ts`. Each maps to a
 // distinct sentinel so identity comparisons (`Droplet` vs `Droplets`) hold.
 const LUCIDE_NAMES = [
@@ -31,13 +33,11 @@ const LUCIDE_NAMES = [
 // Mocks the app's OWN icon module, not the package: every call site imports
 // from `src/lib/icons.ts` now (the package barrel bundles 1,747 icon modules),
 // so that is the single point this test has to intercept.
-vi.mock('../../../lib/icons.js', () =>
+vi.mock('../../lib/icons.js', () =>
   Object.fromEntries(LUCIDE_NAMES.map((name) => [name, { __icon: name }])),
 )
 
-const { audioKindId, resolveEventKindIcon, EVENT_KIND_ICONS } = await import(
-  '../event-kind-icons.js'
-)
+const { resolveEventKindIcon, EVENT_KIND_ICONS } = await import('../event-kind-icons.js')
 
 describe('audioKindId', () => {
   it('namespaces + lowercases a bare macro id', () => {

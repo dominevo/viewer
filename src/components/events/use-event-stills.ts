@@ -7,9 +7,9 @@
  */
 import { useMemo } from 'react'
 
-import { pickEventStills, type EventDownloadTarget, type EventStills } from '../recording/event-download.js'
-import { groupTrackMedia } from './track-media-groups.js'
-import { useTrackDetailMedia } from './use-track-detail-media.js'
+import { pickEventStills, type EventDownloadTarget, type EventStills } from '../../recording/event-download.js'
+import { groupTrackMedia } from '../../data/track-media-groups.js'
+import { useTrackDetailMedia } from '../../data/use-track-detail-media.js'
 
 export type EventStillsState =
   | { readonly status: 'loading' }
