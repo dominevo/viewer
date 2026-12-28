@@ -39,7 +39,7 @@ import { useCameraLocalStore } from '../../../store/camera-local-store.js'
 import { useGridLocalStore } from '../../../store/grid-local-store.js'
 import { CameraDetailScreen } from '../../CameraDetailScreen.js'
 import { WORKSPACE_GRID_FOOTER_TEST_ID } from '../WorkspaceGrid.js'
-import { NO_WALL_OPTIONS } from '../workspace-wall-options.js'
+import { NO_WALL_OPTIONS } from '../../../store/workspace-options.js'
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),

@@ -26,7 +26,7 @@
  *
  * Before the bar, the wall's tier, highlight border and detection boxes were the
  * PRIMARY camera's documents applied wall-wide, and the timeline's chips still
- * edit those. Every field below is optional and an absent field resolves to
+ * edit those. Every field of `WorkspaceWallOptions` is optional and an absent one means
  * exactly that value, so a wall nobody touched the bar on draws what it drew
  * before. A field the bar set wins for the rest of the session.
  *
@@ -42,27 +42,10 @@ import {
   type GridLayout,
 } from '../../store/grid-store.js'
 import type { StreamQuality } from '../../store/settings-store.js'
-
-/** What the bar has said, field by field. Absent ⇒ the primary's value. */
-export interface WorkspaceWallOptions {
-  readonly quality?: StreamQuality
-  /** `'auto'` keeps the wall's own split (the primary enlarged); a number pins
-   *  that many columns, evenly. */
-  readonly layout?: GridLayout
-  /** The highlight TRIGGERS the bar's menu edited. Merged over the primary's. */
-  readonly highlight?: Partial<GridHighlightSettings>
-  /** The overlay document the bar's Overlay menu edited — this wall's copy of
-   *  the single view's, for every tile. */
-  readonly overlay?: OverlayConfig
-  /** Where the viewing device's pill sits on the whole wall. */
-  readonly deviceInfo?: OverlayPosition
-  readonly activeOnly?: boolean
-}
+import type { WorkspaceWallOptions } from '../../store/workspace-options.js'
 
 /** A wall's own starting tier: `auto`, never the camera's pick. */
 export const WALL_DEFAULT_QUALITY: StreamQuality = 'auto'
-
-export const NO_WALL_OPTIONS: WorkspaceWallOptions = {}
 
 /**
  * What the wall showed before the bar — the primary's documents. Not its

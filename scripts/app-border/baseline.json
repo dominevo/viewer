@@ -63,7 +63,6 @@
     "src/store/ondemand-player-store.ts -> src/live/ondemand-player.ts",
     "src/store/settings-store.ts -> src/components/camera/theater/timeline-dock.ts",
     "src/store/settings-store.ts -> src/components/camera/theater/timeline-scale-tokens.ts",
-    "src/store/settings-store.ts -> src/live/audio-on-open.ts",
-    "src/store/workspace-store.ts -> src/screens/camera-detail/workspace-wall-options.ts"
+    "src/store/settings-store.ts -> src/live/audio-on-open.ts"
   ]
 }
