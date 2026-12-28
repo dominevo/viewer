@@ -4,7 +4,7 @@
  * A camera page an app opened (planning#1691) is a screen of the Viewer, which a framed app is drawn over: the frame steps
  * aside, still mounted, and is there again when that page is popped.
  */
-import { act, cleanup, fireEvent, renderHook } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react'
 import React from 'react'
 import { BaseNavigationContainer, createNavigationContainerRef, createNavigatorFactory, useNavigationBuilder } from '@react-navigation/core'
 import { StackActions, StackRouter, type ParamListBase } from '@react-navigation/routers'
@@ -51,9 +51,14 @@ vi.mock('../../screens/CameraDetailScreen', async () => {
   return { CameraDetailScreen: ({ deviceId, seekIsCarried }: { deviceId: number; seekIsCarried?: boolean }) => createElement('div', { 'data-testid': 'camera-screen', 'data-carried': String(seekIsCarried) }, String(deviceId)) }
 })
 
+vi.mock('../../screens/personal-device/PersonalDeviceSetupScreen', () => ({ PersonalDeviceSetupScreen: () => null }))
+vi.mock('../../screens/NotificationsPermissionScreen', () => ({ NotificationsPermissionScreen: () => null }))
+
 const { AppFrames } = await import('../AppFrames.js')
 const { BottomNavBar } = await import('../../navigation/BottomNavBar.js')
 const { default: CameraDetailRoute } = await import('../../../app/(app)/(active-app)/(viewer)/camera/[id]')
+const { default: PersonalDeviceSetupRoute } = await import('../../../app/(app)/(active-app)/(viewer)/personal-device-setup')
+const { default: NotificationsPermissionRoute } = await import('../../../app/(app)/(active-app)/(viewer)/notifications-permission')
 const { useActiveWebApp, useShellActions } = await import('../use-shell.js')
 const { useViewerVisitPage } = await import('../use-viewer-visit.js')
 
@@ -99,6 +104,19 @@ describe('a camera page opened by a framed app', () => {
     expect(store().viewerVisit).not.toBeNull()
     first.unmount()
     expect(store().viewerVisit).toBeNull()
+  })
+
+  it.each([
+    ['the phone\'s registration', PersonalDeviceSetupRoute],
+    ['the notifications permission', NotificationsPermissionRoute],
+  ])('%s is seen when an app opens it, and the app is back after it', async (_name, Route) => {
+    const view = mountScreen(React.createElement(AppFrames), { pathname: '/cameras' })
+    act(() => store().beginViewerVisit('media'))
+    const page = render(React.createElement(Route))
+    expect(isDrawn(await layer(view))).toBe(false)
+    page.unmount()
+    expect(isDrawn(await layer(view))).toBe(true)
+    expect(tally).toEqual({ mounts: 1, unmounts: 0 })
   })
 
   it('the bar of the app is not drawn over the camera', () => {

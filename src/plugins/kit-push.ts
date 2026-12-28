@@ -8,7 +8,6 @@
  */
 import { useCallback, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { router } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 
 import { log } from '../lib/logger.js'
@@ -23,6 +22,7 @@ import { sendableKinds, statusKey, TEST_PUSH_KINDS, testPushReady, type TestPush
 import { listOwnDevices } from '../personal-device/registration.js'
 import { registrationDeps } from '../personal-device/runtime.js'
 import { useActiveServerId } from '../store/server-scope.js'
+import { useOpenViewerPage } from './kit-viewer-page.js'
 
 export type { KitPushState } from '../notifications/kit-push-status.js'
 
@@ -100,11 +100,12 @@ export function useKitPushStatus(): KitPushStatus {
       : key === null
         ? null
         : t(key)
+  const openPage = useOpenViewerPage()
   const requestPermission = useCallback((): void => {
     const action = kitPushAction(state)
-    if (action === 'permission-screen') router.push(PERMISSION_ROUTE)
+    if (action === 'permission-screen') openPage(PERMISSION_ROUTE)
     else if (action === 'register') void syncPushRegistration()
-  }, [state])
+  }, [openPage, state])
   return { state, detail, deviceName: state === 'registered' ? (name.data ?? null) : null, requestPermission }
 }
 

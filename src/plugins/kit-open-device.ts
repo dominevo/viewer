@@ -6,7 +6,7 @@
  * mounted. A list read before is an answer, also while it is read again; a read that failed is not.
  */
 import { router } from 'expo-router'
-import { useCallback, useContext, useLayoutEffect, useRef } from 'react'
+import { useCallback, useContext } from 'react'
 
 import { useDeviceCatalogue } from '../accessories/use-device-catalogue.js'
 import { useAppStore } from '../apps/app-store.js'
@@ -16,6 +16,7 @@ import { cameraRoute } from '../navigation/last-camera.js'
 import { atParam, type ViewedInstant } from '../recording/viewed-instant.js'
 import { deviceRoute } from '../remote/device-route.js'
 import { KitFrameContext } from './kit-frame.js'
+import { useFrameShown } from './kit-viewer-page.js'
 
 /** `pending`: not now: the device list has not answered yet, or the app is not the one on screen. `unavailable`: it answered, and this person has no such device. */
 export type KitOpenDeviceResult = 'opened' | 'pending' | 'unavailable'
@@ -34,17 +35,13 @@ function instantOf(atMs: number | undefined): ViewedInstant {
 }
 
 export function useKitOpenDevice(): KitOpenDevice {
-  const { appId, visible } = useContext(KitFrameContext)
-  // Read when it is called: an app may hold a function of an earlier render.
-  const shown = useRef(visible)
-  useLayoutEffect(() => {
-    shown.current = visible
-  }, [visible])
+  const { appId } = useContext(KitFrameContext)
+  const shownRef = useFrameShown()
   const { data: devices, isStale, refetch } = useDeviceCatalogue(true)
   return useCallback(
     (deviceId, options) => {
       if (!Number.isSafeInteger(deviceId) || deviceId <= 0) return 'unavailable'
-      if (!shown.current) {
+      if (!shownRef.current) {
         // An app in the background must not take the screen from the one the person is looking at.
         log.info('plugin', 'a hidden app asked for the page of a device: not opened', { tags: { deviceId }, app: appId })
         return 'pending'
@@ -65,6 +62,6 @@ export function useKitOpenDevice(): KitOpenDevice {
       }
       return 'opened'
     },
-    [appId, devices, isStale, refetch],
+    [appId, devices, isStale, refetch, shownRef],
   )
 }
