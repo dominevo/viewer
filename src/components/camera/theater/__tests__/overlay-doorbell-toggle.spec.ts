@@ -10,7 +10,7 @@ import React from 'react'
 import { cleanup, fireEvent } from '@testing-library/react'
 
 import { mountScreen } from '../../../../testing/mount.js'
-import { OVERLAY_DEFAULTS, type OverlayConfig } from '../../overlay/overlay-config.js'
+import { OVERLAY_DEFAULTS, type OverlayConfig } from '../../../../lib/overlay-config.js'
 import { OverlaySettingsSections } from '../TimelineOverlayPanel.js'
 
 vi.mock('../../../../connection/ConnectionProvider.js', async () =>

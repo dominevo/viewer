@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { GridHighlightEmbedConfig } from '../../../grid-embed/embed-config.js'
-import { parseOverlayConfig } from '../../../components/camera/overlay/overlay-config.js'
+import { parseOverlayConfig } from '../../../lib/overlay-config.js'
 import { GRID_HIGHLIGHT_DEFAULTS } from '../../../store/grid-store.js'
 import { useWorkspaceStore } from '../../../store/workspace-store.js'
 import { EMPTY_WORKSPACE } from '../../../store/workspace.js'

@@ -20,7 +20,7 @@ import {
   DEFAULT_OVERLAY_SIZE,
   parseOverlaySize,
   type OverlaySize,
-} from '../components/camera/overlay/overlay-size.js'
+} from '../lib/overlay-size.js'
 
 export interface DeviceSettings {
   /** Debug mode: raise log verbosity (capture `debug`-level logs across live /

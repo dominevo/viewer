@@ -40,7 +40,7 @@
  * cheaper than a fourth highlight editor, which is what a reel-specific type
  * would have required.
  */
-import { dbfsForAudioUi, type AudioHighlightUi } from '../components/camera/audio-level.js'
+import { dbfsForAudioUi, type AudioHighlightUi } from '../lib/audio-level.js'
 import {
   GRID_HIGHLIGHT_DEFAULTS,
   type GridHighlightSettings,

@@ -18,7 +18,7 @@ import {
   meterSegmentSize,
   meterRenderOrder,
 } from '../audio-level.js'
-import { OVERLAY_ANCHORS } from '../overlay/overlay-position.js'
+import { OVERLAY_ANCHORS } from '../overlay-position.js'
 
 describe('dbfsToLevel — 6-step VU mapping', () => {
   it('has six rungs from floor to ceiling', () => {

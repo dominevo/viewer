@@ -11,7 +11,7 @@ import {
   OVERLAY_DEFAULTS,
   placeOverlay,
   setFade,
-} from '../../components/camera/overlay/overlay-config.js'
+} from '../../lib/overlay-config.js'
 
 const KEY = scopedStorageKey(OVERLAY_CONFIG_STORAGE_KEY, 'hub-a')
 

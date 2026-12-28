@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { OVERLAY_ANCHORS, type OverlayAnchor } from '../overlay/overlay-position.js'
+import { OVERLAY_ANCHORS, type OverlayAnchor } from '../../../lib/overlay-position.js'
 import { stackBox } from '../overlay/overlay-stack.js'
 
 const INSET = { top: 8, bottom: 8, left: 8, right: 8 } as const

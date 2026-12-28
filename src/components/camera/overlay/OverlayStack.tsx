@@ -12,8 +12,8 @@
 import React, { useMemo } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { SPACING } from '../../../theme/tokens.js'
-import type { OverlayItemId } from './overlay-config.js'
-import type { OverlayAnchor } from './overlay-position.js'
+import type { OverlayItemId } from '../../../lib/overlay-config.js'
+import type { OverlayAnchor } from '../../../lib/overlay-position.js'
 import { buildStacks, stackBox, type StackInset } from './overlay-stack.js'
 
 /** One overlay to draw: who it is, where it goes, and what it renders. */

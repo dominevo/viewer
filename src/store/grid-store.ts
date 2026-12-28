@@ -28,9 +28,9 @@ import {
   migrateLegacyLayers,
   OVERLAY_LAYERS,
   type OverlayLayer,
-} from '../components/camera/overlay/overlay-config.js'
-import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
-import type { StoredSpans } from '../grid/wall-spans.js'
+} from '../lib/overlay-config.js'
+import type { OverlayPosition } from '../lib/overlay-position.js'
+import type { StoredSpans } from '../lib/wall-spans.js'
 import { renameStoredGridLocalIds } from './grid-local-store.js'
 import { migrateDeviceLocalOnce } from './device-local-migration.js'
 import {
@@ -100,7 +100,7 @@ export interface GridOptions {
    * The Custom wall's per-camera sizes in cells (2×1, 1×2, 2×2), one map per
    * ORIENTATION (a phone held upright and on its side are two different
    * walls). Account level — it travels with the saved grid. Edited in place on
-   * the wall; read through `grid/wall-spans.ts`, which normalises on read.
+   * the wall; read through `lib/wall-spans.ts`, which normalises on read.
    */
   readonly spans?: StoredSpans
 }

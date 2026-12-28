@@ -20,7 +20,7 @@ import {
   type StackBox,
   type StackItem,
 } from '../../../src/components/camera/overlay/overlay-stack'
-import type { OverlayItemId } from '../../../src/components/camera/overlay/overlay-config'
+import type { OverlayItemId } from '../../../src/lib/overlay-config'
 import { SPACING } from '../../../src/theme/tokens'
 import type { OverlayAnchor } from './tile-overlays'
 import { isOverlayAnchor } from './tile-overlays'

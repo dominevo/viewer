@@ -29,14 +29,14 @@ import { log } from '../lib/logger.js'
 import { isStreamQuality, type StreamQuality } from './settings-store.js'
 import { migrateDeviceLocalOnce } from './device-local-migration.js'
 import { isGridLayout, type GridLayout } from './grid-store.js'
-import type { Orientation } from '../grid/wall-spans.js'
+import type { Orientation } from '../lib/wall-spans.js'
 import {
   TOOLBAR_OFFSET_DEFAULT,
   clampOffset,
   parseToolbarOffset,
   parseToolbarPosition,
   type ToolbarPosition,
-} from '../grid/grid-toolbar-placement.js'
+} from '../lib/grid-toolbar-placement.js'
 
 /** One grid's device-local state. Absent fields = never set. */
 export interface GridLocal {

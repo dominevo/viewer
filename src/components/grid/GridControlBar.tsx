@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../theme/theme-provider.js'
 import { FloatingControlBar } from '../camera/FloatingControlBar.js'
 import { buildGridControlActions, type GridActionsInput } from './grid-control-actions.js'
-import type { ToolbarAnchor, ToolbarPlacement } from '../../grid/grid-toolbar-placement.js'
+import type { ToolbarAnchor, ToolbarPlacement } from '../../lib/grid-toolbar-placement.js'
 
 export interface GridControlBarProps extends GridActionsInput {
   /** Leave the page. Absent ⇒ no back button (camera-detail has its own). */

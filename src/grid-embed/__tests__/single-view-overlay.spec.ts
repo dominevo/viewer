@@ -5,7 +5,7 @@ import {
   setFade,
   setSizeStep,
   type OverlayConfig,
-} from '../../components/camera/overlay/overlay-config.js'
+} from '../../lib/overlay-config.js'
 
 /**
  * The single camera view hands the embed the SAME overlay document a wall tile

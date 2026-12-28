@@ -21,7 +21,7 @@
 import type { GridHighlightSettings } from '../../../store/grid-store.js'
 import { withHighlightDefaults } from '../../../store/grid-store.js'
 import { normalizeActions } from '../../../../shared/highlight-actions.js'
-import type { OverlayConfig } from './overlay-config.js'
+import type { OverlayConfig } from '../../../lib/overlay-config.js'
 
 /** The patch that turns every border trigger off (levels and holds kept). */
 export const ALL_TRIGGERS_OFF: Pick<GridHighlightSettings, 'motion' | 'audio' | 'detection'> = {

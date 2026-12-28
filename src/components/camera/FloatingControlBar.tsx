@@ -14,7 +14,7 @@
  * ## Placement (the grid page)
  *
  * With a `placement` the floating bar is a RAIL down the left or right side or
- * a BAR along the top or bottom (`grid/grid-toolbar-placement`), a gutter off
+ * a BAR along the top or bottom (`lib/grid-toolbar-placement`), a gutter off
  * the WINDOW edge and nothing more: the safe area is ignored on purpose, the
  * bar floats over the picture and the operator moves it where it is out of the
  * way (planning#830). A LONG PRESS on the bar lifts it; a dashed anchor shows
@@ -55,7 +55,7 @@ import {
   type ToolbarEdge,
   type ToolbarPlacement,
   type ToolbarSize,
-} from '../../grid/grid-toolbar-placement.js'
+} from '../../lib/grid-toolbar-placement.js'
 import { TOOLBAR_LONG_PRESS_MS, useToolbarDrag } from './use-toolbar-drag.js'
 import { fitControlToolbar, CONTROL_SIZE } from './control-toolbar-fit.js'
 

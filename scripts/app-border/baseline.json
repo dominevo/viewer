@@ -1,10 +1,7 @@
 {
   "shellToCameras": [
     "app/(app)/_layout.tsx -> src/components/camera/OnDemandPlayerHost.tsx",
-    "src/account/account-sections.ts -> src/components/camera/overlay/overlay-config.ts",
-    "src/account/reset-app-copies.ts -> src/components/camera/overlay/overlay-config.ts",
     "src/activity/activity-present.ts -> src/recording/export-selection.ts",
-    "src/components/camera/overlay/OverlayFrame.tsx -> src/components/camera/overlay/overlay-size.ts",
     "src/components/camera/theater/TimelineScaleProvider.tsx -> src/components/camera/theater/timeline-scale-tokens.ts",
     "src/components/camera/theater/TimelineScroller.tsx -> src/clips/clip-timeline.ts",
     "src/components/camera/theater/TimelineScroller.tsx -> src/components/camera/theater/ActivityLanes.tsx",
@@ -31,7 +28,6 @@
     "src/device-page/PageButtons.tsx -> src/components/camera/accessory-controls/TimedRunControl.tsx",
     "src/device-page/use-page-commands.ts -> src/components/camera/accessory-controls/control-atoms.tsx",
     "src/gallery/entries/player.tsx -> src/components/camera/StreamOverlayControls.tsx",
-    "src/gallery/entries/player.tsx -> src/components/camera/overlay/overlay-config.ts",
     "src/gallery/entries/player.tsx -> src/components/camera/theater/TimelinePlaybackBar.tsx",
     "src/gallery/entries/sheets.tsx -> src/components/notifications/DevicePickerSheet.tsx",
     "src/hero/HeroControlView.tsx -> src/components/camera/accessory-controls/control-atoms.tsx",
@@ -62,19 +58,12 @@
     "src/screens/CallScreen.tsx -> src/live/use-intercom.web.ts",
     "src/screens/RemoteScreen.tsx -> src/components/camera/remote/RemoteKeyPad.tsx",
     "src/store/camera-local-store.ts -> src/components/camera/theater/mock-data.ts",
-    "src/store/device-settings-store.ts -> src/components/camera/overlay/overlay-size.ts",
-    "src/store/grid-local-store.ts -> src/grid/grid-toolbar-placement.ts",
-    "src/store/grid-store.ts -> src/components/camera/overlay/overlay-config.ts",
     "src/store/jog-level-store.ts -> src/recording/jog-level.ts",
     "src/store/ondemand-player-store.ts -> src/live/ondemand-geometry.ts",
     "src/store/ondemand-player-store.ts -> src/live/ondemand-player.ts",
-    "src/store/overlay-config-store.ts -> src/components/camera/overlay/overlay-config.ts",
-    "src/store/reel-highlight.ts -> src/components/camera/audio-level.ts",
-    "src/store/settings-store.ts -> src/components/camera/overlay/overlay-position.ts",
     "src/store/settings-store.ts -> src/components/camera/theater/timeline-dock.ts",
     "src/store/settings-store.ts -> src/components/camera/theater/timeline-scale-tokens.ts",
     "src/store/settings-store.ts -> src/live/audio-on-open.ts",
-    "src/store/wall-spans-store.ts -> src/grid/wall-spans.ts",
     "src/store/workspace-store.ts -> src/screens/camera-detail/workspace-wall-options.ts"
   ]
 }

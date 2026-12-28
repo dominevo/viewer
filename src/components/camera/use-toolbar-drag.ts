@@ -23,7 +23,7 @@ import {
   type ToolbarEdge,
   type ToolbarRect,
   type ToolbarSize,
-} from '../../grid/grid-toolbar-placement.js'
+} from '../../lib/grid-toolbar-placement.js'
 
 /** How long the finger rests on the bar before it can be dragged. */
 export const TOOLBAR_LONG_PRESS_MS = 500

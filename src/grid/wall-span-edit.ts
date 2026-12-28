@@ -19,7 +19,7 @@ import {
   type Orientation,
   type SpanMap,
   type TileSpan,
-} from './wall-spans.js'
+} from '../lib/wall-spans.js'
 
 export interface SpanEdit {
   readonly orientation: Orientation

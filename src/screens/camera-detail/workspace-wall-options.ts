@@ -32,8 +32,8 @@
  *
  * Pure — no React, no store.
  */
-import type { OverlayConfig, OverlayLayer } from '../../components/camera/overlay/overlay-config.js'
-import type { OverlayPosition } from '../../components/camera/overlay/overlay-position.js'
+import type { OverlayConfig, OverlayLayer } from '../../lib/overlay-config.js'
+import type { OverlayPosition } from '../../lib/overlay-position.js'
 import { highlightBorderEnabled } from '../../components/camera/overlay/highlight-border.js'
 import type { GridHighlightEmbedConfig } from '../../grid-embed/embed-config.js'
 import {
