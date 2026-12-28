@@ -10,7 +10,7 @@
  * bumped in each handler could. Derived from the SESSION token, which a silent
  * renewal (D812) leaves alone: same session.
  */
-import { DEVICE_PAST_ROOT } from '../device-page/history/past-keys.js'
+import { DEVICE_EXTRAS_ROOT, DEVICE_PAST_ROOT } from '../device-page/history/past-keys.js'
 import { TILE_CHOICE_ROOT } from '../device-tile-choice/tile-choice-keys.js'
 
 /** FNV-1a offset bases for the two halves of {@link sessionDiscriminator}. */
@@ -53,7 +53,7 @@ export function sessionIdentity(serverUrl: string | null, token: string | null):
  * `['v2','lock-calendar','hub-calendars']` is the hub's calendars, read only
  * by a person who holds `calendars.view`, the tile choice root is what an
  * administrator may choose for a device's tile, and the device past root is who
- * did what with the devices this person may see.
+ * did what with the devices this person may see, and the device extras root holds an administrator's links.
  */
 export const PER_SESSION_QUERY_PREFIXES: readonly (readonly string[])[] = [
   ['v2', 'nc'],
@@ -61,4 +61,5 @@ export const PER_SESSION_QUERY_PREFIXES: readonly (readonly string[])[] = [
   ['v2', 'lock-calendar', 'hub-calendars'],
   TILE_CHOICE_ROOT,
   DEVICE_PAST_ROOT,
+  DEVICE_EXTRAS_ROOT,
 ]

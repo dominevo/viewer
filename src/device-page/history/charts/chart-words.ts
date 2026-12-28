@@ -10,6 +10,8 @@ import type { Series } from './series.js'
 export interface ChartWording {
   readonly t: Translate
   readonly language: string
+  /** The words of states that no capability names. */
+  readonly stateName?: (state: string) => string
 }
 
 export function numberText(value: number, unit: string | null, language: string): string {
@@ -17,7 +19,8 @@ export function numberText(value: number, unit: string | null, language: string)
   return withUnit(new Intl.NumberFormat(language, { maximumFractionDigits: digits }).format(value), unit)
 }
 
-export function stateText(series: Series, state: string, { t, language }: ChartWording): string {
+export function stateText(series: Series, state: string, { t, language, stateName }: ChartWording): string {
+  if (stateName !== undefined) return stateName(state)
   const value = series.kind === 'boolean' ? state === 'true' : state
   return valueName(series.source?.cap ?? '', series.source?.field ?? '', value, language, { on: t('v2.devicePage.history.on'), off: t('v2.devicePage.history.off') })
 }

@@ -56,6 +56,10 @@ export function commandRule(device: CommandedDevice, call: CommandedCall): Comma
   if (cap === 'dishwasher' && method === 'stop') return 'ask'
   // Whatever leaves the house unwatched, or arms it with an opening left out, asks; arming alone does not.
   if (cap === 'alarm-panel') return method === 'arm' ? 'run' : 'ask'
+  // Ends or interrupts whatever runs on it, for everyone who uses it.
+  if (cap === 'workload' && (method === 'stop' || method === 'restart' || method === 'forceStop')) return 'ask'
+  // Every device behind it is out of reach until it is back.
+  if (cap === 'reboot') return 'ask'
   // Cuts the power of whatever is plugged in.
   if (cap === 'switch' && method === 'powerCycle') return 'ask'
   // Locking is the one command of a lock that lets nobody in.

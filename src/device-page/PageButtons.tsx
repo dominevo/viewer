@@ -2,7 +2,7 @@
  * The buttons of a device page: its power, its timer and its actions, equal in width on one line and wrapping when there
  * are more than three. A power that is not known offers both commands and marks neither.
  */
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { HeroAction } from '@dominevo/types'
@@ -19,6 +19,7 @@ import { Power, RotateCcw, Square, Timer } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { ICON, SPACING, TABULAR, TYPOGRAPHY } from '../theme/tokens.js'
 import { CommandFailure } from './CommandFailure.js'
+import type { CommandedCall } from './command-safety.js'
 import type { PowerButton } from './page-model.js'
 import type { PageCommands } from './use-page-commands.js'
 
@@ -94,10 +95,25 @@ function TimerButton({ deviceId, online, commands, ownLine }: {
 }): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const { quickRun, left, busy, start, stop, restart } = useTimedRunController(deviceId, online, commands.allow)
+  // What the timer is when the answer comes, not when the question was put; a timer that is gone neither runs nor can be run.
+  const offered = useRef({ run: false, stop: false })
+  const mayDo = async (what: 'run' | 'stop', label: string, call: CommandedCall): Promise<boolean> => {
+    if (!(await commands.allow(label, call))) return false
+    if (!offered.current[what]) commands.tellChanged(label, call)
+    return offered.current[what]
+  }
+  const { quickRun, left, busy, start, stop, restart } = useTimedRunController(deviceId, online, (label, call) => mayDo('run', label, call))
+  const canRun = quickRun !== null
+  const running = left !== null
+  useEffect(() => {
+    offered.current = { run: canRun, stop: running }
+    return () => {
+      offered.current = { run: false, stop: false }
+    }
+  }, [canRun, running])
   if (quickRun === null) return null
   const stopLabel = t('v2.accessories.timedRun.stop')
-  const stopped = (): void => void commands.allow(stopLabel, { cap: 'timed-run', method: 'cancel' }).then((sure) => (sure ? stop() : undefined))
+  const stopped = (): void => void mayDo('stop', stopLabel, { cap: 'timed-run', method: 'cancel' }).then((sure) => (sure ? stop() : undefined))
   const runLabel = t('v2.accessories.timedRun.quickRun', { duration: quickRun.duration, unit: t(`v2.accessories.timedRun.unit.${quickRun.unit}`) })
   if (left === null) {
     const button = (

@@ -7,7 +7,7 @@
  */
 import type { DeviceRole, HeroModel, HeroRow } from '@dominevo/types'
 import { isHeroControl } from '../hero/hero-parse.js'
-import { STATUS_CAPS } from './kind-status.js'
+import { isStatusKind } from './kind-status.js'
 import { statedAppliance } from './appliance-part.js'
 import { statedClimate } from './climate-part.js'
 import { statedAlarm } from './alarm-part.js'
@@ -34,8 +34,7 @@ const NATIVE_TYPES: ReadonlySet<string> = new Set([
 const PERSONAL_TYPES: ReadonlySet<string> = new Set(['presence', 'personal-device'])
 export const mayLocate = (type: string): boolean => PERSONAL_TYPES.has(type)
 
-/** The kinds read from their own capability; the page builds these rows itself (`kind-view.ts`). */
-const isStatusKind = (type: string): boolean => Object.prototype.hasOwnProperty.call(STATUS_CAPS, type)
+/** The rows the page of a kind read from its own capability builds itself (`kind-view.ts`). */
 const STATUS_ROWS: ReadonlySet<string> = new Set(['feeder', 'fountain', 'pump-cycle', 'update'])
 
 /** A plug-in heater is a switch by its controls and a heater by its role. */

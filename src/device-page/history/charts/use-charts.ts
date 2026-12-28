@@ -53,8 +53,12 @@ export const readKey = (deviceId: number, series: Series, { from, to }: TimeWind
 const FROM_AT = 6
 const sameSpan = (a: readonly unknown[] | undefined, b: readonly unknown[]): boolean => a !== undefined && b.every((part, i) => i === FROM_AT || a[i] === part)
 
-/** One series over one window; `null` = not asked. A read that fails is its own card's, and leaves the others. */
-export function useChartRead(deviceId: number, series: Series, window: TimeWindow | null): ChartRead {
+/**
+ * One series over one window; `null` = not asked. A read that fails is its own card's, and leaves the others.
+ * `keepDrawing`: the drawing stays while the same window a step on is read. Not where a step is another day: its date would
+ * stand over the values of the day before, for as long as the hub is out of reach.
+ */
+export function useChartRead(deviceId: number, series: Series, window: TimeWindow | null, keepDrawing = true): ChartRead {
   const client = useClientOrThrow()
   const { state } = useConnection()
   const { from, to } = window ?? { from: 0, to: 0 }
@@ -65,7 +69,7 @@ export function useChartRead(deviceId: number, series: Series, window: TimeWindo
     enabled: !withheld && window !== null && state === 'connected',
     staleTime: LIST_STALE_MS,
     // The next step of the same window keeps the drawing; another period starts from a placeholder.
-    placeholderData: (previous: HistoryAnswer | 'refused' | undefined, asked: { readonly queryKey: readonly unknown[] } | undefined) => (sameSpan(asked?.queryKey, queryKey) ? previous : undefined),
+    placeholderData: (previous: HistoryAnswer | 'refused' | undefined, asked: { readonly queryKey: readonly unknown[] } | undefined) => (keepDrawing && sameSpan(asked?.queryKey, queryKey) ? previous : undefined),
     queryFn: async (): Promise<HistoryAnswer | 'refused'> => {
       const input = { deviceId, key: series.key, scope: series.scope, from, to, resolution: 'auto', maxPoints: MAX_POINTS } as const
       try {

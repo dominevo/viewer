@@ -1,27 +1,38 @@
 /**
  * kind-status — what a device's own capability says of it (planning#1422), for the kinds whose hero model has only a
- * summary: a weather station, a pet feeder, a pet fountain, a firmware update, an event source. Read with `getStatus`,
- * like every other status of the app, and with it which commands the device implements.
+ * summary: a weather station, a pet feeder, a pet fountain, a firmware update, an event source, a workload, an energy system,
+ * a weather source, a notifier. Read with `getStatus`, like every other status of the app, and with it which commands the device implements. A gateway and
+ * a container have no capability of their own; what they, and some of the others, need besides is in `kind-reads.ts`.
  *
  * A read that failed never takes the place of an answer: the last good one stays. A status that was never read is `null`, and
  * the page then claims no reading; a field that is missing is `null` too.
  */
-import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
 import type { HeroModel } from '@dominevo/types'
 import { z } from 'zod'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capQuery, isCapClient } from '../data/cap-query.js'
 import { RECONCILE_MS } from '../data/reconcile.js'
+import { DEVICE_EXTRAS_ROOT } from './history/past-keys.js'
+import { KIND_READS, type KindReadInput } from './kind-reads.js'
 
-/** The capabilities each kind is read from; the first is the one that makes it this kind. */
-export const STATUS_CAPS: Readonly<Record<string, readonly [string, ...string[]]>> = {
+/** The capabilities each kind is read from; the first is the one that makes it this kind. Empty = no capability does. */
+export const STATUS_CAPS: Readonly<Record<string, readonly string[]>> = {
   'weather-station': ['weather-station'],
   'pet-feeder': ['pet-feeder'],
   'pet-fountain': ['pet-fountain', 'pump-cycle'],
   update: ['update'],
   'event-emitter': ['event-emitter'],
+  workload: ['workload'],
+  'energy-system': ['energy-system'],
+  weather: ['weather'],
+  notifier: ['notifier'],
+  gateway: [],
+  container: [],
 }
+/** The kinds read here; the hero model describes every other one in full. */
+export const isStatusKind = (type: string): boolean => Object.prototype.hasOwnProperty.call(STATUS_CAPS, type)
 
 type Client = Record<string, unknown>
 
@@ -33,10 +44,14 @@ const STATUS_READS: Readonly<Record<string, (client: Client, deviceId: number) =
   'pump-cycle': (client, deviceId) => capQuery(client, 'pumpCycle', 'getStatus', { deviceId }),
   update: (client, deviceId) => capQuery(client, 'update', 'getStatus', { deviceId }),
   'event-emitter': (client, deviceId) => capQuery(client, 'eventEmitter', 'getStatus', { deviceId }),
+  workload: (client, deviceId) => capQuery(client, 'workload', 'getStatus', { deviceId }),
+  'energy-system': (client, deviceId) => capQuery(client, 'energySystem', 'getStatus', { deviceId }),
+  weather: (client, deviceId) => capQuery(client, 'weather', 'getStatus', { deviceId }),
+  notifier: (client, deviceId) => capQuery(client, 'notifier', 'getStatus', { deviceId }),
 }
 
 export interface StatusAnswer {
-  /** By capability, as the hub last sent it; `null` = it was never read. */
+  /** By capability, and by the names of `kind-reads.ts`, as the hub last sent it; `null` = it was never read. */
   readonly status: Readonly<Record<string, unknown>>
   /** The capabilities the device is bound to, with the methods each implements; `null` = it does not say, so all. */
   readonly methods: ReadonlyMap<string, readonly string[] | null>
@@ -55,8 +70,10 @@ export function readBindings(raw: unknown): StatusAnswer['methods'] | null {
   return parsed.success ? new Map(parsed.data.entries.map((entry) => [entry.capName, entry.implementedMethods ?? null])) : null
 }
 
+/** Only an administrator is told a gateway's own page. */
+const isToldMore = (type: string, admin: boolean): boolean => admin && type === 'gateway'
 /** Under `cap-status`: a change of the device reads it again. */
-export const kindStatusKey = (deviceId: number, type: string): readonly unknown[] => ['v2', 'cap-status', 'device-page', String(deviceId), type]
+export const kindStatusKey = (deviceId: number, type: string, admin = false): readonly unknown[] => ['v2', 'cap-status', 'device-page', String(deviceId), type, ...(isToldMore(type, admin) ? ['admin'] : [])]
 export const bindingsKey = (deviceId: number): readonly unknown[] => ['v2', 'device-page', 'bindings', String(deviceId)]
 const BINDINGS_STALE_MS = 60_000
 
@@ -73,24 +90,45 @@ async function readMethods(client: Client | null, deviceId: number): Promise<Sta
   return methods
 }
 
+const HELD_STALE_MS = 60_000
+/** A read that failed is not sent again at each change of any device either. */
+const HELD_RETRY_MS = 10_000
+/** Longer than the page waits between its own reads: until then the last answer can stand in for one that failed. */
+const HELD_KEPT_MS = 2 * RECONCILE_MS
+
+function holding(queryClient: QueryClient): KindReadInput['held'] {
+  return async <T,>(key: readonly (string | number)[], read: () => Promise<T>): Promise<T | null> => {
+    const queryKey = [...DEVICE_EXTRAS_ROOT, ...key]
+    const state = queryClient.getQueryState<T>(queryKey)
+    if (state?.status === 'error' && Date.now() - state.errorUpdatedAt < HELD_RETRY_MS) return state.data ?? null
+    try {
+      return await queryClient.fetchQuery({ queryKey, queryFn: read, staleTime: HELD_STALE_MS, gcTime: HELD_KEPT_MS, retry: false })
+    } catch {
+      return queryClient.getQueryData<T>(queryKey) ?? null
+    }
+  }
+}
+
 /** Not asked for a kind the hero model describes in full. */
-export function useKindStatus({ deviceId, type }: Pick<HeroModel, 'deviceId' | 'type'>, active: boolean): UseQueryResult<StatusAnswer> {
+export function useKindStatus({ deviceId, type }: Pick<HeroModel, 'deviceId' | 'type'>, active: boolean, admin = false): UseQueryResult<StatusAnswer> {
   const { client, connected } = useClient()
   const queryClient = useQueryClient()
-  const caps = STATUS_CAPS[type]
+  const queryKey = kindStatusKey(deviceId, type, admin)
   return useQuery<StatusAnswer>({
-    queryKey: kindStatusKey(deviceId, type),
-    enabled: active && connected && caps !== undefined,
+    queryKey,
+    enabled: active && connected && isStatusKind(type),
     staleTime: RECONCILE_MS,
     refetchInterval: RECONCILE_MS,
     queryFn: async () => {
       const methods = await readMethods(client, deviceId)
-      const bound = (caps ?? []).filter((cap) => methods.has(cap))
-      const answers = await Promise.all(bound.map(async (cap) => [cap, client === null ? null : await STATUS_READS[cap]?.(client, deviceId)] as const))
-      // Each capability on its own: the one that failed keeps its last answer, the others are as fresh as they are.
-      const last = queryClient.getQueryData<StatusAnswer>(kindStatusKey(deviceId, type))?.status
-      const read = answers.map(([cap, status]) => [cap, status ?? last?.[cap] ?? null] as const)
-      return { status: Object.fromEntries(read), methods }
+      if (client === null) throw new Error('not connected')
+      const last = queryClient.getQueryData<StatusAnswer>(queryKey)?.status
+      // Each read on its own: the one that failed keeps its last answer, the others are as fresh as they are.
+      const kept = async (name: string, read: Promise<unknown>): Promise<readonly [string, unknown]> => [name, (await read) ?? last?.[name] ?? null]
+      const bound = (STATUS_CAPS[type] ?? []).filter((cap) => methods.has(cap))
+      const status = Object.fromEntries(await Promise.all(bound.map((cap) => kept(cap, STATUS_READS[cap]?.(client, deviceId) ?? Promise.resolve(null)))))
+      const more = (KIND_READS[type] ?? []).map(({ name, read }) => kept(name, read({ client, deviceId, bound: (cap) => methods.has(cap), admin, status, last: last?.[name] ?? null, held: holding(queryClient) })))
+      return { status: { ...status, ...Object.fromEntries(await Promise.all(more)) }, methods }
     },
   })
 }

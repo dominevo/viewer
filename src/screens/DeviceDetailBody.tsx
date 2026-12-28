@@ -16,6 +16,9 @@
  * A device whose tile the hub lets an operator choose (planning#1420) has one more header button: it swaps the card
  * for the Tile section in place, with a back button, and the card stays mounted behind it. The button is drawn only
  * once the hub has ANSWERED that it offers a choice: an older hub, a failed read or a viewer account draw nothing.
+ *
+ * A page may open another device in its own place, a part of a container or the machine a workload runs on
+ * (planning#1422): the same body then shows that one, with a back button, and the host's own opening does not change.
  */
 import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -76,15 +79,61 @@ const SUBPAGE_TITLE_KEYS = {
   consumables: 'v2.devicePage.consumables',
 } as const satisfies Record<DeviceSubpage, string>
 
-export function DeviceDetailBody({
-  deviceId,
-  deviceName,
-  onClose,
-  leading,
-  cardHeight,
-  active = true,
-  onOwnChoice,
-}: DeviceDetailBodyProps): React.JSX.Element {
+interface OpenedDevice {
+  readonly deviceId: number
+  readonly name: string
+}
+
+/** The devices opened one from the other, the one on screen last; a device already on the way is gone back to. */
+function openedFrom(trail: readonly OpenedDevice[], root: number, next: OpenedDevice): readonly OpenedDevice[] {
+  if (next.deviceId === root) return []
+  const at = trail.findIndex(({ deviceId }) => deviceId === next.deviceId)
+  return at >= 0 ? trail.slice(0, at + 1) : [...trail, next]
+}
+
+export function DeviceDetailBody({ active = true, ...host }: DeviceDetailBodyProps): React.JSX.Element {
+  const { t } = useTranslation()
+  const { deviceId: root } = host
+  const [trail, setTrail] = useState<{ readonly root: number; readonly devices: readonly OpenedDevice[] }>({ root, devices: [] })
+  // A new opening starts at the device it was asked for.
+  const [wasActive, setWasActive] = useState(active)
+  if (wasActive !== active) {
+    setWasActive(active)
+    if (active) setTrail({ root, devices: [] })
+  }
+  // Nor does a device that comes back after another one bring the part that was open on it.
+  if (trail.root !== root) setTrail({ root, devices: [] })
+  useEffect(() => {
+    if (!active) return undefined
+    return subscribeDeviceCardSession(() => {
+      const session = deviceCardSession()
+      if (session?.phase === 'open' && session.deviceId === root) setTrail({ root, devices: [] })
+    })
+  }, [active, root])
+  const devices = trail.root === root ? trail.devices : []
+  const shown = devices[devices.length - 1]
+  const openDevice = (deviceId: number, name: string): void => setTrail({ root, devices: openedFrom(devices, root, { deviceId, name }) })
+  if (shown === undefined) return <DetailBody {...host} active={active} onOpenDevice={openDevice} />
+  return (
+    <DetailBody
+      {...host}
+      deviceId={shown.deviceId}
+      deviceName={shown.name}
+      active={active}
+      leading={<SheetIconButton round icon={ChevronLeft} label={t('v2.common.back')} onPress={() => setTrail({ root, devices: devices.slice(0, -1) })} testID="device-part-back" />}
+      // The row in the list is the first device's.
+      onOwnChoice={undefined}
+      onOpenDevice={openDevice}
+    />
+  )
+}
+
+interface DetailBodyProps extends DeviceDetailBodyProps {
+  readonly active: boolean
+  readonly onOpenDevice: (deviceId: number, name: string) => void
+}
+
+function DetailBody({ deviceId, deviceName, onClose, leading, cardHeight, active, onOwnChoice, onOpenDevice }: DetailBodyProps): React.JSX.Element {
   const { t } = useTranslation()
   const device = useDeviceIdentity(deviceId, active).data
   const name = device?.name ?? (deviceName === '' ? `#${deviceId}` : deviceName)
@@ -164,7 +213,7 @@ export function DeviceDetailBody({
         <View style={tile !== null ? styles.hidden : place}>
           {model === null ? <PagePlaceholder /> : null}
           {model !== null && open === null ? (
-            <DevicePage key={deviceId} deviceId={deviceId} deviceName={name} model={model} active={active && tile === null} onOpen={(page) => setOpened({ deviceId, page })} onOwnChoice={onOwnChoice} />
+            <DevicePage key={deviceId} deviceId={deviceId} deviceName={name} model={model} active={active && tile === null} onOpen={(page) => setOpened({ deviceId, page })} onOpenDevice={onOpenDevice} onOwnChoice={onOwnChoice} />
           ) : null}
           {model !== null && open === 'history' ? <HistoryPage key={deviceId} deviceId={deviceId} tone={deviceTone(model.look.tone, true)} runs={model.rows.some((row) => row.id === 'cycle')} /> : null}
           {model !== null && open === 'power' ? <PowerPage key={deviceId} deviceId={deviceId} mayAct={!model.gated.includes('power-supply')} /> : null}

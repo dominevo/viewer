@@ -13,8 +13,8 @@ const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
 
-/** Human byte size (e.g. "12.4 MB"). Null / 0 renders as "—". */
-export function formatBytes(bytes: number | null): string {
+/** Human byte size (e.g. "12.4 MB"). Null / 0 renders as "—". `language` = its decimal separator; absent = a point. */
+export function formatBytes(bytes: number | null, language = 'en'): string {
   if (bytes === null || bytes <= 0) return '—'
   const units = ['B', 'KB', 'MB', 'GB', 'TB']
   let value = bytes
@@ -23,7 +23,9 @@ export function formatBytes(bytes: number | null): string {
     value /= 1024
     unit += 1
   }
-  return `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`
+  const decimals = value >= 100 || unit === 0 ? 0 : 1
+  const number = new Intl.NumberFormat(language, { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: false }).format(value)
+  return `${number} ${units[unit]}`
 }
 
 /** Compact duration for a span in ms (e.g. "1h 05m", "45s"). */

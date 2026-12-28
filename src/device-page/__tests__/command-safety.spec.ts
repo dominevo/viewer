@@ -163,4 +163,15 @@ describe('the rule', () => {
     // and asks through the page (`alarm-page.spec.ts`).
     expect(senders.sort()).toEqual(['AlarmBlock.tsx', 'use-consumables.ts', 'use-page-commands.ts'])
   })
+  it.each([
+    ['workload', 'stop', 'ask'],
+    ['workload', 'restart', 'ask'],
+    ['workload', 'forceStop', 'ask'],
+    ['workload', 'start', 'run'],
+    ['workload', 'pause', 'run'],
+    ['workload', 'resume', 'run'],
+    ['reboot', 'reboot', 'ask'],
+  ])('%s.%s: %s, as on its web card', (cap, method, rule) => {
+    expect(commandRule({ type: 'workload', role: 'host' }, { cap, method, args: {} })).toBe(rule)
+  })
 })

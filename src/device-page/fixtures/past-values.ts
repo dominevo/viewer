@@ -38,8 +38,43 @@ const LINES: Readonly<Record<string, readonly [number, number]>> = {
 
 const wave = (t: number, hours: number): number => Math.sin((t / (hours * HOUR)) * 2 * Math.PI)
 
+const HALF_HOUR = HOUR / 2
+const hourOf = (t: number): number => new Date(t).getHours() + new Date(t).getMinutes() / 60
+/** The sun from seven to seven, a battery that takes at noon and gives in the evening. */
+const SUN = (h: number): number => Math.max(0, 3600 * Math.sin((Math.PI * (h - 7)) / 12))
+const STORED = (h: number): number => (h >= 10 && h < 15 ? 1000 : h >= 18 && h < 23 ? -700 : 0)
+const HOUSE = (h: number): number => 420 + (h >= 18 && h < 22 ? 600 : 0)
+const PUMP = (h: number): number => (h < 8 || h >= 16 ? 540 : 0)
+const FED = (h: number): number => HOUSE(h) + PUMP(h) + STORED(h) - SUN(h)
+const ENERGY_LINES: Readonly<Record<string, (h: number) => number>> = {
+  'solar.powerW': SUN,
+  'grid.powerW': FED,
+  'house.powerW': HOUSE,
+  'heatPump.powerW': PUMP,
+  'storage.powerW': STORED,
+  'storage.stateOfChargePct': (h) => (h < 10 ? 30 : h < 15 ? 30 + (h - 10) * 12 : h < 18 ? 90 : h < 23 ? 90 - (h - 18) * 10 : 40),
+}
+const KWH_LINES: Readonly<Record<string, (h: number) => number>> = {
+  'solar.energyKwh': SUN,
+  'grid.importKwh': (h) => Math.max(0, FED(h)),
+  'grid.exportKwh': (h) => Math.max(0, -FED(h)),
+  'heatPump.energyKwh': PUMP,
+  'storage.chargedKwh': (h) => Math.max(0, STORED(h)),
+  'storage.dischargedKwh': (h) => Math.max(0, -STORED(h)),
+}
+
+/** `undefined` = no value of an energy system. */
+function energyHistory(field: string, from: number, to: number): Raw | undefined {
+  const [power, energy] = [ENERGY_LINES[field], KWH_LINES[field]]
+  const times = Array.from({ length: Math.ceil((to - from) / HALF_HOUR) }, (_, i) => from + i * HALF_HOUR)
+  if (power !== undefined) return rawAnswer('raw', times.map((t) => rawPoint(t, { last: Math.round(power(hourOf(t))) })))
+  return energy === undefined ? undefined : rawAnswer('raw', times.map((t) => rawPoint(t, { last: 0, delta: energy(hourOf(t)) / 2000 })))
+}
+
 /** Two warm stretches a day, the same at every width. */
 export function sampleHistory(key: string, from: number, to: number): Raw {
+  const energy = energyHistory(key.replace('cap:energy-system.', ''), from, to)
+  if (energy !== undefined) return energy
   const step = Math.max(HOUR, (to - from) / 40)
   const times = Array.from({ length: Math.floor((to - from) / step) }, (_, i) => from + (i + 0.5) * step)
   const on = (t: number): boolean => wave(t, 12) > 0.3
