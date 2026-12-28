@@ -3,13 +3,15 @@
  * switch that does it. One hook for the two places that show it (the camera's Alerts page and the
  * round button of the camera controls), so they can never disagree.
  */
-import { useCallback, useRef, useState } from 'react'
-import { useFocusEffect } from 'expo-router'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
+import { NOTIFICATIONS_SWITCH_ID } from './camera-switches.js'
 import { readMyDeviceStops, writeMyDeviceStop, type MyDeviceStops } from './my-device-stops.js'
 import { ncNotConnectedError } from './nc-errors.js'
+import { useSetCameraSwitch } from './use-camera-switches.js'
+import { useRefetchOnReturn } from './use-refetch-on-return.js'
 
 const MY_STOPS_KEY = ['v2', 'nc', 'my-device-stops'] as const
 
@@ -32,14 +34,7 @@ export function useMyDeviceStops(enabled = true): UseQueryResult<MyDeviceStops> 
     },
   })
   // Another phone of the same person, or an administrator, may have changed it meanwhile.
-  const { refetch } = query
-  const seen = useRef(false)
-  useFocusEffect(
-    useCallback(() => {
-      if (seen.current && enabled) void refetch()
-      seen.current = true
-    }, [refetch, enabled]),
-  )
+  useRefetchOnReturn(query.refetch, enabled)
   return query
 }
 
@@ -82,4 +77,25 @@ export function useMyDeviceStopSwitch(deviceId: number, enabled = true): MyDevic
     mutate(stopped)
   }
   return { state: myDeviceStopState(query, deviceId), asked, error, setStopped, retry: () => void query.refetch() }
+}
+
+export interface UnmuteForEveryone {
+  readonly pending: boolean
+  readonly error: Error | null
+  readonly unmute: () => void
+}
+
+/**
+ * An administrator undoes the mute of the whole house: the same write as their round button on a hub
+ * without the personal stop. What the person stopped for themselves stays stopped.
+ */
+export function useUnmuteForEveryone(deviceId: number): UnmuteForEveryone {
+  const queryClient = useQueryClient()
+  const { mutate, isPending, error } = useSetCameraSwitch(deviceId)
+  const unmute = (): void =>
+    mutate(
+      { switchId: NOTIFICATIONS_SWITCH_ID, enabled: true },
+      { onSettled: () => void queryClient.invalidateQueries({ queryKey: MY_STOPS_KEY }) },
+    )
+  return { pending: isPending, error, unmute }
 }

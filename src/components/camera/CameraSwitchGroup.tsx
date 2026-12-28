@@ -45,10 +45,12 @@
  *
  * ## Admin gate
  *
- * `setCameraSwitch` is `auth: 'admin'` on the hub, so a non-admin is shown
- * nothing here rather than a row of controls that always fail. They still see
- * WHICH functions are off, on the camera card's badge — the hub publishes
- * `getCameraSwitches` at `auth: 'view'` for exactly that reason.
+ * `setCameraSwitch` is `auth: 'admin'` on the hub, so a non-admin is not shown
+ * a row of controls that always fail. They still see WHICH functions are off, on
+ * the badge the host hands in — the hub publishes `getCameraSwitches` at
+ * `auth: 'view'` for exactly that reason. The one tile they do get is
+ * Notifications, where the hub has the personal stop (planning#1504): it stops
+ * this camera on their own phones and is nobody else's business.
  */
 import React, { useState } from 'react'
 import {
@@ -59,6 +61,7 @@ import {
   View,
   type LayoutChangeEvent,
 } from 'react-native'
+import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -88,11 +91,16 @@ import {
   unavailableReasonKey,
   type CameraSwitchRow,
 } from '../../data/camera-switches.js'
+import { cameraAlertsHref } from '../../navigation/rule-routes.js'
 import { commandErrorText } from '../../lib/command-error-text.js'
 import { useMyDeviceStopSwitch, type MyDeviceStopSwitch } from '../../data/use-my-device-stop.js'
 
 export interface CameraSwitchGroupProps {
   readonly deviceId: number
+  /** Close what this group is drawn in, before a page is opened: it would open under it otherwise. */
+  readonly onLeave: () => void
+  /** For who may not operate the switches: which functions are off, when some are. */
+  readonly switchedOffBadge?: React.ReactNode
 }
 
 /**
@@ -156,8 +164,9 @@ const TILE_ICON_SIZE = 22
  *  a long Italian label ("Registrazione") to wrap predictably — drop to two. */
 const NARROW_GRID_WIDTH = 300
 
-export function CameraSwitchGroup({ deviceId }: CameraSwitchGroupProps): React.JSX.Element | null {
+export function CameraSwitchGroup({ deviceId, onLeave, switchedOffBadge }: CameraSwitchGroupProps): React.JSX.Element | null {
   const { t } = useTranslation()
+  const router = useRouter()
   const { colors } = useTheme()
   const isAdmin = useIsAdmin()
   const admin = canOperateSwitches(isAdmin)
@@ -166,14 +175,22 @@ export function CameraSwitchGroup({ deviceId }: CameraSwitchGroupProps): React.J
   // not pay a five-source per-camera fan-out for a section it will not draw.
   const { data, isLoading, isError } = useCameraSwitches(deviceId, admin)
   const setSwitch = useSetCameraSwitch(deviceId)
-  const myStop = useMyDeviceStopSwitch(deviceId, admin)
+  const myStop = useMyDeviceStopSwitch(deviceId)
   const [gridWidth, setGridWidth] = useState(0)
 
-  if (!admin) return null
+  // Who may not operate the others gets the tile once the hub is known to have the personal stop.
+  const personal = !admin && (myStop.state.kind === 'known' || myStop.state.kind === 'failed')
+  const badge = admin ? undefined : switchedOffBadge
+  if (!admin && !personal && badge === undefined) return null
 
   const columns = gridWidth > 0 && gridWidth < NARROW_GRID_WIDTH ? 2 : 3
   const onGridLayout = (event: LayoutChangeEvent): void => {
     setGridWidth(event.nativeEvent.layout.width)
+  }
+
+  const openAlerts = (): void => {
+    onLeave()
+    router.push(cameraAlertsHref(deviceId))
   }
 
   return (
@@ -194,7 +211,7 @@ export function CameraSwitchGroup({ deviceId }: CameraSwitchGroupProps): React.J
       {/* Read failure shows NO switches rather than switches with a guessed
           state. A group drawn from a failed read is how an operator learns a
           function was off a week after they believed they turned it on. */}
-      {isError || (!isLoading && data === undefined) ? (
+      {admin && (isError || (!isLoading && data === undefined)) ? (
         <View style={styles.stateRow}>
           <TriangleAlert size={14} color={colors.warning} />
           <Text style={[styles.stateText, { color: colors.foregroundSubtle }]}>
@@ -203,11 +220,18 @@ export function CameraSwitchGroup({ deviceId }: CameraSwitchGroupProps): React.J
         </View>
       ) : null}
 
-      {data !== undefined ? (
+      {personal ? (
+        <View style={styles.grid} onLayout={onGridLayout}>
+          <MyNotificationsTile label={t('nav.notifications')} stop={myStop} columns={columns} gridWidth={gridWidth} onOpenAlerts={openAlerts} />
+        </View>
+      ) : null}
+      {badge}
+
+      {admin && data !== undefined ? (
         <View style={styles.grid} onLayout={onGridLayout}>
           {data.switches.map((row) =>
             row.id === NOTIFICATIONS_SWITCH_ID && myStop.state.kind !== 'unsupported' ? (
-              <MyNotificationsTile key={row.id} row={row} stop={myStop} columns={columns} gridWidth={gridWidth} />
+              <MyNotificationsTile key={row.id} label={row.label} stop={myStop} columns={columns} gridWidth={gridWidth} onOpenAlerts={openAlerts} />
             ) : (
               <SwitchTile
                 key={row.id}
@@ -269,39 +293,41 @@ interface SwitchTileProps {
 
 interface SwitchTileBlock {
   readonly reason: string
-  /** Ask again for what could not be read. */
-  readonly retry?: () => void
+  /** What a press does about it: ask again for what could not be read, or open where it is dealt with. */
+  readonly act: () => void
 }
 
 interface MyNotificationsTileProps {
-  readonly row: CameraSwitchRow
+  readonly label: string
   readonly stop: MyDeviceStopSwitch
   readonly columns: number
   readonly gridWidth: number
+  readonly onOpenAlerts: () => void
 }
 
 /**
  * The Notifications tile on a hub with the personal stop: exactly the switch of the camera's Alerts
  * page, for the person who presses it. Until the stop is known it cannot be pressed, because the
- * row underneath silences the camera for the whole house.
+ * row underneath silences the camera for the whole house. A camera muted for the whole house has no switch
+ * of this person's: the tile opens its Alerts page, which says so and lets an administrator undo it.
  */
-function MyNotificationsTile({ row, stop, columns, gridWidth }: MyNotificationsTileProps): React.JSX.Element {
+function MyNotificationsTile({ label, stop, columns, gridWidth, onOpenAlerts }: MyNotificationsTileProps): React.JSX.Element {
   const { t } = useTranslation()
   const { state, asked } = stop
   const known = state.kind === 'known'
   const on = known && !(asked ?? state.stopped) && !state.mutedForAll
   const blocked: SwitchTileBlock | undefined =
     state.kind === 'failed'
-      ? { reason: t('v2.alerts.stopReadFailed'), retry: stop.retry }
+      ? { reason: t('v2.alerts.stopReadFailed'), act: stop.retry }
       : known && state.mutedForAll
-        ? { reason: t('v2.alerts.mutedForAll') }
+        ? { reason: t('v2.alerts.mutedForAll'), act: onOpenAlerts }
         : undefined
   const pending = asked !== undefined || state.kind === 'pending'
   return (
     <SwitchTile
       // Its cost is this person's phones, not the hub's line about the whole house; nor are the hub's
-      // reasons for the house-wide control reasons for this one.
-      row={{ ...row, available: true, unavailableReason: null, enabled: on, costWhenOff: t(on ? 'v2.alerts.stopTileHint' : 'v2.alerts.stopHintStopped') }}
+      // reasons and warnings for the house-wide control reasons for this one.
+      row={{ id: NOTIFICATIONS_SWITCH_ID, label, available: true, unavailableReason: null, warning: null, enabled: on, costWhenOff: t(on ? 'v2.alerts.stopTileHint' : 'v2.alerts.stopHintStopped') }}
       columns={columns}
       gridWidth={gridWidth}
       busy={pending}
@@ -321,9 +347,9 @@ function SwitchTile({ row, columns, gridWidth, busy, pending, onToggle, blocked 
   const { t } = useTranslation()
   const notice = useNotice()
   const { colors } = useTheme()
-  // `isAdmin` here is always true: `CameraSwitchGroup` already returned null
-  // otherwise, so the only two shapes a tile ever renders are the live toggle
-  // and the explained-unavailable one.
+  // `isAdmin` here is always true: a house-wide row reaches a tile only for an admin,
+  // and the Notifications tile is the person's own, so the only two shapes a tile ever
+  // renders are the live toggle and the explained-unavailable one.
   const kind = blocked === undefined ? switchControlKind(row, true) : 'unavailable'
   const available = kind !== 'unavailable'
   // A LIVE control that still has something to say — today only the privacy
@@ -345,8 +371,8 @@ function SwitchTile({ row, columns, gridWidth, busy, pending, onToggle, blocked 
   const reason = blocked?.reason ?? t(unavailableReasonKey(row.unavailableReason, row.id))
   const showReason = (): void => {
     hapticTap()
-    if (blocked?.retry !== undefined) blocked.retry()
-    else notice({ title: row.label, message: reason })
+    if (blocked === undefined) notice({ title: row.label, message: reason })
+    else blocked.act()
   }
   const showCost = (): void => {
     hapticTap()
@@ -359,7 +385,7 @@ function SwitchTile({ row, columns, gridWidth, busy, pending, onToggle, blocked 
   return (
     <Pressable
       accessibilityRole={available ? 'switch' : 'button'}
-      accessibilityState={available ? { checked: row.enabled, disabled: busy } : { disabled: true }}
+      accessibilityState={available ? { checked: row.enabled, disabled: busy } : { disabled: blocked === undefined }}
       {...(available ? { 'aria-checked': row.enabled } : {})}
       accessibilityLabel={row.label}
       accessibilityHint={

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { barKindForPath, homeBarHeight, homeBarVariant } from '../bar-kind.js'
+import { barKindForPath, bottomBarCarriesActivity, homeBarHeight, homeBarVariant } from '../bar-kind.js'
+
+describe('where the bottom bar carries the Activity button', () => {
+  it('a camera\'s alerts have the same bar as the Alerts list; no other page changes', () => {
+    expect(['/alerts', '/alerts/7', '/alerts/7?x=1', '/cameras', '/settings'].map(bottomBarCarriesActivity)).toEqual([false, false, false, false, false])
+    expect(['/settings/cameras', '/rule/new', '/device/7', '/camera/7', '/notifications/x'].map(bottomBarCarriesActivity)).toEqual([true, true, true, true, true])
+  })
+})
 
 describe('the bar a route wears (#691)', () => {
   it.each(['/cameras', '/events', '/grids', '/alerts', '/notifications', '/settings', '/'])('%s is a list page: the home bar', (path) => {

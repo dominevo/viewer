@@ -82,14 +82,14 @@ describe('destructive per-camera entries need the delete grade', () => {
   })
 
   it('the D62 function switches keep their own admin gate — unchanged', () => {
-    // `CameraSwitchGroup` renders null for a non-admin from the inside. Its ONE
+    // `CameraSwitchGroup` decides from the inside what a non-admin gets: their own
+    // Notifications tile at most, never a house-wide one. Its ONE
     // mount is the composed accessory panel (2026-09-22; this menu no longer
     // duplicates it), and that host must not grow a second, disagreeing gate
-    // around it (D62): the `isAdmin` branch there only decides whether the
-    // non-admin BADGE is drawn instead, never a gate over the group itself.
+    // around it (D62): its `isAdmin` only decides whose BADGE is read.
     expect(src).not.toContain('CameraSwitchGroup')
     const panel = read('src/components/camera/accessory-panel/CameraAccessoryPanel.tsx')
-    expect(panel).toContain('<CameraSwitchGroup deviceId={deviceId} />')
+    expect(panel).toMatch(/\n {6}<CameraSwitchGroup\n/)
     expect(panel).not.toContain('canOperateSwitches')
   })
 })

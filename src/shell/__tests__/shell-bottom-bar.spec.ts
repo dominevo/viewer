@@ -108,6 +108,22 @@ describe("the bottom bar belongs to the frame", () => {
   });
 });
 
+describe("the bar of one camera's alerts", () => {
+  /** What stands beside the entries row: the Activity block, which keeps its padding when it is empty. */
+  const besideEntries = (route: string): number => {
+    const view = frame(route);
+    const row = view.getByTestId("bottom-nav-label-probe").parentElement;
+    const count = (row?.parentElement?.childElementCount ?? 0) - 1;
+    cleanup();
+    return count;
+  };
+
+  it("has nothing beside its entries, like the list it opens from; other inner pages keep the block", () => {
+    expect(besideEntries("/alerts/1")).toBe(besideEntries("/alerts"));
+    expect(besideEntries("/rule/new")).toBe(besideEntries("/alerts") + 1);
+  });
+});
+
 describe("five entries fit the bar (planning#1504)", () => {
   it("gives each label the width it was measured at, not a fifth of the row", () => {
     const view = frame("/alerts");

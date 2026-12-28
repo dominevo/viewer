@@ -203,10 +203,11 @@ export function switchWarningKey(row: CameraSwitchRow): string | null {
 }
 
 /**
- * Whether the switch GROUP is shown at all.
+ * Whether the HOUSE-WIDE switches are shown at all.
  *
- * A non-admin sees the `switchedOff` badge on the camera's card and nothing
- * else: a row of controls that always fail is worse than no row.
+ * A non-admin sees which functions are off, and none of these: a row of controls
+ * that always fail is worse than no row. Their own Notifications tile is not one
+ * of them (`CameraSwitchGroup`).
  */
 export function canOperateSwitches(isAdmin: boolean): boolean {
   return isAdmin

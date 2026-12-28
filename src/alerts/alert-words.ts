@@ -1,6 +1,7 @@
 /** alert-words — the one line under a rule, and under a camera, on the Alerts pages. Pure: `t` is given. */
 import { ruleKindOf } from '@dominevo/types/client'
 
+import { onlyWhileArmed } from '../components/notifications/armed-state-rule.js'
 import { resolveAudioLabelText, resolveEventLabelText } from '../data/event-label-vocabulary.js'
 import type { NcViewerRule } from '../data/notification-center.js'
 import type { RuleCameras } from './alerts-model.js'
@@ -44,13 +45,17 @@ function asList(words: readonly string[]): string {
   return words.map((word, i) => (i === 0 ? word : word.toLowerCase())).join(', ')
 }
 
-/** Under a camera in the list: what it alerts for, and how many of its rules are off. */
-export function cameraLine(rules: readonly NcViewerRule[], t: AlertT): string {
+/**
+ * Under a camera in the list: what it alerts for, how many of its rules are off, and that nothing of it is
+ * sent to this person when that is known of each one (`notSent`).
+ */
+export function cameraLine(rules: readonly NcViewerRule[], t: AlertT, notSent: (rule: NcViewerRule) => boolean): string {
   const on = rules.filter((rule) => rule.enabled)
   const off = rules.length - on.length
-  if (on.length === 0) return t('v2.alerts.allOff')
+  const unsent = (on.length > 0 ? on : rules).every(notSent) ? [unbroken(t('v2.alerts.notSent'))] : []
+  if (on.length === 0) return [t('v2.alerts.allOff'), ...unsent].join(SEPARATOR)
   const words = unique(on.flatMap((rule) => (subjectWords(rule, t).length > 0 ? subjectWords(rule, t) : [rule.name])))
-  return [asList(words), ...(off > 0 ? [unbroken(t('v2.alerts.off', { count: off }))] : [])].join(SEPARATOR)
+  return [asList(words), ...(off > 0 ? [unbroken(t('v2.alerts.off', { count: off }))] : []), ...unsent].join(SEPARATOR)
 }
 
 export interface RuleLineInput {
@@ -60,19 +65,23 @@ export interface RuleLineInput {
   readonly cameras?: RuleCameras | null
   /** The names of the zones that are known, by id; an id that is not here is still counted. */
   readonly zoneNames?: ReadonlyMap<string, string>
+  /** It is known that nothing of it is sent to this person (`isNotSentToMe`). */
+  readonly notSent: boolean
   /** Said in words where no switch shows it. */
   readonly sayOff?: boolean
 }
 
 /** Under a rule: "Person · zone Door · 2 destinations". */
-export function ruleLine({ rule, t, cameras, zoneNames, sayOff = false }: RuleLineInput): string {
+export function ruleLine({ rule, t, cameras, zoneNames, notSent, sayOff = false }: RuleLineInput): string {
   const words = subjectWords(rule, t)
   return [
     ...(sayOff && !rule.enabled ? [t('v2.alerts.ruleOff')] : []),
     ...(words.length > 0 ? [asList(words)] : []),
     ...zoneWords(rule.conditions.zones?.ids ?? [], zoneNames, t),
     ...cameraWords(cameras, t),
+    ...(onlyWhileArmed(rule.conditions) ? [t('v2.alerts.onlyArmed')] : []),
     ...(rule.targets.length > 0 ? [destinationWords(rule.targets.length, t)] : []),
+    ...(notSent ? [unbroken(t('v2.alerts.notSent'))] : []),
   ].join(SEPARATOR)
 }
 
@@ -91,5 +100,6 @@ function zoneWords(ids: readonly string[], names: ReadonlyMap<string, string> | 
 function cameraWords(cameras: RuleCameras | null | undefined, t: AlertT): readonly string[] {
   if (cameras === null || cameras === undefined) return []
   if (cameras.every) return [t('v2.alerts.everyCamera')]
-  return cameras.ids.length > 1 ? [cameraCountWords(cameras.ids.length, t)] : []
+  if (cameras.total === undefined) return [t('v2.alerts.everyCameraExcept', { count: cameras.except })]
+  return cameras.total > 1 ? [cameraCountWords(cameras.total, t)] : []
 }

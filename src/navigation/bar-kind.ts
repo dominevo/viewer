@@ -53,6 +53,17 @@ export function barKindForPath(pathname: string): BarKind {
   return 'none'
 }
 
+/** The alerts of one camera: a page of the Alerts entry, whose bottom bar is the one of the list it opens from. */
+const ALERTS_PAGES = '/alerts/'
+
+/**
+ * Whether the bottom bar carries the Activity button: where no top bar has it, except on a camera's
+ * alerts, whose bar must not move from the one of the Alerts list.
+ */
+export function bottomBarCarriesActivity(pathname: string): boolean {
+  return barKindForPath(pathname) !== 'home' && !cleanPath(pathname).startsWith(ALERTS_PAGES)
+}
+
 /** The home bar's two shapes: the phone's 52 px bar (a 44 pt hit plus 4 above and below) (it carries the avatar), the wide window's 56 px bar beside the shell rail. */
 export type HomeBarVariant = 'phone' | 'wide'
 

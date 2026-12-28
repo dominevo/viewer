@@ -22,9 +22,9 @@
  *  - **Power source**, between the two: one row, only when the camera has a
  *    power source linked — the switch's state and power on / power off /
  *    restart, for whoever can reach the camera (`PowerSourceRow`).
- *  - **Camera functions** (D62): the live `CameraSwitchGroup` for an admin —
- *    it is `admin`-gated by design and this host does not touch that gate —
- *    and, for a non-admin, the `SwitchedOffBadge` that used to sit on the
+ *  - **Camera functions** (D62): `CameraSwitchGroup`, which decides by itself who
+ *    may operate what — this host does not touch that gate — with, for a
+ *    non-admin, the `SwitchedOffBadge` that used to sit on the
  *    camera tile, reporting the same fact, silent when nothing is off. An
  *    off switch is REPORTED off; disabled must never look like broken.
  */
@@ -66,6 +66,8 @@ export interface CameraAccessoryPanelProps {
    * host is exactly as tall as the device sheet and no taller.
    */
   readonly fillDetail?: boolean
+  /** Close the host, before a page is opened from here: it would open under it otherwise. */
+  readonly onLeave: () => void
   /** Told whenever a device's detail opens or closes. A host that stacks other
    *  sections above this panel (the controls sheet's PTZ pad) uses it to give
    *  the detail the whole panel instead of nesting it under them. */
@@ -76,6 +78,7 @@ export function CameraAccessoryPanel({
   deviceId,
   cameraName,
   fillDetail = false,
+  onLeave,
   onDetailOpenChange,
 }: CameraAccessoryPanelProps): React.JSX.Element {
   const { t } = useTranslation()
@@ -128,7 +131,7 @@ export function CameraAccessoryPanel({
   }, [detailOpen, onDetailOpenChange])
   // A panel that goes away with its detail open must not leave the host believing it is.
   useEffect(() => () => onDetailOpenChange?.(false), [onDetailOpenChange])
-  // The badge's read, for the non-admin only: an admin's group shares the
+  // The badge's read, for the non-admin only: an admin's switches share the
   // same cache entry (`cameraSwitchesKey`) and reports the fact itself.
   const switchedOffMap = useSwitchedOffMap(isAdmin ? [] : [deviceId], !isAdmin)
   const switchedOff = switchedOffMap[deviceId] ?? []
@@ -192,21 +195,20 @@ export function CameraAccessoryPanel({
       <View style={detail === null ? styles.panel : styles.hidden}>
       <PowerSourceRow deviceId={deviceId} />
 
-      {isAdmin ? (
-        <CameraSwitchGroup deviceId={deviceId} />
-      ) : switchedOff.length > 0 ? (
-        <View>
-          <Text style={[styles.sectionLabel, { color: colors.foregroundMuted }]}>
-            {t('v2.cameraSwitches.title')}
-          </Text>
-          <View style={styles.switchedOffRow}>
-            <SwitchedOffBadge
-              switchedOff={switchedOff}
-              accessibilityLabel={t('v2.cameraSwitches.badgeLabel', { count: switchedOff.length })}
-            />
-          </View>
-        </View>
-      ) : null}
+      <CameraSwitchGroup
+        deviceId={deviceId}
+        onLeave={onLeave}
+        switchedOffBadge={
+          switchedOff.length > 0 ? (
+            <View style={styles.switchedOffRow}>
+              <SwitchedOffBadge
+                switchedOff={switchedOff}
+                accessibilityLabel={t('v2.cameraSwitches.badgeLabel', { count: switchedOff.length })}
+              />
+            </View>
+          ) : undefined
+        }
+      />
       </View>
     </View>
   )

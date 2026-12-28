@@ -135,3 +135,30 @@ export function savedTargetIds(selected: readonly string[], context: TargetSaveC
     targetOwnershipPolicy(context.isAdmin),
   ).map((target) => target.targetId)
 }
+
+/** The groups of destinations, by target id, each with the target ids of its members. */
+export type NotifierGroups = ReadonlyMap<string, readonly string[]>
+
+/** What is known of the caller when asking whether a rule is sent to them. `undefined` = not read. */
+export interface CallerTargets {
+  readonly userId: string | undefined
+  readonly ownTargetIds: readonly string[] | undefined
+  readonly groups: NotifierGroups | undefined
+}
+
+/**
+ * Is it KNOWN that nothing of this rule goes to the caller? Only then `true`: an unread list, or a
+ * destination that may be a group they are in, answers `false`.
+ */
+export function knownNotSentToCaller(
+  rule: { readonly targets: readonly TargetRef[]; readonly targetUsers?: readonly string[] | undefined },
+  { userId, ownTargetIds, groups }: CallerTargets,
+): boolean {
+  if (userId === undefined || ownTargetIds === undefined) return false
+  if (rule.targetUsers?.includes(userId) === true) return false
+  if (unlistedTargetCount(rule.targets, ownTargetIds) < rule.targets.length) return false
+  if (rule.targets.length === 0) return true
+  if (groups === undefined) return false
+  const owned = new Set(ownTargetIds)
+  return !rule.targets.some((target) => (groups.get(target.targetId) ?? []).some((member) => owned.has(member)))
+}

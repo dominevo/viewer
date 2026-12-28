@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.249',
+    date: '2026-12-28',
+    notes: {
+      en: [
+        'Cameras has a new "Alerts" page: which cameras alert you, and for what.',
+        'Turn an alert on or off from there, or stop one camera only for yourself.',
+        'The notifications button in the camera controls now does the same.',
+        'Alarm notifications are listed there too, and ask before they are turned off.',
+      ],
+      it: [
+        'Cameras ha la nuova pagina "Avvisi": quali telecamere ti avvisano, e per cosa.',
+        'Da lì accendi o spegni un avviso, o fermi una telecamera solo per te.',
+        'Il pulsante notifiche nei controlli della telecamera ora fa la stessa cosa.',
+        'Ci sono anche le notifiche dell’allarme, che chiedono conferma prima di spegnersi.',
+      ],
+    },
+  },
+  {
     version: '0.1.248',
     date: '2026-12-28',
     notes: {

@@ -3,11 +3,12 @@
  *
  * The Alerts pages over the real hooks, with only the wire faked (planning#1504).
  */
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { alertCamera, alertRule, alertsHub, field, type AlertsHubOptions } from '../../../testing/alerts-hub.js'
+import { emitFocus } from '../../../testing/focus-control.js'
 import { hubCalls } from '../../../testing/hub-stub.js'
 import { mountScreen } from '../../../testing/mount.js'
 import { routerCalls } from '../../../testing/native-stubs/expo-router.js'
@@ -29,6 +30,7 @@ const page = (options: AlertsHubOptions) => mountScreen(React.createElement(Came
 const calls = (path: string) => hubCalls().filter((call) => call.path === path)
 const ruleWrites = () => hubCalls().filter((call) => field(call.input, 'action') === 'nc.updateRule')
 const pushed = () => routerCalls().filter((call) => call.kind === 'push').map((call) => call.target)
+const ARMED = alertRule('armed', 'Away', { conditions: { classes: ['person'], devices: [1], deviceState: { deviceId: 9, states: ['armed_away'] } } })
 const switchNamed = (name: string): HTMLInputElement => {
   const found = screen.getByRole('switch', { name })
   if (!(found instanceof HTMLInputElement)) throw new Error('not a switch')
@@ -87,6 +89,71 @@ describe('the list', () => {
     await waitFor(() => expect(ruleWrites()).toHaveLength(2))
   })
 
+  it('a rule that waits for the armed state is one of the alarm for anybody: asked first, never on the camera', async () => {
+    list({ rules: [ARMED] })
+    const alarm = await screen.findByTestId('alerts-alarm')
+    expect(alarm.textContent).toContain('Alarm')
+    expect(alarm.textContent).toContain('Person · only while armed · 2\u00a0destinations')
+    expect(screen.queryByTestId('alerts-camera-1')).toBeNull()
+    fireEvent.click(switchNamed('Away'))
+    await screen.findByText('Switch off “Away”?')
+    expect(ruleWrites()).toHaveLength(0)
+  })
+
+  it('the alarm\'s heading is true of a rule about disarming too', async () => {
+    list({ rules: [alertRule('dis', 'Disarmed', { delivery: 'system-event', conditions: { systemEvent: { kinds: ['alarm-disarmed'] } } })] })
+    expect((await screen.findByTestId('alerts-alarm')).textContent).not.toContain('only while armed')
+  })
+
+  it('who is asking could not be read: a failure whose retry asks again, never "no camera alerts you"', async () => {
+    const own = { ...PERSON, ownerUserId: 'u1' }
+    const { responses } = alertsHub({ cameras: CAMERAS, rules: [own] })
+    let down = true
+    mountScreen(React.createElement(AlertsScreen), {
+      hub: { ...responses, 'auth.me': () => { if (down) throw new Error('down'); return responses['auth.me'] } },
+    })
+    const failed = await screen.findByTestId('alerts-failed')
+    expect(screen.queryByText('No camera alerts you.')).toBeNull()
+    down = false
+    fireEvent.click(within(failed).getByText('Retry'))
+    await screen.findByTestId('alerts-camera-1')
+  })
+
+  it('reads the rules again when the page comes back in front', async () => {
+    let rules = [PERSON]
+    const { responses } = alertsHub({ cameras: CAMERAS })
+    mountScreen(React.createElement(AlertsScreen), {
+      hub: { ...responses, 'addons.custom': (input?: unknown) => { if (field(input, 'action') === 'nc.listRules') return { rules }; throw new Error('NOT_FOUND') } },
+    })
+    await screen.findByTestId('alerts-camera-1')
+    rules = [PERSON, alertRule('new', 'New one', { conditions: { classes: ['person'], devices: [2] } })]
+    act(() => emitFocus())
+    await screen.findByTestId('alerts-camera-2')
+  })
+
+  it('the Actions an administrator could not read can be read again', async () => {
+    const { responses } = alertsHub({ cameras: CAMERAS, rules: [TRIGGER], admin: true })
+    let down = true
+    mountScreen(React.createElement(AlertsScreen), {
+      hub: { ...responses, 'actions.list': () => { if (down) throw new Error('down'); return [TRIGGER_ACTION] } },
+    })
+    await screen.findByTestId('alerts-alarm-unread')
+    down = false
+    fireEvent.click(screen.getByTestId('alerts-alarm-retry'))
+    await screen.findByTestId('alerts-alarm')
+    expect(screen.queryByTestId('alerts-alarm-unread')).toBeNull()
+  })
+
+  it('says of a rule, and of a camera with only such rules, that it is not sent to this person', async () => {
+    const other = alertRule('other', 'Garden person', { conditions: { classes: ['person'], devices: [2, 3] }, targets: [{ targetId: 'theirs' }] })
+    const family = alertRule('family', 'Porch person', { targets: [{ targetId: 'family' }] })
+    list({ rules: [other, family], admin: true, ownTargets: ['mine'], groups: { family: ['mine', 'theirs'] } })
+    await waitFor(() => expect(screen.getByTestId('alerts-camera-2').textContent).toContain('Person · not\u00a0sent\u00a0to\u00a0you'))
+    expect(screen.getByTestId('alert-rule-other').textContent).toContain('1\u00a0destination · not\u00a0sent\u00a0to\u00a0you')
+    // It reaches a group this person is in.
+    expect(screen.getByTestId('alerts-camera-1').textContent).not.toContain('sent')
+  })
+
   it('leads to the Notifications app for the rest', async () => {
     list({})
     fireEvent.click(await screen.findByTestId('alerts-notifications-app'))
@@ -104,6 +171,22 @@ describe('a person who is not an administrator', () => {
     fireEvent.click(row)
     expect(JSON.stringify(pushed())).toContain('animal')
     expect(calls('actions.list')).toHaveLength(0)
+  })
+
+  it('is not told "not sent to you" of a destination that may be a group they are in', async () => {
+    list({ rules: [{ ...PERSON, targets: [{ targetId: 'someone' }] }], ownTargets: ['mine'], groups: {} })
+    await screen.findByTestId('alerts-camera-1')
+    await waitFor(() => expect(calls('integrationInstances.listInstances').length).toBeGreaterThan(0))
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(screen.getByTestId('alerts-camera-1').textContent).not.toContain('sent')
+    expect(calls('integrationInstances.listInstances').some((call) => field(call.input, 'addonId') === 'core-notifier')).toBe(false)
+  })
+
+  it('sees the true number of cameras of a rule that also covers one they may not see', async () => {
+    mountScreen(React.createElement(AlertsScreen), {
+      hub: alertsHub({ cameras: [alertCamera(1, 'Porch')], rules: [alertRule('two', 'Two', { conditions: { classes: ['person'], devices: [1, 2] } })] }).responses,
+    })
+    expect((await screen.findByTestId('alerts-several')).textContent).toContain('2\u00a0cameras')
   })
 
   it('is told that a rule may set the alarm off when that cannot be checked', async () => {
@@ -160,5 +243,22 @@ describe('one camera', () => {
     page({ rules: [PERSON], stops: { stopped: [], muted: [1] } })
     await screen.findByText('Switched off for everyone by an administrator.')
     expect(switchNamed(STOP).disabled).toBe(true)
+    expect(screen.queryByTestId('alerts-unmute-all')).toBeNull()
+  })
+
+  it('an administrator undoes it for everyone with the switch of the house, and the person\'s own is back', async () => {
+    page({ rules: [PERSON], admin: true, stops: { stopped: [], muted: [1] } })
+    fireEvent.click(await screen.findByTestId('alerts-unmute-all'))
+    await waitFor(() => expect(switchNamed(STOP).checked).toBe(true))
+    expect(calls('pipelineOrchestrator.setCameraSwitch').map((call) => call.input)).toEqual([{ deviceId: 1, switchId: 'notifications', enabled: true }])
+    expect(calls('notificationRules.setMyDeviceStop')).toHaveLength(0)
+    expect(screen.queryByTestId('alerts-unmute-all')).toBeNull()
+  })
+
+  it('an undo the hub refused says so and leaves the camera muted', async () => {
+    page({ rules: [PERSON], admin: true, stops: { stopped: [], muted: [1] }, refuseWrites: true })
+    fireEvent.click(await screen.findByTestId('alerts-unmute-all'))
+    expect((await screen.findByTestId('alerts-unmute-error')).textContent).toContain('refused by the hub')
+    expect(switchNamed(STOP).checked).toBe(false)
   })
 })

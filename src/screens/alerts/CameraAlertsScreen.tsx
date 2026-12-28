@@ -9,7 +9,7 @@ import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { alarmRelation, camerasOfRule, rulesOfCamera, type AlertCamera, type AlertsInput } from '../../alerts/alerts-model.js'
+import { alarmRelation, camerasOfRule, isNotSentToMe, rulesOfCamera, type AlertCamera, type AlertsInput } from '../../alerts/alerts-model.js'
 import { ruleLine, watchedWords } from '../../alerts/alert-words.js'
 import { ScreenHeader } from '../../components/ScreenHeader.js'
 import { ErrorState } from '../../components/ui/EmptyState.js'
@@ -23,9 +23,10 @@ import { bottomNavFootprint } from '../../navigation/bottom-nav-metrics.js'
 import { ruleHref } from '../../navigation/rule-routes.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { AlarmUnreadNote } from './AlarmUnreadNote.js'
 import { AlertRuleRow } from './AlertRuleRow.js'
 import { CameraStopCard } from './CameraStopCard.js'
-import { useAlerts } from './use-alerts.js'
+import { useAlerts, type AlarmUnread } from './use-alerts.js'
 
 export function CameraAlertsScreen({ deviceId }: { readonly deviceId: number }): React.JSX.Element {
   const { t } = useTranslation()
@@ -48,13 +49,19 @@ export function CameraAlertsScreen({ deviceId }: { readonly deviceId: number }):
         {alerts.status === 'pending' ? <ActivityIndicator color={colors.foregroundMuted} testID="alerts-loading" /> : null}
         {alerts.status === 'failed' ? <ErrorState title={t('v2.alerts.loadFailed')} onRetry={alerts.retry} fill={false} testID="alerts-failed" /> : null}
         {alerts.status === 'ready' && camera === undefined ? <ErrorState title={t('v2.alerts.cameraMissing')} fill={false} testID="alerts-camera-missing" /> : null}
-        {alerts.status === 'ready' && camera !== undefined ? <CameraRules input={alerts.input} camera={camera} /> : null}
+        {alerts.status === 'ready' && camera !== undefined ? <CameraRules input={alerts.input} camera={camera} alarmUnread={alerts.alarmUnread} /> : null}
       </KeyboardAwareScrollView>
     </View>
   )
 }
 
-function CameraRules({ input, camera }: { readonly input: AlertsInput; readonly camera: AlertCamera }): React.JSX.Element {
+interface CameraRulesProps {
+  readonly input: AlertsInput
+  readonly camera: AlertCamera
+  readonly alarmUnread: AlarmUnread | undefined
+}
+
+function CameraRules({ input, camera, alarmUnread }: CameraRulesProps): React.JSX.Element {
   const { t } = useTranslation()
   const router = useRouter()
   const { colors } = useTheme()
@@ -75,11 +82,11 @@ function CameraRules({ input, camera }: { readonly input: AlertsInput; readonly 
               key={rule.id}
               id={rule.id}
               name={rule.name}
-              line={ruleLine({ rule, t, cameras: camerasOfRule(rule, input.cameras), zoneNames, sayOff: rule.readOnly })}
+              line={ruleLine({ rule, t, cameras: camerasOfRule(rule, input), zoneNames, notSent: isNotSentToMe(rule, input), sayOff: rule.readOnly })}
               enabled={rule.enabled}
               editable={!rule.readOnly}
               alarm={alarmRelation(rule, input.actions)}
-              watched={watchedWords(rule, camerasOfRule(rule, input.cameras), t)}
+              watched={watchedWords(rule, camerasOfRule(rule, input), t)}
               dimmed={still}
               onOpen={() => router.push(ruleHref(rule.id))}
               onSetEnabled={(enabled) => setEnabled.mutateAsync({ ruleId: rule.id, enabled })}
@@ -91,7 +98,9 @@ function CameraRules({ input, camera }: { readonly input: AlertsInput; readonly 
           <Text style={{ color: colors.foregroundMuted, fontSize: TYPOGRAPHY.size.sm, paddingHorizontal: SPACING.xs }}>{t('v2.alerts.editHint')}</Text>
         ) : null}
       </View>
-      <CameraStopCard stop={stop} />
+      {/* Said only where it can be put right: the switch of such a rule says the rest when it is pressed. */}
+      {alarmUnread?.retry === undefined ? null : <AlarmUnreadNote unread={alarmUnread} />}
+      <CameraStopCard deviceId={camera.id} stop={stop} />
     </>
   )
 }

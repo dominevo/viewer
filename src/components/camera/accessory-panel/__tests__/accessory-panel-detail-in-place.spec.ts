@@ -41,7 +41,7 @@ afterEach(() => cleanup())
 
 describe('Devices panel: list -> detail -> back', () => {
   it('shows the detail in place, keeps the list mounted, and Back returns to it', async () => {
-    mountScreen(React.createElement(CameraAccessoryPanel, { deviceId: 101, cameraName: 'Front door' }), {
+    mountScreen(React.createElement(CameraAccessoryPanel, { deviceId: 101, cameraName: 'Front door', onLeave: () => undefined }), {
       hub: HUB,
     })
     await measureRowLists()
@@ -63,7 +63,7 @@ describe('Devices panel: list -> detail -> back', () => {
 
   it('the app\'s own page opens the person\'s value and controls for the row, over the page', async () => {
     const blind = { ...cover, deviceId: 900 }
-    mountScreen(React.createElement(CameraAccessoryPanel, { deviceId: 101, cameraName: 'Front door' }), {
+    mountScreen(React.createElement(CameraAccessoryPanel, { deviceId: 101, cameraName: 'Front door', onLeave: () => undefined }), {
       hub: {
         ...HUB,
         'auth.me': { id: 'u1', username: 'tester', isAdmin: true },

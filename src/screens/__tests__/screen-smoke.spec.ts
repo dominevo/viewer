@@ -28,6 +28,7 @@ import React from 'react'
 import i18n from '../../app/i18n.js'
 import { mountScreen, TEST_SERVER_ID, type MountOptions } from '../../testing/mount.js'
 import { useGridStore, type Grid } from '../../store/grid-store.js'
+import { alertCamera, alertRule, alertsHub } from '../../testing/alerts-hub.js'
 import { deviceSearchHub } from '../../testing/device-search-hub.js'
 
 import { AddServerScreen } from '../AddServerScreen.js'
@@ -59,6 +60,8 @@ import { PlateReviewScreen } from '../plates/PlateReviewScreen.js'
 import { RemoteScreen } from '../RemoteScreen.js'
 import { RetrainEditorScreen } from '../retrain/editor/RetrainEditorScreen.js'
 import { RetrainScreen } from '../retrain/RetrainScreen.js'
+import { AlertsScreen } from '../alerts/AlertsScreen.js'
+import { CameraAlertsScreen } from '../alerts/CameraAlertsScreen.js'
 import { AccountScreen } from '../account/AccountScreen.js'
 import { ScenesScreen } from '../scenes/ScenesScreen.js'
 import { SettingsScreen } from '../SettingsScreen.js'
@@ -125,6 +128,9 @@ const HUB: NonNullable<MountOptions['hub']> = {
   'integrationInstances.listInstances': [],
   ...deviceSearchHub([{ id: 1, name: CAMERA_NAME, type: 'camera', caps: ['camera-streams'] }]),
 }
+
+/** The same camera and rule as the alerts screens read them. */
+const ALERTS_HUB = alertsHub({ cameras: [alertCamera(1, CAMERA_NAME)], rules: [alertRule('rule-1', RULE_NAME)] }).responses
 
 const t = (key: string): string => i18n.t(key)
 
@@ -336,6 +342,16 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
     expectKeyContent: async () => {
       await vi.waitFor(() => expect(redirectTargets().length).toBeGreaterThan(0))
     },
+  },
+  'alerts/AlertsScreen.tsx': {
+    element: () => h(AlertsScreen),
+    options: { hub: ALERTS_HUB },
+    expectKeyContent: () => seesText(CAMERA_NAME),
+  },
+  'alerts/CameraAlertsScreen.tsx': {
+    element: () => h(CameraAlertsScreen, { deviceId: 1 }),
+    options: { hub: ALERTS_HUB },
+    expectKeyContent: () => seesText(RULE_NAME),
   },
   'SettingsScreen.tsx': {
     element: () => h(SettingsScreen),

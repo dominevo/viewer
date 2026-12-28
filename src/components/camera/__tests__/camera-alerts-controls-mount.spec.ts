@@ -4,7 +4,7 @@
  * The camera controls and the person's alerts (planning#1504): the row that opens the camera's page, and
  * the round Notifications button, which is the person's own stop wherever the hub has it.
  */
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -22,9 +22,10 @@ afterEach(cleanup)
 const HOUSE_ROW = { id: 'notifications', label: 'Notifications', costWhenOff: 'Nobody is notified.', authority: 'x', available: true, unavailableReason: null, enabled: true, warning: null }
 const calls = (path: string) => hubCalls().filter((call) => call.path === path)
 
-function tile(stops: AlertsHubOptions['stops'], over: Readonly<Record<string, unknown>> = {}): void {
-  const { responses } = alertsHub({ admin: true, ...(stops === undefined ? {} : { stops }) })
-  mountScreen(React.createElement(CameraSwitchGroup, { deviceId: 1 }), {
+function tile(stops: AlertsHubOptions['stops'], over: Readonly<Record<string, unknown>> = {}, admin = true): ReturnType<typeof vi.fn> {
+  const onLeave = vi.fn()
+  const { responses } = alertsHub({ admin, ...(stops === undefined ? {} : { stops }) })
+  mountScreen(React.createElement(CameraSwitchGroup, { deviceId: 1, onLeave }), {
     hub: {
       ...responses,
       'pipelineOrchestrator.getCameraSwitches': { deviceId: 1, switches: [HOUSE_ROW] },
@@ -32,7 +33,9 @@ function tile(stops: AlertsHubOptions['stops'], over: Readonly<Record<string, un
       ...over,
     },
   })
+  return onLeave
 }
+const pushed = () => routerCalls().filter((call) => call.kind === 'push').map((call) => call.target)
 
 describe('the round Notifications button', () => {
   it('is the own stop on a hub that has it: the house-wide switch is never pressed', async () => {
@@ -50,6 +53,32 @@ describe('the round Notifications button', () => {
     await waitFor(() => expect(calls('notificationRules.listMyDeviceStops').length).toBeGreaterThan(0))
     fireEvent.click(await screen.findByRole('switch'))
     await waitFor(() => expect(calls('pipelineOrchestrator.setCameraSwitch')).toHaveLength(1))
+  })
+
+  it('is an ordinary person\'s own stop too, and the only one of the group they get', async () => {
+    tile({ stopped: [], muted: [] }, {}, false)
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Notifications' }).getAttribute('aria-checked')).toBe('true'))
+    fireEvent.click(screen.getByRole('switch'))
+    await waitFor(() => expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false'))
+    expect(calls('notificationRules.setMyDeviceStop').map((call) => call.input)).toEqual([{ deviceId: 1, stopped: true }])
+    expect(calls('pipelineOrchestrator.setCameraSwitch')).toHaveLength(0)
+  })
+
+  it('is not an ordinary person\'s on an older hub', async () => {
+    tile(undefined, {}, false)
+    await waitFor(() => expect(calls('notificationRules.listMyDeviceStops').length).toBeGreaterThan(0))
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(screen.queryByText('Notifications')).toBeNull()
+  })
+
+  it.each([true, false])('muted for the whole house it opens the camera\'s alerts, and switches nothing (administrator: %s)', async (admin) => {
+    const onLeave = tile({ stopped: [], muted: [1] }, {}, admin)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+    expect(onLeave).toHaveBeenCalledTimes(1)
+    expect(pushed()).toEqual([{ pathname: '/alerts/[id]', params: { id: '1' } }])
+    expect(calls('notificationRules.setMyDeviceStop')).toHaveLength(0)
+    expect(calls('pipelineOrchestrator.setCameraSwitch')).toHaveLength(0)
   })
 
   it('cannot be pressed while the stop could not be read: neither switch is asked for', async () => {

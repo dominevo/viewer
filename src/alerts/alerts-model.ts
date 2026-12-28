@@ -14,8 +14,10 @@ import { ruleKindOf, stepPullsAlarmTrigger } from '@dominevo/types/client'
 import type { NcListedAction } from '../data/listed-actions.js'
 import type { NcConditions, NcViewerRule } from '../data/notification-center.js'
 import { actionsToForm, referencedActionIds, storedActionSteps } from '../components/notifications/rule-action-form.js'
+import { namesArmedState } from '../components/notifications/armed-state-rule.js'
 import { isSnoozeExempt } from '../components/notifications/rule-field-choices.js'
 import { sortRulesByName } from '../components/notifications/rule-row.js'
+import { knownNotSentToCaller, type CallerTargets } from '../components/notifications/target-ownership.js'
 
 /** What these pages need to know of a camera. */
 export interface AlertCamera {
@@ -26,10 +28,19 @@ export interface AlertCamera {
   readonly doorbell: boolean
 }
 
-/** The cameras a rule covers. `every`: it names none, so a camera added tomorrow is covered too. */
+/** The cameras a rule covers. */
 export interface RuleCameras {
+  /** The ones this person may see. */
   readonly ids: readonly number[]
+  /** It names none, so a camera added tomorrow is covered too. */
   readonly every: boolean
+  /**
+   * How many its switch acts on, the ones this person may not see included. `undefined`: every camera
+   * but some, for a person who does not see them all, so the number is not known to them.
+   */
+  readonly total: number | undefined
+  /** How many it leaves out, when it covers all the others. */
+  readonly except: number
 }
 
 /**
@@ -55,59 +66,82 @@ export interface AlertsInput {
   readonly cameras: readonly AlertCamera[]
   /** The hub's Actions; `undefined` when they were not read (only an administrator may). */
   readonly actions: readonly NcListedAction[] | undefined
-  readonly userId: string | undefined
+  readonly userId: string
+  /**
+   * This person is served every camera of the house (an administrator). A camera a rule names and
+   * they do not see is then one that is gone; for anybody else it is one they may not see.
+   */
+  readonly seesEveryCamera: boolean
+  /** This person's destinations, to tell a rule that is not sent to them. */
+  readonly destinations: Pick<CallerTargets, 'ownTargetIds' | 'groups'>
 }
+
+/** What decides which cameras a rule covers. */
+export type CameraScope = Pick<AlertsInput, 'cameras' | 'seesEveryCamera'>
 
 const DOORBELL_KIND = 'doorbell'
 const CAMERA_TYPE = 'camera'
 
 /** `null`: the rule is not about cameras. */
-export function camerasOfRule(rule: Pick<NcViewerRule, 'delivery' | 'conditions'>, cameras: readonly AlertCamera[]): RuleCameras | null {
+export function camerasOfRule(rule: Pick<NcViewerRule, 'delivery' | 'conditions'>, scope: CameraScope): RuleCameras | null {
   switch (ruleKindOf(rule)) {
     case 'detection':
     case 'sound':
     case 'occupancy':
-      return scoped(rule.conditions, cameras, cameras)
+      return scoped(rule.conditions, scope.cameras, scope)
     case 'sensor':
-      return sensorCameras(rule.conditions, cameras)
+      return sensorCameras(rule.conditions, scope)
     case 'device-events':
     case 'system':
-      return systemCameras(rule.conditions, cameras)
+      return systemCameras(rule.conditions, scope)
     default:
       return null
   }
 }
 
-function scoped(conditions: NcConditions, whenUnnamed: readonly AlertCamera[], cameras: readonly AlertCamera[]): RuleCameras | null {
-  const named = conditions.devices ?? []
+/** `namesOnlyCameras`: a device it names and nobody here knows is a camera too, not a contact or a lock. */
+function scoped(
+  conditions: Pick<NcConditions, 'devices' | 'devicesExclude'>,
+  whenUnnamed: readonly AlertCamera[],
+  { cameras, seesEveryCamera }: CameraScope,
+  namesOnlyCameras = true,
+): RuleCameras | null {
+  const named = new Set(conditions.devices ?? [])
   const excluded = new Set(conditions.devicesExclude ?? [])
-  const base = named.length > 0 ? cameras.filter((camera) => named.includes(camera.id)) : whenUnnamed
+  const base = named.size > 0 ? cameras.filter((camera) => named.has(camera.id)) : whenUnnamed
   const ids = base.filter((camera) => !excluded.has(camera.id)).map((camera) => camera.id)
-  return ids.length === 0 ? null : { ids, every: named.length === 0 && excluded.size === 0 }
+  if (ids.length === 0) return null
+  if (named.size > 0) {
+    const unseen = seesEveryCamera || !namesOnlyCameras ? 0 : [...named].filter((id) => !excluded.has(id) && !ids.includes(id)).length
+    return { ids, every: false, total: ids.length + unseen, except: 0 }
+  }
+  const countKnown = seesEveryCamera || excluded.size === 0
+  return { ids, every: excluded.size === 0, total: countKnown ? ids.length : undefined, except: excluded.size }
 }
 
 /** A sensor rule is about cameras when it names some, or when it is about the bell of any doorbell. */
-function sensorCameras(conditions: NcConditions, cameras: readonly AlertCamera[]): RuleCameras | null {
+function sensorCameras(conditions: NcConditions, scope: CameraScope): RuleCameras | null {
   const kinds = conditions.sensorKinds ?? []
   const onlyBells = kinds.length > 0 && kinds.every((kind) => kind === DOORBELL_KIND)
   if ((conditions.devices ?? []).length === 0 && !onlyBells) return null
-  return scoped(conditions, cameras.filter((camera) => camera.doorbell), cameras)
+  return scoped(conditions, scope.cameras.filter((camera) => camera.doorbell), scope, onlyBells)
 }
 
 /** "A camera went offline": only when the rule is limited to cameras, by type or by naming nothing else. */
-function systemCameras(conditions: NcConditions, cameras: readonly AlertCamera[]): RuleCameras | null {
+function systemCameras(conditions: NcConditions, scope: CameraScope): RuleCameras | null {
   const event = conditions.systemEvent
   if (event === undefined) return null
-  const known = new Set(cameras.map((camera) => camera.id))
+  const known = new Set(scope.cameras.map((camera) => camera.id))
   const named = event.deviceIds ?? []
   const types = event.deviceTypes ?? []
   const byType = types.length > 0 && types.every((type) => type === CAMERA_TYPE)
   const byName = named.length > 0 && named.every((id) => known.has(id))
   if (!byType && !byName) return null
-  return scoped({ devices: named, ...(event.excludeDeviceIds === undefined ? {} : { devicesExclude: event.excludeDeviceIds }) }, cameras, cameras)
+  return scoped({ devices: named, ...(event.excludeDeviceIds === undefined ? {} : { devicesExclude: event.excludeDeviceIds }) }, scope.cameras, scope)
 }
 
 export function alarmRelation(rule: Pick<NcViewerRule, 'conditions' | 'actions'>, actions: readonly NcListedAction[] | undefined): AlarmRelation {
+  if (namesArmedState(rule.conditions)) return 'triggers'
   if (isSnoozeExempt(rule.conditions, [])) return 'about'
   const steps = storedActionSteps(rule.actions, actions ?? [])
   if (steps.some(stepPullsAlarmTrigger)) return 'triggers'
@@ -123,8 +157,18 @@ export function isAlarmRule(relation: AlarmRelation): boolean {
 }
 
 /** A rule another person owns alerts that person, not this one (an administrator is served those too). */
-function isMine(rule: NcViewerRule, userId: string | undefined): boolean {
+function isMine(rule: NcViewerRule, userId: string): boolean {
   return rule.ownerUserId === undefined || rule.ownerUserId === userId
+}
+
+/** It is known that none of its destinations is this person's. What is not known is not said. */
+export function isNotSentToMe(rule: Pick<NcViewerRule, 'targets'> & { readonly targetUsers?: readonly string[] | undefined }, input: Pick<AlertsInput, 'userId' | 'destinations'>): boolean {
+  return knownNotSentToCaller(rule, { userId: input.userId, ...input.destinations })
+}
+
+/** Its switch acts on more than one camera, whether or not this person sees the others. */
+function coversSeveral(cameras: RuleCameras): boolean {
+  return cameras.every || cameras.total === undefined || cameras.total > 1
 }
 
 interface PlacedRule {
@@ -134,14 +178,14 @@ interface PlacedRule {
   readonly onCamera: boolean
 }
 
-function place({ rules, cameras, actions, userId }: AlertsInput): readonly PlacedRule[] {
+function place(input: AlertsInput): readonly PlacedRule[] {
+  const { rules, actions, userId } = input
   return sortRulesByName(rules)
     .filter((rule) => isMine(rule, userId) && !isAlarmRule(alarmRelation(rule, actions)))
     .flatMap((rule) => {
-      const covered = camerasOfRule(rule, cameras)
+      const covered = camerasOfRule(rule, input)
       if (covered === null) return []
-      const single = covered.ids.length === 1 && !covered.every
-      return [{ rule, cameras: covered, onCamera: single || rule.delivery !== 'system-event' }]
+      return [{ rule, cameras: covered, onCamera: !coversSeveral(covered) || rule.delivery !== 'system-event' }]
     })
 }
 
@@ -162,7 +206,7 @@ export function buildAlertsOverview(input: AlertsInput): AlertsOverview {
   return {
     alerting: withRules.filter((entry) => entry.rules.length > 0),
     silent: withRules.filter((entry) => entry.rules.length === 0 && !entry.camera.hidden).map((entry) => entry.camera),
-    several: placed.filter((p) => p.cameras.every || p.cameras.ids.length > 1).map((p) => p.rule),
+    several: placed.filter((p) => coversSeveral(p.cameras)).map((p) => p.rule),
     alarm: sortRulesByName(input.rules).filter((rule) => isMine(rule, input.userId) && isAlarmRule(alarmRelation(rule, input.actions))),
   }
 }

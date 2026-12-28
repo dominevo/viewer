@@ -19,7 +19,7 @@ describe('the top bar wiring (#691)', () => {
 
   it('the bottom capsule gives up the Activity centre only while the bar carries it', () => {
     expect(tabs).not.toMatch(/BottomNavBar/)
-    expect(read('shell/ShellBottomBar.tsx').match(/chrome=\{barKindForPath\(pathname\) === "home" \? "nav" : "full"\}/g)).toHaveLength(1)
+    expect(read('shell/ShellBottomBar.tsx').match(/chrome=\{bottomBarCarriesActivity\(pathname\) \? "full" : "nav"\}/g)).toHaveLength(1)
     expect(read('navigation/BottomNavBar.tsx')).toMatch(/chrome = 'full'/)
   })
 

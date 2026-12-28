@@ -129,7 +129,7 @@ function hub(opts: { readonly admin: boolean; readonly linked: readonly number[]
 }
 
 function panel(): React.ReactElement {
-  return React.createElement(CameraAccessoryPanel, { deviceId: CAMERA_ID, cameraName: 'Garden' })
+  return React.createElement(CameraAccessoryPanel, { deviceId: CAMERA_ID, cameraName: 'Garden', onLeave: () => undefined })
 }
 
 describe('the pencil is for everyone', () => {

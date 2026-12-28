@@ -175,6 +175,7 @@ export const CameraControlsOverlay = memo(function CameraControlsOverlay({
                 deviceId={camera.id}
                 cameraName={camera.name}
                 fillDetail
+                onLeave={onClose}
                 onDetailOpenChange={setDetailOpen}
               />
             </View>

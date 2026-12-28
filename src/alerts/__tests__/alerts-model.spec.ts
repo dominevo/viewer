@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest'
 
 import { NcViewerRuleSchema, type NcViewerRule } from '../../data/notification-center.js'
 import { parseListedActions, type NcListedAction } from '../../data/listed-actions.js'
-import { alarmRelation, buildAlertsOverview, camerasOfRule, rulesOfCamera, type AlertCamera } from '../alerts-model.js'
+import { ruleLine } from '../alert-words.js'
+import { alarmRelation, buildAlertsOverview, camerasOfRule as camerasIn, isNotSentToMe, rulesOfCamera, type AlertCamera, type AlertsInput } from '../alerts-model.js'
 
 const CAMERAS: readonly AlertCamera[] = [
   { id: 1, name: 'Porch', hidden: false, doorbell: true },
@@ -32,8 +33,21 @@ function rule(id: string, over: Readonly<Record<string, unknown>> = {}): NcViewe
   })
 }
 
-const overview = (rules: readonly NcViewerRule[], actions: readonly NcListedAction[] | undefined = []) =>
-  buildAlertsOverview({ rules, cameras: CAMERAS, actions, userId: 'u1' })
+const input = (rules: readonly NcViewerRule[], over: Partial<AlertsInput> = {}): AlertsInput => ({
+  rules,
+  cameras: CAMERAS,
+  actions: [],
+  userId: 'u1',
+  seesEveryCamera: true,
+  destinations: { ownTargetIds: undefined, groups: undefined },
+  ...over,
+})
+const overview = (rules: readonly NcViewerRule[], actions: readonly NcListedAction[] | undefined = []) => buildAlertsOverview(input(rules, { actions }))
+const camerasOfRule = (subject: NcViewerRule, cameras: readonly AlertCamera[]) => {
+  const covered = camerasIn(subject, { cameras, seesEveryCamera: true })
+  return covered === null ? null : { ids: covered.ids, every: covered.every }
+}
+const t = (key: string, params?: Readonly<Record<string, string | number>>): string => (params?.count === undefined ? key : `${key}:${params.count}`)
 const ids = (rules: readonly { readonly id: string }[]): readonly string[] => rules.map((r) => r.id)
 
 describe('the cameras a rule speaks about', () => {
@@ -86,7 +100,7 @@ describe('the list', () => {
     const view = overview([offline])
     expect(ids(view.several)).toEqual(['offline'])
     expect(view.alerting).toEqual([])
-    expect(rulesOfCamera({ rules: [offline], cameras: CAMERAS, actions: [], userId: 'u1' }, 1)).toEqual([])
+    expect(rulesOfCamera(input([offline]), 1)).toEqual([])
   })
 
   it('leaves out what another person owns and what is about no camera', () => {
@@ -97,6 +111,51 @@ describe('the list', () => {
     expect(view.alerting).toEqual([])
     expect(view.several).toEqual([])
     expect(view.alarm).toEqual([])
+  })
+})
+
+describe('a person who may see only the porch', () => {
+  const limited = { cameras: CAMERAS.slice(0, 1), seesEveryCamera: false }
+  const both = rule('both', { conditions: { classes: ['person'], devices: [1, 2] } })
+
+  it('a rule that also covers a camera they do not see is one on several cameras, with the true number', () => {
+    expect(camerasIn(both, limited)).toMatchObject({ ids: [1], total: 2 })
+    const view = buildAlertsOverview(input([both], limited))
+    expect(ids(view.several)).toEqual(['both'])
+    expect(ids(view.alerting[0]?.rules ?? [])).toEqual(['both'])
+    expect(ruleLine({ rule: both, t, cameras: camerasIn(both, limited), notSent: false })).toContain('v2.alerts.cameras:2')
+  })
+
+  it('"all but some" is said as that: how many are left is not known to them', () => {
+    const but = rule('but', { conditions: { classes: ['person'], devicesExclude: [2] } })
+    expect(ids(buildAlertsOverview(input([but], limited)).several)).toEqual(['but'])
+    expect(ruleLine({ rule: but, t, cameras: camerasIn(but, limited), notSent: false })).toContain('v2.alerts.everyCameraExcept:1')
+  })
+
+  it('a camera that is gone is not counted for who sees them all; a contact named with a doorbell is not a camera', () => {
+    expect(camerasIn(rule('gone', { conditions: { devices: [1, 99] } }), { cameras: CAMERAS, seesEveryCamera: true })?.total).toBe(1)
+    const mixed = rule('mixed', { delivery: 'device-event', conditions: { devices: [1, 77], sensorKinds: ['doorbell', 'contact'] } })
+    expect(camerasIn(mixed, limited)?.total).toBe(1)
+  })
+})
+
+describe('a rule that is not sent to this person', () => {
+  const mine = { ownTargetIds: ['mine'], groups: new Map([['family', ['mine', 'x']], ['others', ['x']]]) }
+  const sent = (targets: readonly string[], destinations: AlertsInput['destinations'] = mine, over: Readonly<Record<string, unknown>> = {}) =>
+    isNotSentToMe(rule('r', { targets: targets.map((targetId) => ({ targetId })), ...over }), input([], { destinations }))
+
+  it('is said only when none of its destinations is theirs, a group they are in included', () => {
+    expect(sent(['x'])).toBe(true)
+    expect(sent(['others'])).toBe(true)
+    expect(sent(['x', 'mine'])).toBe(false)
+    expect(sent(['family'])).toBe(false)
+    expect(sent(['x'], mine, { targetUsers: ['u1'] })).toBe(false)
+    expect(sent([], mine, { targetUsers: ['u2'] })).toBe(true)
+  })
+
+  it('is never said on a guess: own list unread, or a destination that may be a group', () => {
+    expect(sent(['x'], { ...mine, ownTargetIds: undefined })).toBe(false)
+    expect(sent(['x'], { ...mine, groups: undefined })).toBe(false)
   })
 })
 
@@ -121,5 +180,26 @@ describe('alarm rules', () => {
     expect(alarmRelation(acts, undefined)).toBe('unknown')
     expect(alarmRelation(acts, [])).toBe('unknown')
     expect(alarmRelation(rule('plain'), undefined)).toBe('none')
+  })
+
+  it('one that waits for an armed state sets the alarm off by itself, however the word is written', () => {
+    const armed = (states: readonly string[]) => rule('armed', { conditions: { classes: ['person'], devices: [1], deviceState: { deviceId: 9, states } } })
+    for (const word of ['armed_away', ' Armed_Home ']) {
+      expect(alarmRelation(armed([word]), undefined)).toBe('triggers')
+      const view = overview([armed([word])])
+      expect(ids(view.alarm)).toEqual(['armed'])
+      expect(view.alerting).toEqual([])
+      expect(rulesOfCamera(input([armed([word])]), 1)).toEqual([])
+    }
+    expect(alarmRelation(armed(['disarmed', 'on']), [])).toBe('none')
+  })
+
+  it('"only while armed" is on the line of the rules it is true of, and of no other', () => {
+    const line = (states: readonly string[]) =>
+      ruleLine({ rule: rule('r', { conditions: { classes: ['person'], deviceState: { deviceId: 9, states } } }), t, notSent: false })
+    expect(line(['armed_away', 'armed_home'])).toContain('v2.alerts.onlyArmed')
+    expect(line(['armed_away', 'disarmed'])).not.toContain('v2.alerts.onlyArmed')
+    const about = rule('about', { delivery: 'system-event', conditions: { systemEvent: { kinds: ['alarm-disarmed'] } } })
+    expect(ruleLine({ rule: about, t, notSent: false })).not.toContain('v2.alerts.onlyArmed')
   })
 })
