@@ -42,6 +42,7 @@ import {
   systemFamilyOfKind,
 } from '@dominevo/types/client'
 import type { TimelapseRuleInput, TimelapseRulePatch } from '@dominevo/types'
+import { log } from '../lib/logger.js'
 
 // ── Geometry (mirrors @dominevo/types mask-shape.ts) ───────────────────────
 
@@ -197,6 +198,8 @@ export const NcSystemEventKindSchema = z.enum([
   'alarm-rearmed',
   // A covered sensor was bypassed or restored.
   'alarm-sensor-bypass',
+  // The alarm was to lock a lock and it did not end up locked (planning#1671).
+  'alarm-lock-failed',
   'alarm-disarmed',
   // The alert centre's episodes: a critical or error alert reaches the
   // operator only through a rule on these. Published since types 1.2.387.
@@ -556,7 +559,12 @@ export type NcAudioCondition = z.infer<typeof NcAudioConditionSchema>
  * Mirrored conditions with no descriptor and no editor in this build: the save prune keeps them even when
  * the served catalogue lists no (or an undecodable) descriptor for them.
  */
-export const NC_KEEP_ONLY_CONDITION_KEYS: ReadonlySet<string> = new Set(['lockUsers', 'lockMethods', 'applianceCycle'])
+export const NC_KEEP_ONLY_CONDITION_KEYS: ReadonlySet<string> = new Set([
+  'lockUsers',
+  'lockMethods',
+  'applianceCycle',
+  'serviceValue',
+])
 
 /** The P1 condition set — a flat AND of groups; absent group = pass. */
 export const NcConditionsSchema = z.object({
@@ -657,6 +665,12 @@ export const NcConditionsSchema = z.object({
    * is not decodable here, hence {@link NC_KEEP_ONLY_CONDITION_KEYS}.
    */
   applianceCycle: z.looseObject({ minDurationSec: z.number().optional(), minEnergyKwh: z.number().optional() }).optional(),
+  /**
+   * planning#1662 KEEP-ONLY mirror: only while a value of a service says so. Without it the rule looked ungated here,
+   * and a rule made from it would notify always. No editor, and deliberately lenient (loose objects): what the hub
+   * adds later never drops the rule.
+   */
+  serviceValue: z.looseObject({ ref: z.looseObject({ service: z.string(), value: z.string() }) }).optional(),
   packagePhase: z.enum(['delivered', 'picked-up', 'both']).optional(),
   systemEvent: NcSystemEventConditionSchema.optional(),
   /**
@@ -1003,6 +1017,9 @@ const NcRuleTagsSchema = z.array(z.string().trim().min(1).max(40)).max(20)
 /** Mirror of the hub's `TagIdsFieldSchema` (`tags/tag.ts`): the ids of `tags`, at most 20. */
 const NcRuleTagIdsSchema = z.array(z.string().min(1)).max(20)
 
+/** Minutes a notification stays in front. A value this build cannot read costs only itself, never the rule. */
+const KeepInFrontMirrorSchema = z.number().int().min(0).optional().catch(undefined)
+
 export const NcRuleInputSchema = z.object({
   name: z.string().min(1).max(200),
   enabled: z.boolean().default(true),
@@ -1031,6 +1048,8 @@ export const NcRuleInputSchema = z.object({
   targetOverrides: NcTargetOverridesSchema.optional(),
   /** Mirror of the hub's `replaces` (planning#1481). Unmirrored, a phone save would drop it. */
   replaces: NcReplacesSchema.optional(),
+  /** Mirror of the hub's `keepInFrontMin` (planning#1636), read only: a save leaves it out and the hub keeps it. */
+  keepInFrontMin: KeepInFrontMirrorSchema,
   media: NcMediaPolicySchema.default({}),
   throttle: NcThrottleSchema.default({ cooldownSec: 60, scope: 'rule-device' }),
   template: NcRuleTemplateSchema.optional(),
@@ -1130,6 +1149,8 @@ export const NcRulePatchSchema = z.object({
   targetOverrides: NcTargetOverridesSchema.optional(),
   /** Mirror of the hub's `replaces` (planning#1481). Unmirrored, a phone save would drop it. */
   replaces: NcReplacesSchema.optional(),
+  /** Mirror of the hub's `keepInFrontMin` (planning#1636), read only: a save leaves it out and the hub keeps it. */
+  keepInFrontMin: KeepInFrontMirrorSchema,
   media: NcMediaPolicySchema.optional(),
   throttle: NcThrottleSchema.optional(),
   template: NcRuleTemplateSchema.optional(),
@@ -1688,9 +1709,18 @@ export interface NcTemplatePreviewInput {
 }
 
 /** The declared `{{var}}` vocabulary; editors filter it with `templateVarsFor`
- *  semantics client-side (family/field/kind/delivery/systemEventKinds). */
+ *  semantics client-side (family/field/kind/delivery/systemEventKinds). A variable
+ *  this build cannot read (it names a kind a newer hub added) is left out: it used
+ *  to cost the whole vocabulary. */
 export const NcTemplateCatalogResultSchema = z.object({
-  vars: z.array(NcTemplateVarDescriptorSchema),
+  vars: z.array(z.unknown()).transform((served): NcTemplateVarDescriptor[] => {
+    const vars = served.flatMap((entry) => {
+      const parsed = NcTemplateVarDescriptorSchema.safeParse(entry)
+      return parsed.success ? [parsed.data] : []
+    })
+    if (vars.length < served.length) log.warn('notifications', 'Template variables this app cannot read were left out', { count: served.length - vars.length })
+    return vars
+  }),
 })
 export type NcTemplateCatalogResult = z.infer<typeof NcTemplateCatalogResultSchema>
 

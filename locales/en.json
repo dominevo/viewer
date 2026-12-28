@@ -1251,6 +1251,7 @@
             "alarm-pending": "Alarm entry delay started",
             "alarm-rearmed": "Alarm re-armed",
             "alarm-sensor-bypass": "Alarm sensor bypassed or restored",
+            "alarm-lock-failed": "Lock not locked by the alarm",
             "wrapper-update-available": "Container image update available",
             "backup-completed": "Backup completed",
             "addon-event": "Addon event",
