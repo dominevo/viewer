@@ -110,11 +110,31 @@ function lines(schema: unknown): string[] {
 const AHEAD_OF_PUBLISHED: readonly string[] = [
   // planning#1234: the unlock method stays a plain string (a method the hub adds later must not drop the rule).
   '$.conditions?.lockMethods?[]: string',
+  // planning#1636: read only here, and a value a newer hub adds costs only itself.
+  '$.keepInFrontMin??: literal[0,1,2,5]',
 ]
 
 /** Published lines an AHEAD entry REPLACES. Action ids (planning #473) replace sequence bindings and inline steps. */
 const SUPERSEDED_BY_AHEAD: readonly string[] = [
   '$.conditions?.lockMethods?[]: enum[auto,biometric,face,finger-vein,fingerprint,manual,pin,remote,rfid,schedule,unknown]',
+  '$.keepInFrontMin?: literal[0,1,2,5]',
+  // planning#1662: the service condition is kept whole as a loose object, with no editor here.
+  '$.conditions?.serviceValue?.operator: enum[contains,eq,gt,gte,in,lt,lte,ne]',
+  '$.conditions?.serviceValue?.ref.args?{key}: string',
+  '$.conditions?.serviceValue?.ref.args?{value}: union(3)',
+  '$.conditions?.serviceValue?.ref.args?{value}|0: string',
+  '$.conditions?.serviceValue?.ref.args?{value}|1: number',
+  '$.conditions?.serviceValue?.ref.args?{value}|2: boolean',
+  '$.conditions?.serviceValue?.ref.item?: string',
+  '$.conditions?.serviceValue?.unit?: string',
+  '$.conditions?.serviceValue?.value: union(4)',
+  '$.conditions?.serviceValue?.value|0: string',
+  '$.conditions?.serviceValue?.value|1: number',
+  '$.conditions?.serviceValue?.value|2: boolean',
+  '$.conditions?.serviceValue?.value|3[]: union(2)',
+  '$.conditions?.serviceValue?.value|3[]|0: string',
+  '$.conditions?.serviceValue?.value|3[]|1: number',
+  '$.conditions?.serviceValue?.whenUnknown?: enum[notify,skip]',
 ]
 
 /** Lines one side has and the other lacks — empty both ways is parity. */

@@ -204,6 +204,7 @@ export function ConditionField({
         <SensorTransitionField
           value={conditions.sensorTransition}
           options={descriptor.options}
+          sensorKinds={conditions.sensorKinds}
           neverFires={sensorTransitionNeverFiresFor({ conditions, ...alarmActions })}
           onChange={(next) => onFieldChange('sensorTransition', next)}
         />
@@ -500,6 +501,8 @@ function CrossingField({ value, onChange }: CrossingFieldProps) {
 interface SensorTransitionFieldProps {
   readonly value: NcConditions['sensorTransition']
   readonly options: NcConditionDescriptor['options']
+  /** The rule's sensor kinds: locks have their own words. */
+  readonly sensorKinds: NcConditions['sensorKinds']
   /** An alarm rule over openings asking for the clear — it can never fire. */
   readonly neverFires: boolean
   readonly onChange: (next: NcConditions['sensorTransition']) => void
@@ -511,10 +514,10 @@ interface SensorTransitionFieldProps {
  * writes NOTHING — there is no stored "both". The hint under the control
  * says what the chosen edge matches.
  */
-function SensorTransitionField({ value, options: served, neverFires, onChange }: SensorTransitionFieldProps) {
+function SensorTransitionField({ value, options: served, sensorKinds, neverFires, onChange }: SensorTransitionFieldProps) {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const choices = sensorTransitionChoices(served)
+  const choices = sensorTransitionChoices(served, sensorKinds)
   const current = value ?? ''
   const chosen = choices.find((choice) => choice.value === current)
   // A vertical choice list, not a segmented control: the three sentences do

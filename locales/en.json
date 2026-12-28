@@ -1503,7 +1503,7 @@
               "source": "A confirmed sound window is always stamped as an audio subject, so any other source can never match."
             },
             "sensor": {
-              "sensorTransition": "Only a sensor that raises and clears (water, smoke, gas, CO, vibration, tamper, motion, contact) or an appliance cycle (started / finished) can fire on one edge. Pick only such sensor kinds, or the rule fires on every change."
+              "sensorTransition": "Only a sensor that raises and clears (water, smoke, gas, CO, vibration, tamper, motion, contact), a lock (opened / locked) or an appliance cycle (started / finished) can fire on one edge. Pick only such sensor kinds, or the rule fires on every change."
             },
             "detection": {
               "audio": "A detection rule fires on what the camera saw. Sounds are a Sound rule of their own."
@@ -1720,6 +1720,16 @@
             "raised": "Only when it triggers",
             "cleared": "Only when it clears",
             "neverFires": "This rule belongs to the alarm, and an alarm rule fires only when an opening OPENS. Set to “only when it clears”, it can never fire.",
+            "lock": {
+              "both": "When it opens and when it is locked",
+              "raised": "Only when it opens",
+              "cleared": "Only when it is locked",
+              "hint": {
+                "both": "The lock opens, and it is locked again.",
+                "raised": "The lock opens, never when it is locked again.",
+                "cleared": "The lock is locked, never when it opens."
+              }
+            },
             "hint": {
               "both": "Every change: water detected, and back to dry.",
               "raised": "Water detected, smoke, a contact opening — never the return to normal.",
@@ -2230,6 +2240,7 @@
         "offlineCount": "Summary: how many went offline",
         "onlineCount": "Summary: how many came back",
         "duration": "Cycle duration",
+        "openedBy": "Opened by",
         "lockUserName": "Lock user",
         "lockMethod": "Lock method",
         "energy": "Cycle energy",

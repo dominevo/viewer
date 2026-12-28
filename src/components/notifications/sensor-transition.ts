@@ -20,6 +20,7 @@ import {
   NC_SENSOR_TRANSITION_UNSUPPORTED_REASON,
   sensorTransitionNeverFires,
   sensorTransitionOffered,
+  sensorTransitionReadsAsLock,
 } from '@dominevo/types/client'
 import type { NcDroppedCondition, NcRuleKind } from '@dominevo/types'
 import { stepPullsAlarmTrigger } from '@dominevo/types/client'
@@ -86,10 +87,12 @@ function parseChoiceValue(value: string): NcSensorTransitionChoiceValue | undefi
 /**
  * The control's choices: the hub's SET when it serves one (it knows which
  * choices exist, with a hint each), this build's words where it has them; the
- * local three otherwise — never an empty control.
+ * local three otherwise — never an empty control. A rule over locks alone names
+ * them as a lock does: it opens and is locked, it does not trigger and clear.
  */
 export function sensorTransitionChoices(
   served: NcConditionDescriptor['options'],
+  sensorKinds?: NcConditions['sensorKinds'],
 ): readonly NcSensorTransitionChoice[] {
   const source: readonly SensorTransitionSourceChoice[] =
     served !== undefined && served.length > 0
@@ -100,11 +103,12 @@ export function sensorTransitionChoices(
             : [{ value, label: option.label, ...(option.hint !== undefined ? { hint: option.hint } : {}) }]
         })
       : LOCAL_CHOICES
+  const words = sensorTransitionReadsAsLock(sensorKinds) ? `${PREFIX}.lock` : PREFIX
   return source.map((choice) => ({
     value: choice.value,
-    labelKey: `${PREFIX}.${choiceKey(choice.value)}`,
+    labelKey: `${words}.${choiceKey(choice.value)}`,
     fallbackLabel: choice.label,
-    hintKey: `${PREFIX}.hint.${choiceKey(choice.value)}`,
+    hintKey: `${words}.hint.${choiceKey(choice.value)}`,
     ...(choice.hint !== undefined ? { hint: choice.hint } : {}),
   }))
 }

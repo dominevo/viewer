@@ -1018,7 +1018,7 @@ const NcRuleTagsSchema = z.array(z.string().trim().min(1).max(40)).max(20)
 const NcRuleTagIdsSchema = z.array(z.string().min(1)).max(20)
 
 /** Minutes a notification stays in front. A value this build cannot read costs only itself, never the rule. */
-const KeepInFrontMirrorSchema = z.number().int().min(0).optional().catch(undefined)
+const KeepInFrontMirrorSchema = z.literal([0, 1, 2, 5]).optional().catch(undefined)
 
 export const NcRuleInputSchema = z.object({
   name: z.string().min(1).max(200),

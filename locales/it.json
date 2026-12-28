@@ -1503,7 +1503,7 @@
               "source": "Una finestra audio confermata è sempre marcata come soggetto audio, quindi qualsiasi altra origine non potrà mai corrispondere."
             },
             "sensor": {
-              "sensorTransition": "Solo un sensore che scatta e rientra (acqua, fumo, gas, CO, vibrazione, manomissione, movimento, contatto) o un ciclo di elettrodomestico (avviato / terminato) può notificare su un solo fronte. Scegli solo tipi di sensore di questo genere, o la regola notificherà a ogni cambiamento."
+              "sensorTransition": "Solo un sensore che scatta e rientra (acqua, fumo, gas, CO, vibrazione, manomissione, movimento, contatto), una serratura (aperta / chiusa a chiave) o un ciclo di elettrodomestico (avviato / terminato) può notificare su un solo fronte. Scegli solo tipi di sensore di questo genere, o la regola notificherà a ogni cambiamento."
             },
             "detection": {
               "audio": "Una regola di rilevamento scatta su ciò che la camera ha visto. I suoni sono una regola Suono a parte."
@@ -1720,6 +1720,16 @@
             "raised": "Solo quando scatta",
             "cleared": "Solo quando rientra",
             "neverFires": "Questa regola appartiene all’allarme, e una regola d’allarme scatta solo quando un’apertura si APRE. Impostata su “solo quando rientra”, non potrà mai scattare.",
+            "lock": {
+              "both": "Quando si apre e quando viene chiusa a chiave",
+              "raised": "Solo quando si apre",
+              "cleared": "Solo quando viene chiusa a chiave",
+              "hint": {
+                "both": "La serratura si apre, e viene richiusa a chiave.",
+                "raised": "La serratura si apre, mai quando viene richiusa a chiave.",
+                "cleared": "La serratura viene chiusa a chiave, mai quando si apre."
+              }
+            },
             "hint": {
               "both": "Ogni cambiamento: acqua rilevata, e di nuovo asciutto.",
               "raised": "Acqua rilevata, fumo, un contatto che si apre — mai il ritorno alla normalità.",
@@ -2230,6 +2240,7 @@
         "offlineCount": "Riepilogo: quanti sono andati offline",
         "onlineCount": "Riepilogo: quanti sono tornati",
         "duration": "Durata del ciclo",
+        "openedBy": "Aperta da",
         "lockUserName": "Utente della serratura",
         "lockMethod": "Metodo della serratura",
         "energy": "Energia del ciclo",

@@ -112,6 +112,14 @@ describe('the choices', () => {
     expect(local.map((c) => c.value)).toEqual(['', 'raised', 'cleared'])
     expect(local.every((c) => c.fallbackLabel.length > 0)).toBe(true)
   })
+  it('a rule over locks alone names the edges as a lock does; a mixed one keeps the general words', () => {
+    const raised = (kinds: string[]): string | undefined => {
+      const key = sensorTransitionChoices(DESCRIPTOR.options, kinds)[1]?.labelKey
+      return key === undefined ? undefined : lookupLocale(itLocale, key)
+    }
+    expect(raised(['lock'])).toBe('Solo quando si apre')
+    expect(raised(['lock', 'contact'])).toBe('Solo quando scatta')
+  })
 })
 
 describe('pruned on save, with the reason', () => {
@@ -201,6 +209,7 @@ describe('i18n', () => {
     const keys = [
       'v2.nc.rules.editor.condition.sensorTransition',
       ...sensorTransitionChoices(undefined).flatMap((c) => [c.labelKey, c.hintKey]),
+      ...sensorTransitionChoices(undefined, ['lock']).flatMap((c) => [c.labelKey, c.hintKey]),
     ]
     for (const key of keys) {
       expect(lookupLocale(enLocale, key), `en ${key}`).toBeTypeOf('string')
