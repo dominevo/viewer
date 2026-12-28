@@ -15,8 +15,8 @@ import type { AiDestinationMark, AiEngineChatConsent, AiEngineChatTurn, AiEngine
 import { HUB_CHAT_PHOTO_TYPE, hubReachOf, isAiHubReach, parseCandidates, parseHomeCandidates, parseHubModelName } from './kit-ai-hub-offer.js'
 import { hubFailure, isHubRunReason } from './kit-ai-hub-wire.js'
 import { parseAiJsonObject } from './kit-ai-json.js'
-import { field } from './kit-ai-parse.js'
-import type { AiChatLine, AiFailure, AiJsonObject, AiLimits } from './kit-ai-types.js'
+import { field, parseHomeLeftOut } from './kit-ai-parse.js'
+import type { AiChatLine, AiFailure, AiHomeLeftOut, AiJsonObject, AiLimits } from './kit-ai-types.js'
 
 /** A line longer than this is not one of the hub's. */
 export const HUB_CHAT_LINE_BYTES = 1024 * 1024
@@ -43,6 +43,8 @@ export interface HubChatAsk {
   readonly photos: readonly HubChatPhoto[]
   /** A model the hub listed. `null`: the hub's own default, and no word of it in the request. */
   readonly model: string | null
+  /** The app's own name for the conversation. `null`: it gave none, and the request says nothing of it. */
+  readonly conversation: string | null
   /** `null`: nothing to send, or a hub that did not say it reads it. */
   readonly ext: AiJsonObject | null
 }
@@ -93,8 +95,9 @@ function requestOf(ask: HubChatAsk): Readonly<Record<string, unknown>> {
     acceptedReach: accepted.length === 0 ? 'hub-local' : 'hub-cloud',
     accepted,
     acceptedImages: ask.photos.length === 0 ? [] : ask.agreed.marks,
-    // Only to a hub that offered them: any other refuses a request with a field it does not know.
+    // Only to a hub that offers a chat as a list, or that offered them: any other refuses a request with a field it does not know.
     ...(ask.model === null ? {} : { model: ask.model }),
+    ...(ask.conversation === null ? {} : { conversation: ask.conversation }),
     ...(ask.ext === null ? {} : { ext: ask.ext }),
   }
 }
@@ -166,6 +169,8 @@ export interface HubChatDone {
   readonly reach: AiHubReach
   /** The model that answered. `null`: the hub did not say. */
   readonly model: AiHubModelName | null
+  /** `null`: nothing of the house was left out. */
+  readonly homeLeftOut: AiHomeLeftOut | null
 }
 export interface HubChatFailed {
   readonly kind: 'failed'
@@ -209,7 +214,7 @@ export function parseHubChatFailure(value: unknown, limits: AiLimits): HubChatFa
   const word = field(value, 'failure')
   if (word === 'images-not-supported' || isHubRunReason(word)) return { kind: 'failed', failure: { status: 'unavailable', reason: word } }
   if (word === 'consent-needed') return { kind: 'failed', failure: parseChatConsent(value) }
-  const said = { status: word, by: field(value, 'by'), reason: field(value, 'reason'), limits: field(value, 'limits'), retryAfterMs: field(value, 'retryAfterMs'), retryAt: field(value, 'retryAt') }
+  const said = { status: word, by: field(value, 'by'), reason: field(value, 'reason'), limits: field(value, 'limits'), retryAfterMs: field(value, 'retryAfterMs'), retryAt: field(value, 'retryAt'), limit: field(value, 'limit') }
   return { kind: 'failed', failure: hubFailure(said, limits) }
 }
 
@@ -243,7 +248,7 @@ export function parseHubChatLine(line: string, limits: AiLimits): HubChatLine {
     case 'done': {
       const truncated = field(value, 'truncated')
       const reach = field(value, 'reach')
-      return typeof truncated === 'boolean' && isAiHubReach(reach) ? { kind: 'done', truncated, reach, model: parseHubModelName(field(value, 'model')) } : BROKEN
+      return typeof truncated === 'boolean' && isAiHubReach(reach) ? { kind: 'done', truncated, reach, model: parseHubModelName(field(value, 'model')), homeLeftOut: parseHomeLeftOut(field(value, 'homeLeftOut')) } : BROKEN
     }
     case 'error':
       return parseHubChatFailure(value, limits)

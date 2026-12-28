@@ -859,8 +859,8 @@ describe('host API 36 (planning#1665)', () => {
   })
 
   it('says how an app lets a person pick who answers a conversation', () => {
-    for (const type of ['AiAbility', 'AiAbilityChoices', 'AiAbilityPicks', 'AiAnsweredBy', 'AiChatChoice', 'AiChatRequirement', 'AiChatLine', 'AiJsonObject', 'AiJsonValue']) expect(kit, type).toMatch(new RegExp(`^  ${type},$`, 'm'))
-    for (const word of ["typeof ai.chatChoices === 'function'", '`model-not-available`', '`ext`', '`onLine`', 'takesExt', '64 KiB', 'answeredBy', 'One group per ability']) expect(section, word).toContain(word)
+    for (const type of ['AiAbility', 'AiAbilityChoices', 'AiAbilityPicks', 'AiAnsweredBy', 'AiChatChoice', 'AiChatRequirement', 'AiChatLine', 'AiJsonObject', 'AiJsonValue', 'AiHomeLeftOut', 'AiPersonLimit']) expect(kit, type).toMatch(new RegExp(`^  ${type},$`, 'm'))
+    for (const word of ["typeof ai.chatChoices === 'function'", '`model-not-available`', '`ext`', '`onLine`', 'takesExt', '64 KiB', 'answeredBy', 'One group per ability', 'homeLeftOut', 'runs-per-minute']) expect(section, word).toContain(word)
   })
 
   it('says that the files of an app follow the person', () => {

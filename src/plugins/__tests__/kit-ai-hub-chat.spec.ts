@@ -42,6 +42,7 @@ async function started({ request = {}, offer = hubChat(), photos = ALBUM }: Opti
       reach: 'hub-local',
       agreed: { text: HOME_ACCEPTED, images: HOME_ACCEPTED, textMarks: [] },
       model: null,
+      conversation: null,
       ext: null,
       onLine: null,
       onText: (text) => void seen.push(text),
@@ -236,7 +237,7 @@ describe('a stop', () => {
     const run = runHubChat(
       { send: () => new Promise((resolve) => void (answer = resolve)), photos: null, timers: time.timers },
       'run-1',
-      { instructions: null, turns: [person('Hallo')], languages: ['de'], maxOutputChars: 40, reach: 'hub-local', agreed: { text: HOME_ACCEPTED, images: null, textMarks: [] }, model: null, ext: null, onLine: null, onText: () => undefined, onHeard: () => undefined },
+      { instructions: null, turns: [person('Hallo')], languages: ['de'], maxOutputChars: 40, reach: 'hub-local', agreed: { text: HOME_ACCEPTED, images: null, textMarks: [] }, model: null, conversation: null, ext: null, onLine: null, onText: () => undefined, onHeard: () => undefined },
       { ...hubChat(), model: null },
     )
     await flush()

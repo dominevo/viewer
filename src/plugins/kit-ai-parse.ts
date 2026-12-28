@@ -15,7 +15,10 @@ import type {
   AiChatTurn,
   AiFailure,
   AiGenerateInput,
+  AiHomeLeftOut,
+  AiLimitReached,
   AiLimits,
+  AiPersonLimit,
   AiPlainFailureStatus,
   AiReach,
   AiTextResult,
@@ -52,6 +55,8 @@ export const isAiUnavailableReason = oneOf<AiUnavailableReason>({
 
 const isPlainFailure = oneOf<AiPlainFailureStatus>({ cancelled: true, busy: true, error: true, 'invalid-output': true })
 const isConsentSubject = oneOf<'text' | 'images' | 'home'>({ text: true, images: true, home: true })
+const isPersonLimit = oneOf<AiPersonLimit>({ 'runs-per-minute': true, 'tokens-per-day': true })
+const isKnownLeftOut = oneOf<AiHomeLeftOut>({ declined: true, 'nobody-asked': true, other: true })
 const isRefuser = oneOf<'guardrail' | 'model'>({ guardrail: true, model: true })
 const isTranslateEngine = oneOf<AiTranslateResult['engine']>({ translator: true, model: true })
 
@@ -98,10 +103,11 @@ export function parseAiFailure(value: unknown, ownLimits: AiLimits): AiFailure {
   if (status === 'too-long') return { status, limits: parseAiLimits(field(value, 'limits')) ?? ownLimits }
   if (status === 'limit-reached') {
     const retryAfterMs = field(value, 'retryAfterMs')
-    const after = isCount(retryAfterMs) ? retryAfterMs : null
-    if (field(value, 'reason') !== 'quotas-resting') return { status, retryAfterMs: after }
+    const limit = field(value, 'limit')
+    const reached: AiLimitReached = { status, retryAfterMs: isCount(retryAfterMs) ? retryAfterMs : null, ...(isPersonLimit(limit) ? { limit } : {}) }
+    if (field(value, 'reason') !== 'quotas-resting') return reached
     const retryAt = field(value, 'retryAt')
-    return { status, reason: 'quotas-resting', retryAt: isCount(retryAt) ? retryAt : null, retryAfterMs: after }
+    return { ...reached, reason: 'quotas-resting', retryAt: isCount(retryAt) ? retryAt : null }
   }
   if (status === 'consent-needed') {
     const reach = field(value, 'reach')
@@ -113,6 +119,12 @@ export function parseAiFailure(value: unknown, ownLimits: AiLimits): AiFailure {
     return isAiUnavailableReason(reason) ? { status, reason } : ERROR
   }
   return ERROR
+}
+
+/** Why the data of the house was left out. `null`: it was not. A word this build does not know still says that it was. */
+export function parseHomeLeftOut(value: unknown): AiHomeLeftOut | null {
+  if (value === undefined || value === null) return null
+  return isKnownLeftOut(value) ? value : 'other'
 }
 
 /** The word a log line may carry for whatever an engine answered. Never the answer's own text. */

@@ -20,7 +20,7 @@ describe('who gets a photo', () => {
     ['in an old turn', LATER],
   ])('%s: the picked model when it looks at photos', async (_name, turns) => {
     const s = await scene({ granted: AGREED })
-    void s.runner.chat(withPhoto({ turns, choice: { chat: 'hub:m-2' } }))
+    void s.runner.chat(withPhoto({ turns, choice: { chat: 'm-2' } }))
     expect((await sentBy(s)).request()).toMatchObject({ model: 'm-2', acceptedImages: [mark('model-x')], maxOutputChars: 700 })
   })
 
@@ -29,7 +29,7 @@ describe('who gets a photo', () => {
     ['in an old turn', LATER],
   ])('%s: the hub’s own for photos when the picked one does not, with no model named', async (_name, turns) => {
     const s = await scene({ granted: AGREED })
-    void s.runner.chat(withPhoto({ turns, choice: { chat: 'hub:m-1' } }))
+    void s.runner.chat(withPhoto({ turns, choice: { chat: 'm-1' } }))
     const request = (await sentBy(s)).request()
     expect(request).toMatchObject({ acceptedReach: 'hub-cloud', acceptedImages: [mark('model-p')], maxOutputChars: 500 })
     expect(fieldsOf(request)).not.toContain('model')
@@ -43,7 +43,7 @@ describe('who gets a photo', () => {
 
   it('nobody when neither can, and nothing is sent', async () => {
     const s = await scene({ granted: AGREED, offer: { ...OFFER, images: null } })
-    expect(await s.runner.chat(withPhoto({ choice: { chat: 'hub:m-1' } })).result).toEqual(refusal('images-not-supported'))
+    expect(await s.runner.chat(withPhoto({ choice: { chat: 'm-1' } })).result).toEqual(refusal('images-not-supported'))
     expect(await s.runner.chat(withPhoto()).result).toEqual(refusal('images-not-supported'))
     expect(s.rig.hub.runs() + s.phone.runs.total()).toBe(0)
   })
@@ -59,7 +59,7 @@ describe('who gets a photo', () => {
 
   it('nobody in place of a model that is gone', async () => {
     const s = await scene({ granted: AGREED })
-    expect(await s.runner.chat(withPhoto({ choice: { chat: 'hub:gone' } })).result).toEqual(refusal('model-not-available'))
+    expect(await s.runner.chat(withPhoto({ choice: { chat: 'gone' } })).result).toEqual(refusal('model-not-available'))
   })
 })
 
@@ -73,22 +73,22 @@ describe('the name under the answer', () => {
     return run.result
   }
   it('is whoever answered when no model was sent, and is held against the pick when one was', async () => {
-    expect(await answered('hub:m-1', 'm-9')).toMatchObject({ status: 'done', answeredBy: { id: 'hub:m-9', label: 'Some model' } })
-    expect(await answered('hub:m-2', 'm-2')).toMatchObject({ status: 'done', answeredBy: { id: 'hub:m-2' } })
-    expect(await answered('hub:m-2', 'm-9')).toEqual({ status: 'error' })
+    expect(await answered('m-1', 'm-9')).toMatchObject({ status: 'done', answeredBy: { id: 'm-9', label: 'Some model' } })
+    expect(await answered('m-2', 'm-2')).toMatchObject({ status: 'done', answeredBy: { id: 'm-2' } })
+    expect(await answered('m-2', 'm-9')).toEqual({ status: 'error' })
   })
 })
 
 describe('pictures in the choices', () => {
   it('have no group, and a model that only looks at photos is not listed', async () => {
     const s = await scene({ offer: { ...OFFER, models: [LOCAL, ONLINE, LOOKER] } })
-    expect(s.runner.chatChoices(WANT).map(({ ability, choices }) => [ability, choices.map((choice) => choice.id)])).toEqual([['chat', ['device', 'hub:m-1', 'hub:m-2']]])
-    expect(s.runner.availability({ ...WANT, choice: { chat: 'hub:m-3' } })).toEqual({ state: 'unavailable', reason: 'model-not-available' })
+    expect(s.runner.chatChoices(WANT).map(({ ability, choices }) => [ability, choices.map((choice) => choice.id)])).toEqual([['chat', ['device', 'm-1', 'm-2']]])
+    expect(s.runner.availability({ ...WANT, choice: { chat: 'm-3' } })).toEqual({ state: 'unavailable', reason: 'model-not-available' })
   })
 
   it('cannot be picked for: such a pick is refused by name', async () => {
     const s = await scene()
-    expect(await s.runner.chat(ask(pretend({ choice: { pictures: 'hub:m-2' } }))).result).toEqual(refusal('model-not-available'))
+    expect(await s.runner.chat(ask(pretend({ choice: { pictures: 'm-2' } }))).result).toEqual(refusal('model-not-available'))
   })
 
   it('each choice says what this conversation gets from it; the list stays although nobody can look', async () => {
@@ -104,7 +104,7 @@ describe('a conversation whose photos no longer fit', () => {
   /** The hub finds the first request too long; what is asked next has no photo any more. */
   const shortened = async (granted = AGREED, turns = LATER) => {
     const s = await scene({ granted })
-    const run = s.runner.chat(withPhoto({ turns, choice: { chat: 'hub:m-1' } }))
+    const run = s.runner.chat(withPhoto({ turns, choice: { chat: 'm-1' } }))
     const first = await sentBy(s)
     first.begin()
     first.write({ type: 'error', failure: 'too-long' })
@@ -126,7 +126,7 @@ describe('a conversation whose photos no longer fit', () => {
     ['declined', 1],
   ] as const)('is asked about where the person did not agree to its texts, and sent only after a yes (%s)', async (answers, requests) => {
     const s = await scene({ granted: [away(), yesToPhoto('a', 'model-x')], answers })
-    const run = s.runner.chat(withPhoto({ turns: LATER, choice: { chat: 'hub:m-2' } }))
+    const run = s.runner.chat(withPhoto({ turns: LATER, choice: { chat: 'm-2' } }))
     const first = await sentBy(s)
     first.begin()
     first.write({ type: 'error', failure: 'too-long' })
@@ -139,7 +139,7 @@ describe('a conversation whose photos no longer fit', () => {
 
   it('is measured by the limits of the hub for photos, and never sent when its last message alone is too long', async () => {
     const s = await scene({ granted: AGREED })
-    const run = s.runner.chat(withPhoto({ turns: [...LATER.slice(0, 2), said('x'.repeat(1001))], choice: { chat: 'hub:m-1' } }))
+    const run = s.runner.chat(withPhoto({ turns: [...LATER.slice(0, 2), said('x'.repeat(1001))], choice: { chat: 'm-1' } }))
     expect(await run.result).toMatchObject({ status: 'too-long', limits: { maxInputChars: 1000 } })
     expect(s.rig.hub.chat).toEqual([])
   })

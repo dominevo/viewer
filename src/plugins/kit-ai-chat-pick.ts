@@ -1,7 +1,8 @@
 /**
  * kit-ai-chat-pick — the id an app keeps for who answers a conversation (planning#1665), read back. Pure.
  *
- * - `device`: this device. `hub:<id>`: one model of the hub, by the hub's own id. An app keeps the id and never reads it.
+ * - `device`: this device. Any other id is the hub's own for one of its models, the same as in the hub's `getChoices`:
+ *   an app may hand over what it read there, also when that model is gone since. An app never reads an id.
  * - A pick narrows, it never widens: the person's own choice of where the assistant works is applied first
  *   (`kit-ai-choice.ts`).
  * - A photo in ANY turn goes to the picked model when it can look at photos. When it cannot, the hub's own for photos
@@ -22,19 +23,16 @@ export interface AiHubPick {
 export type AiChatPick = AiDevicePick | AiHubPick
 
 export const AI_DEVICE_CHOICE = 'device'
-const MODEL_PREFIX = 'hub:'
-
-export const aiHubModelChoice = (model: string): string => `${MODEL_PREFIX}${model}`
-
-/** `null`: no id this build makes. */
-export function parseAiChatPick(id: unknown): AiChatPick | null {
-  if (id === AI_DEVICE_CHOICE) return { place: 'device' }
-  if (typeof id !== 'string' || !id.startsWith(MODEL_PREFIX) || id.length === MODEL_PREFIX.length) return null
-  return { place: 'hub', model: id.slice(MODEL_PREFIX.length) }
-}
-
 /** The value that names nobody: the ability stays automatic. */
 export const AI_AUTO = 'auto'
+/** As much as the hub takes of the id of a model. */
+export const AI_MODEL_ID_CHARS = 200
+
+/** `null`: it can be no model's. One the hub does not list is found out by the hub's offer (`hubChatFor`). */
+export function parseAiChatPick(id: unknown): AiChatPick | null {
+  if (id === AI_DEVICE_CHOICE) return { place: 'device' }
+  return typeof id === 'string' && id !== '' && id.length <= AI_MODEL_ID_CHARS ? { place: 'hub', model: id } : null
+}
 
 const PICKED: keyof AiAbilityPicks = 'chat'
 

@@ -31,7 +31,8 @@
 import { chatPlan, type AiChatConsentPort } from './kit-ai-chat.js'
 import { aiChatChoices, type AiAbilityChoiceFacts } from './kit-ai-chat-choices.js'
 import { chooseAiEngine, type AiChoice, type AiChosenEngine, type AiShellSettings } from './kit-ai-choice.js'
-import type { AiEngine, AiEngineId, AiEngineReader, AiEngineReading, AiEngineRun, AiEngineSnapshot } from './kit-ai-engine.js'
+import type { AiEngine, AiEngineId, AiEngineReader, AiEngineReading, AiEngineRun, AiEngineSnapshot, AiEngineTextRequest } from './kit-ai-engine.js'
+import { parseHubModelName } from './kit-ai-hub-offer.js'
 import { AI_RUN_TIMED_OUT, aiEngineLogLine, aiFailureDetail, aiLogWriter, aiRunEventLine, aiRunLogLine } from './kit-ai-log.js'
 import type { AiChatLogFacts, AiLogSink, AiRunEvent, AiRunLogOutcome } from './kit-ai-log.js'
 import { field, isTranslateInput, outcomeWord, parseAiFailure, parseAiTranslation, parseAiValue } from './kit-ai-parse.js'
@@ -44,6 +45,7 @@ import type {
   AiChatRequirement,
   AiChatResult,
   AiDone,
+  AiDoneHead,
   AiFailure,
   AiGenerateInput,
   AiReach,
@@ -102,6 +104,16 @@ interface Prepared<TSchema, T> {
 const ERROR = AI_ERROR
 const UNKNOWN: AiChoice = { availability: { state: 'unknown' }, chosen: null }
 const noop = (): void => undefined
+
+type Names = Pick<AiEngineTextRequest, 'accepted'>
+const namesOf = ({ named }: AiChosenEngine): Names => (named === null ? {} : { accepted: named })
+
+type AnsweredBy = Pick<AiDoneHead, 'answeredBy'>
+/** The model of the hub that answered, whatever the verb. */
+function answeredByOf(outcome: unknown): AnsweredBy {
+  const model = parseHubModelName(field(outcome, 'model'))
+  return model === null ? {} : { answeredBy: model }
+}
 
 export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<TSchema> {
   const { slots, reader } = deps
@@ -327,7 +339,7 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
         const checked = plan.check(field(outcome, 'value'), chosen)
         if (!checked.ok) return fail(checked.failure)
         const reach = checked.reach ?? chosen.reach
-        settle({ status: 'done', reach, ...checked.value }, checked.outputChars, null, reach)
+        settle({ status: 'done', reach, ...answeredByOf(outcome), ...checked.value }, checked.outputChars, null, reach)
       } catch {
         fail(ERROR)
       }
@@ -368,6 +380,7 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
               languages: input.languages,
               maxOutputChars: text.max(chosen.limits),
               reach: chosen.reach,
+              ...namesOf(chosen),
             }) ?? null,
           check: (value, chosen) => checkText(value, text.max(chosen.limits)),
         }
@@ -386,6 +399,7 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
               languages: input.languages,
               maxOutputChars: text.max(chosen.limits),
               reach: chosen.reach,
+              ...namesOf(chosen),
               schema: input.schema,
             }) ?? null,
           check: (value) => {
@@ -419,6 +433,7 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
               languages: input.languages,
               maxOutputChars: text.max(chosen.limits),
               reach: chosen.reach,
+              ...namesOf(chosen),
               onText: (textSoFar) => {
                 if (isOpen() && typeof textSoFar === 'string') deliver(cut(textSoFar, text.max(chosen.limits)))
               },
@@ -442,7 +457,7 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
           batch: input.texts.length,
           tooLong: (limits) => input.texts.length > limits.maxBatch || chars > limits.maxInputChars,
           launch: (engine, chosen) =>
-            engine.translator?.translate({ texts: input.texts, from: input.from, to: input.to, context: input.context ?? null, reach: chosen.reach }) ?? null,
+            engine.translator?.translate({ texts: input.texts, from: input.from, to: input.to, context: input.context ?? null, reach: chosen.reach, ...namesOf(chosen) }) ?? null,
           // One translation per text, or none at all.
           check: (value) => {
             const parsed = parseAiTranslation(value, input.texts.length)

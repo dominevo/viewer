@@ -25,6 +25,7 @@ import type {
   AiChatLine,
   AiChatTurn,
   AiFailure,
+  AiHomeLeftOut,
   AiImageAbility,
   AiJsonObject,
   AiLimits,
@@ -152,6 +153,8 @@ export interface AiEngineTextRequest {
   readonly maxOutputChars: number
   /** The reach the person agreed to. An engine whose reach has grown since refuses with `consent-needed`. */
   readonly reach: AiReach
+  /** For the hub: the online ones the person agreed to by name. Absent: none is named, or the hub does not read names. */
+  readonly accepted?: readonly AiDestinationMark[]
 }
 export interface AiEngineStructuredRequest<TSchema> extends AiEngineTextRequest {
   readonly schema: TSchema
@@ -165,6 +168,8 @@ export interface AiEngineTranslateRequest {
   readonly to: string
   readonly context: string | null
   readonly reach: AiReach
+  /** As in `AiEngineTextRequest`. */
+  readonly accepted?: readonly AiDestinationMark[]
 }
 export interface AiEngineChatTurn {
   readonly role: AiChatTurn['role']
@@ -191,6 +196,8 @@ export interface AiEngineChatRequest {
   readonly agreed: AiChatAgreed | null
   /** The hub's model the person picked; `null`: nobody. Whether it serves a request with photos is known only to the engine. */
   readonly model: string | null
+  /** The app's own name for the conversation, for the hub. `null`: it gave none. */
+  readonly conversation: string | null
   /** For the hub, untouched. */
   readonly ext: AiJsonObject | null
   /** `null`: the app does not want the lines nobody here knows. */
@@ -211,13 +218,15 @@ export interface AiEngineChatResult extends AiTextResult {
   readonly reach?: AiReach
   /** The app's `ext` was in the request. Absent: it was not. */
   readonly extSent?: boolean
-  /** The hub's model that answered, when the hub names it. */
-  readonly model?: AiHubModelName
+  /** The data of the house was left out. Absent: it was not, or the model did not want it. */
+  readonly homeLeftOut?: AiHomeLeftOut
 }
 
 export interface AiEngineDone<T> {
   readonly status: 'done'
   readonly value: T
+  /** The hub's model that answered, when the hub names it. */
+  readonly model?: AiHubModelName
 }
 export type AiEngineOutcome<T> = AiEngineDone<T> | AiFailure
 

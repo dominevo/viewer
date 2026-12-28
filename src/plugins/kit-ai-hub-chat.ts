@@ -157,7 +157,12 @@ export function runHubChat(deps: HubChatDeps, requestId: string, request: AiEngi
       case 'done':
         // A text that went further than the person accepted is not handed over as if nothing had happened.
         // Neither is an answer of another model than the picked one.
-        return end(hubReachCovered(agreed.reach, said.reach) && (offer.model === null || said.model === null || said.model.id === offer.model) ? { status: 'done', value: { text: soFar, truncated: said.truncated, reach: said.reach, ...(ext === null ? {} : { extSent: true }), ...(said.model === null ? {} : { model: said.model }) } } : ERROR)
+        if (!hubReachCovered(agreed.reach, said.reach) || (offer.model !== null && said.model !== null && said.model.id !== offer.model)) return end(ERROR)
+        return end({
+          status: 'done',
+          value: { text: soFar, truncated: said.truncated, reach: said.reach, ...(ext === null ? {} : { extSent: true }), ...(said.homeLeftOut === null ? {} : { homeLeftOut: said.homeLeftOut }) },
+          ...(said.model === null ? {} : { model: said.model }),
+        })
       case 'failed':
         return end(said.failure)
     }
@@ -187,7 +192,7 @@ export function runHubChat(deps: HubChatDeps, requestId: string, request: AiEngi
     if (!isOpen()) return
     const { instructions, turns, languages } = request
     const maxOutputChars = Number.isFinite(request.maxOutputChars) ? Math.floor(Math.min(request.maxOutputChars, offer.limits.maxOutputChars)) : 0
-    const body = hubChatBody({ requestId, instructions, turns, languages, maxOutputChars, agreed, textMarks: request.agreed?.textMarks ?? [], photos, model: offer.model, ext })
+    const body = hubChatBody({ requestId, instructions, turns, languages, maxOutputChars, agreed, textMarks: request.agreed?.textMarks ?? [], photos, model: offer.model, conversation: request.conversation, ext })
     // From here every rejection is the transport's: the hub's own answers are all values.
     try {
       const reply = await promised(() => deps.send(body, closing.signal))

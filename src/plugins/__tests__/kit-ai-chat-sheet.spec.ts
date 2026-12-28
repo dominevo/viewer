@@ -77,7 +77,7 @@ describe('what the sheet shows', () => {
 
   it('does not say the phone cannot when the person picked the model', async () => {
     const s = await shellScene(groupOffer(A))
-    expect((await s.tap(ask({ choice: { chat: 'hub:m-2' } }))).shown).toMatchObject({ fellBack: false, destinations: [{ provider: 'Online' }] })
+    expect((await s.tap(ask({ choice: { chat: 'm-2' } }))).shown).toMatchObject({ fellBack: false, destinations: [{ provider: 'Online' }] })
   })
 
   it('how many photos are asked about: only those without a yes', async () => {
@@ -99,6 +99,14 @@ describe('what the sheet shows', () => {
 })
 
 describe('whose conversation it is', () => {
+  it('reaches the hub as the app named it, without the app', async () => {
+    const s = await shellScene(groupOffer(HOME_CANDIDATE), [{ kind: 'home', images: false }])
+    const longest = '"'.repeat(200)
+    for (const name of ['c-1', longest]) void s.app.chat(ask({ conversation: name }))
+    await flush()
+    expect(s.rig.hub.chat.map((chat) => chat.request())).toMatchObject([{ conversation: 'c-1' }, { conversation: longest }])
+  })
+
   it('is the app’s that named it: the same name in another app is another conversation, for the photo and for the messages', async () => {
     const s = await shellScene(withImages(PHOTO_PLACE), [yesTo('a')])
     const photo = ask({ conversation: 'c-1', turns: [said('What', ['p-1'])] })

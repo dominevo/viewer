@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.250',
+    date: '2026-12-28',
+    notes: {
+      en: [
+        'Chat: you can choose which model answers you. It needs an updated hub.',
+        'Chat asks you before a photo or the data of your home goes online.',
+        'Chat tells you which model answered.',
+      ],
+      it: [
+        'Chat: puoi scegliere quale modello ti risponde. Serve un hub aggiornato.',
+        'Chat ti chiede il permesso prima di mandare online una foto o i dati di casa.',
+        'Chat ti dice quale modello ha risposto.',
+      ],
+    },
+  },
+  {
     version: '0.1.249',
     date: '2026-12-28',
     notes: {

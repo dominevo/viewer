@@ -28,10 +28,11 @@ import type {
   AiEngineTranslateRequest,
   AiEngineUnavailable,
   AiHubEngineStatus,
+  AiHubModelName,
   AiHubReach,
   AiHubReady,
 } from './kit-ai-engine.js'
-import { isAiHubReach, parseHubChat } from './kit-ai-hub-offer.js'
+import { isAiHubReach, parseHubChat, parseHubModelName } from './kit-ai-hub-offer.js'
 import { field, parseAiFailure, parseAiLimits, parseAiText } from './kit-ai-parse.js'
 import type { AiFailure, AiLimits, AiTextResult, AiTranslateResult, AiValueResult } from './kit-ai-types.js'
 
@@ -124,7 +125,8 @@ export function hubFailureOfError(error: unknown, connected: boolean): AiFailure
 export function hubFailure(answer: unknown, limits: AiLimits): AiFailure {
   const failure = parseAiFailure(answer, limits)
   if (failure.status === 'unavailable') return isHubRunReason(failure.reason) ? failure : ERROR
-  if (failure.status === 'consent-needed') return isAiHubReach(failure.reach) ? failure : ERROR
+  // What it is about is a word of a chat, whose own lines are read elsewhere (`parseHubChatFailure`).
+  if (failure.status === 'consent-needed') return isAiHubReach(failure.reach) ? { status: failure.status, reach: failure.reach } : ERROR
   return failure
 }
 
@@ -138,12 +140,20 @@ function doneOrFailure(answer: unknown, accepted: AiHubReach, limits: AiLimits):
   return isAiHubReach(reach) && hubReachCovered(accepted, reach) ? null : ERROR
 }
 
+interface AnsweredBy {
+  readonly model?: AiHubModelName
+}
+function answeredBy(answer: unknown): AnsweredBy {
+  const model = parseHubModelName(field(answer, 'model'))
+  return model === null ? {} : { model }
+}
+
 export function hubTextOutcome(answer: unknown, accepted: AiHubReach, limits: AiLimits): AiEngineOutcome<AiTextResult> {
   const failure = doneOrFailure(answer, accepted, limits)
   if (failure !== null) return failure
   const result = field(answer, 'result')
   const text = field(result, 'kind') === 'text' ? parseAiText(result) : null
-  return text === null ? ERROR : { status: 'done', value: text }
+  return text === null ? ERROR : { status: 'done', value: text, ...answeredBy(answer) }
 }
 
 export function hubValueOutcome(answer: unknown, accepted: AiHubReach, limits: AiLimits): AiEngineOutcome<AiValueResult> {
@@ -152,7 +162,7 @@ export function hubValueOutcome(answer: unknown, accepted: AiHubReach, limits: A
   const result = field(answer, 'result')
   const value = field(result, 'value')
   if (field(result, 'kind') !== 'value' || typeof value !== 'object' || value === null) return ERROR
-  return { status: 'done', value: { value } }
+  return { status: 'done', value: { value }, ...answeredBy(answer) }
 }
 
 /** All or nothing: one text per text asked, or `error`. */
@@ -162,7 +172,7 @@ export function hubTranslateOutcome(answer: unknown, accepted: AiHubReach, limit
   const texts = field(answer, 'texts')
   if (!Array.isArray(texts) || texts.length !== count || field(answer, 'engine') !== 'model') return ERROR
   const strings = texts.filter((text): text is string => typeof text === 'string')
-  return strings.length === count ? { status: 'done', value: { texts: strings, engine: 'model' } } : ERROR
+  return strings.length === count ? { status: 'done', value: { texts: strings, engine: 'model' }, ...answeredBy(answer) } : ERROR
 }
 
 /**

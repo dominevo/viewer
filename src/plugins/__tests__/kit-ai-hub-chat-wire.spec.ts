@@ -84,6 +84,7 @@ const ASK: HubChatAsk = {
     { turn: 2, bytes: new Uint8Array([0x2d, 0x2d]) },
   ],
   model: null,
+  conversation: null,
   ext: null,
 }
 
@@ -206,7 +207,7 @@ describe('one line', () => {
 
   it('is text, or the end with where the text went', () => {
     expect(line({ type: 'text', delta: 'Gu' })).toEqual({ kind: 'text', delta: 'Gu' })
-    expect(line({ type: 'done', truncated: true, reach: 'hub-cloud', usage: { input: 3 } })).toEqual({ kind: 'done', truncated: true, reach: 'hub-cloud', model: null })
+    expect(line({ type: 'done', truncated: true, reach: 'hub-cloud', usage: { input: 3 } })).toEqual({ kind: 'done', truncated: true, reach: 'hub-cloud', model: null, homeLeftOut: null })
   })
 
   it('says the model is at work for a phase', () => {

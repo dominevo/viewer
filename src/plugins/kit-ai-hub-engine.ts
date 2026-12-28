@@ -336,6 +336,8 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
   /** Only for the person who was asked, on their hub: a link that moved to somebody else is told nothing. */
   const answerHome = async (destinations: readonly AiDestinationMark[], answer: AiHomeAnswer): Promise<boolean> => {
     const state = link()
+    // With nobody named a yes or a no is about nobody; the hub refuses it.
+    if (destinations.length === 0) return false
     if (stopLink === null || !wanted || !reachable(state) || homeAsked === null || state.person !== homeAsked) return false
     try {
       await deps.calls.answerHome(state.client, destinations, answer)
@@ -428,6 +430,7 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
         ...(request.instructions === null ? {} : { instructions: request.instructions }),
         ...(maxOutputChars >= 1 ? { maxOutputChars } : {}),
         ...(schema === null ? {} : { schema }),
+        ...(request.accepted === undefined ? {} : { accepted: request.accepted }),
       })
   }
 
@@ -450,13 +453,10 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
       translate: (request) => {
         // An empty text needs no translation: it is not sent, and comes back empty at its place.
         const sent = request.texts.filter((item) => item !== '')
-        const inPlace = (translated: readonly string[]): AiEngineOutcome<AiTranslateResult> => ({
-          status: 'done',
-          value: { texts: hubTranslationsInPlace(request.texts, translated), engine: 'model' },
-        })
+        const inPlace = (translated: readonly string[]): AiTranslateResult => ({ texts: hubTranslationsInPlace(request.texts, translated), engine: 'model' })
         return run<AiTranslateResult>(
           request.reach,
-          (own) => hubTranslateRefusal(request, own) ?? (sent.length === 0 ? inPlace([]) : null),
+          (own) => hubTranslateRefusal(request, own) ?? (sent.length === 0 ? { status: 'done', value: inPlace([]) } : null),
           (client, requestId, acceptedReach) =>
             deps.calls.translate(client, {
               requestId,
@@ -465,10 +465,11 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
               from: request.from,
               to: request.to,
               ...(request.context === null ? {} : { context: request.context }),
+              ...(request.accepted === undefined ? {} : { accepted: request.accepted }),
             }),
           (answer, accepted, own) => {
             const outcome = hubTranslateOutcome(answer, accepted, own, sent.length)
-            return outcome.status === 'done' ? inPlace(outcome.value.texts) : outcome
+            return outcome.status === 'done' ? { ...outcome, value: inPlace(outcome.value.texts) } : outcome
           },
         )
       },

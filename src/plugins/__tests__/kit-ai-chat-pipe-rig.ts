@@ -77,6 +77,8 @@ export const wantOf = ({ turns, languages: tags, choice, conversation, reach }: 
 export interface SceneOptions {
   readonly granted?: readonly AiConsentItem[]
   readonly offer?: unknown
+  /** The whole availability of the hub, in place of the one made from `offer`. */
+  readonly hub?: unknown
   readonly settings?: Partial<Omit<AiShellSettings, 'consent'>>
   readonly device?: boolean
   readonly photos?: AiChatPhotoSource | null
@@ -87,9 +89,9 @@ export interface SceneOptions {
 }
 
 /** The real hub engine, runner and consent, with a device that chats unless told. */
-export async function scene({ granted = [HOME, yesTo('model-x')], offer = OFFER, settings = {}, device = true, photos = PHOTOS, answers = 'declined', home = 'not-asked' }: SceneOptions = {}) {
+export async function scene({ granted = [HOME, yesTo('model-x')], offer = OFFER, hub, settings = {}, device = true, photos = PHOTOS, answers = 'declined', home = 'not-asked' }: SceneOptions = {}) {
   const rig = hubRig(photos === null ? {} : { photos })
-  await rig.ready(hubAvailable('hub-local', offer))
+  await rig.ready(hub ?? hubAvailable('hub-local', offer))
   const phone = fakeDeviceEngine('device-model', deviceReady({ languages: languages('en') }), { translator: false, chat: true })
   const store = fakeConsentStore()
   store.put('person-a', { version: 2, granted })

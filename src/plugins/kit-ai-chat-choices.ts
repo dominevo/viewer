@@ -11,7 +11,7 @@
  *   without the photos and the conversation of the moment, which may rule everybody out while the setting is what helps.
  * - `label` is `null` for this device: the shell names it in the person's language.
  */
-import { AI_DEVICE_CHOICE, aiHubModelChoice } from './kit-ai-chat-pick.js'
+import { AI_DEVICE_CHOICE } from './kit-ai-chat-pick.js'
 import type { AiDeviceEngineSnapshot, AiEngineSnapshot, AiHubEngineSnapshot } from './kit-ai-engine.js'
 import type { AiAbilityChoices, AiAvailability, AiChatChoice, AiChatRequirement } from './kit-ai-types.js'
 
@@ -46,23 +46,20 @@ function deviceChoice(engine: AiDeviceEngineSnapshot, availability: AiAvailabili
 function hubChoices({ status }: AiHubEngineSnapshot, judge: (id: string) => AiAvailability): readonly AiChatChoiceFacts[] {
   const chat = status.state === 'ready' ? status.chat : null
   if (chat === null) return []
-  return chat.models.map((model) => {
-    const id = aiHubModelChoice(model.id)
-    return {
-      id,
-      label: model.label,
-      reach: model.text.reach,
-      provider: model.text.provider,
-      images: model.images?.ability ?? null,
-      abilities: model.abilities,
-      features: model.features,
-      contextTokens: model.limits.contextTokens,
-      takesExt: chat.takesExt,
-      owner: model.text.owner,
-      usesYourData: model.text.usesYourData,
-      availability: judge(id),
-    }
-  })
+  return chat.models.map((model) => ({
+    id: model.id,
+    label: model.label,
+    reach: model.text.reach,
+    provider: model.text.provider,
+    images: model.images?.ability ?? null,
+    abilities: model.abilities,
+    features: model.features,
+    contextTokens: model.limits.contextTokens,
+    takesExt: chat.takesExt,
+    owner: model.text.owner,
+    usesYourData: model.text.usesYourData,
+    availability: judge(model.id),
+  }))
 }
 
 const usable = ({ state }: AiAvailability): boolean => state === 'available' || state === 'consent-needed'

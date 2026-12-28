@@ -70,8 +70,8 @@ describe('the list of who may answer', () => {
     const s = await scene({ granted: [HOME] })
     expect(choicesOf(s, WANT)).toMatchObject([
       { id: 'device', label: null, reach: 'device', provider: null, images: null, takesExt: false, availability: { state: 'available', reach: 'device' } },
-      { id: 'hub:m-1', label: 'Small model', reach: 'hub-local', provider: 'Local', images: null, features: ['home-questions', 'memories'], contextTokens: 8192, takesExt: true, availability: { state: 'available', limits: { maxInputChars: 1000 } } },
-      { id: 'hub:m-2', label: 'Large model', reach: 'hub-cloud', provider: 'Online', images: { maxPerRun: 2, maxBytes: 2048 }, contextTokens: null, availability: { state: 'consent-needed', reach: 'hub-cloud' } },
+      { id: 'm-1', label: 'Small model', reach: 'hub-local', provider: 'Local', images: null, features: ['home-questions', 'memories'], contextTokens: 8192, takesExt: true, availability: { state: 'available', limits: { maxInputChars: 1000 } } },
+      { id: 'm-2', label: 'Large model', reach: 'hub-cloud', provider: 'Online', images: { maxPerRun: 2, maxBytes: 2048 }, contextTokens: null, availability: { state: 'consent-needed', reach: 'hub-cloud' } },
     ])
   })
 
@@ -128,7 +128,7 @@ describe('the list of who may answer', () => {
 describe('what the person set on the Assistant page', () => {
   it('stays the upper bound: an app that names somebody else is told so, and nothing is sent', async () => {
     const s = await scene({ settings: { engineChoice: 'device' } })
-    expect(await s.runner.chat(ask({ choice: { chat: 'hub:m-1' } })).result).toEqual({ status: 'unavailable', reason: 'excluded-by-choice' })
+    expect(await s.runner.chat(ask({ choice: { chat: 'm-1' } })).result).toEqual({ status: 'unavailable', reason: 'excluded-by-choice' })
     s.set({ engineChoice: 'hub' })
     expect(await s.runner.chat(ask({ choice: { chat: 'device' } })).result).toEqual({ status: 'unavailable', reason: 'excluded-by-choice' })
     s.set({ engineChoice: 'automatic', enabled: false })
@@ -138,14 +138,14 @@ describe('what the person set on the Assistant page', () => {
 
   it('and so does the app’s own "device only"', async () => {
     const s = await scene()
-    expect(s.runner.availability({ ...WANT, reach: 'device-only', choice: { chat: 'hub:m-1' } })).toEqual({ state: 'unavailable', reason: 'excluded-by-choice' })
+    expect(s.runner.availability({ ...WANT, reach: 'device-only', choice: { chat: 'm-1' } })).toEqual({ state: 'unavailable', reason: 'excluded-by-choice' })
   })
 })
 
 describe('a chat with a model picked', () => {
   it('goes to that model, past a device that could answer, and names it to the hub', async () => {
     const s = await scene()
-    const run = s.runner.chat(ask({ choice: { chat: 'hub:m-2' } }))
+    const run = s.runner.chat(ask({ choice: { chat: 'm-2' } }))
     const sent = await sentBy(s)
     expect(sent.request()).toMatchObject({ model: 'm-2', acceptedReach: 'hub-cloud', accepted: [mark('model-x')], acceptedImages: [], maxOutputChars: 700 })
     sent.begin()
@@ -164,7 +164,7 @@ describe('a chat with a model picked', () => {
     expect(keys).toEqual([today, today])
   })
 
-  it.each(['hub:gone', 'hub:', 'hub', 'elsewhere', ''])('that is not there (%s) fails with that reason, and nobody else answers', async (choice) => {
+  it.each(['gone', 'hub:', 'hub', 'elsewhere', ''])('that is not there (%s) fails with that reason, and nobody else answers', async (choice) => {
     const s = await scene()
     expect(s.runner.availability({ ...WANT, choice: { chat: choice } })).toEqual({ state: 'unavailable', reason: 'model-not-available' })
     expect(await s.runner.chat(ask({ choice: { chat: choice } })).result).toEqual({ status: 'unavailable', reason: 'model-not-available' })
@@ -174,7 +174,7 @@ describe('a chat with a model picked', () => {
   it('is automatic when the pick is `auto` or empty, and a pick for an ability nobody serves is refused by name', async () => {
     const s = await scene()
     for (const choice of [{}, { chat: 'auto' }, { chat: undefined }, { talk: 'auto' }]) expect(s.runner.choice({ ...WANT, ...pretend<object>({ choice }) }).chosen?.id).toBe('device-model')
-    expect(await s.runner.chat(ask(pretend({ choice: { chat: 'device', talk: 'hub:m-1' } }))).result).toEqual({ status: 'unavailable', reason: 'model-not-available' })
+    expect(await s.runner.chat(ask(pretend({ choice: { chat: 'device', talk: 'm-1' } }))).result).toEqual({ status: 'unavailable', reason: 'model-not-available' })
     expect(s.phone.runs.total()).toBe(0)
   })
 
@@ -184,12 +184,12 @@ describe('a chat with a model picked', () => {
     const sent = await sentBy(s)
     sent.begin()
     sent.write({ type: 'done', truncated: false, reach: 'hub-local', model: { id: 'm-1', label: 'Small model' } })
-    expect(await run.result).toMatchObject({ status: 'done', answeredBy: { id: 'hub:m-1', label: 'Small model' } })
+    expect(await run.result).toMatchObject({ status: 'done', answeredBy: { id: 'm-1', label: 'Small model' } })
   })
 
   it('does not hand over the answer of another model as if it were the picked one', async () => {
     const s = await scene()
-    const run = s.runner.chat(ask({ choice: { chat: 'hub:m-2' } }))
+    const run = s.runner.chat(ask({ choice: { chat: 'm-2' } }))
     const sent = await sentBy(s)
     sent.begin()
     sent.write({ type: 'text', delta: 'Yes' })
@@ -200,12 +200,12 @@ describe('a chat with a model picked', () => {
   it('of a hub that is not reached says that, not that the model is gone', async () => {
     const s = await scene()
     s.rig.link.set({ client: null, connected: false, person: 'person-a' })
-    expect(s.runner.availability({ ...WANT, choice: { chat: 'hub:m-1' } })).toEqual({ state: 'unavailable', reason: 'hub-unreachable' })
+    expect(s.runner.availability({ ...WANT, choice: { chat: 'm-1' } })).toEqual({ state: 'unavailable', reason: 'hub-unreachable' })
   })
 
   it('that the hub says is gone ends with that reason, is not asked elsewhere, and the hub is read again', async () => {
     const s = await scene()
-    const run = s.runner.chat(ask({ choice: { chat: 'hub:m-1' } }))
+    const run = s.runner.chat(ask({ choice: { chat: 'm-1' } }))
     const sent = await sentBy(s)
     sent.begin()
     sent.write({ type: 'error', failure: 'unavailable', reason: 'model-not-available' })
@@ -218,7 +218,7 @@ describe('a chat with a model picked', () => {
 
   it('an agreement to one online place is none to another', async () => {
     const s = await scene({ granted: [HOME, yesTo('model-z')] })
-    expect(await s.runner.chat(ask({ choice: { chat: 'hub:m-2' } })).result).toEqual({ status: 'consent-needed', reach: 'hub-cloud', for: 'text' })
+    expect(await s.runner.chat(ask({ choice: { chat: 'm-2' } })).result).toEqual({ status: 'consent-needed', reach: 'hub-cloud', for: 'text' })
     expect(s.rig.hub.runs()).toBe(0)
   })
 

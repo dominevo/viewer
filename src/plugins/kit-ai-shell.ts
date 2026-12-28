@@ -42,6 +42,7 @@ import { aiPlacesInUse, type AiShellSettings } from './kit-ai-choice.js'
 import type { AiAsked, AiChatConsentPort } from './kit-ai-chat.js'
 import { createAiConsentRegistry, requestAiConsent, type AiConsentAsk, type AiConsentStore } from './kit-ai-consent.js'
 import type { AiConsentItem } from './kit-ai-consent-items.js'
+import { conversationKey } from './kit-ai-conversation.js'
 import { createAiEngineReader, type AiEngineSnapshot, type AiHomeAnswer } from './kit-ai-engine.js'
 import type { AiShellEngines } from './kit-ai-engines.js'
 import { aiLogWriter, quietly, type AiLogData, type AiLogSink } from './kit-ai-log.js'
@@ -156,15 +157,11 @@ const UNKNOWN: AiAvailability = { state: 'unknown' }
 const UNREAD: StoredChoice = { state: 'pending', value: null }
 const ended = <T>(status: 'cancelled' | 'error'): AiRun<T> => ({ result: Promise.resolve<AiDone<T> | AiFailure>({ status }), cancel: noop })
 
-/** The longest name an app may give a conversation. */
-const CONVERSATION_CHARS = 200
-
-/** The conversation under the app that named it. A name that is not one is empty: the runner refuses it. */
+/** The same request, with its conversation under the app that named it. */
 function own<T extends AiChatInput | AiChatRequirement>(appId: string | null, asked: T): T {
   const name = field(asked, 'conversation')
   if (name === undefined) return asked
-  const usable = typeof name === 'string' && name !== '' && name.length <= CONVERSATION_CHARS
-  return { ...asked, conversation: usable ? JSON.stringify([appId, name]) : '' }
+  return { ...asked, conversation: conversationKey(appId, name) }
 }
 const ownRequirement = (appId: string | null, requirement: AiRequirement): AiRequirement => (field(requirement, 'task') === 'chat' && requirement.task === 'chat' ? own(appId, requirement) : requirement)
 

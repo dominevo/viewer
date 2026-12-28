@@ -29,7 +29,7 @@ describe('a photo that goes online', () => {
     ['another photo', chat({ turns: [said('And this', ['p-2'])] })],
     ['a second photo beside it', chat({ turns: [said('Both', ['p-1', 'p-2'])] })],
     ['another conversation', chat({ ...oneYes, conversation: 'c-2' })],
-    ['another provider', chat({ ...oneYes, choice: { chat: 'hub:m-2' } })],
+    ['another provider', chat({ ...oneYes, choice: { chat: 'm-2' } })],
     ['no conversation at all', ask({ turns: oneYes.turns })],
   ])('asks again for %s, and nothing is sent before', async (_name, input) => {
     const s = await scene({ granted: [HOME, yesTo('model-x'), yesTo('model-p'), yesToPhoto('p-1', 'model-p')] })
@@ -104,7 +104,7 @@ describe('a photo that goes online', () => {
 
 describe('a conversation that leaves this phone', () => {
   const LATER = [said('My secret'), replied('Noted'), said('And now')]
-  const HUB = { chat: 'hub:m-1' }
+  const HUB = { chat: 'm-1' }
 
   it('asks in that conversation although the place was agreed to, says that the earlier messages go, and only once', async () => {
     const s = await scene({ answers: 'granted' })
@@ -125,7 +125,7 @@ describe('a conversation that leaves this phone', () => {
 
   it('asks also for an online model agreed to, and when Automatic falls back to the hub', async () => {
     const s = await scene()
-    expect(await s.runner.chat(chat({ turns: LATER, choice: { chat: 'hub:m-2' } })).result).toMatchObject({ status: 'consent-needed', reach: 'hub-cloud' })
+    expect(await s.runner.chat(chat({ turns: LATER, choice: { chat: 'm-2' } })).result).toMatchObject({ status: 'consent-needed', reach: 'hub-cloud' })
     s.phone.set({ state: 'unavailable', reason: 'system-setting-off' })
     expect(await s.runner.chat(chat({ turns: LATER })).result).toMatchObject({ status: 'consent-needed', reach: 'hub-local' })
     expect(s.rig.hub.runs()).toBe(0)

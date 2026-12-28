@@ -99,7 +99,7 @@ describe('one yes for the group', () => {
 
   it('a model that was picked sends a list of one, and its yes is no yes to the group', async () => {
     const s = await scene({ granted: [yesTo('model-x')], offer: groupOffer(A), device: false })
-    void s.runner.chat(ask({ choice: { chat: 'hub:m-2' } }))
+    void s.runner.chat(ask({ choice: { chat: 'm-2' } }))
     expect((await sentBy(s)).request()).toMatchObject({ model: 'm-2', accepted: [mark('model-x')] })
     expect(s.runner.availability(WANT)).toEqual(NEEDS)
   })
@@ -208,8 +208,8 @@ describe('what an app reads of each choice', () => {
     const s = await scene({ offer: marked })
     expect(choicesOf(s, WANT)).toMatchObject([
       { id: 'device', owner: null, usesYourData: false },
-      { id: 'hub:m-1', owner: 'house', usesYourData: false },
-      { id: 'hub:m-2', owner: 'mine', usesYourData: true, abilities: ['chat', 'pictures'] },
+      { id: 'm-1', owner: 'house', usesYourData: false },
+      { id: 'm-2', owner: 'mine', usesYourData: true, abilities: ['chat', 'pictures'] },
     ])
   })
 })

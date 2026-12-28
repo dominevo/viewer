@@ -159,7 +159,11 @@ export interface AiAbilityChoices {
 
 /** One who may answer a conversation. */
 export interface AiChatChoice {
-  /** Opaque: keep it with the conversation and hand it back in `choice`. */
+  /**
+   * Opaque: keep it with the conversation and hand it back in `choice`. `device`, or the hub's own id of the model: the
+   * one the hub's `getChoices` answers. An id that is not listed any more may be handed back too: it is then said to be
+   * gone (`model-not-available`), and nobody answers in its place.
+   */
   readonly id: string
   /** What the person reads, in their language or in the hub's words. */
   readonly label: string
@@ -245,6 +249,7 @@ export interface AiChatInput {
    * The app's own name for this conversation, 1 to 200 characters, the same for as long as it lasts. The shell keeps by
    * it what the person agreed to HERE: each photo that goes online, and that the earlier messages leave this device.
    * An app without it cannot send a photo online, and must not take a conversation from this device to the hub.
+   * The hub is told the name too, with a chat it answers: make it one that says nothing about the person.
    */
   readonly conversation?: string
   /** For the hub, untouched: a plain JSON object of at most 64 KiB. The result says whether it was sent. */
@@ -273,7 +278,11 @@ export interface AiLimitReached {
   readonly reason?: 'quotas-resting'
   /** With `reason`: when the first one is there again, as a time in milliseconds. `null`: not known. */
   readonly retryAt?: number | null
+  /** Which limit of the person it is, when the hub says it. */
+  readonly limit?: AiPersonLimit
 }
+/** A limit of one person on the hub. */
+export type AiPersonLimit = 'runs-per-minute' | 'tokens-per-day'
 export interface AiRunConsentNeeded {
   readonly status: 'consent-needed'
   readonly reach: AiReach
@@ -310,9 +319,15 @@ export interface AiChatResult extends AiTextResult {
   readonly droppedTurns: number
   /** There only when the chat had an `ext`. `not-taken`: this device answered, or a hub that does not read one. */
   readonly ext?: 'sent' | 'not-taken'
-  /** The model of the hub that answered, when the hub names it. `id` is the one of its `AiChatChoice`. */
-  readonly answeredBy?: AiAnsweredBy
+  /**
+   * The model wanted to read the data of the house and answered without a part of it. Absent: nothing was left out. It is
+   * a fact for the person to know, not a failure.
+   */
+  readonly homeLeftOut?: AiHomeLeftOut
 }
+/** `declined`: the person said no. `nobody-asked`: there was nobody to ask. `other`: a later hub, for a reason of its own. */
+export type AiHomeLeftOut = 'declined' | 'nobody-asked' | 'other'
+/** The id is the one of its `AiChatChoice`. */
 export interface AiAnsweredBy {
   readonly id: string
   readonly label: string
@@ -321,6 +336,8 @@ export interface AiAnsweredBy {
 export interface AiDoneHead {
   readonly status: 'done'
   readonly reach: AiReach
+  /** The model of the hub that answered, when the hub names it: for every verb. */
+  readonly answeredBy?: AiAnsweredBy
 }
 export type AiDone<T> = AiDoneHead & T
 

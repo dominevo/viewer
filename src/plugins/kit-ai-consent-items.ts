@@ -238,6 +238,18 @@ export function textAccepted(granted: readonly AiConsentItem[], destinations: re
   return { reach: marks.length === 0 ? 'hub-local' : 'hub-cloud', marks }
 }
 
+/**
+ * The online ones a text that is no chat may name to the hub, which then goes to them alone, or `null`: nobody is named and
+ * the hub takes one place by its own rule. Only when the one that would answer now is among them or is at home: naming
+ * the others alone would pass over it in silence.
+ */
+export function namesForText(granted: readonly AiConsentItem[], destinations: readonly AiHubCandidate[]): readonly AiDestinationMark[] | null {
+  const first = firstToAnswer(destinations)
+  if (first === null || (isOnline(first) && !onlineHeld(granted, first))) return null
+  const marks = textMarks(granted, destinations)
+  return marks.length === 0 ? null : marks
+}
+
 /** What a request with photos may say. `null`: the yes does not cover EVERY photo. */
 export function photosAccepted(granted: readonly AiConsentItem[], destination: AiHubCandidate, photos: readonly string[], conversation: string | null): AiChatAccepted | null {
   if (photos.length === 0 || photosMissing(granted, destination, photos, conversation).length > 0) return null

@@ -121,6 +121,7 @@ describe('a chat on the Apple model', () => {
     reach: 'device',
     agreed: null,
     model: null,
+    conversation: null,
     ext: null,
     onLine: null,
     onText: () => undefined,

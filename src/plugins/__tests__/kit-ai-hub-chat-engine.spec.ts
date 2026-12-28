@@ -152,6 +152,7 @@ describe('a chat asked for while what the hub offers is not known', () => {
     reach: 'hub-local',
     agreed: { text: HOME_ACCEPTED, images: null, textMarks: [] },
     model: null,
+    conversation: null,
     ext: null,
     onLine: null,
     onText: () => undefined,

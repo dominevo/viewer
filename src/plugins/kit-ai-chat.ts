@@ -33,13 +33,13 @@
  * - `done` says where the text really went: without its photos a chat may go to another place than the one chosen.
  * - The listener hears `thinking` once, when the run starts, then the whole text so far, and nothing after the end.
  */
-import { aiHubModelChoice, aiHubModelOf } from './kit-ai-chat-pick.js'
+import { aiHubModelOf } from './kit-ai-chat-pick.js'
 import { firstToAnswer, photosAccepted, textAccepted, type AiChatAccepted, type AiChatNeed, type AiConsentItem } from './kit-ai-consent-items.js'
 import type { AiChatAgreed, AiChatRuns, AiDestinationMark, AiEngineChatConsent, AiEngineChatOutcome, AiEngineChatRequest, AiEngineChatRun, AiEngineChatTurn, AiEngineHomeConsent, AiEngineRun, AiHomeAnswer, AiHubHomeCandidate } from './kit-ai-engine.js'
-import { parseHubModelName } from './kit-ai-hub-offer.js'
+import { conversationName } from './kit-ai-conversation.js'
 import { parseAiChatExt } from './kit-ai-json.js'
 import { quietly } from './kit-ai-log.js'
-import { field, isAiReach, parseChatTurns, parseOutputAsk } from './kit-ai-parse.js'
+import { field, isAiReach, parseChatTurns, parseHomeLeftOut, parseOutputAsk } from './kit-ai-parse.js'
 import { AI_ERROR, checkText, cut, reject, type AiRunPace, type RunPlan } from './kit-ai-run-text.js'
 import { AI_CHAT_CEILING_MS } from './kit-ai-timers.js'
 import type { AiCapabilities, AiChatInput, AiChatLine, AiChatProgress, AiChatResult, AiConsentAnswer, AiLimits } from './kit-ai-types.js'
@@ -301,7 +301,7 @@ export function chatPlan<TSchema>(input: AiChatInput, consent: AiChatConsentPort
       return chatAttempts({
         runs: engine.chat,
         kept,
-        request: { instructions: instructions ?? null, languages, maxOutputChars: max(chosen.limits), reach: chosen.reach, model, ext },
+        request: { instructions: instructions ?? null, languages, maxOutputChars: max(chosen.limits), reach: chosen.reach, model, conversation: conversation === undefined ? null : conversationName(conversation), ext },
         agreed: chosen.chatAgreed,
         consent,
         conversation: conversation ?? null,
@@ -328,10 +328,10 @@ export function chatPlan<TSchema>(input: AiChatInput, consent: AiChatConsentPort
       if (went !== undefined && !isAiReach(went)) return reject(AI_ERROR)
       // The last progress is the answer, also from an engine that gave it in one piece.
       if (checked.value.text !== delivered) deliver({ phase: 'writing', text: checked.value.text })
-      const by = parseHubModelName(field(value, 'model'))
+      const homeLeftOut = parseHomeLeftOut(field(value, 'homeLeftOut'))
       const more = {
         ...(ext === null ? {} : { ext: field(value, 'extSent') === true ? ('sent' as const) : ('not-taken' as const) }),
-        ...(by === null ? {} : { answeredBy: { id: aiHubModelChoice(by.id), label: by.label } }),
+        ...(homeLeftOut === null ? {} : { homeLeftOut }),
       }
       return { ...checked, value: { ...checked.value, droppedTurns, ...more }, ...(went === undefined ? {} : { reach: went }) }
     },

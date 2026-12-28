@@ -31,8 +31,8 @@
  */
 import { aiPickOf, hubChatFor } from './kit-ai-chat-pick.js'
 import type { AiConsentState } from './kit-ai-consent.js'
-import { consentCovers, firstToAnswer, photosAccepted, textAccepted, textMarks, type AiChatNeed, type AiConsentItem, type AiConsentNeed } from './kit-ai-consent-items.js'
-import type { AiChatAgreed, AiEngineId, AiEngineLanguage, AiEnginePlace, AiEngineSnapshot, AiHubChat, AiHubReady } from './kit-ai-engine.js'
+import { consentCovers, firstToAnswer, namesForText, photosAccepted, textAccepted, textMarks, type AiChatNeed, type AiConsentItem, type AiConsentNeed } from './kit-ai-consent-items.js'
+import type { AiChatAgreed, AiDestinationMark, AiEngineId, AiEngineLanguage, AiEnginePlace, AiEngineSnapshot, AiHubCandidate, AiHubChat, AiHubReady } from './kit-ai-engine.js'
 import { aiLanguagesVerdict } from './kit-ai-language.js'
 import type {
   AiAvailability,
@@ -73,6 +73,8 @@ export interface AiChosenEngine {
   readonly consent: AiConsentNeed
   /** What they did agree to, for a chat on the hub; `null` for every other run. */
   readonly chatAgreed: AiChatAgreed | null
+  /** For a text that is no chat: the online ones the hub is told by name. `null`: none is. */
+  readonly named: readonly AiDestinationMark[] | null
 }
 
 export interface AiChoice {
@@ -83,9 +85,11 @@ export interface AiChoice {
 
 interface Usable {
   readonly kind: 'usable'
-  readonly chosen: Omit<AiChosenEngine, 'chatAgreed'>
+  readonly chosen: Omit<AiChosenEngine, 'chatAgreed' | 'named'>
   /** What the hub offers for this chat; `null` for every other run. */
   readonly offer: AiHubChat | null
+  /** Who a text that is no chat may go to by name. `null`: nobody is named for this run. */
+  readonly nameable: readonly AiHubCandidate[] | null
 }
 interface Preparing {
   readonly kind: 'preparing'
@@ -208,6 +212,7 @@ function hubChatVerdict(id: AiEngineId, status: AiHubReady, conversation: Conver
       consent: need,
     },
     offer,
+    nameable: null,
   }
 }
 
@@ -227,6 +232,8 @@ function verdictOf(engine: AiEngineSnapshot, requirement: AiRequirement, convers
     kind: 'usable',
     chosen: { id: engine.id, reach: status.reach, limits: status.limits, capabilities: status.capabilities, oneRunAtATime: status.oneRunAtATime, consent: status.reach },
     offer: null,
+    // The hub's whole list is known only from a hub that reads names: one from before refuses a field it does not know.
+    nameable: status.reach === 'hub-cloud' ? (status.chat?.text ?? null) : null,
   }
 }
 
@@ -239,7 +246,7 @@ function chatAgreed(offer: AiHubChat, { photos, name }: Conversation, granted: r
 }
 
 function withConsent(verdict: Usable, conversation: Conversation, consent: AiConsentState): AiChoice {
-  const chosen: AiChosenEngine = { ...verdict.chosen, chatAgreed: verdict.offer === null ? null : chatAgreed(verdict.offer, conversation, consent.granted) }
+  const chosen: AiChosenEngine = { ...verdict.chosen, chatAgreed: verdict.offer === null ? null : chatAgreed(verdict.offer, conversation, consent.granted), named: verdict.nameable === null ? null : namesForText(consent.granted, verdict.nameable) }
   // What the person agreed to in this session holds, whether or not the store was read.
   if (consentCovers(consent.granted, chosen.consent)) {
     return { availability: { state: 'available', reach: chosen.reach, limits: chosen.limits, capabilities: chosen.capabilities }, chosen }

@@ -8,6 +8,7 @@
  * cannot read whole is left out. Nothing is guessed for it: a member the sheet cannot describe is never agreed to, and
  * the hub stops before it.
  */
+import { AI_AUTO, AI_DEVICE_CHOICE } from './kit-ai-chat-pick.js'
 import type { AiHubCandidate, AiHubChat, AiHubChatModel, AiHubChatPhotos, AiHubHomeCandidate, AiHubModelName, AiHubReach } from './kit-ai-engine.js'
 import { field, oneOf } from './kit-ai-parse.js'
 import type { AiAbility, AiLimits, AiOwner } from './kit-ai-types.js'
@@ -114,6 +115,8 @@ function parseModel(value: unknown, chat: AiLimits): AiHubChatModel | null {
   // A model has no quota of its own in the offer: when it rests the hub says so to the run.
   const text = parsePlace(value, AWAKE)
   const abilities = parseAbilities(field(value, 'abilities'))
+  // Two words of a pick are taken: a model with such an id could not be told from them.
+  if (name?.id === AI_DEVICE_CHOICE || name?.id === AI_AUTO) return null
   // One that only looks at photos is nobody's to pick: the hub uses it by itself.
   if (name === null || text === null || !abilities.includes('chat')) return null
   const contextTokens = field(value, 'contextTokens')

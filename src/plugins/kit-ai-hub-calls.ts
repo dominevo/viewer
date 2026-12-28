@@ -24,8 +24,12 @@ import type { HubChatReply } from './kit-ai-hub-chat.js'
 import type { HubChatBody } from './kit-ai-hub-chat-wire.js'
 import type { AiHubClient } from './kit-ai-hub-link.js'
 
-export type AiHubGenerateCall = CapInput<'aiAssist', 'generate'>
-export type AiHubTranslateCall = CapInput<'aiAssist', 'translate'>
+/** The online ones the person agreed to by name. In no published type yet; only a hub that reads it is sent it. */
+interface AiHubNames {
+  readonly accepted?: readonly AiDestinationMark[]
+}
+export type AiHubGenerateCall = CapInput<'aiAssist', 'generate'> & AiHubNames
+export type AiHubTranslateCall = CapInput<'aiAssist', 'translate'> & AiHubNames
 
 export interface AiHubCalls {
   /** What the hub offers this person. Its input is empty: no text can travel in it. `null`: no such router. */
