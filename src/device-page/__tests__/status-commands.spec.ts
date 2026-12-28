@@ -15,7 +15,7 @@ import { forgetFeeds } from '../feed-memory.js'
 import { hubCalls, type HubResponses } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
 import { statusSamples } from '../fixtures/kind-models.js'
-import { cycleStatus, feederStatus, fountainStatus, updateStatus } from '../fixtures/status-answers.js'
+import { cycleStatus, feederStatus, fountainStatus, updateStatus, vehicleStatus } from '../fixtures/status-answers.js'
 
 vi.mock('react-native-webview', async () => {
   const { View } = await import('react-native')
@@ -367,6 +367,26 @@ describe('a person', () => {
     expect(await screen.findByTestId('card-webview')).toBeTruthy()
     cleanup()
     open('presence', ['presence'], {})
+    expect(await screen.findByTestId('device-page')).toBeTruthy()
+    expect(screen.queryByTestId('card-webview')).toBeNull()
+  })
+
+  it.each([
+    ['generic', ['switch', 'location']],
+    ['generic', ['switch', 'ir-transmitter']],
+    ['vehicle', ['vehicle', 'location']],
+  ])('a %s with something only the web card draws keeps it (%s)', async (name, caps) => {
+    open(name, caps, {})
+    expect(await screen.findByTestId('card-webview')).toBeTruthy()
+    expect(screen.queryByTestId('device-page')).toBeNull()
+  })
+
+  it('a vehicle and a generic device without it have the page', async () => {
+    open('vehicle', ['vehicle', 'consumables'], { 'vehicle.getStatus': vehicleStatus(Date.now()) })
+    expect(await screen.findByText('Trunk open')).toBeTruthy()
+    expect(screen.queryByTestId('card-webview')).toBeNull()
+    cleanup()
+    open('generic', ['switch', 'battery'], {})
     expect(await screen.findByTestId('device-page')).toBeTruthy()
     expect(screen.queryByTestId('card-webview')).toBeNull()
   })

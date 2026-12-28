@@ -16245,6 +16245,498 @@
     }
    ]
   },
+  "plugNewRole": {
+   "deviceId": 9125,
+   "type": "switch",
+   "role": "irrigation-pump",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "power",
+     "icon": "zap",
+     "text": {
+      "en": "413 W",
+      "it": "413 W"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": {
+       "en": "42.18 kWh",
+       "it": "42.18 kWh"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "power",
+      "label": {
+       "en": "Power",
+       "it": "Potenza"
+      },
+      "value": {
+       "en": "413 W",
+       "it": "413 W"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": {
+    "kind": "power",
+    "watts": 412.6,
+    "detail": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": 42.18,
+      "unit": "kWh"
+     },
+     {
+      "id": "voltage",
+      "label": {
+       "en": "Voltage",
+       "it": "Tensione"
+      },
+      "value": 231.4,
+      "unit": "V"
+     },
+     {
+      "id": "current",
+      "label": {
+       "en": "Current",
+       "it": "Corrente"
+      },
+      "value": 1.86,
+      "unit": "A"
+     },
+     {
+      "id": "power-factor",
+      "label": {
+       "en": "Power factor",
+       "it": "Fattore di potenza"
+      },
+      "value": 0.96,
+      "unit": null
+     }
+    ]
+   },
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "power",
+     "reading": {
+      "value": 412.6,
+      "quantity": "power"
+     },
+     "icon": "zap",
+     "value": {
+      "en": "413",
+      "it": "413"
+     },
+     "unit": "W",
+     "band": null,
+     "level": 0.13753333333333334,
+     "word": {
+      "en": "Active",
+      "it": "Attivo"
+     },
+     "tone": "primary",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:power-meter.power"
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": {
+     "id": "switch.power-cycle",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "switch",
+      "method": "powerCycle",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "consumption",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "facts",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
+  "floodlight": {
+   "deviceId": 9126,
+   "type": "switch",
+   "role": "floodlight",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "light",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
   "lamp": {
    "deviceId": 9130,
    "type": "light",
@@ -28700,8 +29192,8 @@
        "it": "Volume"
       },
       "value": {
-       "en": "1 ml",
-       "it": "1 ml"
+       "en": "1450 ml",
+       "it": "1450 ml"
       }
      }
     ],
@@ -29097,7 +29589,7 @@
    "state": "unknown",
    "stateAssumed": false,
    "look": {
-    "icon": "power",
+    "icon": "smartphone",
     "tone": "muted",
     "background": "plain",
     "animation": "none"
@@ -29129,8 +29621,8 @@
     "right": []
    },
    "title": {
-    "en": "—",
-    "it": "—"
+    "en": "Battery 82%",
+    "it": "Batteria 82%"
    },
    "badges": [
     {
@@ -29659,6 +30151,756 @@
    "rows": [],
    "gated": [],
    "provenance": []
+  },
+  "vehicle": {
+   "deviceId": 9351,
+   "type": "vehicle",
+   "role": null,
+   "name": "Sample car",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": {
+    "items": [
+     {
+      "key": "service",
+      "label": "Service",
+      "level": 40,
+      "needsAttention": false
+     }
+    ],
+    "attention": 0
+   },
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "consumables",
+     "cap": "consumables"
+    }
+   ]
+  },
+  "vehicleOffline": {
+   "deviceId": 9352,
+   "type": "vehicle",
+   "role": null,
+   "name": "Sample van",
+   "state": "offline",
+   "stateAssumed": false,
+   "look": {
+    "icon": "wifi-off",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Offline",
+    "it": "Non raggiungibile"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": []
+  },
+  "generic": {
+   "deviceId": 9361,
+   "type": "generic",
+   "role": null,
+   "name": "Sample box",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "sensor-measurement",
+    "state": "normal"
+   },
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 58%",
+      "it": "Batteria 58%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "temperature",
+     "icon": "thermometer",
+     "text": {
+      "en": "21.4°",
+      "it": "21,4°"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "battery",
+      "label": {
+       "en": "Battery",
+       "it": "Batteria"
+      },
+      "value": {
+       "en": "58%",
+       "it": "58%"
+      },
+      "tone": "success"
+     }
+    ],
+    "right": [
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Temperature",
+       "it": "Temperatura"
+      },
+      "value": {
+       "en": "21.4°",
+       "it": "21,4°"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "21.4°",
+    "it": "21,4°"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 58,
+     "label": {
+      "en": "Battery 58%",
+      "it": "Batteria 58%"
+     }
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "temperature",
+     "reading": {
+      "value": 21.4,
+      "quantity": "temperature"
+     },
+     "icon": "thermometer",
+     "value": {
+      "en": "21.4",
+      "it": "21,4"
+     },
+     "unit": "°C",
+     "band": "mild",
+     "level": null,
+     "word": {
+      "en": "Normal",
+      "it": "Normale"
+     },
+     "tone": "muted",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:temperature-sensor.temperature"
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": {
+     "id": "switch.power-cycle",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "switch",
+      "method": "powerCycle",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "state",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "facts",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "temperature-sensor"
+    }
+   ]
+  },
+  "genericBare": {
+   "deviceId": 9362,
+   "type": "generic",
+   "role": null,
+   "name": "Sample silent box",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "gated": [],
+   "provenance": []
+  },
+  "genericOffline": {
+   "deviceId": 9363,
+   "type": "generic",
+   "role": null,
+   "name": "Sample far box",
+   "state": "offline",
+   "stateAssumed": false,
+   "look": {
+    "icon": "wifi-off",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Offline",
+    "it": "Non raggiungibile"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "genericGated": {
+   "deviceId": 9364,
+   "type": "generic",
+   "role": null,
+   "name": "Sample shared box",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "generic",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [
+    "own-power",
+    "timed-run",
+    "run-for"
+   ],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
   },
   "energyMeter": {
    "deviceId": 9332,
@@ -30336,6 +31578,82 @@
     "unit": "kWh",
     "displayName": "kWh used",
     "source": "derived",
+    "values": null
+   }
+  ],
+  "9125": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.power",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.energy",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.current",
+    "kind": "gauge",
+    "unit": "A",
+    "displayName": "current",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.apparentPower",
+    "kind": "gauge",
+    "unit": "VA",
+    "displayName": "apparentPower",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.powerFactor",
+    "kind": "gauge",
+    "unit": "ratio",
+    "displayName": "powerFactor",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "derived:energy.kwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "kWh used",
+    "source": "derived",
+    "values": null
+   }
+  ],
+  "9126": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
     "values": null
    }
   ],
@@ -31406,7 +32724,7 @@
     "key": "cap:pet-feeder.foodLevel",
     "kind": "gauge",
     "unit": null,
-    "displayName": "foodLevel",
+    "displayName": "Food level",
     "source": "cap",
     "values": null
    },
@@ -31414,7 +32732,7 @@
     "key": "cap:pet-feeder.bowlFood",
     "kind": "gauge",
     "unit": null,
-    "displayName": "bowlFood",
+    "displayName": "Food in the bowl",
     "source": "cap",
     "values": null
    },
@@ -31422,7 +32740,7 @@
     "key": "cap:pet-feeder.food1",
     "kind": "gauge",
     "unit": null,
-    "displayName": "food1",
+    "displayName": "Hopper 1",
     "source": "cap",
     "values": null
    },
@@ -31430,7 +32748,7 @@
     "key": "cap:pet-feeder.food2",
     "kind": "gauge",
     "unit": null,
-    "displayName": "food2",
+    "displayName": "Hopper 2",
     "source": "cap",
     "values": null
    },
@@ -31480,7 +32798,7 @@
     "key": "cap:pet-feeder.foodLevel",
     "kind": "gauge",
     "unit": null,
-    "displayName": "foodLevel",
+    "displayName": "Food level",
     "source": "cap",
     "values": null
    },
@@ -31488,7 +32806,7 @@
     "key": "cap:pet-feeder.bowlFood",
     "kind": "gauge",
     "unit": null,
-    "displayName": "bowlFood",
+    "displayName": "Food in the bowl",
     "source": "cap",
     "values": null
    },
@@ -31496,7 +32814,7 @@
     "key": "cap:pet-feeder.food1",
     "kind": "gauge",
     "unit": null,
-    "displayName": "food1",
+    "displayName": "Hopper 1",
     "source": "cap",
     "values": null
    },
@@ -31504,7 +32822,7 @@
     "key": "cap:pet-feeder.food2",
     "kind": "gauge",
     "unit": null,
-    "displayName": "food2",
+    "displayName": "Hopper 2",
     "source": "cap",
     "values": null
    },
@@ -31554,7 +32872,7 @@
     "key": "cap:pet-feeder.foodLevel",
     "kind": "gauge",
     "unit": null,
-    "displayName": "foodLevel",
+    "displayName": "Food level",
     "source": "cap",
     "values": null
    },
@@ -31562,7 +32880,7 @@
     "key": "cap:pet-feeder.bowlFood",
     "kind": "gauge",
     "unit": null,
-    "displayName": "bowlFood",
+    "displayName": "Food in the bowl",
     "source": "cap",
     "values": null
    },
@@ -31570,7 +32888,7 @@
     "key": "cap:pet-feeder.food1",
     "kind": "gauge",
     "unit": null,
-    "displayName": "food1",
+    "displayName": "Hopper 1",
     "source": "cap",
     "values": null
    },
@@ -31578,7 +32896,7 @@
     "key": "cap:pet-feeder.food2",
     "kind": "gauge",
     "unit": null,
-    "displayName": "food2",
+    "displayName": "Hopper 2",
     "source": "cap",
     "values": null
    },
@@ -33639,6 +34957,329 @@
     "values": null
    }
   ],
-  "9342": []
+  "9342": [],
+  "9351": [
+   {
+    "key": "cap:vehicle.odometer",
+    "kind": "counter",
+    "unit": "m",
+    "displayName": "Distance driven",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.range",
+    "kind": "gauge",
+    "unit": "m",
+    "displayName": "Range",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.engineOn",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Engine",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.auxBatteryLevel",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "12 V battery",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.auxBatteryVoltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "12 V voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.doors.frontLeft",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Front left door",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.doors.frontRight",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Front right door",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.doors.rearLeft",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Rear left door",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.doors.rearRight",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Rear right door",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.tyreWarnings.frontLeft",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Front left tyre warning",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.tyreWarnings.frontRight",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Front right tyre warning",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.tyreWarnings.rearLeft",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Rear left tyre warning",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.tyreWarnings.rearRight",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Rear right tyre warning",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.trunkOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Trunk",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.hoodOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Hood",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9352": [
+   {
+    "key": "cap:vehicle.odometer",
+    "kind": "counter",
+    "unit": "m",
+    "displayName": "Distance driven",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.range",
+    "kind": "gauge",
+    "unit": "m",
+    "displayName": "Range",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.engineOn",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Engine",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.auxBatteryLevel",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "12 V battery",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.auxBatteryVoltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "12 V voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.doors.frontLeft",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Front left door",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.doors.frontRight",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Front right door",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.doors.rearLeft",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Rear left door",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.doors.rearRight",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Rear right door",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.tyreWarnings.frontLeft",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Front left tyre warning",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.tyreWarnings.frontRight",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Front right tyre warning",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.tyreWarnings.rearLeft",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Rear left tyre warning",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.tyreWarnings.rearRight",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Rear right tyre warning",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.trunkOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Trunk",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vehicle.hoodOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "Hood",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9361": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:temperature-sensor.temperature",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperature",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9362": [],
+  "9363": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9364": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ]
  }
 }

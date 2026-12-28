@@ -22,7 +22,7 @@ describe('a plug', () => {
   })
 
   it('is not taken for a siren, a light or a fan that is only a switch', () => {
-    for (const role of ['siren', 'switch-light', 'switch-fan', 'something-new']) {
+    for (const role of ['siren', 'switch-light', 'switch-fan']) {
       expect(nativePageCovers(Object.assign({}, plug, { role })), role).toBe(false)
     }
   })

@@ -9,7 +9,7 @@ import type { HeroModel } from '@dominevo/types'
 import { parseHeroModel } from '../../hero/hero-parse.js'
 import type { StatusAnswer } from '../kind-status.js'
 import { CONTAINER_PARTS, DEVICE_ROW, GATEWAY_LINK, HEAT_PUMP, WORKLOAD_HOST, WORKLOAD_OPTIONS } from '../kind-reads.js'
-import { CONTAINER_CHILDREN, cycleStatus, deviceRow, energyStatus, eventStatus, feederStatus, fountainStatus, GATEWAY_FACTS, GATEWAY_PAGE, HOST_CAN, hostStatus, linkedPump, notifierStatus, stationStatus, updateStatus, weatherStatus, WORKLOAD_CAN, workloadStatus } from './status-answers.js'
+import { CONTAINER_CHILDREN, cycleStatus, deviceRow, energyStatus, eventStatus, feederStatus, fountainStatus, GATEWAY_FACTS, GATEWAY_PAGE, HOST_CAN, hostStatus, linkedPump, notifierStatus, stationStatus, updateStatus, vehicleStatus, weatherStatus, WORKLOAD_CAN, workloadStatus } from './status-answers.js'
 import recorded from './hub-models.generated.json'
 
 const YEAR = 365 * 86_400_000
@@ -61,6 +61,12 @@ export function sampleAnswer(model: HeroModel, now: number): StatusAnswer | null
     9321: { [CONTAINER_PARTS]: CONTAINER_CHILDREN },
     9341: { weather: weatherStatus(now) },
     9342: { notifier: notifierStatus(now) },
+    9351: { vehicle: vehicleStatus(now) },
+    9352: { vehicle: vehicleStatus(now) },
+    9361: {},
+    9362: {},
+    9363: {},
+    9364: {},
     9331: { 'energy-system': energyStatus(now), [DEVICE_ROW]: deviceRow(9331, 'energy-system', 'Sample energy'), [HEAT_PUMP]: linkedPump },
     9332: { 'energy-system': { ...energyStatus(now), solar: { powerW: 0, todayKwh: 0 }, grid: { powerW: null, importTodayKwh: null, exportTodayKwh: 0 }, heatPump: null, storage: null }, [DEVICE_ROW]: deviceRow(9332, 'energy-system', 'Sample meter'), [HEAT_PUMP]: { deviceId: null } },
   }

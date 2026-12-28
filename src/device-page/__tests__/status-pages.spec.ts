@@ -223,13 +223,13 @@ describe('an event source', () => {
 
 describe('which detail these kinds get', () => {
   const said: Partial<HeroModel> = { rows: [row('feeder', 'bone', [])] }
-  const ask = (hero: HeroModel, locates: boolean | null | undefined) => detailKind({ knownType: hero.type, model: hero, failed: false, reachable: true, locates })
+  const ask = (hero: HeroModel, webOnly: boolean | null | undefined) => detailKind({ knownType: hero.type, model: hero, failed: false, reachable: true, webOnly })
   it('is the app page, also with the hub row the page replaces', () => {
     for (const type of ['weather-station', 'pet-feeder', 'pet-fountain', 'update', 'event-emitter']) expect(nativePageCovers(model(type, said))).toBe(true)
   })
   it('a person or a phone keeps the web card when it has a position, or when that could not be read', () => {
     for (const type of ['presence', 'personal-device']) {
-      expect([true, false, null, undefined].map((locates) => ask(model(type), locates))).toEqual(['web', 'native', 'web', 'pending'])
+      expect([true, false, null, undefined].map((webOnly) => ask(model(type), webOnly))).toEqual(['web', 'native', 'web', 'pending'])
     }
   })
   it('a page draws its headline without the hub facts it replaces', () => {

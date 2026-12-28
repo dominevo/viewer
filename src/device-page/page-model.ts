@@ -350,6 +350,12 @@ function offeredRows(model: HeroModel): readonly HeroRow[] {
   return model.rows.map((row) => ({ ...row, controls: model.gated.includes(row.id) ? [] : row.controls.filter(offered) }))
 }
 
+/** The hub states since when the switch is on or off; the words of a generic device may be those of another capability. */
+function isSwitchTitled({ type, provenance }: HeroModel): boolean {
+  const words = provenance.filter(({ partId }) => partId === 'state')
+  return type !== 'generic' || (words.length > 0 && words.every(({ cap }) => cap === 'switch'))
+}
+
 /** How long the headline has held: offline when the hub knows since when, else the reading it shows, else the power. */
 function headlineSinceOf(model: HeroModel, lead: HeroMeasurement | null): PageView['headlineSince'] {
   if (model.state === 'offline') {
@@ -357,16 +363,19 @@ function headlineSinceOf(model: HeroModel, lead: HeroMeasurement | null): PageVi
     return at === null ? null : { at, kind: 'changed' }
   }
   if (lead === null) {
-    const at = partKind(model) === 'appliance' ? (appliancePartOf(model)?.since ?? null) : partKind(model) === 'media' ? (mediaPartOf(model)?.since ?? null) : partKind(model) === 'alarm' ? (statedAlarm(model)?.since ?? null) : statedSince(model)
+    const at = partKind(model) === 'appliance' ? (appliancePartOf(model)?.since ?? null) : partKind(model) === 'media' ? (mediaPartOf(model)?.since ?? null) : partKind(model) === 'alarm' ? (statedAlarm(model)?.since ?? null) : isSwitchTitled(model) ? statedSince(model) : null
     return at === null ? null : { at, kind: 'changed' }
   }
   return lead.since === null ? null : { at: lead.since, kind: lead.sinceKind }
 }
 
+/** The hub states a restart for whatever has a switch; the web card of these offers none. */
+const NO_RESTART: ReadonlySet<string> = new Set(['generic', 'vehicle'])
+
 /** The restart of the switch, when it has one and this person may use it. */
 function powerCycleRow(model: HeroModel): PageView['actions'] {
   const action = statedPowerCycle(model) ?? null
-  return action === null || model.gated.includes('page.powerCycle') ? [] : [{ key: 'power-cycle', actions: [action] }]
+  return action === null || NO_RESTART.has(model.type) || model.gated.includes('page.powerCycle') ? [] : [{ key: 'power-cycle', actions: [action] }]
 }
 
 function swatchesOf(model: HeroModel): readonly ColorSwatch[] {

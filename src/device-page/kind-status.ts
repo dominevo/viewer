@@ -1,7 +1,7 @@
 /**
  * kind-status — what a device's own capability says of it (planning#1422), for the kinds whose hero model has only a
  * summary: a weather station, a pet feeder, a pet fountain, a firmware update, an event source, a workload, an energy system,
- * a weather source, a notifier. Read with `getStatus`, like every other status of the app, and with it which commands the device implements. A gateway and
+ * a weather source, a notifier, a vehicle. Read with `getStatus`, like every other status of the app, and with it which commands the device implements. A gateway and
  * a container have no capability of their own; what they, and some of the others, need besides is in `kind-reads.ts`.
  *
  * A read that failed never takes the place of an answer: the last good one stays. A status that was never read is `null`, and
@@ -28,6 +28,7 @@ export const STATUS_CAPS: Readonly<Record<string, readonly string[]>> = {
   'energy-system': ['energy-system'],
   weather: ['weather'],
   notifier: ['notifier'],
+  vehicle: ['vehicle'],
   gateway: [],
   container: [],
 }
@@ -48,6 +49,7 @@ const STATUS_READS: Readonly<Record<string, (client: Client, deviceId: number) =
   'energy-system': (client, deviceId) => capQuery(client, 'energySystem', 'getStatus', { deviceId }),
   weather: (client, deviceId) => capQuery(client, 'weather', 'getStatus', { deviceId }),
   notifier: (client, deviceId) => capQuery(client, 'notifier', 'getStatus', { deviceId }),
+  vehicle: (client, deviceId) => capQuery(client, 'vehicle', 'getStatus', { deviceId }),
 }
 
 export interface StatusAnswer {
@@ -134,20 +136,21 @@ export function useKindStatus({ deviceId, type }: Pick<HeroModel, 'deviceId' | '
 }
 
 /**
- * Whether the device reports a position: the web card then has its map and its stays, which this page does not. `null` =
- * that could not be read, `undefined` = not yet. An answer of an earlier opening counts only while it is fresh.
+ * Whether the device is bound to one of these capabilities (`webOnlyCaps`), which only the web card draws. Not asked when
+ * there are none. `null` = that could not be read, `undefined` = not yet. An answer of an earlier opening counts only while
+ * it is fresh.
  */
-export function useLocates(deviceId: number, wanted: boolean): boolean | null | undefined {
+export function useBindsAny(deviceId: number, caps: readonly string[], active: boolean): boolean | null | undefined {
   const { client, connected } = useClient()
   const query = useQuery<StatusAnswer['methods']>({
     queryKey: bindingsKey(deviceId),
-    enabled: wanted && connected,
+    enabled: active && caps.length > 0 && connected,
     staleTime: BINDINGS_STALE_MS,
     queryFn: () => readMethods(client, deviceId),
   })
   if (query.isError) return null
   const fresh = !query.isFetching && Date.now() - query.dataUpdatedAt < BINDINGS_STALE_MS
-  return fresh ? query.data?.has('location') : undefined
+  return fresh && query.data !== undefined ? caps.some((cap) => query.data.has(cap)) : undefined
 }
 
 const reading = z.number().nullable().default(null)

@@ -205,6 +205,9 @@ const samples = {
   plugUnknown: plug(9122, null),
   plugOffline: plug(9123, true, { online: false }),
   plugGated: plug(9124, true, READ_ONLY),
+  // A role of a newer hub, which its web card draws as the plug it is.
+  plugNewRole: plug(9125, true, { role: 'irrigation-pump' }),
+  floodlight: plug(9126, true, { role: 'floodlight', caps: ['switch', 'timed-run'], cycles: false }),
   lamp: light(9130, true, CORAL),
   lampWhite: light(9136, true, WHITE),
   lampOff: light(9131, false, CORAL),
@@ -243,7 +246,7 @@ const samples = {
 }
 
 // The kinds the page reads from their own capability; what that answers is in `fixtures/status-answers.ts`.
-const { stationStatus, feederStatus, fountainStatus, cycleStatus, updateStatus, eventStatus, workloadStatus, hostStatus, energyStatus, weatherStatus, notifierStatus } = await import('../src/device-page/fixtures/status-answers.ts')
+const { stationStatus, feederStatus, fountainStatus, cycleStatus, updateStatus, eventStatus, workloadStatus, hostStatus, energyStatus, weatherStatus, notifierStatus, vehicleStatus } = await import('../src/device-page/fixtures/status-answers.ts')
 const REMOTE = { state: 'home', location: null, gps: null, lastChangedAt: ago }
 const status = {
   station: sample(9180, 'weather-station', 'Sample station', { caps: ['weather-station'], slices: { 'weather-station': stationStatus(now) } }),
@@ -263,6 +266,17 @@ const status = {
   energy: sample(9331, 'energy-system', 'Sample energy', { caps: ['energy-system'], slices: { 'energy-system': energyStatus(now) } }),
   weather: sample(9341, 'weather', 'Sample weather', { caps: ['weather'], slices: { weather: weatherStatus(now) } }),
   notifier: sample(9342, 'notifier', 'Sample messages', { caps: ['notifier'], slices: { notifier: notifierStatus(now) } }),
+  vehicle: sample(9351, 'vehicle', 'Sample car', { caps: ['vehicle', 'consumables'], slices: { vehicle: vehicleStatus(now), consumables: { items: [{ key: 'service', label: 'Service', level: 40, status: 'ok', kind: 'wear', lastResetAt: null, resettable: false }], lastChangedAt: ago } } }),
+  vehicleOffline: sample(9352, 'vehicle', 'Sample van', { caps: ['vehicle'], slices: { vehicle: vehicleStatus(now) }, online: false }),
+  // What the hub's own card draws of a generic device: whatever its capabilities put in the model.
+  generic: sample(9361, 'generic', 'Sample box', {
+    caps: ['switch', 'timed-run', 'battery', 'temperature-sensor'],
+    slices: { switch: power(true), 'timed-run': timer, battery: { level: 58, charging: 'none', sleeping: false, lastUpdated: ago }, 'temperature-sensor': { temperature: 21.4, unit: '°C', lastFetchedAt: now } },
+    cycles: true,
+  }),
+  genericBare: sample(9362, 'generic', 'Sample silent box', { caps: [], slices: {} }),
+  genericOffline: sample(9363, 'generic', 'Sample far box', { caps: ['switch'], slices: { switch: power(true) }, online: false }),
+  genericGated: sample(9364, 'generic', 'Sample shared box', { caps: ['switch', 'timed-run'], slices: { switch: power(true), 'timed-run': timer }, ...READ_ONLY }),
   energyMeter: sample(9332, 'energy-system', 'Sample meter', { caps: ['energy-system'], slices: {} }),
 }
 
