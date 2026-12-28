@@ -50,8 +50,10 @@ const fakeSystem = {
 interface StubConnection {
   state: string
   hasSystem: boolean
+  /** `false`: plain requests to the hub fail, only the socket answers. */
+  overHttp: boolean
 }
-const stubConnection: StubConnection = { state: 'connected', hasSystem: true }
+const stubConnection: StubConnection = { state: 'connected', hasSystem: true, overHttp: true }
 
 export function setStubConnection(next: Partial<StubConnection>): void {
   Object.assign(stubConnection, next)
@@ -60,6 +62,7 @@ export function setStubConnection(next: Partial<StubConnection>): void {
 export function resetStubConnection(): void {
   stubConnection.state = 'connected'
   stubConnection.hasSystem = true
+  stubConnection.overHttp = true
 }
 
 const fakeController = {
@@ -67,6 +70,11 @@ const fakeController = {
    *  cold-start cache on it and would skip hydration on an empty string. */
   configuredServerUrl: 'http://hub.test:8080',
   getSystem: () => (stubConnection.hasSystem ? fakeSystem : null),
+  requestClient: () => {
+    if (!stubConnection.hasSystem) return null
+    if (!stubConnection.overHttp) throw new Error('no plain request gets through')
+    return { trpcClient, close: (): void => undefined }
+  },
   /** The route in use. `initial` and the configured host, because this fake has
    *  never raced anything — a stub that reported `race-won` would vouch for a
    *  decision nothing made. */

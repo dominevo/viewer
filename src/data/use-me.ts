@@ -20,7 +20,7 @@ import { useServer } from '../app/ServerProvider.js'
 import { sessionDiscriminator } from '../app/session-key.js'
 import { parseUserScope, type UserScope } from '../hooks/user-scope.js'
 import { grantedFeatures, holdsFeature, type ViewerFeatureId } from '../hooks/viewer-features.js'
-import { capQueryUntyped } from './cap-query.js'
+import { capQueryUntyped, isRecord } from './cap-query.js'
 
 export interface SessionUser {
   readonly id: string
@@ -64,6 +64,23 @@ export function meQueryKey(serverUrl: string | null, token: string | null): read
   return ['v2', 'me', serverUrl, sessionDiscriminator(token)]
 }
 
+/** `auth.me`, read now. Throws when it cannot be read. */
+async function fetchMe(trpcClient: unknown): Promise<unknown> {
+  // Documented boundary: the tRPC proxy is walked by path (see cap-query.ts).
+  // untyped: `auth` is a core router, not a cap — no generated definition to type it against.
+  return capQueryUntyped(trpcClient as Record<string, unknown>, 'auth', 'me', undefined, { rethrow: true })
+}
+
+/**
+ * The language this person chose in their hub PROFILE, `null` when they chose none. It is not the app's own language
+ * setting, which never touches it, and the hub puts it before the language a request states. Throws when unreadable.
+ */
+export async function fetchProfileLanguage(trpcClient: unknown): Promise<string | null> {
+  const raw = await fetchMe(trpcClient)
+  if (toSessionUser(raw) === null || !isRecord(raw)) throw new Error('auth.me answered without an identity')
+  return typeof raw.language === 'string' ? raw.language : null
+}
+
 /**
  * The logged-in user. Identity does not change under a session, so this is
  * fetched once per session and never polled.
@@ -84,15 +101,7 @@ export function useMe(): UseQueryResult<SessionUser> {
     queryFn: async () => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
-      // untyped: `auth` is a core router, not a cap — no generated definition to type it against.
-      const raw: unknown = await capQueryUntyped(
-        system.trpcClient as unknown as Record<string, unknown>,
-        'auth',
-        'me',
-        undefined,
-        { rethrow: true },
-      )
-      const user = toSessionUser(raw)
+      const user = toSessionUser(await fetchMe(system.trpcClient))
       if (user === null) throw new Error('auth.me answered without an identity')
       return user
     },

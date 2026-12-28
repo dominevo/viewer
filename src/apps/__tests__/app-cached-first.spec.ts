@@ -23,6 +23,7 @@ import { setTestPlatform } from '../../testing/platform-control.js'
 import { readAppList, forgetAppList } from '../../data/app-list-cache.js'
 import { useAppCatalog } from '../../data/use-apps.js'
 import { log } from '../../lib/logger.js'
+import { useLanguageStore } from '../../store/language-store.js'
 import { createHeldBuilds, type HeldBuilds } from '../../plugins/held-builds.js'
 import { createMemoryPluginCache, type PluginCache } from '../../plugins/plugin-cache.js'
 import { APP_BUILDS_CHECK_DELAY_MS, APP_BUILDS_RECHECK_MS, AppBuildsBridge } from '../../plugins/AppBuildsBridge.js'
@@ -138,6 +139,7 @@ beforeEach(async () => {
   Object.assign(hub, { version: '1', stamp: null, listed: true, serve: bundle, fetches: 0 })
   session.token = tokenOf('u1')
   resetStubConnection()
+  useLanguageStore.setState({ hydrated: true, serverId: 'hub-a' })
   setTestPlatform('ios')
   setTestAppState('active')
   vi.stubGlobal('fetch', async (url: string) => {
@@ -181,14 +183,14 @@ describe('without the hub', () => {
 
   it('the list of one person is not read for another, and is gone once forgotten', async () => {
     await start()
-    expect(await readAppList({ serverId: 'hub-a', token: tokenOf('u1') })).toHaveLength(1)
-    expect(await readAppList({ serverId: 'hub-a', token: tokenOf('u2') })).toBeNull()
-    expect(await readAppList({ serverId: 'hub-b', token: tokenOf('u1') })).toBeNull()
+    expect(await readAppList({ serverId: 'hub-a', token: tokenOf('u1') }, 'en')).toHaveLength(1)
+    expect(await readAppList({ serverId: 'hub-a', token: tokenOf('u2') }, 'en')).toBeNull()
+    expect(await readAppList({ serverId: 'hub-b', token: tokenOf('u1') }, 'en')).toBeNull()
     setStubConnection({ state: 'disconnected', hasSystem: false })
     session.token = tokenOf('u2')
     expect(shown(await start())).toBeNull()
     await forgetAppList('hub-a')
-    expect(await readAppList({ serverId: 'hub-a', token: tokenOf('u1') })).toBeNull()
+    expect(await readAppList({ serverId: 'hub-a', token: tokenOf('u1') }, 'en')).toBeNull()
   })
 })
 
@@ -437,7 +439,7 @@ describe('in a browser', () => {
   it('there is no saved list and no background check: the app is loaded from the hub', async () => {
     setTestPlatform('web')
     expect(shown(await start())).toBe('1')
-    expect(await readAppList({ serverId: 'hub-a', token: tokenOf('u1') })).toBeNull()
+    expect(await readAppList({ serverId: 'hub-a', token: tokenOf('u1') }, 'en')).toBeNull()
     hub.version = '2'
     await hubListsAgain()
     await pass(APP_BUILDS_CHECK_DELAY_MS * 2)
