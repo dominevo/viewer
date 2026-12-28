@@ -11,6 +11,11 @@ export interface IndexEntry {
   readonly next: string | null
   /** The version each held build was listed as: a build that is a checksum does not say it. */
   readonly versions: Readonly<Record<string, string>>
+  /**
+   * The other version names a build was listed as while it was held, beside the one in `versions` and the one in `proofs`:
+   * a new name does not hide an old one from the list of withdrawn builds. Of a withdrawn build they outlive the copy.
+   */
+  readonly names: Readonly<Record<string, readonly string[]>>
   /** What was signed of the held builds. An index from before it has none, and an older app reads the rest without it. */
   readonly proofs: BuildProofs
   /** Which held builds were fetched as beta and are not (yet) the stable one. */
@@ -26,7 +31,7 @@ export interface IndexEntry {
 }
 export type BuildIndex = Readonly<Record<string, IndexEntry>>
 
-export const EMPTY: IndexEntry = { proven: null, next: null, versions: {}, proofs: {}, betas: [], failed: [], strikes: {}, struck: {}, opening: null }
+export const EMPTY: IndexEntry = { proven: null, next: null, versions: {}, names: {}, proofs: {}, betas: [], failed: [], strikes: {}, struck: {}, opening: null }
 
 /** Marks kept per app: enough for the builds a hub can go back to, without growing for ever. */
 const MAX_MARKS = 10
@@ -43,11 +48,12 @@ export function parseIndex(text: string | null): BuildIndex {
     const id = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
     const names = (v: unknown): Record<string, string> => (isRecord(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string')) : {})
     const ids = (v: unknown): readonly string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+    const lists = (v: unknown): Record<string, readonly string[]> => (isRecord(v) ? Object.fromEntries(Object.entries(v).map(([k, list]): [string, readonly string[]] => [k, ids(list).filter((x) => x !== '')]).filter(([, list]) => list.length > 0)) : {})
     const counts = (v: unknown): Record<string, number> => (isRecord(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, number] => typeof e[1] === 'number')) : {})
     return Object.fromEntries(
       Object.entries(raw).flatMap(([family, entry]) =>
         isRecord(entry)
-          ? [[family, { proven: id(entry.proven), next: id(entry.next), versions: names(entry.versions), proofs: parseProofs(entry.proofs), betas: ids(entry.betas), failed: ids(entry.failed), strikes: counts(entry.strikes), struck: counts(entry.struck), opening: id(entry.opening) }]]
+          ? [[family, { proven: id(entry.proven), next: id(entry.next), versions: names(entry.versions), names: lists(entry.names), proofs: parseProofs(entry.proofs), betas: ids(entry.betas), failed: ids(entry.failed), strikes: counts(entry.strikes), struck: counts(entry.struck), opening: id(entry.opening) }]]
           : [],
       ),
     )
@@ -58,6 +64,20 @@ export function parseIndex(text: string | null): BuildIndex {
 }
 
 export const without = <T>(record: Readonly<Record<string, T>>, key: string): Readonly<Record<string, T>> => Object.fromEntries(Object.entries(record).filter(([k]) => k !== key))
+
+/** What a build is called now; `null` when nothing says it. */
+export const labelOf = ({ versions }: IndexEntry, build: string): string | null => versions[build] ?? (CHECKSUM.test(build) ? null : build)
+
+/** Every version name known of a build: what it is called now, the one listed with its signature, and those it had before. */
+export const namesOf = (entry: IndexEntry, build: string): readonly string[] =>
+  [...new Set([labelOf(entry, build), entry.proofs[build]?.version ?? null, ...(entry.names[build] ?? [])])].filter((name): name is string => name !== null)
+
+/** The entry with these names of the build known too: what a change of its label or its proof would lose. */
+export function named(entry: IndexEntry, build: string, names: readonly string[]): IndexEntry {
+  const known = namesOf(entry, build)
+  const missing = [...new Set(names)].filter((name) => !known.includes(name))
+  return missing.length === 0 ? entry : { ...entry, names: { ...entry.names, [build]: [...(entry.names[build] ?? []), ...missing] } }
+}
 
 export const markFailed = (entry: IndexEntry, build: string): IndexEntry => ({
   ...entry,
@@ -95,22 +115,24 @@ export function afterStart(entry: IndexEntry, now: number): IndexEntry {
  */
 export function joined(here: IndexEntry, before: IndexEntry, held: readonly string[]): IndexEntry {
   const best = ({ next, proven, failed }: IndexEntry): string | null => [next, proven].find((id) => id !== null && held.includes(id) && !failed.includes(id)) ?? null
-  const label = ({ versions }: IndexEntry, id: string): string | null => versions[id] ?? (CHECKSUM.test(id) ? null : id)
   const [a, b] = [best(here), best(before)]
-  const [versionA, versionB] = [a === null ? null : label(here, a), b === null ? null : label(before, b)]
+  const [versionA, versionB] = [a === null ? null : labelOf(here, a), b === null ? null : labelOf(before, b)]
   const newerHere = a !== null && (b === null || (versionA !== null && versionB !== null && compareBuildVersions(versionA, versionB) > 0))
   const [side, other] = newerHere ? [here, before] : [before, here]
-  return {
+  const both: IndexEntry = {
     proven: side.proven ?? other.proven,
     next: side.next,
     opening: here.opening,
     versions: { ...other.versions, ...side.versions },
-    proofs: mergedProofs(other.proofs, side.proofs),
+    names: side.names,
+    proofs: mergedProofs(side.proofs, other.proofs),
     betas: [...new Set([...other.betas, ...side.betas])],
     failed: [...new Set([...other.failed.filter((id) => id !== side.proven), ...side.failed])].slice(-MAX_MARKS),
     strikes: { ...other.strikes, ...side.strikes },
     struck: { ...other.struck, ...side.struck },
   }
+  const builds = new Set([here, before].flatMap(({ versions, proofs, names }) => [versions, proofs, names].flatMap((by) => Object.keys(by))))
+  return [...builds].reduce<IndexEntry>((entry, build) => named(entry, build, [...namesOf(side, build), ...namesOf(other, build)]), both)
 }
 
 export const buildKey = (family: string, build: string): string => `${family}@${build}`

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { parseAppInfos, type RnPluginEntry } from '../../apps/app-catalog.js'
 import { offerBuilds } from '../../apps/build-choice.js'
 import { updateAppBuilds, type AppBuildUpdaterDeps } from '../app-build-updater.js'
+import type { BuildProof } from '../build-proof.js'
 import { createDownloadBackoff } from '../download-backoff.js'
 import { createHeldBuilds, type HeldBuilds, type IndexStorage } from '../held-builds.js'
 import { parseIndex } from '../held-index.js'
@@ -143,6 +144,121 @@ describe('a copy on the phone', () => {
     const p = phone(JSON.stringify({ [F]: { proven: BAD_SHA, versions: { [BAD_SHA]: '0.9.0' }, proofs: { [BAD_SHA]: { version: '0.3.0+bad', hostApi: 1, webSha256: null, signature: null } } } }))
     await p.cache.set(`${F}@${BAD_SHA}`, 'bad')
     expect(await p.start().candidates(F)).toEqual([])
+  })
+})
+
+describe('a copy the hub renamed BEFORE it was withdrawn', () => {
+  const signature = { keyId: 'apps-1', value: 'sig' }
+  const proof = (version: string, webSha256: string | null, signed: boolean): BuildProof => ({ version, hostApi: 1, webSha256, signature: signed ? signature : null })
+  const refused = async (p: ReturnType<typeof phone>): Promise<void> => {
+    const held = p.start()
+    expect(await held.candidates(F)).toEqual([])
+    expect(await held.want(F, BAD_SHA, '0.9.0')).toBe('failed')
+    expect(await held.store(F, BAD_SHA, 'bad', '0.9.0')).toBe(false)
+  }
+  it('is known by the name it was stored as, signed or not, whatever proofs came later', async () => {
+    for (const first of [proof('0.3.0+bad', GOOD_SHA, true), proof('0.3.0+bad', null, true), proof('0.3.0+bad', GOOD_SHA, false), undefined]) {
+      const p = phone()
+      const before = p.before()
+      await before.store(F, BAD_SHA, 'bad', '0.3.0+bad', false, first)
+      await before.keepProof(F, BAD_SHA, proof('0.9.0', GOOD_SHA, true))
+      await before.want(F, BAD_SHA, '0.9.0')
+      await before.want(F, BAD_SHA, '0.9.1')
+      await refused(p)
+    }
+  })
+  it('is known by a name in between, by the one of a proof that was not kept, and by the one it was stored as again', async () => {
+    const between = phone()
+    const first = between.before()
+    await first.store(F, BAD_SHA, 'bad', '0.1.0')
+    for (const version of ['0.3.0+bad', '0.9.0']) await first.want(F, BAD_SHA, version)
+    await refused(between)
+    const passed = phone()
+    const second = passed.before()
+    await second.store(F, BAD_SHA, 'bad', '0.9.0', false, proof('0.9.0', GOOD_SHA, true))
+    await second.keepProof(F, BAD_SHA, proof('0.3.0+bad', GOOD_SHA, true))
+    await refused(passed)
+    const again = phone()
+    const third = again.before()
+    await third.store(F, BAD_SHA, 'bad', '0.3.0+bad')
+    await third.store(F, BAD_SHA, 'bad', '0.9.0')
+    await refused(again)
+  })
+  it('is known after its copies moved to the name of the app, from either side', async () => {
+    const OLD = 'hub|addon-cal|s.js'
+    for (const [bad, other] of [[OLD, F], [F, OLD]] as const) {
+      const p = phone()
+      const before = p.before()
+      await before.store(bad, BAD_SHA, 'bad', '0.3.0+bad')
+      await before.store(other, BAD_SHA, 'bad', '0.9.0')
+      await before.rehome(OLD, F)
+      await refused(p)
+    }
+  })
+  it('stays known after the copy is gone from the phone', async () => {
+    const p = phone()
+    const before = p.before()
+    await before.store(F, BAD_SHA, 'bad', '0.3.0+bad')
+    await p.start().store(F, GOOD_SHA, 'good', '0.2.0+ok')
+    expect(await p.cache.keys()).toEqual([`${F}@${GOOD_SHA}`])
+    const held = p.start()
+    expect(await held.want(F, BAD_SHA, '0.9.0')).toBe('failed')
+    expect(await held.store(F, BAD_SHA, 'bad', '0.9.0')).toBe(false)
+    expect(held.withdrawn(F, BAD_SHA)).toBe(true)
+  })
+})
+
+describe('a withdrawn copy that also failed', () => {
+  it('is no last resort, and reads as no copy', async () => {
+    const p = phone()
+    const first = p.before()
+    await first.store(F, BAD_SHA, 'bad', '0.3.0+bad')
+    await first.crashed(F, BAD_SHA)
+    expect(await p.before().lastResort(F)).toEqual([BAD_SHA])
+    const held = p.start()
+    expect(await held.lastResort(F)).toEqual([])
+    expect(await held.inspect(F)).toMatchObject({ running: null })
+  })
+})
+
+it('a withdrawn copy counts as one that cannot be opened', async () => {
+  const p = phone()
+  await p.before().store(F, BAD_SHA, 'bad', '0.3.0+bad')
+  expect(await p.before().bad(F, BAD_SHA)).toBe(false)
+  expect(await p.start().bad(F, BAD_SHA)).toBe(true)
+})
+
+describe('opening by itself', () => {
+  /** Whether it may, and whether that is because all there is to open was withdrawn. */
+  const asked = async (held: HeldBuilds, listed: string | null, gone: boolean): Promise<readonly boolean[]> => [await held.mayOpenByItself(F, listed, gone), await held.onlyWithdrawn(F, listed, gone)]
+  it('not into a refusal: the listed build is withdrawn, and nothing or only its copy is here', async () => {
+    const p = phone()
+    expect(await asked(p.start(), BAD_SHA, true)).toEqual([false, true])
+    expect(await asked(p.start(), null, true)).toEqual([false, true])
+    expect(await asked(p.start(), GOOD_SHA, false)).toEqual([true, false])
+    await p.before().store(F, BAD_SHA, 'bad', '0.3.0+bad')
+    expect(await asked(p.start(), BAD_SHA, true)).toEqual([false, true])
+    // The hub calls the same bytes something else now.
+    expect(await asked(p.start(), BAD_SHA, false)).toEqual([false, true])
+    // Another build is listed: it can be fetched.
+    expect(await asked(p.start(), GOOD_SHA, false)).toEqual([true, false])
+  })
+  it('yes with a good copy here, whatever is listed', async () => {
+    const p = phone()
+    await p.before().store(F, GOOD_SHA, 'good', '0.2.0+ok')
+    expect(await asked(p.start(), BAD_SHA, true)).toEqual([true, false])
+  })
+  it('an opening that never finished is still that', async () => {
+    const p = phone()
+    const first = p.before()
+    await first.store(F, GOOD_SHA, 'good', '0.2.0+ok')
+    await first.opening(F, GOOD_SHA)
+    expect(await asked(p.start(), BAD_SHA, true)).toEqual([false, false])
+    const only = phone()
+    const second = only.before()
+    await second.store(F, BAD_SHA, 'bad', '0.3.0+bad')
+    await second.opening(F, BAD_SHA)
+    expect(await asked(only.start(), BAD_SHA, true)).toEqual([false, false])
   })
 })
 

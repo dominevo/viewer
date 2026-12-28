@@ -18,7 +18,9 @@
  * told and one that is held opens only when there is no other: what is already open is left alone (planning#909).
  *
  * A withdrawn copy (`withdrawn-builds.ts`) is treated as not here: never opened, not even as a last resort, never the
- * proven or the next one, never stored. It is deleted with the copies nothing needs, once a good one is held.
+ * proven or the next one, never stored. It is deleted with the copies nothing needs, once a good one is held. It is known by
+ * every version name the hub listed its bytes as while they were held, so a new name does not free it. The names are the
+ * hub's word: one that never gave the withdrawn name, or changes a byte, is only stopped by a checked signature.
  *
  * A `failed` copy is never picked, wanted or announced. It is deleted once another is held, and is opened again only
  * when the phone has nothing else and a person asks ({@link HeldBuilds.lastResort}). Staying up clears its marks.
@@ -27,7 +29,7 @@ import { log } from '../lib/logger.js'
 import { runtimeQuiesce } from '../lib/runtime-quiesce.js'
 import { betterProof, CHECKSUM, type BuildProof } from './build-proof.js'
 import { createHeldFiles } from './held-files.js'
-import { afterStart, buildKey, EMPTY, forgiven, joined, markedBeta, markFailed, parseIndex, without, type BuildIndex, type IndexEntry } from './held-index.js'
+import { afterStart, buildKey, EMPTY, forgiven, joined, labelOf, markedBeta, markFailed, named, namesOf, parseIndex, without, type BuildIndex, type IndexEntry } from './held-index.js'
 import type { PluginCache } from './plugin-cache.js'
 import { isWithdrawnCopy } from './withdrawn-builds.js'
 
@@ -63,8 +65,13 @@ export interface HeldBuilds {
   lastResort(family: string): Promise<readonly string[]>
   /** `held`: the wanted build is on the phone (running, or now set to open next). `missing`: it must be downloaded. `failed`: it does not work here. */
   want(family: string, build: string, version?: string, beta?: boolean): Promise<'held' | 'missing' | 'failed'>
-  /** Whether the app may open with nobody asking: not when the copy it would open (`listed` when none is held; `null` when the hub does not say it) has a strike or failed. */
-  mayOpenByItself(family: string, listed: string | null): Promise<boolean>
+  /**
+   * Whether the app may open with nobody asking: not when the copy it would open (`listed` when none is held; `null` when the
+   * hub does not say it) has a strike, failed or was withdrawn. `gone`: the build the hub lists is a withdrawn one.
+   */
+  mayOpenByItself(family: string, listed: string | null, gone?: boolean): Promise<boolean>
+  /** Whether what keeps it from opening by itself is that alone: a copy that failed aside, all there is to open was withdrawn. */
+  onlyWithdrawn(family: string, listed: string | null, gone?: boolean): Promise<boolean>
   /** Written before a copy is evaluated. Answers the ticket {@link closed} takes. */
   opening(family: string, build: string): Promise<number>
   /** The copy was left while the app was alive (put aside, unmounted, in the background): the unfinished opening says nothing about it. */
@@ -77,11 +84,11 @@ export interface HeldBuilds {
   bad(family: string, build: string): Promise<boolean>
   /** Keep a downloaded copy beside the running one. `false` when it could not be written, is a beta nobody follows any more, or is withdrawn. */
   store(family: string, build: string, source: string, version?: string, beta?: boolean, proof?: BuildProof): Promise<boolean>
-  /** The hub lists the bytes of a held copy: what it says was signed is kept with it, unless what is kept says more. */
+  /** The hub lists the bytes of a held copy: what it says was signed is kept with it, unless what is kept says as much. The name it gives them is remembered either way. */
   keepProof(family: string, build: string, proof: BuildProof): Promise<void>
-  /** What was signed of a held copy; `null`: not known, which is not the same as unsigned. */
+  /** What the hub said was signed of a held copy; `null`: not known, which is not the same as unsigned. */
   proof(family: string, build: string): BuildProof | null
-  /** Whether this build is a held copy that was withdrawn, whatever the hub calls its bytes now. */
+  /** Whether this build is, or was, a held copy that is withdrawn, whatever the hub calls its bytes now. */
   withdrawn(family: string, build: string): boolean
   /** The version a held build was listed as. */
   version(family: string, build: string): string | null
@@ -167,9 +174,7 @@ export function createHeldBuilds({ cache, storage, now = Date.now, followsBeta =
     if (open.length > 0) await persist(index)
     return index
   }
-  const labelOf = ({ versions }: IndexEntry, build: string): string | null => versions[build] ?? (CHECKSUM.test(build) ? null : build)
-  /** By what the copy is called, or by the version it was signed as: the hub can only change the first. */
-  const isGone = (family: string, entry: IndexEntry, build: string): boolean => [labelOf(entry, build), entry.proofs[build]?.version ?? null].some((version) => version !== null && withdrawn(family, version))
+  const isGone = (family: string, entry: IndexEntry, build: string): boolean => namesOf(entry, build).some((version) => withdrawn(family, version))
   /** A withdrawn copy is neither the proven nor the next one, whatever the index of an app that did not know it says. */
   const inForce = (family: string, entry: IndexEntry): IndexEntry => {
     const kept = (id: string | null): string | null => (id === null || isGone(family, entry, id) ? null : id)
@@ -178,7 +183,7 @@ export function createHeldBuilds({ cache, storage, now = Date.now, followsBeta =
   }
   const entryOf = async (family: string): Promise<IndexEntry> => inForce(family, (await load())[family] ?? EMPTY)
   const save = async (family: string, entry: IndexEntry): Promise<void> => {
-    index = { ...(await load()), [family]: inForce(family, entry) }
+    index = { ...(await load()), [family]: entry }
     await persist(index)
   }
   const heldOf = async (family: string): Promise<readonly string[]> => {
@@ -209,6 +214,13 @@ export function createHeldBuilds({ cache, storage, now = Date.now, followsBeta =
     const bad = held.filter((id) => isBad(family, entry, id) && !isGone(family, entry, id))
     return [...bad.filter((id) => id === entry.proven), ...bad.filter((id) => id !== entry.proven)]
   }
+  /** The build the hub lists is one this app refuses, by its name now or by one its bytes had here. */
+  const isRefusal = (family: string, entry: IndexEntry, listed: string | null, gone: boolean): boolean => gone || (listed !== null && isGone(family, entry, listed))
+  /** What would open now, a failed copy aside: `null` when no copy here can. */
+  const firstHere = async (family: string, entry: IndexEntry): Promise<string | null> => {
+    const chosen = running.get(family)
+    return chosen !== undefined && !isGone(family, entry, chosen) ? chosen : ((await usable(family))[0] ?? null)
+  }
   const pick = async (family: string): Promise<string | null> => {
     const chosen = running.get(family)
     if (chosen !== undefined) return chosen
@@ -225,8 +237,11 @@ export function createHeldBuilds({ cache, storage, now = Date.now, followsBeta =
     for (const id of held) if (!keep.includes(id)) await files.remove(family, id)
     const versions = Object.fromEntries(Object.entries(entry.versions).filter(([id]) => keep.includes(id)))
     const proofs = Object.fromEntries(Object.entries(entry.proofs).filter(([id]) => keep.includes(id)))
+    // A withdrawn build is still known when the hub lists it again under another name.
+    const gone = Object.keys({ ...entry.versions, ...entry.proofs, ...entry.names }).filter((id) => !keep.includes(id) && CHECKSUM.test(id) && isGone(family, entry, id))
+    const names = Object.fromEntries([...Object.entries(entry.names).filter(([id]) => keep.includes(id)), ...gone.map((id): [string, readonly string[]] => [id, namesOf(entry, id)])])
     const betas = entry.betas.filter((id) => keep.includes(id))
-    if (Object.keys(versions).length !== Object.keys(entry.versions).length || Object.keys(proofs).length !== Object.keys(entry.proofs).length || betas.length !== entry.betas.length) await save(family, { ...entry, versions, proofs, betas })
+    if (Object.keys(versions).length !== Object.keys(entry.versions).length || Object.keys(names).length !== Object.keys(entry.names).length || Object.keys(proofs).length !== Object.keys(entry.proofs).length || betas.length !== entry.betas.length) await save(family, { ...entry, versions, names, proofs, betas })
   }
 
   return {
@@ -266,13 +281,21 @@ export function createHeldBuilds({ cache, storage, now = Date.now, followsBeta =
         const entry = await entryOf(family)
         return isBad(family, entry, build) || isGone(family, entry, build)
       }),
-    mayOpenByItself: (family, listed) =>
+    mayOpenByItself: (family, listed, gone = false) =>
       inTurn(async () => {
         const entry = await entryOf(family)
         if (unfinished.has(family)) return false
-        const first = running.get(family) ?? (await usable(family))[0] ?? listed
+        const here = await firstHere(family, entry)
+        // Nothing would open: the person would be left in front of a refusal, at every start.
+        if (here === null && isRefusal(family, entry, listed, gone)) return false
+        const first = here ?? listed
         if (first === null) return entry.failed.length === 0 && Object.keys(entry.strikes).length === 0
         return !isBad(family, entry, first) && entry.strikes[first] === undefined
+      }),
+    onlyWithdrawn: (family, listed, gone = false) =>
+      inTurn(async () => {
+        const entry = await entryOf(family)
+        return !unfinished.has(family) && isRefusal(family, entry, listed, gone) && (await firstHere(family, entry)) === null
       }),
     opening: (family, build) =>
       inTurn(async () => {
@@ -317,7 +340,7 @@ export function createHeldBuilds({ cache, storage, now = Date.now, followsBeta =
         const next = current !== build ? build : entry.next === build ? build : null
         // The same bytes under another version are the same copy: only what it is called moves.
         const betas = markedBeta(entry, build, beta)
-        if (next !== entry.next || versionOf(family, build) !== version || betas !== entry.betas) await save(family, { ...entry, next, versions: { ...entry.versions, [build]: version }, betas })
+        if (next !== entry.next || versionOf(family, build) !== version || betas !== entry.betas) await save(family, named({ ...entry, next, versions: { ...entry.versions, [build]: version }, betas }, build, namesOf(entry, build)))
         // A copy that waited and is not wanted any more goes.
         if (entry.next !== null && entry.next !== next) await prune(family)
         return 'held'
@@ -326,12 +349,13 @@ export function createHeldBuilds({ cache, storage, now = Date.now, followsBeta =
     keepProof: (family, build, proof) =>
       inTurn(async () => {
         const entry = await entryOf(family)
-        // Only a checksum names the bytes, and a withdrawn copy stays the version it was.
-        if (!CHECKSUM.test(build) || isGone(family, entry, build)) return
+        // Only a checksum names the bytes.
+        if (!CHECKSUM.test(build)) return
         const before = entry.proofs[build]
         const kept = betterProof(before, proof)
-        if (kept === before || !(await heldOf(family)).includes(build)) return
-        await save(family, { ...entry, proofs: { ...entry.proofs, [build]: kept } })
+        const known = named(kept === before ? entry : { ...entry, proofs: { ...entry.proofs, [build]: kept } }, build, [...namesOf(entry, build), proof.version])
+        if (known === entry || !(await heldOf(family)).includes(build)) return
+        await save(family, known)
       }).catch((e: unknown) => log.warn('plugin', 'what was signed of an app copy could not be kept', { family, build, error: String(e) })),
     proof: (family, build) => index?.[family]?.proofs[build] ?? null,
     withdrawn: (family, build) => isGone(family, index?.[family] ?? EMPTY, build),
@@ -354,6 +378,7 @@ export function createHeldBuilds({ cache, storage, now = Date.now, followsBeta =
             opening: renamed(entry.opening),
             versions: { ...entry.versions, [build]: versionOf(family, old) ?? old },
             // A copy named by its version has none of its own.
+            names: entry.names,
             proofs: entry.proofs,
             betas: entry.betas.map((id) => (id === old ? build : id)),
             failed: entry.failed.map((id) => (id === old ? build : id)),
@@ -368,7 +393,7 @@ export function createHeldBuilds({ cache, storage, now = Date.now, followsBeta =
       }).catch((e: unknown) => log.warn('plugin', 'an app copy could not be named by its checksum', { family, error: String(e) })),
     store: (family, build, source, version = build, beta = false, proof) =>
       inTurn(async () => {
-        if (withdrawn(family, version)) {
+        if (withdrawn(family, version) || isGone(family, await entryOf(family), build)) {
           log.info('plugin', 'a withdrawn app build is not stored', { family, build, version })
           return false
         }
@@ -380,7 +405,8 @@ export function createHeldBuilds({ cache, storage, now = Date.now, followsBeta =
           await files.write(family, build, source)
           dropped.delete(buildKey(family, build))
           const entry = await entryOf(family)
-          await save(family, { ...entry, next: entry.failed.includes(build) ? entry.next : build, versions: { ...entry.versions, [build]: version }, betas: markedBeta(entry, build, beta), proofs: proof === undefined || !CHECKSUM.test(build) ? entry.proofs : { ...entry.proofs, [build]: betterProof(entry.proofs[build], proof) } })
+          const stored = { ...entry, next: entry.failed.includes(build) ? entry.next : build, versions: { ...entry.versions, [build]: version }, betas: markedBeta(entry, build, beta), proofs: proof === undefined || !CHECKSUM.test(build) ? entry.proofs : { ...entry.proofs, [build]: betterProof(entry.proofs[build], proof) } }
+          await save(family, named(stored, build, [...namesOf(entry, build), ...(proof === undefined ? [] : [proof.version])]))
           await prune(family)
           return true
         } catch (e) {

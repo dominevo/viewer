@@ -102,7 +102,7 @@ export function AppHost(): React.JSX.Element {
     }
     // On a phone an app whose last opening never finished does not open by itself: it may have taken the whole app with
     // it, and opening it again at every start would lock the person out (`held-builds.ts`). Nor does one that was on
-    // screen at two bad endings in a row (`app-endings.ts`). The Viewer opens instead, which does not make it the app used last.
+    // screen at two bad endings in a row (`app-endings.ts`), nor one of which only a withdrawn build is left. The Viewer opens instead, which does not make it the app used last.
     const settle = (launched: AppId): void => {
       const info = launched === null ? null : findApp(known, launched)
       if (Platform.OS === 'web' || info === null || info.app.entry.kind !== 'rn-plugin' || isAdminFrame() || serverId === null) {
@@ -110,15 +110,17 @@ export function AppHost(): React.JSX.Element {
         return
       }
       const { label, entry } = info.app
-      const { family, formerly, build, identified } = pluginRefOf({ hubId: serverId, addonId: info.addonId, appId: info.app.id, entry, assets: info.assets, platform: Platform.OS, serverUrl: '', token: null })
+      const { family, formerly, build, identified, withdrawn } = pluginRefOf({ hubId: serverId, addonId: info.addonId, appId: info.app.id, entry, assets: info.assets, platform: Platform.OS, serverUrl: '', token: null })
       const held = phoneBuilds()
       void held.rehome(formerly, family)
         .then(async () => {
-          if (!(await held.mayOpenByItself(family, identified ? build : null))) return 'unfinished'
+          const listedBuild = identified ? build : null
+          if (!(await held.mayOpenByItself(family, listedBuild, withdrawn))) return (await held.onlyWithdrawn(family, listedBuild, withdrawn)) ? 'withdrawn' : 'unfinished'
           // A change of server is no launch.
           return carried === null && (await appEndings().tooMany(family)) ? 'endings' : null
         })
-        .then(async (why) => ({ why, tell: why !== null && (await appEndings().toTell(family)) }))
+        // Nothing was wrong with the last opening of a withdrawn app: the Viewer opens and no notice claims it.
+        .then(async (why) => ({ why, tell: why !== null && why !== 'withdrawn' && (await appEndings().toTell(family)) }))
         .then(({ why, tell }) => {
           if (!current || useAppStore.getState().launchSettled) return
           if (why !== null) asideAt.current = useAppStore.getState().launchSeq

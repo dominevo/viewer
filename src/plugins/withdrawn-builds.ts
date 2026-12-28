@@ -3,7 +3,8 @@
  *
  * The list is compiled in, so it travels with the update of this app, which is signed. A withdrawn build is not followed
  * (`build-choice.ts`), and a copy of it on the phone is not opened, kept as the good one, or stored (`held-builds.ts`).
- * The version is the whole one, build hash included. Without a signature it is only what the hub calls the bytes.
+ * The version is the whole one, build hash included. It is what the hub calls the bytes: until signatures are checked,
+ * nothing else binds the two.
  */
 export interface WithdrawnBuild {
   readonly addonId: string

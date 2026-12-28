@@ -45,7 +45,7 @@ describe('the proof of a copy', () => {
     expect(held.version(F, ONE)).toBe('2')
     expect(held.proof(F, ONE)).toEqual(proof('1'))
   })
-  it('gives way to one that says as much, whole', async () => {
+  it('gives way only to one that says more, whole', async () => {
     const held = phone().start()
     await held.store(F, ONE, 'one', '1', false, proof('1', { webSha256: null }))
     await held.keepProof(F, ONE, proof('1'))
@@ -54,7 +54,7 @@ describe('the proof of a copy', () => {
     expect(held.proof(F, ONE)).toEqual(proof('1'))
     const rekeyed = proof('1', { signature: { keyId: 'apps-2', value: 'new' } })
     await held.keepProof(F, ONE, rekeyed)
-    expect(held.proof(F, ONE)).toEqual(rekeyed)
+    expect(held.proof(F, ONE)).toEqual(proof('1'))
   })
   it('is kept only for a copy that is here under its checksum, and written once', async () => {
     const p = phone()
@@ -106,10 +106,11 @@ describe('the proof of a copy', () => {
 })
 
 describe('the index of another version of this app', () => {
-  // As written before there were proofs.
-  const TODAY = { proven: ONE, next: null, versions: { [ONE]: '1' }, betas: [], failed: [], strikes: {}, struck: {}, opening: null }
-  it('without proofs reads whole: the copy opens, and nothing is known of its signature', async () => {
-    const p = phone(JSON.stringify({ [F]: TODAY }))
+  const TODAY = { proven: ONE, next: null, versions: { [ONE]: '1' }, names: {}, betas: [], failed: [], strikes: {}, struck: {}, opening: null }
+  it('from before proofs and names reads whole: the copy opens, and nothing is known of its signature', async () => {
+    const { names, ...before } = TODAY
+    expect(names).toEqual({})
+    const p = phone(JSON.stringify({ [F]: before }))
     await p.cache.set(`${F}@${ONE}`, 'one')
     const held = p.start()
     expect(await held.candidates(F)).toEqual([ONE])
@@ -129,6 +130,30 @@ describe('the index of another version of this app', () => {
     const read = (proofs: unknown): unknown => parseIndex(JSON.stringify({ [F]: { ...TODAY, proofs } }))[F]
     for (const bad of [null, 'x', [], { [ONE]: 'x' }, { [ONE]: { ...good, version: '' } }, { [ONE]: { ...good, hostApi: '1' } }, { '1.0': good }]) expect(read(bad)).toEqual({ ...TODAY, proofs: {} })
     expect(read({ [ONE]: { ...good, webSha256: 'short', signature: 'x' }, [TWO]: good })).toEqual({ ...TODAY, proofs: { [ONE]: { ...good, webSha256: null, signature: null }, [TWO]: good } })
+  })
+})
+
+describe('the names of a copy', () => {
+  const read = (names: unknown): unknown => parseIndex(JSON.stringify({ [F]: { proven: ONE, names } }))[F]?.names
+  it('are written only when there is more than one, and read again; what is no name is left out', async () => {
+    const p = phone()
+    const held = p.start()
+    await held.store(F, ONE, 'one', '1', false, proof('1'))
+    expect(parseIndex(p.text())[F]?.names).toEqual({})
+    await held.want(F, ONE, '2')
+    await held.want(F, ONE, '3')
+    expect(parseIndex(p.text())[F]?.names).toEqual({ [ONE]: ['2'] })
+    for (const bad of [null, 'x', [], { [ONE]: 'x' }, { [ONE]: [7, ''] }]) expect(read(bad)).toEqual({})
+    expect(read({ [ONE]: ['1', 7], [TWO]: null })).toEqual({ [ONE]: ['1'] })
+  })
+  it('go with the copy', async () => {
+    const p = phone()
+    const held = p.start()
+    await held.store(F, ONE, 'one', '1')
+    await held.want(F, ONE, '2')
+    await held.store(F, TWO, 'two', '3')
+    await p.start().proved(F, TWO)
+    expect(parseIndex(p.text())[F]?.names).toEqual({})
   })
 })
 

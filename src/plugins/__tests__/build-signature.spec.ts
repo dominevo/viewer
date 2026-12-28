@@ -13,7 +13,7 @@ const text: SigningText = (input) => {
   if (input.nativeSha256 === null || input.webSha256 === null) return { status: 'unknown' }
   return { status: 'ok', text: JSON.stringify([input.addonId, input.appId, input.version, input.hostApi, input.nativeSha256, input.webSha256]) }
 }
-const KEYS: Readonly<Record<string, KeyObject>> = { 'test-key': publicKey }
+const KEYS: ReadonlyMap<string, KeyObject> = new Map([['test-key', publicKey]])
 const FIELDS = { addonId: 'addon-cal', appId: 'cal', version: '1.0.0+abc', hostApi: 3, webSha256: WEB }
 const signedText = text({ ...FIELDS, nativeSha256: NATIVE })
 const value = sign(null, Buffer.from(signedText.status === 'ok' ? signedText.text : ''), privateKey).toString('base64')
@@ -24,7 +24,7 @@ function check(over: Partial<SignatureCheck<KeyObject>> = {}, signed: Partial<Si
     nativeSha256: NATIVE,
     text,
     verify: (message, signature, key) => verify(null, Buffer.from(message), key, Buffer.from(signature, 'base64')),
-    keyOf: (keyId) => KEYS[keyId] ?? null,
+    keys: KEYS,
     ...over,
   })
 }
@@ -38,8 +38,14 @@ describe('a signature', () => {
     for (const other of [{ addonId: 'x' }, { appId: 'x' }, { version: '1.0.1' }, { hostApi: 4 }, { webSha256: 'd'.repeat(64) }]) expect(check({}, other)).toBe('wrong')
     expect(check({}, { signature: { keyId: 'test-key', value: 'AAAA' } })).toBe('wrong')
   })
-  it('the verifier throws over is wrong', () => {
-    expect(check({ verify: () => { throw new Error('63 bytes') } })).toBe('wrong')
+  it('that is not base64 of 64 bytes is wrong, and nothing is verified', () => {
+    const verifier = vi.fn(() => true)
+    const sized = (bytes: number): string => Buffer.alloc(bytes, 7).toString('base64')
+    for (const bad of ['', 'AAAA', sized(63), sized(65), value.slice(0, -2), `${value} `, `${value}\n`, value.replace(/^./, '-'), value.replace(/.==$/, 'B==')]) expect(check({ verify: verifier }, { signature: { keyId: 'test-key', value: bad } })).toBe('wrong')
+    expect(verifier).not.toHaveBeenCalled()
+  })
+  it('a verifier that breaks for its own reasons says nothing against', () => {
+    expect(check({ verify: () => { throw new Error('sha512 is not set') } })).toBe('unknown')
   })
   it('that is not there, or for names no signature can speak for, is no signature', () => {
     expect(check({}, { signature: null })).toBe('unsigned')
@@ -54,7 +60,7 @@ describe('a signature', () => {
   })
   it('of a key this app does not have says so, and nothing is verified', () => {
     const verifier = vi.fn(() => true)
-    expect(check({ verify: verifier }, { signature: { keyId: 'nobody', value } })).toBe('unknown-key')
+    for (const keyId of ['nobody', 'constructor', '__proto__', 'toString']) expect(check({ verify: verifier }, { signature: { keyId, value } })).toBe('unknown-key')
     expect(verifier).not.toHaveBeenCalled()
   })
 })

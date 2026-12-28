@@ -46,6 +46,19 @@ describe('a lower version', () => {
     await updateAppBuilds(listed('now', '2.0.0'), depsOf(held))
     expect(told()).toHaveLength(1)
   })
+  it('is not told of the other build, asked for because the listed one does not work here', async () => {
+    const start = phone()
+    const first = start()
+    await first.store('h|x|app:other', '2.0.0', 'two')
+    await first.proved('h|x|app:other', '2.0.0')
+    const held = start()
+    await held.drop('h|x|app:other', '3.0.0')
+    const files = { native: 'n.js', web: 'w.js', hostApi: 1 }
+    const apps = listed('other', '3.0.0').map((app) => (app.app.entry.kind === 'rn-plugin' ? { ...app, app: { ...app.app, entry: { ...app.app.entry, track: 'beta' as const, fallback: { ...files, version: '1.9.0', track: 'stable' as const } } } } : app))
+    await updateAppBuilds(apps, depsOf(held))
+    expect(await held.inspect('h|x|app:other')).toMatchObject({ next: '1.9.0' })
+    expect(told()).toEqual([])
+  })
   it('is none when only the build hash moved, when it is newer, or when nothing ran', async () => {
     const start = phone()
     const first = start()

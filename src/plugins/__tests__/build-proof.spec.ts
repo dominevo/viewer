@@ -42,8 +42,12 @@ describe('what is signed', () => {
   })
 })
 
+it('a signature as long as they are made is read', () => {
+  const signature = { keyId: 'k'.repeat(64), value: 'A'.repeat(88) }
+  expect(refOf(infos({ ...STABLE, signature }, FILES)).signed.signature).toEqual(signature)
+})
 it('a signature that cannot be read is none, and the app stays in the list', () => {
-  for (const signature of [undefined, null, 'x', 7, [], {}, { keyId: 'apps-1' }, { value: 'x' }, { keyId: '', value: 'x' }, { keyId: 'apps-1', value: '' }, { keyId: 1, value: 2 }]) {
+  for (const signature of [undefined, null, 'x', 7, [], {}, { keyId: 'apps-1' }, { value: 'x' }, { keyId: '', value: 'x' }, { keyId: 'apps-1', value: '' }, { keyId: 1, value: 2 }, { keyId: 'k'.repeat(65), value: 'x' }, { keyId: 'apps-1', value: 'A'.repeat(89) }]) {
     const apps = infos({ ...STABLE, signature, beta: { ...BETA, signature } }, FILES)
     expect(apps).toHaveLength(1)
     const ref = refOf(apps)

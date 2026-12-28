@@ -247,18 +247,32 @@ describe('a build withdrawn by an update of this app', () => {
     expect(hub.asked).toEqual([])
     expect(ready()).toEqual([])
   })
-  it('that is all there is shows the refusal, not an empty screen', async () => {
+  it('that is all there is does not open by itself, and nothing false is said of it; by hand it shows the refusal, not an empty screen', async () => {
     serve('0.3.0', null)
     await start()
     await pass(APP_HEALTHY_AFTER_MS + 100)
     recalled.list = [{ addonId: 'addon-p1', appId: 'p1', version: '0.3.0' }]
     hub.asked = []
     const view = await start()
+    expect(useAppStore.getState().active.appId).toBeNull()
+    expect(view.queryByTestId('plugin-leave')).toBeNull()
+    expect(view.queryByText('p1 was not opened')).toBeNull()
+    expect(useAppStore.getState().lastApp).toBe('p1')
+    act(() => useAppStore.getState().open({ appId: 'p1' }))
     await round()
     expect(shown(view)).toBeNull()
     expect(view.getByTestId('plugin-leave')).toBeTruthy()
     expect(hub.asked).toEqual([])
   })
+})
+
+it('an app of which the phone holds nothing does not open by itself into a withdrawn build either', async () => {
+  serve('0.3.0', null)
+  recalled.list = [{ addonId: 'addon-p1', appId: 'p1', version: '0.3.0' }]
+  const view = await start()
+  expect(useAppStore.getState().active.appId).toBeNull()
+  expect(view.queryByText('p1 was not opened')).toBeNull()
+  expect(hub.asked).toEqual([])
 })
 
 describe('a beta that does not work', () => {
