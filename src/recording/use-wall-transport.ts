@@ -20,7 +20,7 @@ import {
 } from '@dominevo/ui-library/playback'
 
 import { useJogLevelStore } from '../store/jog-level-store.js'
-import { jogTargetBy } from './jog-level.js'
+import { jogTargetBy } from '../lib/jog-level.js'
 
 export interface WallTransport {
   readonly rate: number

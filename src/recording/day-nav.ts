@@ -1,19 +1,6 @@
 import { compactDateLabel, friendlyDateLabel } from '../lib/friendly-date.js'
 
-/** Day-navigation helpers for the theater date selector. */
-
-/**
- * The instant on `targetDayMidnightEpoch`'s day at the SAME time-of-day as
- * `currentEpoch`. Clamped to `nowMs` when that would land in the future (e.g.
- * picking "today" at a time-of-day not yet reached).
- */
-export function dayAtSameTime(currentEpoch: number, targetDayMidnightEpoch: number, nowMs: number): number {
-  const cur = new Date(currentEpoch)
-  const target = new Date(targetDayMidnightEpoch)
-  target.setHours(cur.getHours(), cur.getMinutes(), cur.getSeconds(), cur.getMilliseconds())
-  const t = target.getTime()
-  return t > nowMs ? nowMs : t
-}
+/** The captions of the theater date selector. */
 
 /**
  * The date chip's caption: the one app-wide rule (`friendlyDateLabel`) with the

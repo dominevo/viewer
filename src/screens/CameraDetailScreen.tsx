@@ -150,7 +150,7 @@ import { entrySeekStep, type EntrySeek } from '../recording/entry-seek.js'
 import { evaluateDivergence } from '../recording/position-divergence.js'
 import { log } from '../lib/logger.js'
 import { noteStepCommand, stepLog, stepTracer, type StepKind } from '../lib/step-trace.js'
-import { createJogSeekScope, jogTargetBy } from '../recording/jog-level.js'
+import { createJogSeekScope, jogTargetBy } from '../lib/jog-level.js'
 import { useJogLevelStore } from '../store/jog-level-store.js'
 import { inPipReturnWindow } from '../live/pip-return-clock.js'
 import { useSystemPip } from '../live/use-system-pip.js'
@@ -186,7 +186,7 @@ import {
 } from '../live/reassert-recorded-on-reconnect.js'
 import type { PipStartResult } from '../live/pip-request.js'
 import { captureFileExtension } from '../live/live-capture-protocol.js'
-import { formatSelectionDuration } from '../recording/export-selection.js'
+import { formatSelectionDuration } from '../lib/selection-duration.js'
 import type { LiveCaptureFlow } from '../recording/record-control.js'
 import { useStreamZoom } from '../live/use-stream-zoom.js'
 import { dropLiveOpen, noteLiveOpen } from '../live/live-open-intent.js'
@@ -229,7 +229,7 @@ import type { ZoneShape } from '../components/camera/theater/zone-filter.js'
 import { computeWideDetailSizes } from './camera-detail/wide-detail-sizes.js'
 import { BelowStreamArea } from './camera-detail/BelowStreamArea.js'
 import { resolveReelInstant } from '../live/ondemand-player.js'
-import { carriedAtParam, viewedInstant } from '../recording/viewed-instant.js'
+import { carriedAtParam, viewedInstant } from '../lib/viewed-instant.js'
 import { focusOnDemandCamera, openOnDemandPlayer } from '../store/ondemand-player-store.js'
 import { WorkspaceStage } from './camera-detail/WorkspaceStage.js'
 import { gateLiveHighlight, WALL_DEFAULT_QUALITY, type WorkspaceWallPrimary } from './camera-detail/workspace-wall-options.js'
@@ -1596,7 +1596,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
    * deve rimanere allo stesso istante sulla nuova camera». So the gesture means
    * "camera B at the moment I am looking at" — exactly the verb the reel's
    * on-demand entry point carries, and both read the same computation
-   * (`recording/viewed-instant.ts`).
+   * (`lib/viewed-instant.ts`).
    *
    * Live carries NOTHING, which is the half that would break silently: an
    * `?at=<now>` would open camera B in RECORDED playback a fraction of a second

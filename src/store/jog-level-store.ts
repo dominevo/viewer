@@ -4,7 +4,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { create } from 'zustand'
-import { DEFAULT_JOG_LEVEL_MS, parseJogLevel, type JogLevelMs } from '../recording/jog-level.js'
+import { DEFAULT_JOG_LEVEL_MS, parseJogLevel, type JogLevelMs } from '../lib/jog-level.js'
 import { log } from '../lib/logger.js'
 
 export const JOG_LEVEL_STORAGE_KEY = 'dominevo.v2.jog-level'

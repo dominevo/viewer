@@ -12,7 +12,6 @@ import { describe, it, expect } from 'vitest'
 import {
   MIN_EXPORT_SELECTION_MS,
   describeExportSelection,
-  formatSelectionDuration,
   missingMsInSelection,
   resolveExportSelection,
   selectionCoverage,
@@ -133,23 +132,6 @@ describe('selectionCoverage tells the operator what is really in the range', () 
     const sel = resolveExportSelection(T('10:00:00'), T('11:00:00'), NOW)!
     // The window itself starts after the selection: nobody asked about this time.
     expect(selectionCoverage(covered, T('10:30:00'), window.to, sel)).toBe('unknown')
-  })
-})
-
-describe('formatSelectionDuration', () => {
-  it('under an hour is m:ss', () => {
-    expect(formatSelectionDuration(0)).toBe('0:00')
-    expect(formatSelectionDuration(9_000)).toBe('0:09')
-    expect(formatSelectionDuration(605_000)).toBe('10:05')
-  })
-
-  it('an hour or more grows an hours field', () => {
-    expect(formatSelectionDuration(3_600_000)).toBe('1:00:00')
-    expect(formatSelectionDuration(3_725_000)).toBe('1:02:05')
-  })
-
-  it('a negative duration never renders as a time', () => {
-    expect(formatSelectionDuration(-1)).toBe('0:00')
   })
 })
 

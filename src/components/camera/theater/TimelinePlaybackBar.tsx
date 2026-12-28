@@ -96,7 +96,7 @@ import {
 import type { RecordMenuAction } from '../../../recording/record-menu.js'
 import type { RecordControlBinding } from '../../../recording/record-control.js'
 import { playbackRateMenuOrder, formatRateLabel } from '../recorded-transport.js'
-import { JOG_LEVELS_MS, jogBadgeFontSize, jogLevelBadge, type JogLevelMs } from '../../../recording/jog-level.js'
+import { JOG_LEVELS_MS, jogBadgeFontSize, jogLevelBadge, type JogLevelMs } from '../../../lib/jog-level.js'
 import { useJogLevelStore } from '../../../store/jog-level-store.js'
 import {
   clipControlDisabled,

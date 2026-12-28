@@ -18,7 +18,7 @@ import {
   type TimelinePlaybackBarProps,
 } from '../TimelinePlaybackBar.js'
 import { useJogLevelStore } from '../../../../store/jog-level-store.js'
-import { DEFAULT_JOG_LEVEL_MS, JOG_LEVELS_MS } from '../../../../recording/jog-level.js'
+import { DEFAULT_JOG_LEVEL_MS, JOG_LEVELS_MS } from '../../../../lib/jog-level.js'
 
 const NOOP = (): void => undefined
 
