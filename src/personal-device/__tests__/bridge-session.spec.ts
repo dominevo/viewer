@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
-import { cleanup, render } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 import { resetRouterStub, routerCalls } from '../../testing/native-stubs/expo-router.js'
 
 let session: { loading: boolean; token: string | null } = { loading: false, token: null }
@@ -23,6 +23,7 @@ vi.mock('../use-personal-device.js', () => ({
 vi.mock('../../screens/settings/PersonalDeviceSection.js', () => ({ PERSONAL_DEVICE_SETUP_ROUTE: '/personal-device-setup' }))
 
 const { PersonalDeviceBridge } = await import('../PersonalDeviceBridge.js')
+const { useAppStore } = await import('../../apps/app-store.js')
 
 const pushes = (): number => routerCalls().filter((c) => c.kind === 'push').length
 
@@ -30,6 +31,7 @@ beforeEach(() => {
   resetRouterStub()
   onForeground.mockClear()
   session = { loading: false, token: null }
+  useAppStore.setState({ active: { appId: null }, launchSettled: true, viewerVisit: null })
 })
 afterEach(cleanup)
 
@@ -55,5 +57,34 @@ describe('PersonalDeviceBridge needs a signed-in session', () => {
     session = { loading: false, token: 'other-user' }
     view.rerender(React.createElement(PersonalDeviceBridge))
     expect(pushes()).toBe(2)
+  })
+})
+
+describe('the setup is seen, whatever app is open', () => {
+  const signedIn = (): void => {
+    session = { loading: false, token: 'tok' }
+    render(React.createElement(PersonalDeviceBridge))
+  }
+
+  it('asks a framed app to step aside for it', () => {
+    useAppStore.setState({ active: { appId: 'notes' } })
+    signedIn()
+    expect(pushes()).toBe(1)
+    expect(useAppStore.getState().viewerVisit).toMatchObject({ appId: 'notes' })
+  })
+
+  it('has nothing to move over the Viewer itself', () => {
+    signedIn()
+    expect(pushes()).toBe(1)
+    expect(useAppStore.getState().viewerVisit).toBeNull()
+  })
+
+  it('waits for the launch, which may still open an app over it', () => {
+    useAppStore.setState({ launchSettled: false })
+    signedIn()
+    expect(pushes()).toBe(0)
+    act(() => useAppStore.getState().settleLaunch('notes'))
+    expect(pushes()).toBe(1)
+    expect(useAppStore.getState().viewerVisit).toMatchObject({ appId: 'notes' })
   })
 })

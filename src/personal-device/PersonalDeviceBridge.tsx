@@ -4,10 +4,11 @@
  * turned the position off whether it may go (`position-consent.ts`). Renders nothing.
  */
 import { useEffect, useRef } from 'react'
-import { useRouter } from 'expo-router'
+import { useAppStore } from '../apps/app-store.js'
 import { useServer } from '../app/ServerProvider.js'
 import { serverLabelOf } from '../connection/server-name.js'
 import { useAppForeground } from '../hooks/use-screen-active.js'
+import { openPageOverApps } from '../plugins/kit-viewer-page.js'
 import { PERSONAL_DEVICE_SETUP_ROUTE } from '../screens/settings/PersonalDeviceSection.js'
 import { personalDeviceSupported } from './native.js'
 import { onForeground } from './runtime.js'
@@ -16,10 +17,11 @@ import { usePersonalDevice } from './use-personal-device.js'
 import { usePositionQuestion } from './use-position-consent.js'
 
 export function PersonalDeviceBridge(): null {
-  const router = useRouter()
   const foreground = useAppForeground()
   const { serverId, settings, loaded } = usePersonalDevice()
   const { loading, token, server } = useServer()
+  // Until then the launch may still put an app over the page.
+  const launched = useAppStore((s) => s.launchSettled)
   // `listMine` / `register` are per user: without a live session of the active server nothing is offered or reported.
   const signedIn = !loading && token !== null
   const offered = useRef<string | null>(null)
@@ -35,11 +37,11 @@ export function PersonalDeviceBridge(): null {
       offered.current = null
       return
     }
-    if (!loaded || serverId === null || !personalDeviceSupported()) return
+    if (!launched || !loaded || serverId === null || !personalDeviceSupported()) return
     if (settings.setupDone || settings.deviceId !== null || offered.current === serverId) return
     offered.current = serverId
-    router.push(PERSONAL_DEVICE_SETUP_ROUTE)
-  }, [signedIn, loaded, serverId, settings.setupDone, settings.deviceId, router])
+    openPageOverApps(PERSONAL_DEVICE_SETUP_ROUTE)
+  }, [signedIn, launched, loaded, serverId, settings.setupDone, settings.deviceId])
 
   return null
 }
