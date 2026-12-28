@@ -34,6 +34,7 @@
  * The lines written here carry counts and closed words only: never a person, a prompt, an answer or a language.
  */
 import { MODAL_DISMISS_SETTLE_MS, remainingDismissMs } from '../activity/present-after-dismiss.js'
+import type { AiAbilityChoiceFacts } from './kit-ai-chat-choices.js'
 import { aiPlacesInUse, type AiShellSettings } from './kit-ai-choice.js'
 import { createAiConsentRegistry, requestAiConsent, consentHasPhotos, consentProvider, consentReach, type AiConsentAsk, type AiConsentStore } from './kit-ai-consent.js'
 import { createAiEngineReader, type AiEngineSnapshot, type AiHubReach } from './kit-ai-engine.js'
@@ -43,7 +44,7 @@ import { aiFactsSignature } from './kit-ai-revision.js'
 import { createAiRunner, type AiRunner, type AiSchemaValidator } from './kit-ai-run.js'
 import { createAiEngineSlots } from './kit-ai-slots.js'
 import { AI_CONSENT_STORE_TIMEOUT_MS, promised, safeAiTimers, settledWithin, type AiTimerClear, type AiTimers } from './kit-ai-timers.js'
-import type { AiAvailability, AiConsentAnswer, AiDone, AiEngineChoice, AiFailure, AiRun, KitAi } from './kit-ai-types.js'
+import type { AiAvailability, AiChatRequirement, AiConsentAnswer, AiDone, AiEngineChoice, AiFailure, AiRun, KitAi } from './kit-ai-types.js'
 
 /** What the person set on the Assistant page: the two fields `assistant-settings.ts` stores. */
 export type AiShellChoice = Pick<AiShellSettings, 'enabled' | 'engineChoice'>
@@ -79,7 +80,9 @@ export interface AiShellDeps<TSchema> {
 }
 
 /** One mounted `useKitAi()`: the verbs of the contract, and what its frame tells the shell. */
-export interface AiShellApp<TSchema> extends Omit<KitAi<TSchema>, 'revision' | 'openSettings'> {
+export interface AiShellApp<TSchema> extends Omit<KitAi<TSchema>, 'revision' | 'openSettings' | 'chatChoices'> {
+  /** Who may answer a chat; `kit-ai.ts` names this device and the hub in the person's language. Empty before `start()`. */
+  chatChoices(requirement: AiChatRequirement): readonly AiAbilityChoiceFacts[]
   /** Visible and in the foreground. `false` cancels its runs. */
   setActive(active: boolean): void
   /** The frame unmounted. Final. */
@@ -365,6 +368,13 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
           return runner()?.availability(requirement) ?? UNKNOWN
         } catch {
           return UNKNOWN
+        }
+      },
+      chatChoices(requirement) {
+        try {
+          return runner()?.chatChoices(requirement) ?? []
+        } catch {
+          return []
         }
       },
       async requestConsent(requirement) {

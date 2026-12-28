@@ -28,7 +28,7 @@ import type {
 type Words<T extends string> = Readonly<Record<T, true>>
 
 /** A guard for one of the contract's closed word lists. A word added to the type must be added to its table. */
-function oneOf<T extends string>(words: Words<T>): (value: unknown) => value is T {
+export function oneOf<T extends string>(words: Words<T>): (value: unknown) => value is T {
   return (value): value is T => typeof value === 'string' && Object.hasOwn(words, value)
 }
 
@@ -45,6 +45,7 @@ export const isAiUnavailableReason = oneOf<AiUnavailableReason>({
   'hub-session-renewing': true,
   'hub-unreachable': true,
   'images-not-supported': true,
+  'model-not-available': true,
   'excluded-by-choice': true,
   'switched-off': true,
 })

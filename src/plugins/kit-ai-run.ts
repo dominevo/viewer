@@ -27,8 +27,9 @@
  * - The log gets the verb, the engine, the reach, the outcome, the duration and lengths. Never a text.
  */
 import { chatPlan } from './kit-ai-chat.js'
+import { aiChatChoices, type AiAbilityChoiceFacts } from './kit-ai-chat-choices.js'
 import { chooseAiEngine, type AiChoice, type AiChosenEngine, type AiShellSettings } from './kit-ai-choice.js'
-import type { AiEngine, AiEngineId, AiEngineReader, AiEngineReading, AiEngineRun } from './kit-ai-engine.js'
+import type { AiEngine, AiEngineId, AiEngineReader, AiEngineReading, AiEngineRun, AiEngineSnapshot } from './kit-ai-engine.js'
 import { AI_RUN_TIMED_OUT, aiEngineLogLine, aiFailureDetail, aiLogWriter, aiRunEventLine, aiRunLogLine } from './kit-ai-log.js'
 import type { AiChatLogFacts, AiLogSink, AiRunEvent, AiRunLogOutcome } from './kit-ai-log.js'
 import { field, isTranslateInput, outcomeWord, parseAiFailure, parseAiTranslation, parseAiValue } from './kit-ai-parse.js'
@@ -38,6 +39,7 @@ import { AI_ENGINE_SETTLE_TIMEOUT_MS, AI_RUN_TIMEOUT_MS, safeAiTimers, type AiTi
 import type {
   AiAvailability,
   AiChatInput,
+  AiChatRequirement,
   AiChatResult,
   AiDone,
   AiFailure,
@@ -75,6 +77,8 @@ export interface AiRunner<TSchema> {
   availability(requirement: AiRequirement): AiAvailability
   /** The choice behind `availability`, for `requestConsent`. Throws nothing: a broken read is `unknown`. */
   choice(requirement: AiRequirement): AiChoice
+  /** Who may answer a chat, as an app's picker lists them. Throws nothing. */
+  chatChoices(requirement: AiChatRequirement): readonly AiAbilityChoiceFacts[]
   generate(input: AiGenerateInput): AiRun<AiTextResult>
   structured(input: AiStructuredInput<TSchema>): AiRun<AiValueResult>
   stream(input: AiStreamInput): AiRun<AiTextResult>
@@ -120,17 +124,36 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
     failed = now
   }
 
-  const choose = (requirement: AiRequirement): AiChoice => {
+  const look = (): readonly AiEngineSnapshot[] => {
     const readings = deps.engines.map((engine) => reader.read(engine))
     noteFailed(readings)
-    return chooseAiEngine({ ...deps.settings(), engines: readings.map((reading) => reading.snapshot), requirement })
+    return readings.map((reading) => reading.snapshot)
   }
+  const chooseFrom = (engines: readonly AiEngineSnapshot[], requirement: AiRequirement): AiChoice => chooseAiEngine({ ...deps.settings(), engines, requirement })
+  const choose = (requirement: AiRequirement): AiChoice => chooseFrom(look(), requirement)
 
   const choice = (requirement: AiRequirement): AiChoice => {
     try {
       return choose(requirement)
     } catch {
       return UNKNOWN
+    }
+  }
+
+  const chatChoices = (requirement: AiChatRequirement): readonly AiAbilityChoiceFacts[] => {
+    try {
+      // The app's: another task has nobody to list.
+      if (field(requirement, 'task') !== 'chat') return []
+      const engines = look()
+      return aiChatChoices(engines, requirement, (one) => {
+        try {
+          return chooseFrom(engines, one).availability
+        } catch {
+          return UNKNOWN.availability
+        }
+      })
+    } catch {
+      return []
     }
   }
 
@@ -314,6 +337,7 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
   return {
     choice,
     availability: (requirement) => choice(requirement).availability,
+    chatChoices,
 
     generate: (input) =>
       run<AiTextResult>('generate', () => {

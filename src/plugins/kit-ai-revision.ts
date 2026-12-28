@@ -9,7 +9,8 @@
  */
 import { consentHasPhotos, consentReach, AI_REACH_WIDTH, type AiChatDestination, type AiChatGrant, type AiConsentItem, type AiConsentState } from './kit-ai-consent.js'
 import type { AiShellFacts } from './kit-ai-choice.js'
-import type { AiEngineSnapshot, AiHubChat } from './kit-ai-engine.js'
+import type { AiEngineSnapshot, AiHubChat, AiHubChatPhotos } from './kit-ai-engine.js'
+import type { AiLimits } from './kit-ai-types.js'
 
 export interface AiRevision {
   readonly revision: number
@@ -24,13 +25,20 @@ type Part = string | number | boolean | null | readonly Part[]
 const grantParts = (grant: AiChatGrant): Part => [grant.destinationId, grant.reach, grant.images]
 const destinationParts = (destination: AiChatDestination): Part => [grantParts(destination), destination.provider]
 
+const limitParts = (limits: AiLimits): Part => [limits.contextTokens, limits.maxInputChars, limits.maxOutputChars, limits.maxBatch]
+const photoParts = (images: AiHubChatPhotos | null): Part =>
+  images === null ? null : [destinationParts(images.destination), images.ability.maxPerRun, images.ability.maxBytes, images.maxTotalBytes]
+
 function chatParts(chat: AiHubChat | null): Part {
   if (chat === null) return null
   const { limits, images } = chat
   return [
-    [limits.contextTokens, limits.maxInputChars, limits.maxOutputChars, limits.maxBatch, chat.maxTurns],
+    [limitParts(limits), chat.maxTurns],
     destinationParts(chat.text),
-    images === null ? null : [destinationParts(images.destination), images.ability.maxPerRun, images.ability.maxBytes, images.maxTotalBytes],
+    photoParts(images),
+    chat.takesExt,
+    // In the hub's order: it is the order of the list a person sees.
+    chat.models.map((model): Part => [model.id, model.label, [...model.abilities], [...model.features], limitParts(model.limits), destinationParts(model.text), photoParts(model.images)]),
   ]
 }
 
@@ -41,7 +49,7 @@ function statusParts(status: AiEngineSnapshot['status']): Part {
   return [
     status.state,
     status.reach,
-    [limits.contextTokens, limits.maxInputChars, limits.maxOutputChars, limits.maxBatch],
+    limitParts(limits),
     [capabilities.structured, capabilities.incremental, capabilities.offline, capabilities.images === null ? null : [capabilities.images.maxPerRun, capabilities.images.maxBytes]],
     status.oneRunAtATime,
     status.languages === null ? null : status.languages.map((language) => `${language.tag.toLowerCase()}:${language.state}`).sort(),

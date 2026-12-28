@@ -50,7 +50,7 @@ export const PHOTO_DESTINATION: AiChatDestination = { ...PHOTO_GRANT, provider: 
 
 /** The offer of a hub that chats, and looks at photos. */
 export function hubChat(over: Partial<AiHubChat> = {}): AiHubChat {
-  return { limits: LIMITS, maxTurns: 40, text: TEXT_DESTINATION, images: { destination: PHOTO_DESTINATION, ability: EYES, maxTotalBytes: 1500 }, ...over }
+  return { limits: LIMITS, maxTurns: 40, text: TEXT_DESTINATION, images: { destination: PHOTO_DESTINATION, ability: EYES, maxTotalBytes: 1500 }, models: [], takesExt: false, ...over }
 }
 
 /** A hub that says nothing of chat, unless told. */

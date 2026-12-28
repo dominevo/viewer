@@ -47,8 +47,8 @@ export const hubReachCovered = (accepted: AiHubReach, actual: AiHubReach): boole
 /** The reasons the hub's read may give. Every other reason of the contract belongs to the shell. */
 const isStatusReason = (value: unknown): value is 'hub-not-configured' | 'hub-not-permitted' => value === 'hub-not-configured' || value === 'hub-not-permitted'
 /** The reasons a run of the hub may end with. */
-export const isHubRunReason = (value: unknown): value is 'hub-not-configured' | 'hub-not-permitted' | 'language-not-supported' =>
-  isStatusReason(value) || value === 'language-not-supported'
+export const isHubRunReason = (value: unknown): value is 'hub-not-configured' | 'hub-not-permitted' | 'language-not-supported' | 'model-not-available' =>
+  isStatusReason(value) || value === 'language-not-supported' || value === 'model-not-available'
 
 function hubLanguages(value: unknown): readonly AiEngineLanguage[] | null | undefined {
   if (value === null) return null

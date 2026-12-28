@@ -6,15 +6,17 @@
  *   by address, and the photos of a chat are not files the hub could be pointed at.
  * - THE ANSWER is one JSON object per line. It is cut at the line end BYTE, which is never part of another
  *   character in UTF-8, and only a whole line is decoded: a chunk may end in the middle of a line or a character.
- * - A line of a kind this build does not know is ignored: that is how the hub adds kinds. A line that is not JSON
+ * - A line of a kind this build does not know is no part of the text: that is how the hub adds kinds. It is handed on
+ *   for the app that may know it (planning#1665). A line that is not JSON
  *   is not one of the hub's, and the run is an `error`.
  */
 import type { AiChatDestination, AiChatGrant } from './kit-ai-consent.js'
-import type { AiEngineChatTurn, AiHubReach } from './kit-ai-engine.js'
-import { HUB_CHAT_PHOTO_TYPE, isAiHubReach, parseDestination } from './kit-ai-hub-offer.js'
+import type { AiEngineChatTurn, AiHubModelName, AiHubReach } from './kit-ai-engine.js'
+import { HUB_CHAT_PHOTO_TYPE, isAiHubReach, parseDestination, parseHubModelName } from './kit-ai-hub-offer.js'
 import { hubFailure, isHubRunReason } from './kit-ai-hub-wire.js'
+import { parseAiJsonObject } from './kit-ai-json.js'
 import { field } from './kit-ai-parse.js'
-import type { AiFailure, AiLimits } from './kit-ai-types.js'
+import type { AiChatLine, AiFailure, AiJsonObject, AiLimits } from './kit-ai-types.js'
 
 /** A line longer than this is not one of the hub's. */
 export const HUB_CHAT_LINE_BYTES = 1024 * 1024
@@ -37,6 +39,10 @@ export interface HubChatAsk {
   /** Where the person agreed this chat may go. */
   readonly agreed: AiChatGrant
   readonly photos: readonly HubChatPhoto[]
+  /** A model the hub listed. `null`: the hub's own default, and no word of it in the request. */
+  readonly model: string | null
+  /** `null`: nothing to send, or a hub that did not say it reads it. */
+  readonly ext: AiJsonObject | null
 }
 
 export interface HubChatBody {
@@ -70,6 +76,9 @@ function requestOf(ask: HubChatAsk): Readonly<Record<string, unknown>> {
     ...(ask.maxOutputChars >= 1 ? { maxOutputChars: ask.maxOutputChars } : {}),
     acceptedReach: ask.agreed.reach,
     ...(ask.agreed.reach === 'hub-cloud' ? { acceptedDestinationId: ask.agreed.destinationId } : {}),
+    // Only to a hub that offered them: any other refuses a request with a field it does not know.
+    ...(ask.model === null ? {} : { model: ask.model }),
+    ...(ask.ext === null ? {} : { ext: ask.ext }),
   }
 }
 
@@ -138,6 +147,8 @@ export interface HubChatDone {
   readonly kind: 'done'
   readonly truncated: boolean
   readonly reach: AiHubReach
+  /** The model that answered. `null`: the hub did not say. */
+  readonly model: AiHubModelName | null
 }
 export interface HubChatFailed {
   readonly kind: 'failed'
@@ -149,11 +160,16 @@ export interface HubChatFailed {
 export interface HubChatPhase {
   readonly kind: 'phase'
 }
-/** Says only that the hub is there: a `ping`, an empty line, a kind of a later hub. */
+/** A kind this build does not know. */
+export interface HubChatOther {
+  readonly kind: 'other'
+  readonly line: AiChatLine
+}
+/** Says only that the hub is there: a `ping`, an empty line, a line that names no kind. */
 export interface HubChatAlive {
   readonly kind: 'alive'
 }
-export type HubChatLine = HubChatText | HubChatDone | HubChatFailed | HubChatPhase | HubChatAlive
+export type HubChatLine = HubChatText | HubChatDone | HubChatFailed | HubChatPhase | HubChatOther | HubChatAlive
 
 const PHASE: HubChatPhase = { kind: 'phase' }
 const ALIVE: HubChatAlive = { kind: 'alive' }
@@ -180,6 +196,12 @@ function parsed(text: string): unknown {
 /** The JSON of a refused request's body; `undefined` when it is not JSON. */
 export const hubChatJson = parsed
 
+function otherLine(value: unknown): HubChatOther | HubChatAlive {
+  const type = field(value, 'type')
+  const line = parseAiJsonObject(value)
+  return typeof type === 'string' && type !== '' && line !== null ? { kind: 'other', line: { ...line, type } } : ALIVE
+}
+
 export function parseHubChatLine(line: string, limits: AiLimits): HubChatLine {
   if (line.trim() === '') return ALIVE
   const value = parsed(line)
@@ -192,14 +214,16 @@ export function parseHubChatLine(line: string, limits: AiLimits): HubChatLine {
     case 'done': {
       const truncated = field(value, 'truncated')
       const reach = field(value, 'reach')
-      return typeof truncated === 'boolean' && isAiHubReach(reach) ? { kind: 'done', truncated, reach } : BROKEN
+      return typeof truncated === 'boolean' && isAiHubReach(reach) ? { kind: 'done', truncated, reach, model: parseHubModelName(field(value, 'model')) } : BROKEN
     }
     case 'error':
       return parseHubChatFailure(value, limits)
     case 'phase':
       return PHASE
-    default:
+    case 'ping':
       return ALIVE
+    default:
+      return otherLine(value)
   }
 }
 

@@ -41,6 +41,9 @@ async function started({ request = {}, offer = hubChat(), photos = ALBUM }: Opti
       maxOutputChars: 40,
       reach: 'hub-local',
       agreed: { text: TEXT_GRANT, images: PHOTO_GRANT },
+      model: null,
+      ext: null,
+      onLine: null,
       onText: (text) => void seen.push(text),
       onHeard: () => void phases.push(seen.length),
       ...request,
@@ -233,7 +236,7 @@ describe('a stop', () => {
     const run = runHubChat(
       { send: () => new Promise((resolve) => void (answer = resolve)), photos: null, timers: time.timers },
       'run-1',
-      { instructions: null, turns: [person('Hallo')], languages: ['de'], maxOutputChars: 40, reach: 'hub-local', agreed: { text: TEXT_GRANT, images: null }, onText: () => undefined, onHeard: () => undefined },
+      { instructions: null, turns: [person('Hallo')], languages: ['de'], maxOutputChars: 40, reach: 'hub-local', agreed: { text: TEXT_GRANT, images: null }, model: null, ext: null, onLine: null, onText: () => undefined, onHeard: () => undefined },
       hubChat(),
     )
     await flush()

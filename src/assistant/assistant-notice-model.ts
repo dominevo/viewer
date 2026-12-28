@@ -90,6 +90,8 @@ export function assistantNoticeText(cause: AssistantNoticeCause, facts: Assistan
       return say('v2.assistant.notice.hubUnreachable')
     case 'images-not-supported':
       return imagesNotSupported(facts)
+    case 'model-not-available':
+      return say('v2.assistant.notice.modelNotAvailable')
     case 'excluded-by-choice':
       return openSettings('v2.assistant.notice.excludedByChoice')
     case 'switched-off':

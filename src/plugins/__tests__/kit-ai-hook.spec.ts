@@ -8,6 +8,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import i18n from '../../app/i18n.js'
 import { shouldShip } from '../../lib/logger.js'
 import type { AiShellEngines } from '../kit-ai-engines.js'
 import type { KitAiSchema } from '../kit-ai-hub.js'
@@ -58,7 +59,7 @@ vi.mock('../kit-ai-engines.js', () => ({
 
 const WANT: AiRequirement = { task: 'generate', languages: ['de'] }
 const ASK: AiGenerateInput = { prompt: 'Wo ist das Paket', languages: ['de'] }
-const MEMBERS = ['availability', 'chat', 'generate', 'openSettings', 'requestConsent', 'revision', 'stream', 'structured', 'translate']
+const MEMBERS = ['availability', 'chat', 'chatChoices', 'generate', 'openSettings', 'requestConsent', 'revision', 'stream', 'structured', 'translate']
 
 let devices: readonly FakeDeviceEngine[] = []
 
@@ -135,6 +136,19 @@ describe('useKitAi', () => {
     expect(await ai.generate(ASK).result).toEqual({ status: 'unavailable', reason: 'not-supported' })
     expect(await ai.translate({ texts: ['Hallo'], from: 'de', to: 'it' }).result).toEqual({ status: 'unavailable', reason: 'not-supported' })
     expect(await ai.requestConsent(WANT)).toBe('declined')
+  })
+
+  it('names this device in the person’s language in the list of who may answer a chat', async () => {
+    signIn()
+    useDevice({ chat: true })
+    const view = renderHook(() => useKitAi(), { wrapper: shown })
+    expect(view.result.current.chatChoices({ task: 'chat', languages: ['de'] })).toEqual([])
+    await settle()
+    const labels = () => view.result.current.chatChoices({ task: 'chat', languages: ['de'] }).flatMap((group) => group.choices.map((choice) => choice.label))
+    await act(async () => void (await i18n.changeLanguage('en')))
+    expect(labels()).toEqual(['This phone'])
+    await act(async () => void (await i18n.changeLanguage('it')))
+    expect(labels()).toEqual(['Questo telefono'])
   })
 
   it('is unknown until the hub and the person are both known, then follows the revision', async () => {

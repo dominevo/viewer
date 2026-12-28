@@ -10,17 +10,24 @@
  * - Characters are the shell's measure, tokens the engine's. An engine that finds the conversation too long before
  *   it wrote anything is asked again without the oldest exchange. It is always the SAME engine: a conversation
  *   never moves to another one because it was long.
+ * - WHO ANSWERS may be named by the app (`choice`). It is part of the requirement, so the choice, the question to the
+ *   person and the run are about the same one.
+ * - What the app sends along (`ext`) and the lines nobody here knows (`onLine`) pass through unread. Once a line was
+ *   handed over the answer has begun: the engine is not asked again, or the app would hear it twice.
  * - TIME. A text, or a phase of the model's work, starts the wait for the next piece again. Asking again does not:
  *   it is the shell's doing and no sign that the model works. One ceiling covers every attempt.
  * - `done` says where the text really went: without its photos a chat may go to another place than the one chosen.
  * - The listener hears `thinking` once, when the run starts, then the whole text so far, and nothing after the end.
  */
+import { aiHubModelChoice, parseAiPicks } from './kit-ai-chat-pick.js'
 import type { AiChatRuns, AiEngineChatRequest, AiEngineChatTurn, AiEngineRun } from './kit-ai-engine.js'
+import { parseHubModelName } from './kit-ai-hub-offer.js'
+import { parseAiChatExt } from './kit-ai-json.js'
 import { quietly } from './kit-ai-log.js'
 import { field, isAiReach, parseChatTurns, parseOutputAsk } from './kit-ai-parse.js'
 import { AI_ERROR, checkText, cut, reject, type RunPlan } from './kit-ai-run-text.js'
 import { AI_CHAT_CEILING_MS } from './kit-ai-timers.js'
-import type { AiCapabilities, AiChatInput, AiChatProgress, AiChatResult, AiLimits } from './kit-ai-types.js'
+import type { AiCapabilities, AiChatInput, AiChatLine, AiChatProgress, AiChatResult, AiLimits } from './kit-ai-types.js'
 
 /** A turn of the person and the answers it got. A conversation that starts with an answer has it alone, first. */
 type Exchange = readonly AiEngineChatTurn[]
@@ -46,18 +53,20 @@ function fit(exchanges: readonly Exchange[], instructionChars: number, limits: A
 interface ChatAttempts {
   readonly runs: AiChatRuns
   readonly kept: readonly Exchange[]
-  readonly request: Omit<AiEngineChatRequest, 'turns' | 'onText' | 'onHeard'>
+  readonly request: Omit<AiEngineChatRequest, 'turns' | 'onText' | 'onHeard' | 'onLine'>
   readonly onText: (textSoFar: string) => void
+  readonly onLine: ((line: AiChatLine) => void) | null
   /** A piece of the answer came: a text, or a phase of the model's work. */
   readonly heard: () => void
   /** The exchanges the engine is being asked with, each time it is asked. */
   readonly onAsk: (kept: readonly Exchange[]) => void
 }
 
-/** The engine's runs of one chat, as one run: asked again with less while it says `too-long` and wrote nothing. */
-function chatAttempts({ runs, kept, request, onText, heard, onAsk }: ChatAttempts): AiEngineRun<unknown> {
+/** The engine's runs of one chat, as one run: asked again with less while it says `too-long` and gave nothing. */
+function chatAttempts({ runs, kept, request, onText, onLine, heard, onAsk }: ChatAttempts): AiEngineRun<unknown> {
   let stopped = false
-  let wrote = false
+  /** The app got a text or a line of this answer. */
+  let began = false
   const ask = (exchanges: readonly Exchange[]): AiEngineRun<unknown> => {
     onAsk(exchanges)
     let over = false
@@ -67,10 +76,18 @@ function chatAttempts({ runs, kept, request, onText, heard, onAsk }: ChatAttempt
       onText: (textSoFar) => {
         // A word of an attempt that has ended is not part of the next one's answer.
         if (over || typeof textSoFar !== 'string' || textSoFar === '') return
-        wrote = true
+        began = true
         heard()
         onText(textSoFar)
       },
+      onLine:
+        onLine === null
+          ? null
+          : (line) => {
+              if (over) return
+              began = true
+              onLine(line)
+            },
       onHeard: () => {
         if (!over) heard()
       },
@@ -89,7 +106,7 @@ function chatAttempts({ runs, kept, request, onText, heard, onAsk }: ChatAttempt
     let left = kept
     for (;;) {
       const outcome = await current.result
-      if (stopped || wrote || left.length <= 1 || field(outcome, 'status') !== 'too-long') return outcome
+      if (stopped || began || left.length <= 1 || field(outcome, 'status') !== 'too-long') return outcome
       left = left.slice(1)
       current = ask(left)
     }
@@ -108,7 +125,13 @@ export function chatPlan<TSchema>(input: AiChatInput): RunPlan<TSchema, AiChatRe
   const turns = parseChatTurns(input)
   const asked = parseOutputAsk(input.maxOutputChars)
   if (turns === null || asked === null || typeof input.onProgress !== 'function') return null
-  const { instructions, languages, onProgress, reach } = input
+  const { instructions, languages, onProgress, onLine, reach, choice } = input
+  if ((choice !== undefined && (typeof choice !== 'object' || choice === null)) || (onLine !== undefined && typeof onLine !== 'function')) return null
+  const ext = input.ext === undefined ? null : parseAiChatExt(input.ext)
+  // Something the app wants the hub to know that cannot travel: sending the chat without it would hide that.
+  if (input.ext !== undefined && ext === null) return null
+  const pick = parseAiPicks(choice)
+  const model = pick?.place === 'hub' ? pick.model : null
   const exchanges = exchangesOf(turns)
   const instructionChars = instructions?.length ?? 0
   const images = imagesOf(turns)
@@ -124,7 +147,7 @@ export function chatPlan<TSchema>(input: AiChatInput): RunPlan<TSchema, AiChatRe
   }
 
   return {
-    requirement: { task: 'chat', languages, ...(images === 0 ? {} : { images: true }), ...(reach === undefined ? {} : { reach }) },
+    requirement: { task: 'chat', languages, ...(images === 0 ? {} : { images: true }), ...(reach === undefined ? {} : { reach }), ...(choice === undefined ? {} : { choice }) },
     inputChars: instructionChars + charsOf(turns),
     batch: 1,
     tooLong: (limits, capabilities) => fit(exchanges, instructionChars, limits, capabilities) === null,
@@ -138,10 +161,16 @@ export function chatPlan<TSchema>(input: AiChatInput): RunPlan<TSchema, AiChatRe
       return chatAttempts({
         runs: engine.chat,
         kept,
-        request: { instructions: instructions ?? null, languages, maxOutputChars: max(chosen.limits), reach: chosen.reach, agreed: chosen.chatAgreed },
+        request: { instructions: instructions ?? null, languages, maxOutputChars: max(chosen.limits), reach: chosen.reach, agreed: chosen.chatAgreed, model, ext },
         onText: (textSoFar) => {
           if (isOpen()) deliver({ phase: 'writing', text: cut(textSoFar, max(chosen.limits)) })
         },
+        onLine:
+          onLine === undefined
+            ? null
+            : (line) => {
+                if (isOpen()) quietly(() => onLine(line))
+              },
         heard,
         onAsk: (left) => {
           droppedTurns = turns.length - left.flat().length
@@ -156,7 +185,12 @@ export function chatPlan<TSchema>(input: AiChatInput): RunPlan<TSchema, AiChatRe
       if (went !== undefined && !isAiReach(went)) return reject(AI_ERROR)
       // The last progress is the answer, also from an engine that gave it in one piece.
       if (checked.value.text !== delivered) deliver({ phase: 'writing', text: checked.value.text })
-      return { ...checked, value: { ...checked.value, droppedTurns }, ...(went === undefined ? {} : { reach: went }) }
+      const by = parseHubModelName(field(value, 'model'))
+      const more = {
+        ...(ext === null ? {} : { ext: field(value, 'extSent') === true ? ('sent' as const) : ('not-taken' as const) }),
+        ...(by === null ? {} : { answeredBy: { id: aiHubModelChoice(by.id), label: by.label } }),
+      }
+      return { ...checked, value: { ...checked.value, droppedTurns, ...more }, ...(went === undefined ? {} : { reach: went }) }
     },
     chatFacts: () => ({ turns: turns.length, droppedTurns, images }),
   }

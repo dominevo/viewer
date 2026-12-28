@@ -59,6 +59,7 @@
 import { AiSchema } from '@dominevo/types/client'
 import type { AiSchema as AiSchemaShape } from '@dominevo/types'
 
+import { hubChatFor } from './kit-ai-chat-pick.js'
 import type { AiChatDestination } from './kit-ai-consent.js'
 import type { AiEngineChatRequest, AiEngineChatResult, AiEngineOutcome, AiEngineRun, AiEngineTextRequest, AiHubEngine, AiHubEngineStatus, AiHubReach } from './kit-ai-engine.js'
 import type { AiHubCalls } from './kit-ai-hub-calls.js'
@@ -148,7 +149,7 @@ const statusWord = (status: AiHubEngineStatus): string => (status.state === 'una
 
 /** A hub that looks at photos is of no use to an engine that has none to send: the status must not promise it. */
 const withoutPhotos = (status: AiHubEngineStatus | null): AiHubEngineStatus | null =>
-  status?.state === 'ready' && status.chat !== null ? { ...status, chat: { ...status.chat, images: null } } : status
+  status?.state === 'ready' && status.chat !== null ? { ...status, chat: { ...status.chat, images: null, models: status.chat.models.map((model) => ({ ...model, images: null })) } } : status
 
 export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
   const parse = (answer: unknown): AiHubEngineStatus | null => (deps.photos === null ? withoutPhotos(parseHubAvailability(answer)) : parseHubAvailability(answer))
@@ -296,11 +297,19 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
     read()
   }
 
-  /** The hub named where a chat goes now: the next question to the person is about that. */
-  const move = (to: AiChatDestination): void => {
+  /** The hub named where a chat with this model goes now: the next question to the person is about that. */
+  const move = (to: AiChatDestination, model: string | null): void => {
     const now = reading.status
     if (now.state !== 'ready' || now.chat === null) return
     const { chat } = now
+    if (model !== null) {
+      // A picked model has one destination, with photos and without.
+      const models = chat.models.map((other) =>
+        other.id === model ? { ...other, text: { ...to, images: false }, images: other.images === null ? null : { ...other.images, destination: { ...to, images: true } } } : other,
+      )
+      reading = { ...reading, status: { ...now, chat: { ...chat, models } } }
+      return tell()
+    }
     const images = to.images && chat.images !== null ? { ...chat.images, destination: to } : chat.images
     reading = { ...reading, status: { ...now, chat: { ...chat, images, text: to.images ? chat.text : to } } }
     tell()
@@ -313,8 +322,10 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
     if (known.state === 'unavailable') return settled({ status: 'unavailable', reason: known.reason })
     // Not read yet, as right after the connection moved: nobody can say that this hub serves no chat.
     if (known.state !== 'ready') return settled(ERROR)
-    const offer = known.chat
-    if (offer === null) return settled({ status: 'unavailable', reason: 'not-supported' })
+    if (known.chat === null) return settled({ status: 'unavailable', reason: 'not-supported' })
+    // Gone since it was chosen: the hub's default never answers in its place.
+    const offer = hubChatFor(known.chat, request.model)
+    if (offer === null) return settled({ status: 'unavailable', reason: 'model-not-available' })
     let requestId: string
     try {
       requestId = deps.newRequestId()
@@ -329,7 +340,7 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
       // What was read for another hub or person since is not this run's to change.
       if (seen !== null && sameAiHubLink(seen, state)) {
         if (outcome.status === 'unavailable' && outcome.reason === 'hub-session-renewing') quietly(deps.renewSession)
-        if (moved !== null) move(moved)
+        if (moved !== null) move(moved, request.model)
         readAgainAfter(outcome)
       }
       return outcome

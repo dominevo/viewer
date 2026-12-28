@@ -145,6 +145,8 @@ export function runHubChat(deps: HubChatDeps, requestId: string, request: AiEngi
     end(failure, destination === null ? null : { ...destination, images: agreed.images })
   }
 
+  /** A hub that did not say it reads one is not sent it: it would refuse the whole request. */
+  const ext = offer.takesExt ? request.ext : null
   let soFar = ''
   /** `false`: this line was the last one that counts. */
   const take = (line: string, agreed: AiChatGrant): void => {
@@ -159,9 +161,12 @@ export function runHubChat(deps: HubChatDeps, requestId: string, request: AiEngi
         soFar += said.delta
         quietly(() => request.onText(soFar))
         return
+      case 'other':
+        return quietly(() => request.onLine?.(said.line))
       case 'done':
         // A text that went further than the person accepted is not handed over as if nothing had happened.
-        return end(hubReachCovered(agreed.reach, said.reach) ? { status: 'done', value: { text: soFar, truncated: said.truncated, reach: said.reach } } : ERROR)
+        // Neither is an answer of another model than the picked one.
+        return end(hubReachCovered(agreed.reach, said.reach) && (request.model === null || said.model === null || said.model.id === request.model) ? { status: 'done', value: { text: soFar, truncated: said.truncated, reach: said.reach, ...(ext === null ? {} : { extSent: true }), ...(said.model === null ? {} : { model: said.model }) } } : ERROR)
       case 'failed':
         return end(said.failure, said.destination === null ? null : { ...said.destination, images: agreed.images })
     }
@@ -191,7 +196,7 @@ export function runHubChat(deps: HubChatDeps, requestId: string, request: AiEngi
     if (!isOpen()) return
     const { instructions, turns, languages } = request
     const maxOutputChars = Number.isFinite(request.maxOutputChars) ? Math.floor(request.maxOutputChars) : 0
-    const body = hubChatBody({ requestId, instructions, turns, languages, maxOutputChars, agreed, photos })
+    const body = hubChatBody({ requestId, instructions, turns, languages, maxOutputChars, agreed, photos, model: request.model, ext })
     // From here every rejection is the transport's: the hub's own answers are all values.
     try {
       const reply = await promised(() => deps.send(body, closing.signal))

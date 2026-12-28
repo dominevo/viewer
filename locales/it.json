@@ -6150,6 +6150,7 @@
       "choiceDeviceHint": "Il testo non esce mai da qui",
       "choiceHub": "Il tuo hub",
       "choiceHubHint": "Sempre, anche se il {{device}} potrebbe farlo",
+      "chatChoiceDevice": "Questo {{device}}",
       "now": "Cosa c’è adesso",
       "rowDeviceText": "Testi su questo {{device}}",
       "rowDeviceTranslation": "Traduzioni su questo {{device}}",
@@ -6174,6 +6175,7 @@
         "hubSessionRenewing": "Accesso da rinnovare",
         "hubUnreachable": "Non raggiungibile",
         "imagesNotSupported": "Niente foto",
+        "modelNotAvailable": "Non c’è più",
         "excludedByChoice": "Escluso dalla tua scelta",
         "switchedOff": "Spento"
       },
@@ -6196,6 +6198,7 @@
         "imagesNotSupported": "L’assistente non può guardare le foto.",
         "imagesNotSupportedDevice": "L’assistente di questo {{device}} non può guardare le foto.",
         "imagesNotSupportedHub": "L’assistente del tuo hub non può guardare le foto.",
+        "modelNotAvailable": "Il modello scelto per questa conversazione non c’è più. Scegline un altro.",
         "excludedByChoice": "La tua scelta su dove lavora l’assistente non lo permette qui.",
         "howToDownload": "Come scaricarlo",
         "howToDownloadUnnamed": "Come scaricarla",

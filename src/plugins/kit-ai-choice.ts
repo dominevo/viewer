@@ -21,9 +21,12 @@
  *   cannot look at photos would run it. When none would, the reason is the one that holds without the photo too.
  * - The hub says for a chat where it goes, apart from its other runs: a chat has the reach, the limits and the photos
  *   of that offer. A hub that offers none is an older one, and serves no chat.
+ * - An app may name who answers a chat (`choice`, `kit-ai-chat-pick.ts`). It narrows within what the person set, and
+ *   it is the only candidate then: when it cannot answer the reason is its own, and nobody answers in its place.
  * - Consent is checked last, for the engine that was picked. A missing consent never moves the choice to another
  *   engine.
  */
+import { hubChatFor, parseAiPicks, type AiChatPick } from './kit-ai-chat-pick.js'
 import { consentCovers, grantOf, type AiChatGrant, type AiConsentItem, type AiConsentNeed, type AiConsentState } from './kit-ai-consent.js'
 import type { AiChatAgreed, AiEngineId, AiEngineLanguage, AiEnginePlace, AiEngineSnapshot, AiHubChat, AiHubReady } from './kit-ai-engine.js'
 import { aiLanguagesVerdict } from './kit-ai-language.js'
@@ -220,12 +223,28 @@ function reasonsWithoutPhoto(verdicts: readonly Verdict[]): readonly AiUnavailab
   return verdicts.flatMap((verdict) => (verdict.kind === 'unavailable' ? [verdict.reason] : []))
 }
 
+/** Who the app named for this chat (`parseAiPicks`). */
+const pickOf = (requirement: AiRequirement): AiChatPick | null | undefined => (requirement.task === 'chat' ? parseAiPicks(requirement.choice) : undefined)
+
+/** The hub's engine as it is for the picked model. `null`: the hub answered, and does not list it. */
+function pickedModel(engine: AiEngineSnapshot, model: string): AiEngineSnapshot | null {
+  if (engine.place !== 'hub' || engine.status.state !== 'ready' || engine.status.chat === null) return engine
+  const chat = hubChatFor(engine.status.chat, model)
+  return chat === null ? null : { ...engine, status: { ...engine.status, chat } }
+}
+
 export function chooseAiEngine(facts: AiChoiceFacts): AiChoice {
   if (!facts.enabled) return unavailable('switched-off')
   const { requirement } = facts
-  const places = allowedPlaces(facts.engineChoice, requirement.reach ?? 'any')
+  const pick = pickOf(requirement)
+  if (pick === null) return unavailable('model-not-available')
+  const places = allowedPlaces(facts.engineChoice, requirement.reach ?? 'any').filter((place) => pick === undefined || place === pick.place)
   if (places.length === 0) return unavailable('excluded-by-choice')
-  const candidates = places.flatMap((place) => facts.engines.filter((engine) => engine.place === place && engine.tasks.includes(requirement.task)))
+  const model = pick?.place === 'hub' ? pick.model : null
+  const seen = model === null ? facts.engines : facts.engines.map((engine) => pickedModel(engine, model))
+  if (seen.some((engine) => engine === null)) return unavailable('model-not-available')
+  const engines = seen.filter((engine) => engine !== null)
+  const candidates = places.flatMap((place) => engines.filter((engine) => engine.place === place && engine.tasks.includes(requirement.task)))
 
   const withPhoto = requirement.task === 'chat' && requirement.images === true
 

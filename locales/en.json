@@ -6150,6 +6150,7 @@
       "choiceDeviceHint": "The text never leaves it",
       "choiceHub": "Your hub",
       "choiceHubHint": "Always, even if the {{device}} could do it",
+      "chatChoiceDevice": "This {{device}}",
       "now": "What is there now",
       "rowDeviceText": "Text on this {{device}}",
       "rowDeviceTranslation": "Translations on this {{device}}",
@@ -6174,6 +6175,7 @@
         "hubSessionRenewing": "Signing in again",
         "hubUnreachable": "Not reachable",
         "imagesNotSupported": "No photos",
+        "modelNotAvailable": "No longer there",
         "excludedByChoice": "Excluded by your choice",
         "switchedOff": "Off"
       },
@@ -6196,6 +6198,7 @@
         "imagesNotSupported": "The assistant can’t look at photos.",
         "imagesNotSupportedDevice": "The assistant of this {{device}} can’t look at photos.",
         "imagesNotSupportedHub": "Your hub’s assistant can’t look at photos.",
+        "modelNotAvailable": "The model chosen for this conversation is no longer there. Pick another one.",
         "excludedByChoice": "Your choice of where the assistant works does not allow it here.",
         "howToDownload": "How to download it",
         "howToDownloadUnnamed": "How to download it",

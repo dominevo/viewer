@@ -25,6 +25,8 @@ describe('what the hub offers for a chat', () => {
       maxTurns: 40,
       text: { destinationId: 'model-t', reach: 'hub-local', images: false, provider: 'Local' },
       images: { destination: { destinationId: 'model-p', reach: 'hub-cloud', images: true, provider: 'Online' }, ability: { maxPerRun: 4, maxBytes: 2048 }, maxTotalBytes: 4096 },
+      models: [],
+      takesExt: false,
     })
   })
 
@@ -79,6 +81,8 @@ const ASK: HubChatAsk = {
     { turn: 0, bytes: new Uint8Array([1]) },
     { turn: 2, bytes: new Uint8Array([0x2d, 0x2d]) },
   ],
+  model: null,
+  ext: null,
 }
 
 /** The reading half of a form: the app's own `FormData` type only writes. */
@@ -185,15 +189,19 @@ describe('one line', () => {
 
   it('is text, or the end with where the text went', () => {
     expect(line({ type: 'text', delta: 'Gu' })).toEqual({ kind: 'text', delta: 'Gu' })
-    expect(line({ type: 'done', truncated: true, reach: 'hub-cloud', usage: { input: 3 } })).toEqual({ kind: 'done', truncated: true, reach: 'hub-cloud' })
+    expect(line({ type: 'done', truncated: true, reach: 'hub-cloud', usage: { input: 3 } })).toEqual({ kind: 'done', truncated: true, reach: 'hub-cloud', model: null })
   })
 
   it('says the model is at work for a phase', () => {
     for (const phase of ['thinking', 'writing', 'a phase of a later hub']) expect(line({ type: 'phase', phase })).toEqual({ kind: 'phase' })
   })
 
-  it('only says the hub is there for a ping, an empty line and every kind of a later hub', () => {
-    for (const value of [{ type: 'ping' }, { type: 'tool-call', name: 'x' }, {}]) expect(line(value)).toEqual({ kind: 'alive' })
+  it('hands on a kind of a later hub as it is: it is no failure and no text', () => {
+    expect(line({ type: 'tool-call', name: 'x' })).toEqual({ kind: 'other', line: { type: 'tool-call', name: 'x' } })
+  })
+
+  it('only says the hub is there for a ping, an empty line and a line that names no kind', () => {
+    for (const value of [{ type: 'ping' }, {}, { type: 4 }, { type: '' }, []]) expect(line(value)).toEqual({ kind: 'alive' })
     expect(parseHubChatLine('', LIMITS)).toEqual({ kind: 'alive' })
     expect(parseHubChatLine('\r', LIMITS)).toEqual({ kind: 'alive' })
   })

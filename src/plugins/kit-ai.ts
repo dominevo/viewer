@@ -26,11 +26,13 @@
  * `unavailable: not-supported`. Listing the page is the one change that turns both on.
  */
 import { router } from 'expo-router'
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Platform } from 'react-native'
 
 import { asyncKvStore } from '../app/kv-async-storage.js'
 import { useServer } from '../app/ServerProvider.js'
+import { useAssistantDeviceWord } from '../assistant/use-assistant-device.js'
 import { useOptionalConnection } from '../connection/ConnectionProvider.js'
 import type { ConnState } from '../connection/recheck-policy.js'
 import { useMe } from '../data/use-me.js'
@@ -39,13 +41,15 @@ import { ASSISTANT_PAGE_LISTED, appPagesFor, pageHref } from '../screens/setting
 import { createAssistantConsentStore } from '../store/assistant-consent-store.js'
 import { assistantPerson, createAssistantSettingsPort } from '../store/assistant-settings.js'
 import { loadAppleAiNative } from './kit-ai-apple.js'
+import type { AiAbilityChoiceFacts } from './kit-ai-chat-choices.js'
+import { AI_DEVICE_CHOICE } from './kit-ai-chat-pick.js'
 import { assembleAiEngines, type AiShellEngines } from './kit-ai-engines.js'
 import { AI_HUB_SEAM, type KitAiSchema } from './kit-ai-hub.js'
 import { aiHubAccess } from './kit-ai-hub-access.js'
 import { aiHubLink, isAiHubClient, NO_AI_HUB_LINK, type AiHubLinkState } from './kit-ai-hub-link.js'
 import type { AiLogSink } from './kit-ai-log.js'
 import { createAiShell, type AiShell, type AiShellApp } from './kit-ai-shell.js'
-import type { AiAvailability, AiDone, AiFailure, AiRun, KitAi } from './kit-ai-types.js'
+import type { AiAbilityChoices, AiAvailability, AiChatRequirement, AiDone, AiFailure, AiRun, KitAi } from './kit-ai-types.js'
 import { useKitFrameActive } from './kit-frame.js'
 import { useFrameShown } from './kit-viewer-page.js'
 
@@ -159,7 +163,8 @@ const UNKNOWN: AiAvailability = { state: 'unknown' }
 const notMounted = <T>(): AiRun<T> => ({ result: Promise.resolve<AiDone<T> | AiFailure>({ status: 'cancelled' }), cancel: () => undefined })
 
 /** The app handle of one hook instance: attached by its mount effect, inert before and after. */
-interface KitAiFrame extends Omit<KitAi<KitAiSchema>, 'revision' | 'openSettings'> {
+interface KitAiFrame extends Omit<KitAi<KitAiSchema>, 'revision' | 'openSettings' | 'chatChoices'> {
+  chatChoices(requirement: AiChatRequirement): readonly AiAbilityChoiceFacts[]
   mount(): () => void
   setActive(active: boolean): void
 }
@@ -183,6 +188,7 @@ function createKitAiFrame(shell: AiShell<KitAiSchema>): KitAiFrame {
       app?.setActive(next)
     },
     availability: (requirement) => app?.availability(requirement) ?? UNKNOWN,
+    chatChoices: (requirement) => app?.chatChoices(requirement) ?? [],
     requestConsent: async (requirement) => (app === null ? 'declined' : app.requestConsent(requirement)),
     generate: (input) => app?.generate(input) ?? notMounted(),
     structured: (input) => app?.structured(input) ?? notMounted(),
@@ -205,6 +211,18 @@ export function useKitAi(): KitAi<KitAiSchema> {
   // The shell's host may stop the assistant under a hook that stays mounted; a stop raises the revision, and a
   // hook that is still here starts it again (a no-op while it runs). Never from `availability`: that is a render.
   useEffect(() => shell.start(), [shell, revision])
+  const { t } = useTranslation()
+  const device = useAssistantDeviceWord()
+  const deviceLabel = t('v2.assistant.chatChoiceDevice', { device })
+  const hubLabel = t('v2.assistant.rowHub')
+  const chatChoices = useCallback(
+    (requirement: AiChatRequirement): readonly AiAbilityChoices[] =>
+      frame.chatChoices(requirement).map(({ ability, choices }) => ({
+        ability,
+        choices: choices.map((choice) => ({ ...choice, label: choice.label ?? (choice.id === AI_DEVICE_CHOICE ? deviceLabel : hubLabel) })),
+      })),
+    [frame, deviceLabel, hubLabel],
+  )
   return useMemo(
     () => ({
       availability: frame.availability,
@@ -215,8 +233,9 @@ export function useKitAi(): KitAi<KitAiSchema> {
       stream: frame.stream,
       translate: frame.translate,
       chat: frame.chat,
+      chatChoices,
       openSettings: () => openAssistantSettings(shownRef.current),
     }),
-    [frame, revision, shownRef],
+    [frame, revision, shownRef, chatChoices],
   )
 }

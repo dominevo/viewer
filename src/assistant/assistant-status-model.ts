@@ -58,6 +58,8 @@ export function assistantStateKey(row: AssistantStatusRow, availability: AiAvail
           return 'v2.assistant.state.hubUnreachable'
         case 'images-not-supported':
           return 'v2.assistant.state.imagesNotSupported'
+        case 'model-not-available':
+          return 'v2.assistant.state.modelNotAvailable'
         case 'excluded-by-choice':
           return 'v2.assistant.state.excludedByChoice'
         case 'switched-off':

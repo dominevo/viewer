@@ -20,10 +20,13 @@
 import type { AiChatDestination, AiChatGrant } from './kit-ai-consent.js'
 import { field, isAiReach, isAiUnavailableReason, isImageAbility, parseAiLimits } from './kit-ai-parse.js'
 import type {
+  AiAbility,
   AiCapabilities,
+  AiChatLine,
   AiChatTurn,
   AiFailure,
   AiImageAbility,
+  AiJsonObject,
   AiLimits,
   AiReach,
   AiTask,
@@ -91,6 +94,24 @@ export interface AiHubChat {
   readonly text: AiChatDestination
   /** Where a chat with photos goes, and how many it takes. `null`: the hub cannot look at photos. */
   readonly images: AiHubChatPhotos | null
+  /** The models a person may pick one of. Empty: this hub lists none, and only its default answers. */
+  readonly models: readonly AiHubChatModel[]
+  /** The hub reads what an app sends along (`ext`). One that does not would refuse the whole request. */
+  readonly takesExt: boolean
+}
+/** A model as the hub calls it, and as a person reads it. */
+export interface AiHubModelName {
+  readonly id: string
+  readonly label: string
+}
+/** One model of the hub. Its photos go where its texts go: a picked model never hands them to another. */
+export interface AiHubChatModel extends AiHubModelName {
+  /** One the hub does not name is off. */
+  readonly abilities: readonly AiAbility[]
+  readonly features: readonly string[]
+  readonly limits: AiLimits
+  readonly text: AiChatDestination
+  readonly images: AiHubChatPhotos | null
 }
 export interface AiHubChatPhotos {
   readonly destination: AiChatDestination
@@ -147,6 +168,12 @@ export interface AiEngineChatRequest {
   readonly reach: AiReach
   /** `null` for an engine on the device: nothing leaves it. */
   readonly agreed: AiChatAgreed | null
+  /** The hub's model that was picked. `null`: the engine's own. */
+  readonly model: string | null
+  /** For the hub, untouched. */
+  readonly ext: AiJsonObject | null
+  /** `null`: the app does not want the lines nobody here knows. */
+  readonly onLine: ((line: AiChatLine) => void) | null
   readonly onText: (textSoFar: string) => void
   /**
    * The model is at work on this answer and has no new text to show. It keeps the run from being given up, so it is
@@ -158,6 +185,10 @@ export interface AiEngineChatRequest {
 export interface AiEngineChatResult extends AiTextResult {
   /** Where the text really went, when the engine has more than one place for a chat. Absent: the reach of its status. */
   readonly reach?: AiReach
+  /** The app's `ext` was in the request. Absent: it was not. */
+  readonly extSent?: boolean
+  /** The hub's model that answered, when the hub names it. */
+  readonly model?: AiHubModelName
 }
 
 export interface AiEngineDone<T> {
@@ -253,16 +284,27 @@ function wellFormedDestination(destination: unknown, images: boolean): boolean {
   return typeof field(destination, 'destinationId') === 'string' && isAiReach(reach) && reach !== 'device' && field(destination, 'images') === images
 }
 
-function wellFormedHubChat(chat: unknown): boolean {
-  if (chat === null) return true
-  const images = field(chat, 'images')
+/** What a chat may be and where it goes: the hub's own default, or one of its models. */
+function wellFormedOffer(offer: unknown): boolean {
+  const images = field(offer, 'images')
   const ability = field(images, 'ability')
   return (
-    (parseAiLimits(field(chat, 'limits'))?.maxOutputChars ?? 0) >= 1 &&
-    typeof field(chat, 'maxTurns') === 'number' &&
-    wellFormedDestination(field(chat, 'text'), false) &&
+    (parseAiLimits(field(offer, 'limits'))?.maxOutputChars ?? 0) >= 1 &&
+    wellFormedDestination(field(offer, 'text'), false) &&
     (images === null ||
       (wellFormedDestination(field(images, 'destination'), true) && ability !== null && isImageAbility(ability) && typeof field(images, 'maxTotalBytes') === 'number'))
+  )
+}
+
+function wellFormedHubChat(chat: unknown): boolean {
+  if (chat === null) return true
+  const models = field(chat, 'models')
+  return (
+    wellFormedOffer(chat) &&
+    typeof field(chat, 'maxTurns') === 'number' &&
+    typeof field(chat, 'takesExt') === 'boolean' &&
+    Array.isArray(models) &&
+    models.every((model) => typeof field(model, 'id') === 'string' && typeof field(model, 'label') === 'string' && Array.isArray(field(model, 'abilities')) && Array.isArray(field(model, 'features')) && wellFormedOffer(model))
   )
 }
 

@@ -593,7 +593,7 @@ describe('host API 27 (planning#1520)', () => {
     const hook = read('../kit-ai.ts')
     const returned = /return useMemo\(\s*\(\) => \(\{([^}]*)\}\)/.exec(hook)?.[1] ?? ''
     const members = [...returned.matchAll(/^\s*(\w+)\b/gm)].map((match) => match[1])
-    expect(members).toEqual(['availability', 'revision', 'requestConsent', 'generate', 'structured', 'stream', 'translate', 'chat', 'openSettings'])
+    expect(members).toEqual(['availability', 'revision', 'requestConsent', 'generate', 'structured', 'stream', 'translate', 'chat', 'chatChoices', 'openSettings'])
   })
 
   it('the doc says how to detect it, names every member, and says from which app openSettings opens the page', () => {
@@ -856,6 +856,11 @@ describe('host API 36 (planning#1665)', () => {
   it('is advertised: the host says 36 and the doc has the section', () => {
     expect(read('../host-registry.ts')).toMatch(/export const HOST_API = 36\b/)
     expect(doc).toContain('## Host API 36')
+  })
+
+  it('says how an app lets a person pick who answers a conversation', () => {
+    for (const type of ['AiAbility', 'AiAbilityChoices', 'AiAbilityPicks', 'AiAnsweredBy', 'AiChatChoice', 'AiChatRequirement', 'AiChatLine', 'AiJsonObject', 'AiJsonValue']) expect(kit, type).toMatch(new RegExp(`^  ${type},$`, 'm'))
+    for (const word of ["typeof ai.chatChoices === 'function'", '`model-not-available`', '`ext`', '`onLine`', 'takesExt', '64 KiB', 'answeredBy', 'One group per ability']) expect(section, word).toContain(word)
   })
 
   it('says that the files of an app follow the person', () => {

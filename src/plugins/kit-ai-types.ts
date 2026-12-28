@@ -44,6 +44,8 @@ export type AiUnavailableReason =
   | 'hub-unreachable'
   /** The chat has a photo and no engine that may answer it can look at photos. Without the photo it could run. */
   | 'images-not-supported'
+  /** The model picked for this chat (`choice`) is not one the hub offers this person now. Another is never used in its place. */
+  | 'model-not-available'
   /** The person's engine choice and the app's reach limit leave nothing. */
   | 'excluded-by-choice'
   /** The person switched AI off for this app. */
@@ -125,8 +127,59 @@ export interface AiChatRequirement {
   /** `true` when ANY turn of the conversation has a photo, however old: the whole conversation is sent. */
   readonly images?: boolean
   readonly reach?: AiReachLimit
+  /** Who answers. Absent: automatic. It never goes past what the person set on the Assistant page. */
+  readonly choice?: AiAbilityPicks
 }
 export type AiRequirement = AiGenerateRequirement | AiTranslateRequirement | AiChatRequirement
+
+/** What a model may be used for. The hub may name more; a word the shell does not know is not handed on. */
+export type AiAbility = 'chat' | 'pictures' | 'talk' | 'read'
+
+/**
+ * What a person picked, one value per ability: `auto`, or the id of an `AiChatChoice` of that ability. Absent is
+ * `auto`. Only `chat` can be picked today; a pick for an ability nobody serves is refused, never left out in silence.
+ */
+export interface AiAbilityPicks {
+  readonly chat?: string
+}
+
+/** Who a person may pick for one ability. */
+export interface AiAbilityChoices {
+  readonly ability: AiAbility
+  readonly choices: readonly AiChatChoice[]
+}
+
+/** One who may answer a conversation. */
+export interface AiChatChoice {
+  /** Opaque: keep it with the conversation and hand it back in `choice`. */
+  readonly id: string
+  /** What the person reads, in their language or in the hub's words. */
+  readonly label: string
+  /** Where the text goes. `null`: the hub has not said. */
+  readonly reach: AiReach | null
+  /** The kind of provider behind it, in the hub's words. */
+  readonly provider: string | null
+  /** `null`: it cannot look at photos, or has not said that it can. */
+  readonly images: AiImageAbility | null
+  /** What it may be used for; one the hub does not name is off. */
+  readonly abilities: readonly AiAbility[]
+  /** What else the hub lets this model do, in the hub's own words; the shell acts on none of them. */
+  readonly features: readonly string[]
+  readonly contextTokens: number | null
+  /** Whether `ext` of a chat reaches it. */
+  readonly takesExt: boolean
+  /** What `availability` answers for the same requirement with this choice: why it cannot be used, or what it needs first. */
+  readonly availability: AiAvailability
+}
+
+export type AiJsonValue = string | number | boolean | null | readonly AiJsonValue[] | AiJsonObject
+export interface AiJsonObject {
+  readonly [key: string]: AiJsonValue
+}
+/** A line of the hub's answer whose type the shell does not know. */
+export interface AiChatLine extends AiJsonObject {
+  readonly type: string
+}
 
 export interface AiGenerateInput {
   readonly instructions?: string
@@ -174,7 +227,13 @@ export interface AiChatInput {
   /** Reduced to the engine's own limit before the run. */
   readonly maxOutputChars?: number
   readonly reach?: AiReachLimit
+  /** Who answers: that one, or the chat fails with the reason. Absent: automatic. */
+  readonly choice?: AiAbilityPicks
+  /** For the hub, untouched: a plain JSON object of at most 64 KiB. The result says whether it was sent. */
+  readonly ext?: AiJsonObject
   readonly onProgress: (progress: AiChatProgress) => void
+  /** Every line of the hub's answer whose type the shell does not know, in its place among the others. */
+  readonly onLine?: (line: AiChatLine) => void
 }
 
 export type AiPlainFailureStatus = 'cancelled' | 'busy' | 'error' | 'invalid-output'
@@ -222,6 +281,14 @@ export interface AiTranslateResult {
 export interface AiChatResult extends AiTextResult {
   /** How many of the oldest turns the engine did not get, because the conversation did not fit. */
   readonly droppedTurns: number
+  /** There only when the chat had an `ext`. `not-taken`: this device answered, or a hub that does not read one. */
+  readonly ext?: 'sent' | 'not-taken'
+  /** The model of the hub that answered, when the hub names it. `id` is the one of its `AiChatChoice`. */
+  readonly answeredBy?: AiAnsweredBy
+}
+export interface AiAnsweredBy {
+  readonly id: string
+  readonly label: string
 }
 
 export interface AiDoneHead {
@@ -252,6 +319,12 @@ export interface KitAi<TSchema> {
   translate(input: AiTranslateInput): AiRun<AiTranslateResult>
   /** One answer to a whole conversation. When it does not fit, the oldest exchanges are left out, never the last turn. */
   chat(input: AiChatInput): AiRun<AiChatResult>
+  /**
+   * Who may be picked for such a conversation, per ability: `chat` alone today. An ability is listed only while one
+   * of its choices can be used, so that an app draws no setting without an engine. Never sends text, as
+   * `availability`. Read it again when `revision` rises.
+   */
+  chatChoices(requirement: AiChatRequirement): readonly AiAbilityChoices[]
   /** The shell's page where the person changes this app's AI switch. */
   openSettings(): void
 }
