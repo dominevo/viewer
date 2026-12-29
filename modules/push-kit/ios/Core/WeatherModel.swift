@@ -98,9 +98,9 @@ public struct WeatherForecast: Equatable, Sendable {
   /// The date of `moment` at the place.
   public func dateKey(_ moment: Date) -> String { Self.key(moment, calendar: clock) }
 
-  /// `YYYY-MM-DD` of `moment` on a clock.
+  /// `YYYY-MM-DD` of `moment` on a clock, as the hub writes its dates.
   public static func key(_ moment: Date, calendar: Calendar) -> String {
-    let parts = calendar.dateComponents([.year, .month, .day], from: moment)
+    let parts = calendar.gregorian.dateComponents([.year, .month, .day], from: moment)
     return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
   }
 

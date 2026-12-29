@@ -121,17 +121,18 @@ public enum WeatherWire {
     guard let data = try? JSONSerialization.data(withJSONObject: raw), let answer = try? JSONDecoder().decode(Answer.self, from: data)
     else { return nil }
     func date(_ ms: Double) -> Date { Date(timeIntervalSince1970: ms / 1000) }
+    func known(_ temperature: Double?) -> Double? { temperature.flatMap { $0.magnitude <= WeatherText.extreme ? $0 : nil } }
     let forecast = answer.forecast
     return WeatherForecast(
       placeId: answer.place.id, placeName: answer.place.name, timeZone: answer.place.timeZone, fetchedAt: date(answer.fetchedAtMs),
       current: forecast.current.map {
-        (date($0.atMs), WeatherReadingNow(condition: $0.condition, isDay: $0.isDay ?? true, temperature: $0.temperature))
+        (date($0.atMs), WeatherReadingNow(condition: $0.condition, isDay: $0.isDay ?? true, temperature: known($0.temperature)))
       },
       hours: (forecast.hourly ?? []).map {
-        WeatherHour(start: date($0.startMs), condition: $0.condition, isDay: $0.isDay ?? true, temperature: $0.temperature)
+        WeatherHour(start: date($0.startMs), condition: $0.condition, isDay: $0.isDay ?? true, temperature: known($0.temperature))
       },
       days: (forecast.daily ?? []).map {
-        WeatherDay(date: $0.date, condition: $0.condition, high: $0.temperatureMax, low: $0.temperatureMin)
+        WeatherDay(date: $0.date, condition: $0.condition, high: known($0.temperatureMax), low: known($0.temperatureMin))
       })
   }
 }

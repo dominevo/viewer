@@ -10,9 +10,12 @@ public enum WeatherText {
     forecast.placeName ?? home(preferredLanguages: preferredLanguages)
   }
 
+  /// Past this no reading is a temperature, in Celsius or in Fahrenheit.
+  static let extreme = 200.0
+
   /// "7°", "−4°"; a dash when the source does not know it.
   public static func degrees(_ value: Double?) -> String {
-    guard let value, value.isFinite else { return WidgetFormatter.dash }
+    guard let value, value.magnitude <= extreme else { return WidgetFormatter.dash }
     let rounded = Int(value.rounded())
     return (rounded < 0 ? "\u{2212}" : "") + "\(abs(rounded))\u{00B0}"
   }

@@ -67,7 +67,10 @@ public struct CalendarGlance: Equatable, Sendable {
     return Countdown(fraction: fraction, minutes: beyond ? nil : Self.minutes(to: event.start, from: now))
   }
 
-  private static func minutes(to date: Date, from now: Date) -> Int { max(Int((date.timeIntervalSince(now) / 60).rounded(.up)), 0) }
+  /// A year of minutes at most: past it the count says nothing, and an end out of any clock would not fit a whole number.
+  private static func minutes(to date: Date, from now: Date) -> Int {
+    Int(min(max((date.timeIntervalSince(now) / 60).rounded(.up), 0), 527_040))
+  }
 
   /// The event has started and not ended.
   public func isRunning(_ event: CalendarEventItem) -> Bool { !event.allDay && event.start <= now && event.end > now }

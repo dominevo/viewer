@@ -89,7 +89,7 @@ public struct WeatherFace: Equatable, Sendable {
       highLow: highLow,
       hours: forecast.hours(from: now).prefix(hoursShown).map {
         WeatherFaceHour(
-          label: String(format: "%02d", clock.component(.hour, from: $0.start)), icon: $0.condition.icon(isDay: $0.isDay),
+          label: CalendarText.hour($0.start, calendar: clock, locale: locale), icon: $0.condition.icon(isDay: $0.isDay),
           temperature: WeatherText.degrees($0.temperature))
       },
       days: rows(days, today: today?.date, clock: clock, locale: locale, languages: languages), note: note, problem: nil,

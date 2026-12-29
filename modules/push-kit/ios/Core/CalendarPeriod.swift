@@ -26,6 +26,16 @@ public struct CalendarPeriod: Equatable, Sendable {
   public var rangeKey: String { "\(Int(gridStart.timeIntervalSince1970))-\(Int(gridEnd.timeIntervalSince1970))" }
 }
 
+extension Calendar {
+  /// The Gregorian calendar on this one's clock: a date the hub reads or writes is Gregorian, whatever calendar the phone
+  /// counts its years in.
+  var gregorian: Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = timeZone
+    return calendar
+  }
+}
+
 public enum CalendarPeriods {
   /// A calendar whose first weekday is the configured one.
   public static func calendar(base: Calendar, firstWeekday: CalendarFirstWeekday, locale: Locale) -> Calendar {

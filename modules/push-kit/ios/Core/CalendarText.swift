@@ -221,6 +221,18 @@ public enum CalendarText {
     return formatter.string(from: date)
   }
 
+  /// The hour alone, over a forecast: "15", or "3 PM" where the phone's clock has twelve hours.
+  public static func hour(_ date: Date, calendar: Calendar, locale: Locale) -> String {
+    let pattern = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale) ?? "HH"
+    guard !pattern.contains("H"), !pattern.contains("k") else { return String(format: "%02d", calendar.component(.hour, from: date)) }
+    let formatter = DateFormatter()
+    formatter.locale = locale
+    formatter.calendar = calendar
+    formatter.timeZone = calendar.timeZone
+    formatter.dateFormat = pattern
+    return formatter.string(from: date)
+  }
+
   /// The abbreviated weekday as the locale writes it inside a line ("mer", "Wed").
   public static func weekdayWord(_ date: Date, calendar: Calendar, locale: Locale) -> String {
     let formatter = DateFormatter()

@@ -34,6 +34,52 @@ struct WeatherFaceTests {
     #expect(self.face(WeatherFixture.forecast(), at: now.addingTimeInterval(2 * 3600)).hours.first?.label == "13")
   }
 
+  @Test("a phone on a twelve-hour clock reads its hours that way, any other keeps the two digits")
+  func twelveHours() {
+    func labels(_ locale: String) -> [String] {
+      WeatherFace.make(.forecast(WeatherFixture.forecast()), placeName: nil, now: now, locale: Locale(identifier: locale), languages: ["en"])
+        .hours.prefix(3).map { $0.label.replacingOccurrences(of: "\u{202F}", with: " ") }
+    }
+    #expect(labels("en_US") == ["11 AM", "12 PM", "1 PM"])
+    // The phone's own switch, over what the region does.
+    #expect(labels("en_US@hours=h23") == ["11", "12", "13"])
+    #expect(labels("it_IT@hours=h12").last?.contains("1") == true && labels("it_IT@hours=h12").last != "13")
+    for other in ["en_GB", "it_IT", "de_DE", "fr_FR"] { #expect(labels(other) == ["11", "12", "13"], "\(other)") }
+  }
+
+  @Test("the date of a day is Gregorian whatever calendar the phone counts in", arguments: [Calendar.Identifier.buddhist, .japanese, .islamicUmmAlQura])
+  func gregorianDates(_ identifier: Calendar.Identifier) {
+    var phone = Calendar(identifier: identifier)
+    phone.timeZone = TimeZone(identifier: "Europe/Rome")!
+    // Half past midnight of the 16th in Rome, still the 15th in UTC.
+    let moment = ISO8601DateFormatter().date(from: "2026-12-15T23:30:00Z")!
+    #expect(WeatherForecast.key(moment, calendar: phone) == "2026-12-16")
+    #expect(WidgetDeepLink.dayTarget(moment, calendar: phone) == "day:2026-12-16")
+    let span = CalendarWire.localSpan(startMs: 1_797_292_800_000, endMs: 1_797_379_200_000, allDay: true, calendar: phone)
+    #expect(WeatherForecast.key(span.start, calendar: phone) == "2026-12-15")
+    #expect(span.start == ISO8601DateFormatter().date(from: "2026-12-14T23:00:00Z")!)
+  }
+
+  @Test("a number no thermometer gives is not known, and never stops the widget", arguments: [1e300, -1e300, .greatestFiniteMagnitude, 1e19, 5000])
+  func absurdTemperature(_ value: Double) {
+    #expect(WeatherText.degrees(value) == WidgetFormatter.dash)
+    let face = face(WeatherFixture.forecast(temperature: value, days: [("2026-12-15", "rain", value, 3), ("2026-12-16", "rain", 8, -value), ("2026-12-17", "rain", 8, 2)]))
+    #expect(face.temperature == WidgetFormatter.dash)
+    // It does not stretch the scale of the other days either.
+    #expect(face.days.map(\.bar) == [nil, nil, WeatherBar(from: 0, to: 1)])
+  }
+
+  @Test("an event that ends out of any clock does not stop the widgets that count its minutes")
+  func absurdMoment() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Europe/Rome")!
+    let event = CalendarEventItem(
+      id: "e", calendarId: "c", source: .hub, title: "E", start: now.addingTimeInterval(-60), end: Date(timeIntervalSince1970: 1e300), allDay: false,
+      colorHex: "#336699")
+    #expect(CalendarGlance.make(events: [event], now: now, calendar: calendar).reading(of: event).minutes != nil)
+    #expect(!face(WeatherFixture.forecast(hours: [(0, "cloudy", true, 7), (Int(1e12), "cloudy", true, 7)])).hours.isEmpty)
+  }
+
   @Test("the five days share one scale of temperatures")
   func days() {
     let days = face(WeatherFixture.forecast()).days

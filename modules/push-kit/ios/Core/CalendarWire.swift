@@ -131,7 +131,7 @@ public enum CalendarWire {
     utc.timeZone = TimeZone(secondsFromGMT: 0) ?? TimeZone.current
     func localMidnight(_ date: Date) -> Date {
       let parts = utc.dateComponents([.year, .month, .day], from: date)
-      return calendar.date(from: parts).map { calendar.startOfDay(for: $0) } ?? date
+      return calendar.gregorian.date(from: parts).map { calendar.startOfDay(for: $0) } ?? date
     }
     let localStart = localMidnight(start)
     let localEnd = localMidnight(end)

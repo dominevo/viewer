@@ -78,9 +78,9 @@ public enum WidgetDeepLink {
   /// The Calendar app's id in `apps.listApps`; it accepts `day:YYYY-MM-DD` and `event:<eventId>`.
   public static let calendarAppId = "calendar"
 
-  /// `day:YYYY-MM-DD` of `date` on `calendar`'s clock.
+  /// `day:YYYY-MM-DD` of `date` on `calendar`'s clock, a Gregorian date like every one the app reads.
   public static func dayTarget(_ date: Date, calendar: Calendar) -> String {
-    let parts = calendar.dateComponents([.year, .month, .day], from: date)
+    let parts = calendar.gregorian.dateComponents([.year, .month, .day], from: date)
     return String(format: "day:%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
   }
 

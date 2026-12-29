@@ -27,10 +27,11 @@ struct WeatherRenderTests {
       ("frost", .forecast(RenderForecast.forecast(name: "Rifugio delle Tre Cime Innevate", condition: "thunderstorm", temperature: -14, days: frost)), nil, now),
       ("holes", .forecast(RenderForecast.forecast(temperature: nil, today: ("unknown", nil, nil), hours: [])), nil, now),
       ("old", .forecast(RenderForecast.forecast(days: five)), nil, now.addingTimeInterval(7 * 3600)),
+      ("12-hour", .forecast(RenderForecast.forecast(days: five)), nil, now),
       ("not-allowed", .problem(.notAllowed), nil, now), ("no-answer", .problem(.noAnswer), "Lago", now),
     ]
     for (name, reading, place, moment) in cases {
-      let face = WeatherFace.make(reading, placeName: place, now: moment, locale: Locale(identifier: "it_IT"), languages: ["it"])
+      let face = WeatherFace.make(reading, placeName: place, now: moment, locale: Locale(identifier: name == "12-hour" ? "en_US" : "it_IT"), languages: [name == "12-hour" ? "en" : "it"])
       for scheme in [ColorScheme.light, .dark] {
         for (size, label, points) in HomeFrame<EmptyView, Color>.sizes {
           let file = directory.appendingPathComponent("weather-\(name)-\(label)-\(scheme == .dark ? "dark" : "light").png")
