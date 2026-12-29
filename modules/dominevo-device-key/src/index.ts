@@ -26,6 +26,12 @@ export interface DominevoDeviceKeyNative {
   hasKey(alias: string): Promise<boolean>
   /** True when a key existed. */
   deleteKey(alias: string): Promise<boolean>
+  /**
+   * Not about the device key: an ES256 signature of someone else, checked off the JavaScript thread. The key is a
+   * P-256 SubjectPublicKeyInfo (DER, uncompressed point), the signature is `r || s`, the message is the text itself, at
+   * most 4096 bytes. Answers `valid`, `invalid` or `unusable-key`. Absent from a build older than the function.
+   */
+  readonly verify?: (publicKeySpki: Uint8Array, signature: Uint8Array, message: Uint8Array) => Promise<string>
 }
 
 /**

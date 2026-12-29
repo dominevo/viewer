@@ -23,6 +23,8 @@ export interface Es256Input {
  *  - hash the message itself;
  *  - accept an `s` in the upper half of its range (some libraries refuse it unless told otherwise);
  *  - refuse, or throw for, a point that is not on the curve and an `r` or `s` out of range.
+ *
+ * An app that cannot check a signature has no verifier, `null` (`app-es256.ts`): never one that answers `false`.
  */
 export type Es256Verifier = (input: Es256Input) => Promise<boolean>
 
