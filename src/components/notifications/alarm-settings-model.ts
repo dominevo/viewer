@@ -39,7 +39,7 @@ import type {
   NcAlarmSettingsPatch,
 } from '@dominevo/types'
 import { AlarmArmModeSchema, type NcAlarmLive } from '../../data/nc-alarm.js'
-import type { SelectedDeviceRow } from './device-selection.js'
+import type { SelectedDeviceRow } from '../device-picker/device-selection.js'
 
 /** One mode's non-blocking list, as the settings carry it. */
 export type NcAlarmNonBlockingEntry = NcAlarmSettings['nonBlocking'][number]

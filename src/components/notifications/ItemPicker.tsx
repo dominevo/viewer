@@ -24,14 +24,14 @@ import { useTranslation } from 'react-i18next'
 import { Plus, X } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
-import type { PickerGroup, PickerId, PickerItem } from './device-picker-model.js'
+import type { PickerGroup, PickerId, PickerItem } from '../device-picker/device-picker-model.js'
 import {
   emptyDevicesWidens,
   type DeviceListState,
   type SelectedDeviceRow,
-} from './device-selection.js'
+} from '../device-picker/device-selection.js'
 import { PickerLine } from '../device-value-picker/PickerLine.js'
-import { DevicePickerSheet } from './DevicePickerSheet.js'
+import { DevicePickerSheet } from '../device-picker/DevicePickerSheet.js'
 
 const UI = 'v2.nc.rules.editor'
 const PICKER = 'v2.nc.devicePicker'

@@ -41,7 +41,7 @@ import type {
   NcDelivery,
   NcTaxonomy,
 } from '../../data/notification-center.js'
-import type { PickerItem } from './device-picker-model.js'
+import type { PickerItem } from '../device-picker/device-picker-model.js'
 import {
   projectRuleScope,
   ruleScopeDraftOf,

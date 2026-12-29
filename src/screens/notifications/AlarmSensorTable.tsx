@@ -35,7 +35,7 @@ import type { AlarmArmMode } from '@dominevo/types'
 import { ToggleRow } from '../../components/ui/ToggleRow.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
-import { DeviceFilterBar } from '../../components/notifications/DeviceFilterBar.js'
+import { DeviceFilterBar } from '../../components/device-picker/DeviceFilterBar.js'
 import {
   type AlarmCoverageCell,
   type AlarmSensorCell,
@@ -53,7 +53,7 @@ import {
   type PickerFilters,
   type PickerGroupHeading,
   type PickerAreasRead,
-} from '../../components/notifications/device-picker-model.js'
+} from '../../components/device-picker/device-picker-model.js'
 import { deviceTypeLabel, deviceTypeLabelKey } from '../../lib/device-type-label.js'
 
 const UI = 'v2.nc.alarm.table'

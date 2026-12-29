@@ -5,7 +5,6 @@
     "src/components/media/MediaViewerModal.tsx -> src/live/use-video-audio-claim.ts",
     "src/gallery/entries/player.tsx -> src/components/camera/StreamOverlayControls.tsx",
     "src/gallery/entries/player.tsx -> src/components/camera/theater/TimelinePlaybackBar.tsx",
-    "src/gallery/entries/sheets.tsx -> src/components/notifications/DevicePickerSheet.tsx",
     "src/intercom/WalkieAudioClaim.tsx -> src/live/use-audio-claim.ts",
     "src/intercom/use-intercom.ts -> src/live/use-audio-claim.ts",
     "src/lib/step-trace.ts -> src/live/live-control-map.ts",

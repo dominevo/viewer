@@ -18,7 +18,7 @@ import {
   type AlarmSensorRow,
   type AlarmSwitchWrite,
 } from '../../components/notifications/alarm-sensor-table-model.js'
-import type { PickerAreasRead } from '../../components/notifications/device-picker-model.js'
+import type { PickerAreasRead } from '../../components/device-picker/device-picker-model.js'
 import type { NcAlarmLive } from '../../data/nc-alarm.js'
 import {
   ALARM_DELAY_MAX,

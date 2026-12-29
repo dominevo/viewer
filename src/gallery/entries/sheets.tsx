@@ -9,8 +9,8 @@ import { FormSheet } from '../../components/ui/FormSheet.js'
 import { PickerSheet, PickerSheetButton } from '../../components/ui/PickerSheet.js'
 import { Row } from '../../components/ui/Row.js'
 import { Selector } from '../../components/ui/selector/index.js'
-import { DevicePickerSheet } from '../../components/notifications/DevicePickerSheet.js'
-import type { PickerItem } from '../../components/notifications/device-picker-model.js'
+import { DevicePickerSheet } from '../../components/device-picker/DevicePickerSheet.js'
+import type { PickerItem } from '../../components/device-picker/device-picker-model.js'
 import { SheetHeader } from '../../components/ui/SheetHeader.js'
 import { SheetModal } from '../../components/ui/SheetModal.js'
 import { galleryId, galleryName } from '../gallery-naming.js'
@@ -150,7 +150,7 @@ export const SHEET_ENTRIES: readonly GalleryEntry[] = [
   { file: `${UI}selector/Selector.tsx`, component: 'Selector', variant: 'single', state: 'closed', render: () => <SelectorFixture blockId={id('Selector', 'single', 'closed')} kind="single" /> },
   { file: `${UI}selector/Selector.tsx`, component: 'Selector', variant: 'multi', state: 'closed', render: () => <SelectorFixture blockId={id('Selector', 'multi', 'closed')} kind="multi" /> },
   { file: `${UI}selector/Selector.tsx`, component: 'Selector', variant: 'menu', state: 'closed', render: () => <SelectorFixture blockId={id('Selector', 'menu', 'closed')} kind="menu" /> },
-  { file: 'src/components/notifications/DevicePickerSheet.tsx', component: 'DevicePickerSheet', variant: 'multi', state: 'closed', render: () => <DevicePickerFixture blockId={id('DevicePickerSheet', 'multi', 'closed')} /> },
+  { file: 'src/components/device-picker/DevicePickerSheet.tsx', component: 'DevicePickerSheet', variant: 'multi', state: 'closed', render: () => <DevicePickerFixture blockId={id('DevicePickerSheet', 'multi', 'closed')} /> },
   { file: `${UI}FormSheet.tsx`, component: 'FormSheet', variant: 'fields', state: 'closed', render: () => <FormFixture blockId={id('FormSheet', 'fields', 'closed')} /> },
 ]
 

@@ -7,7 +7,7 @@
  * addon declares it again).
  */
 import type { ListedAddonEventKindLike } from '../../data/use-addon-event-kinds.js'
-import type { PickerItem } from './device-picker-model.js'
+import type { PickerItem } from '../device-picker/device-picker-model.js'
 import type { ScopePickerState, ScopeQueryLike } from './scope-pickers.helpers.js'
 
 /** One row per declared kind, grouped under the addon that declared it. */
