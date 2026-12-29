@@ -166,6 +166,8 @@ public struct MediaTile: Equatable {
   public let item: MediaItem?
   /// The tile whose picture stands in for this one while it has none of its own (a GIF, a clip, live).
   public let posterID: String?
+  /// The camera's name on a live tile, when the push has two live cameras and names this one (planning#1249).
+  public var name: String?
 }
 
 /// What the strip under the main pane shows, and what the pane shows first.
@@ -200,6 +202,8 @@ public struct MediaTileModel: Equatable {
   /// The tile of the notification's own attachment, when the push listed no media and the attachment is all there is.
   public static let attachmentTileID = "attachment"
   public static let liveTileID = "live"
+  /// The second live camera's tile (planning#1249). `liveTileID` is always the primary's.
+  public static let secondLiveTileID = "live2"
   /// The notification's picture without the review's drawings, when the push brought no media at all.
   public static let pictureTileID = "picture"
 
@@ -237,7 +241,7 @@ public struct MediaTileModel: Equatable {
 
   /// Whether an answer of the live exchange (the pass, or its failure) still has a place on screen: only while the live
   /// tile is the selected one. The viewer, or the review frame arriving, may have taken the pane while it ran.
-  public static func liveAnswerIsShown(selected: String?) -> Bool { selected == liveTileID }
+  public static func liveAnswerIsShown(of tile: String = liveTileID, selected: String?) -> Bool { selected == tile }
 
   /// The tiles that show the still `id` in place of a picture of their own. The review does so only until its frame is
   /// there: a still that lands later must not cover it.
@@ -267,8 +271,15 @@ public struct MediaTileModel: Equatable {
     }
   }
 
-  /// Order: live, the still, the GIF, the clip, the audio, then the other stills in hub order.
   public static func build(items: [MediaItem], hasLive: Bool) -> MediaTileModel {
+    build(items: items, liveNames: hasLive ? [nil] : [])
+  }
+
+  /// Order: the live cameras, the still, the GIF, the clip, the audio, then the other stills in hub order.
+  ///
+  /// `liveNames` has one entry per live camera, the primary first; past `LiveCameras.maximum` they are ignored. Only the
+  /// primary borrows the still: it is that camera's picture.
+  public static func build(items: [MediaItem], liveNames: [String?]) -> MediaTileModel {
     let stillIndex = items.firstIndex { $0.kind == .image }
     let stillID = stillIndex.map { "m\($0)" }
     var media: [(rank: Int, index: Int, tile: MediaTile)] = []
@@ -287,7 +298,10 @@ public struct MediaTileModel: Equatable {
       }
     }
     var tiles = media.sorted { ($0.rank, $0.index) < ($1.rank, $1.index) }.map(\.tile)
-    if hasLive { tiles.insert(MediaTile(id: "live", kind: .live, item: nil, posterID: stillID), at: 0) }
+    let live = zip(LiveCameras.tileIDs, liveNames).map { id, name in
+      MediaTile(id: id, kind: .live, item: nil, posterID: id == liveTileID ? stillID : nil, name: name)
+    }
+    tiles.insert(contentsOf: live, at: 0)
     return MediaTileModel(tiles: tiles)
   }
 }

@@ -83,6 +83,9 @@ public struct PushPayload: Equatable {
   /// The hub made the text out of the content it names (`rep: 1`): the opened notification draws the content and leaves the
   /// text out (`ContentHandOver`). False for the sender's own words, and for a hub that does not say.
   public let bodyRepeatsContent: Bool
+  /// The names of the `live` list: entry i belongs to the i-th LIVE_GRANT of `attachments` (`liveCameras`). An entry with no
+  /// usable name keeps its place as nil.
+  public let liveNames: [String?]
 
   /// `decrypt` receives the sealed string and returns the plaintext JSON bytes.
   /// A payload with a sealed part that cannot be opened throws: the caller
@@ -137,7 +140,8 @@ public struct PushPayload: Equatable {
       ttlSeconds: positive(sensitive["ttl"]), eventKind: string(sensitive, "kind"), asleep: sensitive["asleep"] as? Bool,
       deviceId: deviceId(sensitive["deviceId"]), openIcon: OpenAppButton.icon(inPayload: sensitive["open"]),
       openDestination: OpenAppButton.destination(inPayload: sensitive["open"]), reviewValue: string(sensitive, "review") ?? string(sensitive, "reviewCount"),
-      contentValue: string(sensitive, "content"), bodyRepeatsContent: (sensitive["rep"] as? NSNumber) == 1)
+      contentValue: string(sensitive, "content"), bodyRepeatsContent: (sensitive["rep"] as? NSNumber) == 1,
+      liveNames: LiveCameras.names(sensitive["live"]))
   }
 
   /// A whole number above zero, else nil: a string, a boolean, a fraction or 0 and below is "no device".
@@ -248,7 +252,9 @@ extension PushPayload {
       deviceId: deviceId ?? other.deviceId, openIcon: openIcon ?? other.openIcon,
       openDestination: openDestination ?? other.openDestination, reviewValue: reviewValue ?? other.reviewValue,
       contentValue: contentValue ?? other.contentValue,
-      bodyRepeatsContent: contentValue == nil ? other.bodyRepeatsContent : bodyRepeatsContent)
+      bodyRepeatsContent: contentValue == nil ? other.bodyRepeatsContent : bodyRepeatsContent,
+      // A name belongs to a place in the attachments of its own payload, so it is never taken from the other one.
+      liveNames: liveNames)
   }
 
   /// nil means "deliver as a plain notification": the sender asked to skip the

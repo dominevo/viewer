@@ -12,6 +12,9 @@ public enum PushKitUserInfo {
   public static let liveURL = "pushKitLiveURL"
   /// The hub path (`live/<dlv>`) of a LIVE_GRANT attachment; the content extension POSTs it.
   public static let liveGrantPath = "pushKitLiveGrantPath"
+  /// `[[String: String]]`, only when the push has two live cameras (planning#1249): `{"path": "live/<dlv>[/2]", "name"?}`, the
+  /// primary (the one in `liveGrantPath`) first.
+  public static let liveCameras = "pushKitLiveCameras"
   /// The hub path (`controls/<dlv>`) of a CONTROLS_GRANT reference: the linked-device list and run.
   public static let controlsGrantPath = "pushKitControlsGrantPath"
   /// The hub path (`review/<dlv>`) of the sealed `review` reference: the notification's review set, read by the content extension.

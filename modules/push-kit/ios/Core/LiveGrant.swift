@@ -122,9 +122,11 @@ public enum LiveGrant {
     }
   }
 
-  /// `live/<dlv>`: the only shape a grant path has. The camera is the hub's to resolve, never spelled in the path.
+  /// `live/<dlv>`, or `live/<dlv>/2` for the second camera of the delivery: the only shapes a grant path has. The camera is
+  /// the hub's to resolve, never spelled in the path.
   public static func segments(of path: String) -> [String]? {
-    guard let parts = HubRoute.segments(of: path), parts.count == 2, parts[0] == "live", HubRoute.isDeliveryRef(parts[1])
+    guard let parts = HubRoute.segments(of: path), parts.count >= 2, parts[0] == "live", HubRoute.isDeliveryRef(parts[1]),
+      parts.count == 2 || (parts.count == 3 && parts[2] == "2")
     else { return nil }
     return parts
   }

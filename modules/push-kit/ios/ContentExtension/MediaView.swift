@@ -52,6 +52,9 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   /// Called when a failed live load left nothing to show and the stage was emptied.
   var onStageCollapsed: (() -> Void)?
 
+  /// Asked when the live page did not load: true when the owner put something in its place, so the pane is left to it.
+  var onLiveFailed: (() -> Bool)?
+
   /// Called when the pane's content changed in a way that can change its height (the animated GIF arrived).
   var onContentChange: (() -> Void)?
 
@@ -285,8 +288,9 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
     }
   }
 
-  /// A short text over the still image (a live grant that could not be opened).
-  func showNotice(_ text: String) {
+  /// A short text over the still image (a live grant that could not be opened). `ended`: nothing is on its way any more.
+  func showNotice(_ text: String, ended: Bool = false) {
+    if ended { spinner.stopAnimating() }
     notice.text = "  " + text + "  "
     notice.sizeToFit()
     addSubview(notice)
@@ -385,6 +389,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   private func liveFailed(_ error: Error) {
     let code = (error as NSError).code
     mark("failure", detail: ["step": "nav", "reason": "code \(code)"])
+    if onLiveFailed?() == true { return }
     guard imageView.image != nil else {
       liveLog?("live page failed to load and there is no still image, stage collapsed: \(code)")
       tearDown()

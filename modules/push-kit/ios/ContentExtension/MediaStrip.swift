@@ -1,6 +1,7 @@
 import UIKit
 
 /// The row of tappable tiles under the main pane: live, the still, the GIF, the clip, the audio, other cameras' stills.
+/// With two live cameras each has its own live tile, the symbol with the camera's name under it (planning#1249).
 /// A GIF or clip tile shows the still as its poster with a kind badge; a tile whose file failed shows an error
 /// and a retry action instead.
 final class MediaStrip: UIScrollView {
@@ -69,6 +70,8 @@ private final class TileView: UIControl {
   private let badge = UILabel()
   private let spinner = UIActivityIndicatorView(style: .medium)
   private let errorLabel = UILabel()
+  /// The camera of a live tile, on one line under the symbol; nil on every tile without a name.
+  private var nameLabel: UILabel?
   private var failed = false
 
   init(tile: MediaTile) {
@@ -107,7 +110,7 @@ private final class TileView: UIControl {
     badge.clipsToBounds = true
     badge.isUserInteractionEnabled = false
     switch tile.kind {
-    case .live: badge.text = MediaText.text(.live)
+    case .live: badge.text = tile.name == nil ? MediaText.text(.live) : nil
     case .gif: badge.text = MediaText.text(.gif)
     case .clip: badge.text = MediaText.text(.clip)
     case .audio: badge.text = MediaText.text(.audio)
@@ -123,8 +126,21 @@ private final class TileView: UIControl {
     errorLabel.numberOfLines = 2
     errorLabel.isHidden = true
     errorLabel.isUserInteractionEnabled = false
-    if tile.kind == .review {
-      // "Not available" and "Retry" both fit above the badge, in every language.
+    if let name = tile.name {
+      let label = UILabel()
+      label.text = name
+      label.font = .systemFont(ofSize: 12, weight: .semibold)
+      label.textColor = .label
+      label.textAlignment = .center
+      label.lineBreakMode = .byTruncatingTail
+      label.isUserInteractionEnabled = false
+      addSubview(label)
+      nameLabel = label
+      picture.autoresizingMask = []
+      accessibilityLabel = "\(MediaText.text(.live)), \(name)"
+    }
+    if tile.kind == .review || tile.name != nil {
+      // "Not available" and "Retry" both fit above the badge or the name, in every language.
       errorLabel.adjustsFontSizeToFitWidth = true
       errorLabel.minimumScaleFactor = 0.7
     }
@@ -146,6 +162,14 @@ private final class TileView: UIControl {
     let size = badge.sizeThatFits(CGSize(width: bounds.width, height: 16))
     badge.frame = CGRect(x: 4, y: bounds.height - 18, width: size.width + 8, height: 14)
     if tile.kind == .review { errorLabel.frame = CGRect(x: 4, y: 4, width: bounds.width - 8, height: badge.frame.minY - 6) }
+    if let nameLabel {
+      let height = ceil(nameLabel.font.lineHeight)
+      nameLabel.frame = CGRect(x: 4, y: bounds.height - height - 5, width: bounds.width - 8, height: height)
+      let above = CGRect(x: 4, y: 4, width: bounds.width - 8, height: nameLabel.frame.minY - 5)
+      picture.frame = above
+      spinner.center = CGPoint(x: above.midX, y: above.midY)
+      errorLabel.frame = above
+    }
   }
 
   func setPicture(_ image: UIImage?) {
@@ -164,7 +188,8 @@ private final class TileView: UIControl {
     case .idle, .loading, .ready: errorLabel.text = nil
     }
     errorLabel.isHidden = errorLabel.text == nil
-    picture.alpha = errorLabel.isHidden ? 1 : 0.3
+    // On a named tile the text takes the symbol's place: there is no room for one over the other.
+    picture.alpha = errorLabel.isHidden ? 1 : tile.name == nil ? 0.3 : 0
     accessibilityValue = errorLabel.text
   }
 

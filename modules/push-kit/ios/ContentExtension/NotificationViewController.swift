@@ -91,8 +91,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var grantGate = LiveGrantGate()
   private var session: MediaSession?
   private var liveURL: URL?
-  /// `live/<dlv>`: GET with the device credential when the live pane is shown.
-  private var grantPath: String?
+  /// The live cameras of the push, the primary first (two at most, planning#1249), with what each tile knows on its own:
+  /// `live/<dlv>`, asked with the device credential when that camera's pane is shown; its HLS decisions (planning#1359); how
+  /// it ended. A new one per notification shown.
+  private var cameras = LiveCameras()
   /// `controls/<dlv>`: the reference the linked-device chips take their pass from, when the push
   /// carries one. Without it there are no chips.
   private var controlsPath: String?
@@ -106,13 +108,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var expandAt = Date()
   /// The open of this notification, from expand to the first picture. Written once: `playing`, or `abandoned`/`failed`.
   private var openTimeline: LiveTimeline?
+  /// The live tile `openTimeline` is about.
+  private var openTile: String?
   /// `openTimeline` is on screen in the media view (which abandons it when the pane is replaced).
   private var openAttached = false
   /// The live pane was asked for (tap, or the live tile is the default): only then is an unfinished open reported.
   private var liveRequested = false
-  /// What this notification decided about its HLS live view (planning#1359): the intent of an open, whether a
-  /// fallback ended HLS for it, what replaces the player. A new one per notification shown.
-  private var hlsUse = LiveHlsUse()
   private var networkLabel: String?
   private let networkProbe = NetworkPathProbe()
   /// The hub slot that sent the notification on screen: the icon picks of THAT hub are the ones that apply.
@@ -174,12 +175,17 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     mediaView.onAudioLine = { [weak self] line in
       guard let self else { return }
       var metadata: [String: Any] = [:]
-      if let device = self.deliveryDeviceId { metadata["deviceId"] = device }
+      if let device = self.paneDevice { metadata["deviceId"] = device }
       if line.warning { self.log.warning(line.message, metadata) } else { self.log.info(line.message, metadata) }
     }
     strip.onRetry = { [weak self] id in
-      if id == MediaTileModel.reviewTileID { self?.review?.retry() } else { self?.session?.retry(id) }
+      switch self?.session?.model.tile(id: id)?.kind {
+      case .live?: self?.retryLive(id)
+      case .review?: self?.review?.retry()
+      default: self?.session?.retry(id)
+      }
     }
+    mediaView.onLiveFailed = { [weak self] in self?.livePageFailed() ?? false }
 
     controlsPlaceholder.translatesAutoresizingMaskIntoConstraints = false
     controlsPlaceholder.isHidden = true
@@ -419,6 +425,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     }
     let selected = session?.selectedID.flatMap { id in session?.model.tile(id: id) }
     let state = session?.selectedID.flatMap { session?.states[$0] }
+    // The second camera has no picture to stand in for it: its place keeps the shape its view will have.
+    if selected?.id == MediaTileModel.secondLiveTileID, mediaView.kind != .live {
+      return .loaded(ContentSizing.reservedMediaHeight(width: Double(width)))
+    }
     if mediaView.kind == nil {
       switch state {
       case .failed?, .gone?: return .failed
@@ -536,7 +546,6 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     abandonOpen()
     expandAt = Date()
     liveTapAt = nil
-    hlsUse = LiveHlsUse()
     notificationID = id
     var attachment: (url: URL, kind: AttachmentPolicy.MediaKind)?
     if let first = content.attachments.first, first.url.startAccessingSecurityScopedResource() {
@@ -548,7 +557,6 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       }
     }
     liveURL = LiveHandOver.url(fromUserInfo: content.userInfo)
-    grantPath = LiveHandOver.grantPath(fromUserInfo: content.userInfo)
     controlsPath = ControlsHandOver.path(fromUserInfo: content.userInfo)
     controlsVersion = ControlsHandOver.version(fromUserInfo: content.userInfo)
     reviewPath = ReviewHandOver.path(fromUserInfo: content.userInfo)
@@ -559,8 +567,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     contentSlot.clear()
     resetAsk()
     deliveryDeviceId = DeliveryHandOver.facts(fromUserInfo: content.userInfo).deviceId
+    // A plain live page (the test push) is the only live view of its notification.
+    cameras = LiveCameras(liveURL == nil ? LiveHandOver.cameras(fromUserInfo: content.userInfo) : [], device: deliveryDeviceId)
+    let primary = cameras.all.first?.path
     // The open is timed from this expand, so the pass fetched below is on it before anyone taps.
-    if liveURL != nil || grantPath != nil { _ = liveOpen() }
+    if liveURL != nil || primary != nil { _ = liveOpen(MediaTileModel.liveTileID) }
     let config = try? PushKitConfig.load()
     let slot = (content.userInfo[PushKitUserInfo.slot] as? String).map { PushSlot(id: $0) } ?? .legacy
     pushSlot = slot
@@ -568,7 +579,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     onCredentialRefused = config.map { RegistrationStore(config: $0, slot: slot).credentialRefused() }
     let reviewPhase = ReviewPhase.atOpen(hasReference: reviewPath != nil, hasCredentials: hubCredentials != nil)
     review?.reset(to: reviewPhase)
-    let exchangeNow = grantGate.show(id: id, hasLiveURL: liveURL != nil, hasGrant: grantPath != nil)
+    let exchangeNow = grantGate.show(id: id, hasLiveURL: liveURL != nil, hasGrant: primary != nil)
     let reservation = controlsReservation(hasGrant: controlsPath != nil)
     controls?.reset(reserve: reservation == .reserve)
     if case .skip(let reason) = reservation, controlsPath != nil { log.info("controls placeholder skipped", ["reason": reason]) }
@@ -576,7 +587,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
     // Drops are logged once, by the service extension; this list is what it already accepted.
     let items = MediaHandOver.items(fromUserInfo: content.userInfo)
-    let media = MediaTileModel.build(items: items, hasLive: liveURL != nil || grantPath != nil)
+    let media = MediaTileModel.build(items: items, liveNames: liveURL == nil ? cameras.all.map(\.name) : [nil])
     legacyStill = items.isEmpty ? attachment : nil
     // The review is in the strip from the start, first and selected. The notification's own picture, which has the pane to
     // itself without a review, becomes a tile next to it.
@@ -626,8 +637,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     if let path = reviewPath { review?.start(path: path, credentials: hubCredentials, onCredentialRefused: onCredentialRefused) }
     if let path = controlsPath {
       controls?.start(path: path, credentials: hubCredentials, onCredentialRefused: onCredentialRefused)
-    } else if let grant = grantPath, exchangeNow {
-      acquirePass(grant, id: id, announceFailure: false)
+    } else if primary != nil, exchangeNow {
+      acquirePass(MediaTileModel.liveTileID, id: id, announceFailure: false)
     }
   }
 
@@ -714,9 +725,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     if tile.kind == .review, review?.phase.canBeSelected != true { return }
     // Audio plays only when the viewer picked it: it is never started by the notification opening.
     autoplayID = userTapped && tile.kind == .audio ? id : nil
+    // The other camera's open ends here, before this one's tap is timed; `display` releases its player before asking.
+    if tile.kind == .live, let open = openTile, open != id { abandonOpen() }
     // The pane had opened on its own and a sleeping camera refused the glance: this tap opens it again, as a play.
     // The open on screen ends first, so the new one is timed from this tap.
-    if userTapped, tile.kind == .live, hlsUse.tapped() {
+    if userTapped, tile.kind == .live, cameras.withUse(of: id, { $0.tapped() }) {
       abandonOpen()
       displayedSignature = nil
     }
@@ -728,6 +741,15 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     session.select(id)
     strip.select(id)
     display(id)
+  }
+
+  /// A tap on the live tile that failed: it is asked for again, as the viewer's.
+  private func retryLive(_ id: String) {
+    cameras.retried(id)
+    strip.setState(.idle, for: id)
+    abandonOpen()
+    displayedSignature = nil
+    choose(id, userTapped: true)
   }
 
   private func stateChanged(_ id: String) {
@@ -768,7 +790,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private func display(_ id: String) {
     guard let session, let tile = session.model.tile(id: id) else { return }
     defer { refreshSize() }
-    let poster = posterFile()
+    let poster = tile.kind == .live ? livePoster(id) : posterFile()
     let state = session.states[id]
     let reviewReady = tile.kind == .review && review?.phase == .ready
     let pictureIn = id == MediaTileModel.pictureTileID && reviewPicture != nil
@@ -783,7 +805,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       return
     }
     if tile.kind == .live {
-      startLive(poster: poster)
+      startLive(id, poster: poster)
       return
     }
     // Another tile took the pane: a live open still waiting for its pass or its picture is over.
@@ -832,21 +854,23 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   ///
   /// `outcome` is the exchange answer the page came from: when it offered an HLS session the platform player opens
   /// that instead (planning#1359), and the page is what it falls back to. A plain LIVE page has no answer and no HLS.
-  private func showLive(_ url: URL, poster: URL?, outcome: LiveGrant.Outcome? = nil) {
+  private func showLive(_ tile: String, _ url: URL, poster: URL?, outcome: LiveGrant.Outcome? = nil) {
     // A live view shown again is a new open: the old one ends where it was.
     if openAttached { abandonOpen() }
     liveRequested = true
     var hls: LiveHls.Target?
-    let route = hlsUse.route(
-      outcome?.transport ?? .page(skipped: nil), pass: outcome?.pass, now: Date(), canAskFresh: grantPath != nil)
+    let canAskFresh = cameras.path(of: tile) != nil
+    let route = cameras.withUse(of: tile) {
+      $0.route(outcome?.transport ?? .page(skipped: nil), pass: outcome?.pass, now: Date(), canAskFresh: canAskFresh)
+    }
     // Decided before the open is attached to the pane: a renewal is still the same open, waiting for its pass.
-    if route == .refresh, let grant = grantPath, let outcome {
+    if route == .refresh, canAskFresh, let outcome {
       // The pass is about to expire and the session would end with it: a fresh one first. Should the hub not
       // answer, the open goes ahead on the pass in hand.
       mediaView.showLoading(posterFileURL: poster)
-      return acquirePass(grant, id: notificationID, announceFailure: true, fresh: true, inHand: outcome)
+      return acquirePass(tile, id: notificationID, announceFailure: true, fresh: true, inHand: outcome)
     }
-    let open = liveOpen()
+    let open = liveOpen(tile)
     openAttached = true
     switch route {
     case .hls(let target): hls = target
@@ -856,14 +880,14 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       open.transport = "webrtc"
       open.hlsSkipped = skipped
       var metadata: [String: Any] = ["reason": skipped]
-      if let device = deliveryDeviceId { metadata["deviceId"] = device }
+      if let device = cameras.device(of: tile) { metadata["deviceId"] = device }
       log.info("live hls offered but not used", metadata)
     case .page(nil): break
     }
     let id = notificationID
     mediaView.showLive(
-      url: url, stillFileURL: poster, timeline: open, hls: hls, intent: hlsUse.intent,
-      onHlsFallBack: { [weak self] reason, intent in self?.hlsFellBack(reason: reason, intent: intent, id: id) ?? .page },
+      url: url, stillFileURL: poster, timeline: open, hls: hls, intent: cameras.use(of: tile).intent,
+      onHlsFallBack: { [weak self] reason, intent in self?.hlsFellBack(tile, reason: reason, intent: intent, id: id) ?? .page },
       hlsLog: { [log] line in
         let metadata: [String: Any] = ["deviceId": line.deviceId]
         switch line.level {
@@ -877,25 +901,25 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
   /// The HLS open of notification `id` gave way; its player and session are released. `.page` is loaded by the media
   /// view itself; the other two are started here, after it returned.
-  private func hlsFellBack(reason: String, intent: LiveHls.Intent, id: String) -> LiveHlsUse.Next {
-    let next = hlsUse.fellBack(reason: reason, intent: intent)
+  private func hlsFellBack(_ tile: String, reason: String, intent: LiveHls.Intent, id: String) -> LiveHlsUse.Next {
+    let next = cameras.withUse(of: tile) { $0.fellBack(reason: reason, intent: intent) }
     guard next != .page else { return .page }
     DispatchQueue.main.async { [weak self] in
       guard let self, self.notificationID == id, self.grantGate.isCurrent(id),
-        MediaTileModel.liveAnswerIsShown(selected: self.session?.selectedID)
+        MediaTileModel.liveAnswerIsShown(of: tile, selected: self.session?.selectedID)
       else { return }
       switch next {
       case .page: break
       case .freshPage:
         // The hub refused the token the page was built on: the page of a fresh pass, never of the cached one.
-        guard let grant = self.grantPath else { return }
+        guard self.cameras.path(of: tile) != nil else { return }
         // The open that fell back is over; the page of the fresh pass is a new one.
         self.abandonOpen()
         self.liveRequested = true
         // Out of the cache now: should the fresh exchange fail, the refused pass is not what the next ask gets.
-        self.passBroker.forget(id: id)
-        self.mediaView.showLoading(posterFileURL: self.posterFile())
-        self.acquirePass(grant, id: id, announceFailure: true, fresh: true)
+        self.passBroker.forget(id: LiveCameras.passID(notification: id, tile: tile))
+        self.mediaView.showLoading(posterFileURL: self.livePoster(tile))
+        self.acquirePass(tile, id: id, announceFailure: true, fresh: true)
       case .reopen:
         self.abandonOpen()
         self.displayedSignature = nil
@@ -906,12 +930,13 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   }
 
   /// The open timeline of this notification: kept while unfinished, else a new one from the same expand.
-  private func liveOpen() -> LiveTimeline {
+  private func liveOpen(_ tile: String) -> LiveTimeline {
     if let open = openTimeline, !open.isFinished { return open }
-    let open = LiveTimeline(expandAt: expandAt, deviceId: deliveryDeviceId)
+    let open = LiveTimeline(expandAt: expandAt, deviceId: cameras.device(of: tile))
     open.network = networkLabel
     if let tap = liveTapAt { open.tapped(at: tap) }
     openTimeline = open
+    openTile = tile
     openAttached = false
     return open
   }
@@ -921,16 +946,25 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     if line.urgent { log.flush() }
   }
 
-  private func markOpen(_ step: String, detail: [String: String] = [:]) {
+  private func markOpen(_ step: String, deviceId: Int? = nil, detail: [String: String] = [:]) {
     guard let open = openTimeline else { return }
-    for line in open.mark(step, at: Date(), detail: detail) { emit(line) }
+    for line in open.mark(step, at: Date(), deviceId: deviceId, detail: detail) { emit(line) }
   }
+
+  /// The camera the pane is about, for the log: the second camera's own while it is the one on screen.
+  private var paneDevice: Int? {
+    session?.selectedID == MediaTileModel.secondLiveTileID ? cameras.device(of: MediaTileModel.secondLiveTileID) : deliveryDeviceId
+  }
+
+  /// The picture under a live view until its first frame. The notification's still is the primary's: the other camera has none.
+  private func livePoster(_ tile: String) -> URL? { tile == MediaTileModel.secondLiveTileID ? nil : posterFile() }
 
   /// Ends the open without a picture, once: a finished open (played, or already abandoned) writes nothing.
   private func abandonOpen() {
     // A notification whose live tile was never asked for has no open to report; its pass steps are dropped.
     if liveRequested, let open = openTimeline, let line = open.abandon(at: Date()) { emit(line) }
     openTimeline = nil
+    openTile = nil
     openAttached = false
     liveRequested = false
     // The next open is timed from its own tap, never from this one's.
@@ -938,18 +972,54 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   }
 
   /// Live starts only here: the tile was tapped, or it is the only thing the push has. The still stays under it.
-  private func startLive(poster: URL?) {
+  /// One view at a time: `showLoading` releases what the pane was playing, the other camera included, before this one is
+  /// asked for.
+  private func startLive(_ tile: String, poster: URL?) {
+    // What the pane was playing goes now, so the answer below opens a view and does not find one.
+    if openAttached { abandonOpen() }
+    if let end = cameras.end(of: tile) { return showLiveEnd(end, of: tile) }
     liveRequested = true
+    if cameras.isPair { _ = liveOpen(tile) }
     if let live = liveURL {
-      showLive(live, poster: poster)
-    } else if let grant = grantPath {
+      showLive(tile, live, poster: poster)
+    } else if cameras.path(of: tile) != nil {
       mediaView.showLoading(posterFileURL: poster)
       // The broker answers from a valid pass or the request already in flight, and asks the hub again only when
       // the pass has expired (the hub mints a fresh token per GET).
-      acquirePass(grant, id: notificationID, announceFailure: true)
+      acquirePass(tile, id: notificationID, announceFailure: true)
     } else {
       mediaView.showLoading(posterFileURL: poster)
     }
+  }
+
+  /// How one of two cameras ended stays on its tile: the pane says so while it is selected, and the other is untouched.
+  private func liveEnded(_ end: LiveEnd, of tile: String) {
+    cameras.ended(end, of: tile)
+    switch end {
+    case .gone: strip.setState(.gone, for: tile)
+    case .denied: strip.setState(.denied, for: tile)
+    case .failed: strip.setState(.failed, for: tile)
+    }
+    if MediaTileModel.liveAnswerIsShown(of: tile, selected: session?.selectedID) { showLiveEnd(end, of: tile) }
+  }
+
+  private func showLiveEnd(_ end: LiveEnd, of tile: String) {
+    mediaView.showLoading(posterFileURL: livePoster(tile))
+    let text: String
+    switch end {
+    case .gone: text = LiveGrant.message(for: .gone)
+    case .denied: text = ReviewText.text(.notAllowed)
+    case .failed: text = LiveGrant.message(for: .unavailable)
+    }
+    mediaView.showNotice(text, ended: true)
+    refreshSize()
+  }
+
+  /// The live page on screen did not load. True when this controller drew what takes its place.
+  private func livePageFailed() -> Bool {
+    guard cameras.isPair, let tile = session?.selectedID, cameras.path(of: tile) != nil else { return false }
+    liveEnded(.failed, of: tile)
+    return true
   }
 
   /// The live pass is asked for when the live pane is shown, and again whenever the live pane is shown after it
@@ -958,36 +1028,47 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// `fresh` asks the hub past the cached pass (planning#1359). `inHand` is the answer the live view opens on when
   /// the fresh one could not be had: a pass that is only about to expire is still a pass.
   private func acquirePass(
-    _ grant: String, id: String, announceFailure: Bool, fresh: Bool = false, inHand: LiveGrant.Outcome? = nil
+    _ tile: String, id: String, announceFailure: Bool, fresh: Bool = false, inHand: LiveGrant.Outcome? = nil
   ) {
+    guard let grant = cameras.path(of: tile) else { return }
     markOpen("pass-start")
     passBroker.pass(
-      id: id, path: grant, credentials: hubCredentials, fresh: fresh, onCredentialRefused: onCredentialRefused
+      id: LiveCameras.passID(notification: id, tile: tile), path: grant, credentials: hubCredentials, fresh: fresh, onCredentialRefused: onCredentialRefused
     ) { [weak self] answer in
       DispatchQueue.main.async {
         guard let self = self else { return }
         let outcome = answer.liveURL == nil ? (inHand ?? answer) : answer
-        self.log.info(answer.logLine)
+        // The user moved on to another notification: its view is not this one's, and neither are its cameras.
+        let current = self.grantGate.isCurrent(id)
+        if current { self.cameras.learned(device: answer.pass?.deviceID, of: tile) }
+        var metadata: [String: Any] = [:]
+        if let device = answer.pass?.deviceID ?? (current ? self.cameras.device(of: tile) : nil) { metadata["deviceId"] = device }
+        self.log.info(answer.logLine, metadata)
         if answer.liveURL == nil, inHand != nil {
-          var metadata: [String: Any] = [:]
-          if let device = self.deliveryDeviceId { metadata["deviceId"] = device }
           self.log.info("live pass not renewed: opening on the pass in hand", metadata)
         }
-        if let warning = outcome.warning { self.log.warning(warning) }
+        if let warning = outcome.warning { self.log.warning(warning, metadata) }
         self.log.flush()
-        // The user moved on to another notification: its view is not this one's.
-        guard self.grantGate.isCurrent(id) else { return }
-        let source = outcome.fromCache ? "cache" : (outcome.pass == nil && outcome.liveURL == nil ? "failed" : "network")
-        self.markOpen("pass-end", detail: ["source": source])
-        if outcome.liveURL == nil, outcome.failure != nil, announceFailure {
-          self.markOpen("failure", detail: ["step": "pass"])
+        guard current else { return }
+        // The viewer chose the other camera while this one's exchange ran: the open on screen is not this one's.
+        let selected = self.session?.selectedID
+        let otherCamera = selected != tile && selected.flatMap { self.cameras.path(of: $0) } != nil
+        if !otherCamera {
+          let source = outcome.fromCache ? "cache" : (outcome.pass == nil && outcome.liveURL == nil ? "failed" : "network")
+          self.markOpen("pass-end", deviceId: self.cameras.device(of: tile), detail: ["source": source])
+          if outcome.liveURL == nil, outcome.failure != nil, announceFailure {
+            self.markOpen("failure", detail: ["step": "pass"])
+          }
         }
         if let live = outcome.liveURL {
-          // The viewer chose another tile while the exchange ran: the live view waits for the next tap.
-          guard MediaTileModel.liveAnswerIsShown(selected: self.session?.selectedID) else { return }
-          self.showLive(live, poster: self.posterFile(), outcome: outcome)
+          // The viewer chose another tile while the exchange ran: the live view waits for the next tap. A second answer for
+          // a view that is already open (two asks joined one exchange) does not open it again.
+          guard MediaTileModel.liveAnswerIsShown(of: tile, selected: selected), !self.openAttached else { return }
+          self.showLive(tile, live, poster: self.livePoster(tile), outcome: outcome)
           self.refreshSize()
-        } else if let failure = outcome.failure, announceFailure, MediaTileModel.liveAnswerIsShown(selected: self.session?.selectedID) {
+        } else if announceFailure, self.cameras.isPair, let end = LiveEnd(outcome) {
+          self.liveEnded(end, of: tile)
+        } else if let failure = outcome.failure, announceFailure, MediaTileModel.liveAnswerIsShown(of: tile, selected: selected) {
           // A failure of a live view the pane no longer shows is not written over what took its place.
           let text = LiveGrant.message(for: failure)
           if self.mediaView.kind == nil {

@@ -32,6 +32,16 @@ final class WatchLongLookTests: XCTestCase {
     XCTAssertTrue(WatchLongLook.model(userInfo: [:]).tiles.isEmpty)
   }
 
+  func testTwoLiveCamerasAreStillOneLiveTileOnTheWatch() {
+    // The watch opens its own session on the notification's camera: a second tile would show the first one again.
+    let path = "live/dlv_AbCdEfGhIjKlMnOpQrStUv"
+    var both = info(mixed, grant: true)
+    both[PushKitUserInfo.liveCameras] = [["path": path, "name": "Porch"], ["path": "\(path)/2", "name": "Drive"]]
+    XCTAssertEqual(WatchLongLook.model(userInfo: both), WatchLongLook.model(userInfo: info(mixed, grant: true)))
+    let source = WatchLongLook.cameraSource(userInfo: both, delivery: DeliveryHandOver.facts(fromUserInfo: both)) { _ in nil }
+    XCTAssertEqual(source, .exchange(path: path))
+  }
+
   func testOnlyStillsAreFetchedAtOpenAndTheRestAreDisabled() {
     let model = WatchLongLook.model(userInfo: info(mixed, grant: true))
     let fetched = model.tiles.filter { WatchTilePolicy.fetchesAtOpen($0.kind) }.map(\.id)

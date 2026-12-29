@@ -340,7 +340,8 @@ final class NotificationService: UNNotificationServiceExtension {
     // The grant path is only handed over here: the content extension POSTs it when the live pane is shown.
     if let grant = LiveHandOver.grantUserInfoValue(for: payload) {
       content.userInfo[PushKitUserInfo.liveGrantPath] = grant
-      log.info("live grant handed over, not requested")
+      if let cameras = LiveHandOver.camerasUserInfoValue(for: payload) { content.userInfo[PushKitUserInfo.liveCameras] = cameras }
+      log.info("live grant handed over, not requested", ["cameras": payload.liveCameras.count])
     } else if payload.attachments.contains(where: { $0.mediaType == LiveGrant.mediaType }) {
       log.warning("live grant refused: not a live/<dlv> path")
     }
