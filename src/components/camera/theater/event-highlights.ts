@@ -15,8 +15,8 @@
  */
 import { audioPaint, audioScaleColors, getPaletteView, paintKind } from '../../../../shared/palette.js'
 import { AUDIO_LEVEL_STEPS } from '../../../lib/audio-level.js'
-import type { ActivityFilter, HeatmapBin } from './mock-data.js'
-import { HEATMAP_BINS, isFilterAll } from './mock-data.js'
+import { isFilterAll, type ActivityFilter } from '../../../timeline/activity-filter.js'
+import { HEATMAP_BINS, type HeatmapBin } from './mock-data.js'
 import type { Bucket } from './activity-bars.js'
 import { dayBounds } from '../../../lib/local-day.js'
 

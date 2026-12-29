@@ -30,7 +30,7 @@ import { GlassActionBar, type GlassActionBarEntry } from '../../ui/GlassActionBa
 import { LANE_HEADER_HEIGHT_PX } from './TimelineLaneHeader.js'
 import { FLOATING_BAR_HEIGHT, TOUCH_FLOOR } from './timeline-scale-tokens.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
-import { zoomSpanLabel } from './mock-data.js'
+import { zoomSpanLabel } from '../../../timeline/zoom-levels.js'
 import { formatZoomSpan } from './zoom-range-label.js'
 import { applyZoomPick, zoomMenuOptions, zoomMenuValue, type ZoomMenuValue } from './zoom-menu.js'
 import { stepZoomIndex, type ZoomStepDirection } from './timeline-zoom-step.js'

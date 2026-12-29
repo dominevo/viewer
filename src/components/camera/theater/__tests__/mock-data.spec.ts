@@ -4,22 +4,21 @@ import {
   buildTimelineRows,
   buildTimelineRowsAtZoom,
   buildTimelineRowsPage,
-  clampZoomIndex,
-  DEFAULT_ZOOM_INDEX,
   filterHeatmapBins,
   filterTimelineRows,
   heatmapCursorFraction,
-  isFilterAll,
   rowsPerSpan,
   snapTopTickMs,
-  ALL_BAR_KINDS,
   HEATMAP_BINS,
-  ZOOM_LEVELS,
-  type ActivityFilter,
   type HeatmapBin,
-  type TimelineBarKind,
   type TimelineRow,
 } from '../mock-data.js'
+import { clampZoomIndex, DEFAULT_ZOOM_INDEX, ZOOM_LEVELS } from '../../../../timeline/zoom-levels.js'
+import {
+  ALL_BAR_KINDS,
+  type ActivityFilter,
+  type TimelineBarKind,
+} from '../../../../timeline/activity-filter.js'
 
 /** Ordinary local day (not a DST boundary): 2026-06-17 @ 19:23. */
 function refNow(): number {
@@ -157,15 +156,6 @@ describe('buildTimelineRows', () => {
   })
 })
 
-describe('clampZoomIndex', () => {
-  it('clamps to the valid range and floors fractional input', () => {
-    expect(clampZoomIndex(-5)).toBe(0)
-    expect(clampZoomIndex(0)).toBe(0)
-    expect(clampZoomIndex(99)).toBe(ZOOM_LEVELS.length - 1)
-    expect(clampZoomIndex(1.9)).toBe(1)
-  })
-})
-
 describe('buildTimelineRowsAtZoom', () => {
   it('produces the row count implied by each zoom level spec', () => {
     ZOOM_LEVELS.forEach((spec, index) => {
@@ -274,17 +264,6 @@ describe('buildTimelineRowsPage', () => {
       all.push(...buildTimelineRowsPage(refNow(), zoom, p))
     }
     expect(new Set(all.map((r) => r.id)).size).toBe(all.length)
-  })
-})
-
-describe('isFilterAll', () => {
-  it('is true for empty or fully-selected filters', () => {
-    expect(isFilterAll(new Set())).toBe(true)
-    expect(isFilterAll(new Set(ALL_BAR_KINDS))).toBe(true)
-  })
-
-  it('is false for a partial selection', () => {
-    expect(isFilterAll(new Set<TimelineBarKind>(['motion']))).toBe(false)
   })
 })
 

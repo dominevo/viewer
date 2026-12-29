@@ -6,7 +6,7 @@
  * range, `+` to the next LONGER one; both clamp at the ends (null = nothing to
  * step to, so the caller can disable the button instead of ignoring a press).
  */
-import { zoomIndicesByRange } from './mock-data.js'
+import { zoomIndicesByRange } from '../../../timeline/zoom-levels.js'
 
 export type ZoomStepDirection = 'shorter' | 'longer'
 

@@ -19,7 +19,7 @@ import { log } from '../../../../lib/logger.js'
 import { Timeline, type TimelineProps } from '../core/Timeline.js'
 import { dayToLoad, mergePagedItems, nextDayStartMs } from '../core/timeline-day-paging.js'
 import { epochToOffset } from '../timeline-geometry.js'
-import { DEFAULT_ZOOM_INDEX } from '../mock-data.js'
+import { DEFAULT_ZOOM_INDEX } from '../../../../timeline/zoom-levels.js'
 import type { TimelineScrollerProps } from '../TimelineScroller.js'
 import type { TimelineItem } from '../timeline-item.js'
 

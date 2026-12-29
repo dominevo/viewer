@@ -155,7 +155,7 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.signIn.linked.refused.*", values: { open: "hub refusal reasons (`defaultValue` = the reason)" } },
   { pattern: "v2.signIn.password.problem.*", values: {"file":"src/data/sign-in-methods.ts","symbol":"PasswordFormProblem"} },
   { pattern: "v2.storage.*", values: {"file":"src/components/camera/management/StorageManagementPanel.tsx","symbol":"WINDOW_PRESETS","prop":"key"} },
-  { pattern: "v2.theater.filter_*", values: {"file":"src/components/camera/theater/mock-data.ts","symbol":"TimelineBarKind"} },
+  { pattern: "v2.theater.filter_*", values: {"file":"src/timeline/activity-filter.ts","symbol":"TimelineBarKind"} },
   { pattern: "v2.theater.lane.*", values: {"file":"src/components/camera/theater/timeline-lanes-layout.ts","symbol":"LaneKey"} },
   { pattern: "v2.tileAction.*", values: {"file":"src/hero/tile-quick-action.ts","symbol":"TileActionLabel"} },
   { pattern: "v2.timeline.dock.*", values: {"file":"src/components/camera/theater/timeline-dock.ts","symbol":"TimelineDock"} },

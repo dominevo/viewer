@@ -13,7 +13,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import i18n from '../../../../app/i18n.js'
 import { ThemeProvider } from '../../../../theme/theme-provider.js'
-import { zoomIndicesByRange } from '../mock-data.js'
+import { zoomIndicesByRange } from '../../../../timeline/zoom-levels.js'
 import { TimelineScaleProvider } from '../TimelineScaleProvider.js'
 import {
   TimelineFloatingTools,

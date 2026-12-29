@@ -78,7 +78,7 @@ import {
   type TimelineSingleCameraBindings,
 } from './TimelineBodyPanel.js'
 import { useTimelinePanels } from './use-timeline-panels.js'
-import { clampZoomIndex } from './mock-data.js'
+import { clampZoomIndex } from '../../../timeline/zoom-levels.js'
 import { layoutAnchorMs } from './timeline-geometry.js'
 import { useTimelineZoom } from './core/use-timeline-zoom.js'
 import { useTimelineHeatmap } from './core/use-timeline-heatmap.js'

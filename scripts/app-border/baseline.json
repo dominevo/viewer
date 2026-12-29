@@ -40,7 +40,6 @@
     "src/screens/CallScreen.tsx -> src/live/use-audio-claim.ts",
     "src/screens/CallScreen.tsx -> src/live/use-intercom.ts",
     "src/screens/CallScreen.tsx -> src/live/use-intercom.web.ts",
-    "src/store/camera-local-store.ts -> src/components/camera/theater/mock-data.ts",
     "src/store/ondemand-player-store.ts -> src/live/ondemand-geometry.ts",
     "src/store/ondemand-player-store.ts -> src/live/ondemand-player.ts",
     "src/store/settings-store.ts -> src/components/camera/theater/timeline-dock.ts",

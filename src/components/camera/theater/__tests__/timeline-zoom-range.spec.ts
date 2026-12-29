@@ -21,7 +21,7 @@ import {
   zoomSpanLabel,
   zoomIndicesByRange,
   type ZoomSpanLabel,
-} from '../mock-data.js'
+} from '../../../../timeline/zoom-levels.js'
 import { formatZoomSpan, type ZoomSpanTranslator } from '../zoom-range-label.js'
 
 const THEATER = join(dirname(fileURLToPath(import.meta.url)), '..')
