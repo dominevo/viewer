@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.253',
+    date: '2026-12-29',
+    notes: {
+      en: [
+        'The 15m zoom of the camera timeline shows twice the detail.',
+        'While you drag the timeline, a clock shows the exact second.',
+      ],
+      it: [
+        'Lo zoom 15m della timeline della telecamera mostra il doppio del dettaglio.',
+        'Mentre trascini la timeline, un orologio mostra il secondo esatto.',
+      ],
+    },
+  },
+  {
     version: '0.1.252',
     date: '2026-12-29',
     notes: {
