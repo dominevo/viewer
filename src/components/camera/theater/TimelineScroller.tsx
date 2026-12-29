@@ -77,6 +77,7 @@ import { resolveClusterBand } from './cluster-band.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { currentDateLocale } from '../../../lib/date-locale.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
+import { useMouseDragScroll, type ScrollReport } from '../../../hooks/use-mouse-drag-scroll.js'
 import { formatGapLabel, GAP_ELLIPSIS } from '../../../clips/clip-timeline.js'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -164,11 +165,16 @@ export interface TimelineScrollerProps {
   readonly onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void
   /** Gesture lifecycle (touch): the parent commits the scrub at the TRUE release
    *  (drag end with no momentum, or momentum settle) instead of a mid-drag
-   *  stationary debounce. No-ops on web wheel (which has no drag lifecycle). */
-  readonly onScrollBeginDrag?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void
-  readonly onScrollEndDrag?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void
-  readonly onMomentumScrollBegin?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void
-  readonly onMomentumScrollEnd?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void
+   *  stationary debounce. In a browser the mouse drag calls them (`use-mouse-drag-scroll.ts`);
+   *  a finger there and a trackpad have no drag lifecycle. */
+  readonly onScrollBeginDrag?: (e: ScrollReport) => void
+  readonly onScrollEndDrag?: (e: ScrollReport) => void
+  readonly onMomentumScrollBegin?: (e: ScrollReport) => void
+  readonly onMomentumScrollEnd?: (e: ScrollReport) => void
+  /** Browser: a turn of the wheel. The host takes it with `preventDefault`, or the list scrolls natively. */
+  readonly onWheel?: (event: WheelEvent) => void
+  /** Browser: the mouse button came up after a press on the list. */
+  readonly onMousePressEnd?: () => void
   /** Tap on a cluster card — the visible page AND the card it came from.
    *  The card is not decoration: in clips mode the caller resolves it to the
    *  CLIP the card draws, which is what the advance sequencer keys off. */
@@ -308,6 +314,8 @@ export const TimelineScroller = memo(
       onScrollEndDrag,
       onMomentumScrollBegin,
       onMomentumScrollEnd,
+      onWheel,
+      onMousePressEnd,
       onClusterPress,
       onClusterOpenDetail,
       expansion,
@@ -359,13 +367,24 @@ export const TimelineScroller = memo(
     // whether the card fills its band; see `cluster-band.ts`.
     const ui = useTimelineScale()
 
+    const mouseListMoved = useMouseDragScroll({
+      scrollViewRef,
+      onDragBegin: onScrollBeginDrag,
+      onDragEnd: onScrollEndDrag,
+      onGlideBegin: onMomentumScrollBegin,
+      onGlideEnd: onMomentumScrollEnd,
+      onWheel,
+      onPressEnd: onMousePressEnd,
+    })
     useImperativeHandle(
       ref,
       () => ({
-        scrollToOffset: ({ offset, animated }) =>
-          scrollViewRef.current?.scrollTo({ y: offset, animated: animated ?? false }),
+        scrollToOffset: ({ offset, animated }) => {
+          mouseListMoved(offset, animated ?? false)
+          scrollViewRef.current?.scrollTo({ y: offset, animated: animated ?? false })
+        },
       }),
-      [],
+      [mouseListMoved],
     )
 
     // Day span in pixels (live edge → midnight), at least one viewport tall.

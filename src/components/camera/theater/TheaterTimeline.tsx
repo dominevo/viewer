@@ -1756,6 +1756,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     onScrollOffset: setScrollOffsetY,
     onExtendLookback: extendLookback,
     epochMap,
+    positionMs: props.activeEpoch,
   })
 
   const scrollListTo = scrub.scrollListTo
@@ -2553,6 +2554,12 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             cursor: timelineCursor,
             laneHits,
           }}
+          // A list of clips has no second to step to: the surface says so, as for the drag.
+          steps={
+            clipsSurface.scrub && epochMap === null
+              ? { stepBy: scrub.stepBy, endHeldStep: scrub.endHeldStep, positionMs: props.activeEpoch, oldestMs: timelineFromMs, topMs }
+              : undefined
+          }
           tools={{
             zoomIndex,
             zoomMode,

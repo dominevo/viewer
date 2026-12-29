@@ -11,7 +11,7 @@
  *  - `clock`        where the times start. `move`: the first movement of the drag. `press`: the tap or the button.
  *                   `edge`: a scroll that reached the live end.
  *  - `releasedBy`   what ended the drag. `finger`: it left the glass (or the mouse button). `settle`: the list stopped
- *                   gliding after the finger had left. `idle`: the last movement of a wheel, which has no release.
+ *                   gliding after the finger had left. `idle`: the last movement of a wheel or an arrow key.
  *  - `pictureMs`    `clock` to the first picture of the asked place on screen.
  *  - `movingMs`     the release to the first frame after the asked one, so the recording runs. From the press for a tap.
  *  - `liveMs`       `clock` to the first live picture.

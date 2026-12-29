@@ -14,6 +14,8 @@
  *    once the list settles; a slow drag commits after a short no-momentum grace.
  *    On a web wheel there is no release event at all, so an idle-settle timer is
  *    the only "gesture end", suppressed while the pointer is down or momentum runs;
+ *  - the browser's steps (planning#1722): a wheel notch or an arrow key moves the position by a TIME, puts the list there
+ *    itself and commits once, when the steps stop;
  *  - the programmatic-scroll flag that tells OUR auto-follow scrolls apart from
  *    a real user scrub — without it the passive position poller and the
  *    auto-follow feed each other;
@@ -28,6 +30,7 @@ import { Platform, type NativeScrollEvent, type NativeSyntheticEvent } from 'rea
 
 import { mappedEpochToOffset, mappedOffsetToEpoch, msPerPixel, type TimelineEpochMap } from './timeline-geometry.js'
 import { atLiveEdge, scrollIsHand } from './live-edge.js'
+import { timelineStepTarget } from './timeline-steps.js'
 import { timelineMaxScrollOffsetPx } from './timeline-content-height.js'
 import {
   reduceScrubGesture,
@@ -54,6 +57,7 @@ import {
   type LookbackWalkState,
 } from './lookback-walk.js'
 import type { TimelineScrollHandle } from './TimelineScroller.js'
+import type { ScrollReport } from '../../../hooks/use-mouse-drag-scroll.js'
 import { log } from '../../../lib/logger.js'
 import { withTimelineHand, type TimelineHand } from '../../../live/timeline-hand.js'
 
@@ -125,6 +129,8 @@ export interface TimelineScrubOptions {
   readonly onExtendLookback: () => void
   /** Clips-mode compressed axis. Null/undefined → linear hour scale. */
   readonly epochMap?: TimelineEpochMap | null
+  /** Where the player is, exactly; `null` at the live edge. A step and a mouse drag start from here. */
+  readonly positionMs?: number | null
 }
 
 export interface TimelineScrub {
@@ -132,11 +138,25 @@ export interface TimelineScrub {
   /** Drive the scroller ourselves; the resulting onScroll is not read as a scrub. */
   readonly scrollListTo: (offset: number, animated: boolean) => void
   readonly onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void
-  readonly onScrollBeginDrag: () => void
-  readonly onScrollEndDrag: (e: NativeSyntheticEvent<NativeScrollEvent>) => void
+  readonly onScrollBeginDrag: (e?: ScrollReport) => void
+  readonly onScrollEndDrag: (e: ScrollReport) => void
   readonly onMomentumScrollBegin: () => void
-  readonly onMomentumScrollEnd: (e: NativeSyntheticEvent<NativeScrollEvent>) => void
+  readonly onMomentumScrollEnd: (e: ScrollReport) => void
+  /** Browser: move the position by a time. `held`: a key is down, so nothing is settled before `endHeldStep`. */
+  readonly stepBy: (deltaMs: number, held: boolean) => void
+  readonly endHeldStep: () => void
 }
+
+interface DragCensus {
+  fine: number
+  coarse: number
+  flips: number
+  velMax: number
+  readonly vels: number[]
+  readonly anchorMs: number
+}
+
+const emptyDragCensus = (anchorMs: number): DragCensus => ({ fine: 0, coarse: 0, flips: 0, velMax: 0, vels: [], anchorMs })
 
 export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
   const {
@@ -157,6 +177,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     onScrollOffset,
     onExtendLookback,
     epochMap = null,
+    positionMs = null,
   } = options
 
   const scrollerRef = useRef<TimelineScrollHandle>(null)
@@ -172,20 +193,16 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
   const dragMapRef = useRef<DragMapState | null>(null)
   const lastRawSampleRef = useRef<{ epoch: number; at: number } | null>(null)
   const endedFineRef = useRef(false)
-  const dragCensusRef = useRef({
-    fine: 0,
-    coarse: 0,
-    flips: 0,
-    velMax: 0,
-    vels: [] as number[],
-    anchorMs: 0,
-  })
+  const dragCensusRef = useRef<DragCensus>(emptyDragCensus(0))
   const pointerDownRef = useRef(false)
   const momentumRef = useRef(false)
   const idleCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dragEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const releaseCommittedRef = useRef(false)
   const lastNoExtendLogRef = useRef(0)
+  /** Where the running steps have got to. `null`: no step since the last seek or the last hand on the list. */
+  const stepTargetRef = useRef<number | null>(null)
+  const positionMsRef = useRef<number | null>(positionMs)
 
   // Mirrors read by the throttled handler, whose closure must stay stable.
   // Written in an effect, never during render: the handler reads them from a
@@ -207,8 +224,9 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     viewportHeightRef.current = viewportHeight
     timelineFromMsRef.current = timelineFromMs
     epochMapRef.current = epochMap
+    positionMsRef.current = positionMs
     lookbackWalkRef.current = observeLookbackDays(lookbackWalkRef.current, lookbackDays)
-  }, [isLive, selectionArmed, indicatorPx, viewportHeight, timelineFromMs, lookbackDays, epochMap])
+  }, [isLive, selectionArmed, indicatorPx, viewportHeight, timelineFromMs, lookbackDays, epochMap, positionMs])
 
   const programmaticRef = useRef(false)
   const programmaticTargetRef = useRef(0)
@@ -278,14 +296,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
       if (state === null || prevRaw === null || msPerPx <= 0) {
         dragMapRef.current = beginDrag(rawEpoch)
         endedFineRef.current = false
-        dragCensusRef.current = {
-          fine: 0,
-          coarse: 0,
-          flips: 0,
-          velMax: 0,
-          vels: [],
-          anchorMs: rawEpoch,
-        }
+        dragCensusRef.current = emptyDragCensus(rawEpoch)
         return { epoch: rawEpoch }
       }
       const dtMs = Math.max(at - prevRaw.at, 1)
@@ -419,12 +430,14 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
       // finger's absolute position, is what the operator was steering).
       const mapped = mapRawSample(rawEpoch, Date.now())
       feedScrub({ kind: 'frame', epoch: mapped.epoch, hint: mapped.hint })
+      // A browser repeats the resting place 100 ms after a mouse drag; read as a hand, it would seek a second time.
+      if (Platform.OS === 'web') settledProgrammaticRef.current = { offset: offsetY, at: Date.now() }
       withTimelineHand(hand, () => feedScrub({ kind: 'end' }))
     },
     [topMs, zoomIndex, feedScrub, clearIdleCommit, mapRawSample, resetDragMapping],
   )
 
-  const onScrollBeginDrag = useCallback((): void => {
+  const onScrollBeginDrag = useCallback((e?: ScrollReport): void => {
     // A TOUCH is the only thing that buys another day of history (D574). Until
     // 2026-09-21 the arming was "`lookbackDays` moved", which our own extension
     // does — so the clamp frames a self-emptying clips list produces walked the
@@ -437,7 +450,19 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     releaseCommittedRef.current = false
     clearIdleCommit()
     clearDragEndCommit()
-  }, [clearIdleCommit, clearDragEndCommit])
+    // In a browser only the mouse drag comes through here. It starts from the exact position and not from the pixel
+    // under the playhead, which is up to 53 s wide at the widest zoom.
+    if (Platform.OS !== 'web' || e === undefined) return
+    clearProgrammatic()
+    if (scrubGestureRef.current.active && stepTargetRef.current === null) return
+    const from = stepTargetRef.current ?? positionMsRef.current ?? topMs
+    stepTargetRef.current = null
+    const rawEpoch = Math.round(mappedOffsetToEpoch(e.nativeEvent.contentOffset.y, topMs, zoomIndex, epochMapRef.current))
+    resetDragMapping()
+    mapRawSample(rawEpoch, Date.now())
+    // Only where the list is under the playhead: elsewhere (a card centred by a tap) the hand moves the list it sees.
+    if (Math.abs(from - rawEpoch) <= msPerPixel(zoomIndex)) dragMapRef.current = beginDrag(from)
+  }, [clearIdleCommit, clearDragEndCommit, clearProgrammatic, resetDragMapping, mapRawSample, topMs, zoomIndex])
 
   /**
    * A release may be either a stationary end or the start of native momentum.
@@ -446,7 +471,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
    * commit the release offset without issuing a programmatic scroll.
    */
   const onScrollEndDrag = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>): void => {
+    (e: ScrollReport): void => {
       pointerDownRef.current = false
       clearIdleCommit()
       const offsetY = e.nativeEvent.contentOffset.y
@@ -477,7 +502,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
    * it does not seek".
    */
   const onMomentumScrollEnd = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>): void => {
+    (e: ScrollReport): void => {
       momentumRef.current = false
       clearDragEndCommit()
       if (releaseCommittedRef.current) {
@@ -488,6 +513,61 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     },
     [clearDragEndCommit, handleGestureEnd],
   )
+
+  /** The steps stopped: the last place goes out if the throttle held it back, then the one commit. */
+  const settleSteps = useCallback((atMs: number): void => {
+    const target = stepTargetRef.current
+    stepTargetRef.current = null
+    if (target === null) return
+    if (scrubGestureRef.current.lastEpoch !== target) feedScrub({ kind: 'frame', epoch: target })
+    withTimelineHand({ by: 'idle', atMs }, () => feedScrub({ kind: 'end' }))
+  }, [feedScrub])
+
+  const armStepCommit = useCallback((): void => {
+    clearIdleCommit()
+    const atMs = Date.now()
+    idleCommitTimerRef.current = setTimeout(() => {
+      idleCommitTimerRef.current = null
+      settleSteps(atMs)
+    }, SCRUB_IDLE_COMMIT_MS)
+  }, [clearIdleCommit, settleSteps])
+
+  const stepBy = useCallback((deltaMs: number, held: boolean): void => {
+    // The mouse button or a glide has the list.
+    if (deltaMs === 0 || pointerDownRef.current || momentumRef.current) return
+    const { active, lastEpoch } = scrubGestureRef.current
+    const from = stepTargetRef.current ?? (active ? lastEpoch : null) ?? positionMsRef.current ?? topMs
+    const target = timelineStepTarget({ fromMs: from, deltaMs, topMs, oldestMs: timelineFromMsRef.current, liveToleranceMs: LIVE_EDGE_TOLERANCE_MS })
+    if (target.kind === 'live') {
+      // An armed selection makes the live edge a wall, as for a drag.
+      if (selectionArmedRef.current) return
+      clearIdleCommit()
+      stepTargetRef.current = null
+      feedScrub({ kind: 'liveEdge', armedSelection: false })
+      scrollListTo(0, false)
+      return
+    }
+    // One day of history per gesture (D574).
+    if (!active) {
+      lookbackWalkRef.current = armLookbackWalk(lookbackWalkRef.current)
+      dragCensusRef.current = emptyDragCensus(from)
+    }
+    clearDragEndCommit()
+    clearIdleCommit()
+    resetDragMapping()
+    stepTargetRef.current = target.epochMs
+    const now = Date.now()
+    if (!active || shouldEmitScrubSample(lastScrollEvalRef.current, now, TIMELINE_SCRUB_EMIT_MS)) {
+      lastScrollEvalRef.current = now
+      feedScrub({ kind: 'frame', epoch: target.epochMs })
+    }
+    scrollListTo(mappedEpochToOffset(target.epochMs, topMs, zoomIndex, epochMapRef.current), false)
+    if (!held) armStepCommit()
+  }, [topMs, zoomIndex, clearIdleCommit, clearDragEndCommit, resetDragMapping, feedScrub, scrollListTo, armStepCommit])
+
+  const endHeldStep = useCallback((): void => {
+    if (stepTargetRef.current !== null) armStepCommit()
+  }, [armStepCommit])
 
   // Cancel any pending gesture-end timer on unmount.
   useEffect(
@@ -598,6 +678,9 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
         settledProgrammaticRef.current = null
       }
 
+      // A hand on the list itself (a trackpad after a few steps): the steps are over.
+      stepTargetRef.current = null
+
       // Defensive edge: a platform announced momentum only after the release
       // grace had already committed. Let the native strip settle, but never
       // reactivate the scrub reducer and emit a second seek.
@@ -676,5 +759,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     onScrollEndDrag,
     onMomentumScrollBegin,
     onMomentumScrollEnd,
+    stepBy,
+    endHeldStep,
   }
 }

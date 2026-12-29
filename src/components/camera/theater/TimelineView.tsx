@@ -25,14 +25,16 @@
  * painted over the activity strip) were both a control guessing at a space it
  * did not own.
  */
-import React, { type Ref } from 'react'
-import { View, StyleSheet } from 'react-native'
+import React, { useCallback, useMemo, useRef, type Ref } from 'react'
+import { Platform, View, StyleSheet } from 'react-native'
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated'
 import type { LayoutChangeEvent } from 'react-native'
 
 import { SPACING } from '../../../theme/tokens.js'
 import { HeatmapBar, type HeatmapBarProps } from './HeatmapBar.js'
+import { TimelineKeyControl, type TimelineKeyControlHandle, type TimelineStepsBinding } from './TimelineKeyControl.js'
 import { TimelineScroller, type TimelineScrollerProps, type TimelineScrollHandle } from './TimelineScroller.js'
+import { wheelEventStepMs } from './timeline-steps.js'
 import { TimelinePlaybackBar, type TimelinePlaybackBarProps } from './TimelinePlaybackBar.js'
 import { TimelineCompactBar, type TimelineCompactBarProps } from './TimelineCompactBar.js'
 import { timelineChromeFor } from './compact-timeline.js'
@@ -116,6 +118,11 @@ export interface TimelineViewProps {
   readonly scroller: TimelineScrollerProps
   readonly scrollerRef: Ref<TimelineScrollHandle>
   readonly indicator: TimelineIndicatorBinding
+  /**
+   * Browser only: the wheel's notches and the arrow keys (planning#1722). Absent where the list has no position to
+   * step (a list of files); the wheel then scrolls it natively and there is no slider.
+   */
+  readonly steps?: TimelineStepsBinding
   /** The floating tools — drawn in an overlay layer above the scroller. */
   readonly tools: Omit<TimelineFloatingToolsProps, 'leftReserve' | 'rightReserve'>
   /** See {@link TimelineFaultsBinding} — an unread day, an unread coverage
@@ -216,6 +223,7 @@ export function TimelineView({
   scroller,
   scrollerRef,
   indicator,
+  steps,
   tools,
   faults,
   history,
@@ -238,6 +246,20 @@ export function TimelineView({
   const chrome = timelineChromeFor(compact)
   const lanesShown = chrome.laneHeader && playhead && scroller.hideActivity !== true
   const shiftPx = indicator.shiftPx
+  const keySteps = Platform.OS === 'web' ? steps : undefined
+  const stepBy = keySteps?.stepBy
+  const { zoomIndex } = scroller
+  const onWheel = useMemo(() => {
+    if (stepBy === undefined) return undefined
+    return (event: WheelEvent): void => {
+      const deltaMs = wheelEventStepMs(event, zoomIndex)
+      if (deltaMs === null) return
+      event.preventDefault()
+      stepBy(deltaMs, false)
+    }
+  }, [stepBy, zoomIndex])
+  const keyControlRef = useRef<TimelineKeyControlHandle>(null)
+  const focusKeys = useCallback((): void => keyControlRef.current?.focus(), [])
   const indicatorShift = useAnimatedStyle(() => ({
     transform: [{ translateY: shiftPx ? shiftPx.get() : 0 }],
   }))
@@ -301,7 +323,7 @@ export function TimelineView({
           </Animated.View>
         ) : null}
 
-        <TimelineScroller ref={scrollerRef} {...scroller} />
+        <TimelineScroller ref={scrollerRef} {...scroller} onWheel={onWheel} onMousePressEnd={focusKeys} />
 
         {/* Over the (empty) scroller, under the indicator: an empty clip day,
             an unread one and a dropped socket must not be the same picture. */}
@@ -332,6 +354,8 @@ export function TimelineView({
             ) : null}
           </Animated.View>
         ) : null}
+
+        {keySteps === undefined ? null : <TimelineKeyControl ref={keyControlRef} steps={keySteps} />}
 
         {/* The lanes' icons, over the top of the body: fixed, not scrolling. */}
         {lanesShown ? (
