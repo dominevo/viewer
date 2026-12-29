@@ -112,7 +112,7 @@ describe('the diagnostic trail STAYS', () => {
   const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8')
 
   it('the page-side presentation-mode watcher is still injected', () => {
-    expect(read('src/live/pip-request.ts')).toContain('PIP_MODE_WATCH_SCRIPT')
+    expect(read('src/lib/pip-request.ts')).toContain('PIP_MODE_WATCH_SCRIPT')
   })
 
   it('and both scopes still reach the hub without debug mode', () => {

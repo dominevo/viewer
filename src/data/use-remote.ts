@@ -8,7 +8,7 @@ import {
   parseRemoteLayout,
   type RemoteDescription,
   type RemoteLayout,
-} from '../components/camera/remote/remote-layout.js'
+} from '../components/remote/remote-layout.js'
 import { commandErrorKey, type CommandErrorKey } from '../lib/command-error-text.js'
 
 /**

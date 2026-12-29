@@ -36,4 +36,14 @@ describe('remote playback quality wiring', () => {
     expect(ondemand).toContain('qualityToTargetForRoute')
     expect(ondemand).toContain('target={liveTarget}')
   })
+
+  it('every surface that follows the network says what the person chose, so that an open view can stay as it is', () => {
+    for (const file of [
+      'screens/CameraDetailScreen.tsx',
+      'components/camera/OnDemandPlayer.tsx',
+      'components/events/track/TrackClipPlayer.tsx',
+    ]) {
+      expect(src(file)).toContain('targetChoice=')
+    }
+  })
 })

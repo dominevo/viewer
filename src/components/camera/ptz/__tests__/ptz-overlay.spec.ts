@@ -10,7 +10,7 @@
  * - The pad IS `PtzControls`: a press reaches the same `ptz.*` cap call the
  *   timeline's panel makes, and reports itself so the auto-hide restarts.
  */
-import { OVERLAY_DEFAULTS } from '../../overlay/overlay-config.js'
+import { OVERLAY_DEFAULTS } from '../../../../lib/overlay-config.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -174,7 +174,9 @@ describe('the camera screen mounts it', () => {
   it('shares the discs` visibility, and a press restarts their auto-hide', () => {
     const mount = SCREEN.slice(SCREEN.indexOf('<PtzOverlay'))
     const block = mount.slice(0, mount.indexOf('/>'))
-    expect(block).toContain('visible={controlsVisible}')
+    // The discs' own visibility, and nothing over a zoomed picture (planning#1734).
+    expect(block).toContain('visible={chromeVisible}')
+    expect(SCREEN).toContain('const chromeVisible = controlsVisible && !pictureZoomed')
     expect(block).toContain('onInteract={onChromeActivity}')
     expect(SCREEN).toContain('activity={chromeActivity}')
     const group = readFileSync(join(process.cwd(), 'src/components/camera/OverlayDiscGroup.tsx'), 'utf8')

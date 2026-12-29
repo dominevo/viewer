@@ -281,7 +281,7 @@ describe('the two buttons on a snapshot', () => {
    * the operator reads as "show me this camera".
    *
    * The PLAYBACK direction is proved by value in
-   * `src/recording/__tests__/viewed-instant.spec.ts` (`atParam` /
+   * `src/lib/__tests__/viewed-instant.spec.ts` (`atParam` /
    * `viewedInstant`, both directions plus epoch 0), and deliberately NOT here:
    * this screen's machine only leaves `live` once the EMBED reports a state,
    * and the embed is a stub under jsdom — a mount test that pretended to assert

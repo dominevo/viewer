@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-import { parsePipWindowReport, PIP_WINDOW_SCRIPT } from '../pip-request.js'
+import { parsePipWindowReport, PIP_WINDOW_SCRIPT } from '../../lib/pip-request.js'
 
 let said: unknown[] = []
 const run = (): void => window.eval(PIP_WINDOW_SCRIPT)

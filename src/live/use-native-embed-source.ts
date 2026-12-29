@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Image, Platform } from 'react-native'
 import localEmbedAsset from '../../assets/embed/dominevo-embed.html'
-import { buildLocalEmbedUri, buildRemoteEmbedUri, embedReadAccessUri } from './embed-source-uri.js'
+import { buildLocalEmbedUri, buildRemoteEmbedUri, embedReadAccessUri } from '../lib/embed-source-uri.js'
 import { log } from '../lib/logger.js'
 
 export type NativeEmbedMode = 'grid' | 'player' | 'recording' | 'events'

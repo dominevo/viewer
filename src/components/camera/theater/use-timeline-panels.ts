@@ -23,7 +23,7 @@
  */
 import { useCallback, useMemo, useState } from 'react'
 
-import type { PositionedCluster } from './event-cluster.js'
+import type { PositionedCluster } from '../../../timeline/event-cluster.js'
 import {
   resolveTimelineBody,
   type TimelineBody,

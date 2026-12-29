@@ -1,5 +1,5 @@
 /**
- * OnDemandPlayerHost — the one mount point for the on-demand player (D483).
+ * OnDemandPlayerHost — draws the on-demand player (D483), in the place the Shell keeps for it.
  *
  * ## Why this is a sibling of the navigator and not of a screen
  *
@@ -11,7 +11,8 @@
  * unmount ENDS the media session and reopening pays a full renegotiation.
  * Surviving navigation is what protects the session.
  *
- * So this mounts in `app/(app)/_layout.tsx`, beside the `<Stack>`, in the
+ * So its place (`shell/OnDemandPlayerPlace.tsx`, which draws this while a player
+ * is asked for) mounts in `app/(app)/_layout.tsx`, beside the `<Stack>`, in the
  * company that file already keeps for app-lifetime machinery (`AppPhaseTracer`,
  * `LiveInvalidationBridge`, `ResumeReconcileBridge`, the two
  * `LastCameraBridge` halves). It is the first of those that draws pixels, which
@@ -64,18 +65,12 @@
  * a surface that cannot show it, so this one really does unmount — the one
  * place in this design where a session is spent to keep a promise smaller.
  */
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { usePathname } from 'expo-router'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useShellRailShown } from '../../apps/use-shell.js'
-import { shellRailFootprint } from '../../apps/shell-rail-metrics.js'
-import { selectRailExpanded, useShellRailStore } from '../../store/shell-rail-store.js'
-import { onDemandInsets } from '../../live/ondemand-insets.js'
 import { useCameras } from '../../data/use-cameras.js'
-import { useViewportSize } from '../../hooks/use-viewport-size.js'
-import { resolveOnDemandOpen } from '../../live/ondemand-player.js'
-import { ONDEMAND_OVERLAY_Z } from '../../live/ondemand-geometry.js'
+import { useOnDemandArea } from '../../hooks/use-ondemand-area.js'
+import { resolveOnDemandOpen } from '../../lib/ondemand-player.js'
+import { ONDEMAND_OVERLAY_Z } from '../../lib/ondemand-geometry.js'
 import {
   resolveOnDemandSize,
   useOnDemandPlayerStore,
@@ -88,31 +83,14 @@ export function OnDemandPlayerHost(): React.JSX.Element | null {
   // whole-store subscription would re-render it on every unrelated write.
   const request = useOnDemandPlayerStore((s) => s.request)
   const prefs = useOnDemandPlayerStore((s) => s.prefs)
-  const hydrate = useOnDemandPlayerStore((s) => s.hydrate)
   const close = useOnDemandPlayerStore((s) => s.close)
   const setSize = useOnDemandPlayerStore((s) => s.setSize)
   const setCorner = useOnDemandPlayerStore((s) => s.setCorner)
 
-  const viewport = useViewportSize()
-  // What the route beneath draws at each edge (safe area, home bar, tab
-  // capsule, side rail): the corners rest INSIDE it, never over it.
-  const safe = useSafeAreaInsets()
-  const pathname = usePathname()
-  const railShown = useShellRailShown()
-  const railExpanded = useShellRailStore(selectRailExpanded)
-  // The player lives in the content box, which starts after the rail.
-  const container = useMemo(
-    () => ({ ...viewport, width: viewport.width - shellRailFootprint({ visible: railShown, insetLeft: safe.left, expanded: railExpanded }) }),
-    [viewport, railShown, safe.left, railExpanded],
-  )
-  const insets = useMemo(() => onDemandInsets({ pathname, safe, railShown }), [pathname, safe, railShown])
+  const { container, insets } = useOnDemandArea()
   // `includeHidden` matches what the layout's own snapshot bridge asks for, so
   // this shares that cache entry rather than starting a second camera list.
   const { data: cameras } = useCameras({ includeHidden: true })
-
-  useEffect(() => {
-    void hydrate()
-  }, [hydrate])
 
   // UNDEFINED while the list is in flight — never `?? []`. A cold cache must
   // not read as "the camera is gone" and tear down a live session (D315).

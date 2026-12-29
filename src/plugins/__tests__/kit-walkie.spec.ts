@@ -64,7 +64,7 @@ vi.mock('../../intercom/intercom-native.js', async (orig) => ({
   readPersonalDeviceId: () => Promise.resolve(state.registered),
 }))
 vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ server: state.hub === null ? null : { id: state.hub } }) }))
-vi.mock('../../live/use-audio-claim.js', async () => {
+vi.mock('../../audio/use-audio-claim.js', async () => {
   const { useEffect } = await import('react')
   return {
     useAudioClaim: (_kind: string, active: boolean) => {

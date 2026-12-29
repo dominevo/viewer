@@ -10,7 +10,7 @@ import {
   openOnDemandPlayer,
   focusOnDemandCamera,
 } from '../ondemand-player-store.js'
-import { DEFAULT_ONDEMAND_SIZE } from '../../live/ondemand-geometry.js'
+import { DEFAULT_ONDEMAND_SIZE } from '../../lib/ondemand-geometry.js'
 
 describe('parsing stored box preferences', () => {
   it('reads a well-formed record back', () => {

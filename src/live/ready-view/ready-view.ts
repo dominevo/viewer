@@ -46,9 +46,9 @@
  */
 import type { EmbedConfig } from '../embed-player-config.js'
 import { log } from '../../lib/logger.js'
-import { PAGE_CAP_WAITING, pageCameraScript, parsePageCameraReport, type TakeCamera } from '../page-camera.js'
-import { PIP_MODE_ACTIVE } from '../pip-foreground.js'
-import { parsePipModeReport, parsePipWindowReport, PIP_WINDOW_SCRIPT } from '../pip-request.js'
+import { PAGE_CAP_WAITING, pageCameraScript, parsePageCameraReport, type TakeCamera } from '../../lib/page-camera.js'
+import { PIP_MODE_ACTIVE } from '../../lib/pip-foreground.js'
+import { parsePipModeReport, parsePipWindowReport, PIP_WINDOW_SCRIPT } from '../../lib/pip-request.js'
 import type { ReadyViewPlacement } from './ready-view-placement.js'
 
 export const READY_VIEW_SCOPE = 'live:ready'

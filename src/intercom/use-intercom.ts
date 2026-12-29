@@ -6,7 +6,7 @@ import { useCallback, useEffect, useReducer, useState } from 'react'
 import { AppState, Platform } from 'react-native'
 
 import { log } from '../lib/logger.js'
-import { useAudioClaim } from '../live/use-audio-claim.js'
+import { useAudioClaim } from '../audio/use-audio-claim.js'
 import { loadIntercomPort, readPersonalDeviceId, type IntercomPort } from './intercom-native.js'
 import {
   TALK_IDLE,

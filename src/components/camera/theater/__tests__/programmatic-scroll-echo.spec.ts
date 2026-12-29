@@ -30,7 +30,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { ScrollView } from 'react-native'
 
 import { useTimelineScrub, type TimelineScrub } from '../use-timeline-scrub.js'
-import { offsetToEpoch } from '../timeline-geometry.js'
+import { offsetToEpoch } from '../../../../timeline/timeline-geometry.js'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -88,7 +88,7 @@ function mountScrubOnWebScrollView(): Harness {
       // `TimelineScroller`'s handle is `ScrollView.scrollTo`, which in a browser
       // sets scrollTop and lets the engine fire `scroll` — jsdom lays nothing
       // out, so the engine's half is played by `browserScrollsTo`.
-      scrub.scrollerRef.current = { scrollToOffset: ({ offset }) => browserScrollsTo(offset) }
+      scrub.scrollerRef.current = { scrollToOffset: ({ offset }) => browserScrollsTo(offset), abandonGlide: () => undefined }
     }, [scrub.scrollerRef])
     return createElement(ScrollView, {
       ref: (r: unknown) => {

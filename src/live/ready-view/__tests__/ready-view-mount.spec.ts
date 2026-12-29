@@ -13,7 +13,7 @@ import { emitAppState, emitMemoryWarning, setTestAppState } from '../../../testi
 import { mountScreen } from '../../../testing/mount.js'
 import { log } from '../../../lib/logger.js'
 import { useDeviceSettingsStore } from '../../../store/device-settings-store.js'
-import { audioOwners } from '../../audio-owners.js'
+import { audioOwners } from '../../../audio/audio-owners.js'
 import { noteLiveOpen, takeLiveOpen } from '../../live-open-intent.js'
 import { LiveViewWebView } from '../../LiveViewWebView.js'
 import type { LiveViewHandle, LiveViewProps } from '../../live-view-types.js'
@@ -150,7 +150,7 @@ const leave = (): void => act(() => show(null))
 const overlay: NonNullable<LiveViewProps['overlayBridge']> = {
   overlay: null,
   reservedSlots: {},
-  controlsVisible: true,
+  controlsVisible: true, pictureOnly: false,
   insets: { top: 0, right: 0, bottom: 0, left: 0 },
   livePaused: false,
   deviceInfo: null,
@@ -358,6 +358,28 @@ describe('an opening the ready page cannot serve', () => {
   })
 })
 
+describe('the own page after the ready one', () => {
+  const isUnasked = (): boolean => own().at(-1)?.props.injectedJavaScriptBeforeContentLoaded?.includes('"unasked":true') === true
+
+  it('is still opened for the person when the ready one never answered', () => {
+    prepare()
+    open(7)
+    tick(READY_VIEW_ANSWER_MS + 1)
+    expect(own()).toHaveLength(1)
+    expect(isUnasked()).toBe(false)
+  })
+
+  it('wakes no camera when the ready one had opened it and is gone', () => {
+    prepare()
+    open(7)
+    answer(readyPage())
+    say(readyPage(), { type: 'state', state: 'playing' })
+    act(() => readyPage().props.onContentProcessDidTerminate?.())
+    expect(own()).toHaveLength(1)
+    expect(isUnasked()).toBe(true)
+  })
+})
+
 describe('changing camera on the page', () => {
   it('two quick changes end on the second one, whatever the first still says', () => {
     prepare()
@@ -516,5 +538,25 @@ describe('without the switch', () => {
     leave()
     tick(60_000)
     expect(onScreen()).toHaveLength(0)
+  })
+})
+
+describe('the tickets of the ready page', () => {
+  const answers = (page: Page): string[] => page.scripts.filter((script) => script.includes('.ticketAnswer('))
+  const ask = async (page: Page, requestId: string): Promise<void> => {
+    say(page, { type: 'ticketRequest', requestId, reason: 'open' })
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)))
+  }
+
+  it('are given by its host, with a camera page and without one', async () => {
+    prepare()
+    const page = readyPage()
+    open(7)
+    answer(page)
+    await ask(page, 'p-1')
+    leave()
+    answer(page)
+    await ask(page, 'p-2')
+    expect(answers(page).map((script) => /p-\d/.exec(script)?.[0])).toEqual(['p-1', 'p-2'])
   })
 })

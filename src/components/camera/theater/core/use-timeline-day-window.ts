@@ -12,15 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 import { shiftLocalDay } from '../../../../lib/local-day.js'
 import { localDayWindow } from '../heatmap-scrub.js'
-import { isSettledDayChange, nextLookbackDaysAfterDayChange } from '../lookback-walk.js'
-
-/**
- * Progressive infinite back-scroll: the VERTICAL timeline (cluster cards +
- * activity bars + scroll content height) extends one extra day into the past
- * each time the user scrolls within ~one screen of the oldest end, up to
- * MAX_LOOKBACK_DAYS. The HEATMAP stays single-day (see dayWindow).
- */
-export const MAX_LOOKBACK_DAYS = 30
+import { isSettledDayChange, MAX_LOOKBACK_DAYS, nextLookbackDaysAfterDayChange } from '../../../../timeline/lookback-walk.js'
 
 export interface TimelineDayWindowInput {
   readonly mode: PlaybackMachineMode

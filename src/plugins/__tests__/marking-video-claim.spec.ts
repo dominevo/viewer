@@ -21,7 +21,7 @@ vi.mock('react-native-video', () => ({
 }))
 vi.mock('../remembering-navigation.js', () => ({ useClosedWhenRestored: () => false }))
 
-import { audioOwners } from '../../live/audio-owners.js'
+import { audioOwners } from '../../audio/audio-owners.js'
 import { MarkingVideo } from '../marking-video.js'
 
 const video = (): VideoProps => seen.current as VideoProps

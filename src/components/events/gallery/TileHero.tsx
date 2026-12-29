@@ -31,10 +31,10 @@ import { useTheme } from '../../../theme/theme-provider.js'
 import { GLASS, RADIUS, SPACING, TABULAR, TYPOGRAPHY, withAlpha } from '../../../theme/tokens.js'
 import { useKindPaint } from '../../../../shared/palette.js'
 import { noteMediaLoad, type MediaSurface } from '../../../lib/media-load-telemetry.js'
-import { resolveEventKindIcon } from '../event-kind-icons.js'
+import { resolveEventKindIcon } from '../../../data/event-kind-icons.js'
 import type { EventsTrackRow } from '../../../../shared/events/events-track-row.js'
 import type { TileChips } from './tile-model.js'
-import { UnconfirmedBadge } from '../UnconfirmedMarks.js'
+import { UnconfirmedBadge } from '../../../timeline/UnconfirmedMarks.js'
 
 export interface TileHeroProps {
   readonly row: EventsTrackRow

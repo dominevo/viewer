@@ -14,7 +14,7 @@
  */
 import { optionalModule } from '../device-cert/optional-module.js'
 import type { SpeechSupport } from '../speech/speech-support.js'
-import type { AudioOwners } from '../live/audio-owners.js'
+import type { AudioOwners } from '../audio/audio-owners.js'
 import type {
   ExpoSpeechRecognitionErrorEvent,
   ExpoSpeechRecognitionOptions,
@@ -113,7 +113,7 @@ export interface SpeechEngineDeps {
    * before its phase event (and so its registry claim) reaches JS. Never throws and never waits; false when it cannot say.
    */
   readonly walkieHoldsAudio: () => boolean
-  /** The app's playback session (src/live/audio-session.ts). iOS only: on Android it forces the speakerphone. */
+  /** The app's playback session (src/audio/audio-session.ts). iOS only: on Android it forces the speakerphone. */
   readonly configureForPlayback: () => Promise<void>
   readonly clock: SpeechClock
   readonly warn: (message: string, detail?: unknown) => void

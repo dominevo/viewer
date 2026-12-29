@@ -25,7 +25,7 @@ vi.mock('../../lib/logger.js', () => ({
 }))
 
 import { usePipForeground } from '../use-pip-foreground.js'
-import { PIP_EXIT_SETTLE_MS, PIP_RESTORE_FALLBACK_MS, PIP_RESTORE_SETTLE_MS } from '../pip-foreground.js'
+import { PIP_EXIT_SETTLE_MS, PIP_RESTORE_FALLBACK_MS, PIP_RESTORE_SETTLE_MS } from '../../lib/pip-foreground.js'
 
 const emit = (next: string): void => {
   for (const l of [...listeners]) l(next)

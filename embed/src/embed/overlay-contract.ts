@@ -17,7 +17,8 @@
  *    nothing overlaps. Sent when the client's layout changes, never per frame.
  * 3. CONTROLS VISIBLE — `setControlsVisible(boolean)`: the client's auto-hiding
  *    controls are showing. The indicators the config flags `fade`
- *    go away with them.
+ *    go away with them. `setPictureOnly(boolean)`: the picture is zoomed in, so
+ *    everything over it goes, placed by the config or by the hub.
  * 4. DEVICE INFO — `setDeviceInfo` ({@link DeviceInfo}): the VIEWING device's
  *    battery and link, which only the client can know. Drawn at
  *    `overlay.deviceInfo`, in the single view only (a wall carries one pill of
@@ -74,6 +75,7 @@ export const OVERLAY_COMMANDS = {
   setOverlay: 'setOverlay',
   setReservedSlots: 'setReservedSlots',
   setControlsVisible: 'setControlsVisible',
+  setPictureOnly: 'setPictureOnly',
   setDeviceInfo: 'setDeviceInfo',
   setInsets: 'setInsets',
   setLivePaused: 'setLivePaused',

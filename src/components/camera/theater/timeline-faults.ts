@@ -76,6 +76,8 @@ export interface FaultSignal {
    * no text reads as a UI glitch rather than as a stream that is down.
    */
   readonly reason: string | null
+  /** The picture has been missing for long: the notice links to the live protocol of this device. */
+  readonly offersProtocol?: boolean
 }
 
 /** Every source's health, keyed so no source can be forgotten by a caller. */
@@ -96,6 +98,7 @@ export interface TimelineFault {
   readonly sources: readonly FaultSource[]
   readonly phase: FaultPhase
   readonly reason: string | null
+  readonly offersProtocol?: boolean
 }
 
 /**
@@ -127,6 +130,7 @@ export function resolveTimelineFaults(input: TimelineFaultsInput): readonly Time
       // A single part keeps the words it gave. Several parts share one count;
       // one of their reasons would hide the others.
       reason: sources.length === 1 ? input.sources[lead].reason : null,
+      ...(input.sources[lead].offersProtocol === true ? { offersProtocol: true } : {}),
     },
   ]
 }

@@ -19,7 +19,7 @@
  *
  * Pure — no React, no hub.
  */
-import type { ObjectEvent } from '../components/camera/theater/event-cluster.js'
+import type { ObjectEvent } from '../timeline/event-cluster.js'
 import type { MediaGroup } from '../data/track-media-groups.js'
 import type { MediaFileLite, TrackSummary } from '../data/track-events.js'
 import { MIN_EXPORT_SELECTION_MS, type ExportSelectionRange } from './export-selection.js'

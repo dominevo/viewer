@@ -5,7 +5,7 @@
 import { act } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildPlayerEmbedConfig } from '../../../../src/live/embed-player-config'
-import { playbackCommandToMessage } from '../../../../src/live/live-control-map'
+import { playbackCommandToMessage } from '../../../../src/lib/live-control-map'
 import { hubs } from './fake-hub'
 import {
   config,

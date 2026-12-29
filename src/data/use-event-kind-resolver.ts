@@ -15,9 +15,9 @@ import { useTranslation } from 'react-i18next'
 import type { LucideIcon } from '../lib/icons.js'
 import { useCameras } from './use-cameras.js'
 import { useEventKinds } from './use-event-kinds.js'
-import { audioKindId, resolveEventKindIcon } from '../components/events/event-kind-icons.js'
+import { resolveEventKindIcon } from './event-kind-icons.js'
 import { resolveAudioLabelText, resolveEventLabelText } from './event-label-vocabulary.js'
-import type { EventKindDescriptor } from './event-kinds.js'
+import { audioKindId, type EventKindDescriptor } from './event-kinds.js'
 
 export interface EventKindResolver {
   /** Translated label for a class id — its own `eventKind.<kind>` key, else its

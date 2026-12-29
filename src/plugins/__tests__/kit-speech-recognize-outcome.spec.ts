@@ -6,7 +6,7 @@
 import type { ExpoSpeechRecognitionErrorCode, ExpoSpeechRecognitionErrorEvent, ExpoSpeechRecognitionResultEvent } from 'expo-speech-recognition'
 import { describe, expect, it } from 'vitest'
 
-import { createAudioOwners } from '../../live/audio-owners.js'
+import { createAudioOwners } from '../../audio/audio-owners.js'
 import type { SpeechSupport } from '../../speech/speech-support.js'
 import { createSpeechEngine, type RecognitionPackage, type SpeechEngine } from '../kit-speech-engine.js'
 import type { SupportedLocales } from '../kit-speech-input-model.js'

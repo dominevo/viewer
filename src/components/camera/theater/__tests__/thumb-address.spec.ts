@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { thumbMediaAddress } from '../thumb-address.js'
-import type { ObjectEvent } from '../event-cluster.js'
+import type { ObjectEvent } from '../../../../timeline/event-cluster.js'
 
 const track: ObjectEvent = {
   id: 'ev-1',

@@ -39,7 +39,7 @@
 import type { ViewStyle } from 'react-native'
 
 import type { DetailLayoutMode } from '../screens/camera-detail/detail-layout.js'
-import { drawerWidth } from '../components/camera/theater/landscape-drawer-geometry.js'
+import { drawerWidth } from '../timeline/landscape-drawer-geometry.js'
 
 /**
  * Fraction of the timeline column's height the WALL keeps in `stack`.

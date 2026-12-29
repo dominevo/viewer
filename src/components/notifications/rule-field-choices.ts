@@ -9,6 +9,7 @@ import {
   NC_ALARM_SYSTEM_EVENT_KINDS,
   NC_GROUPING_MAX_SEC,
   NC_GROUPING_MIN_SEC,
+  ruleGatedOnArmedState,
   stepActuatesAlarmPanel,
 } from '@dominevo/types/client'
 import type { ActionStep, NcRuleKind } from '@dominevo/types'
@@ -19,7 +20,6 @@ import {
   type NcConditions,
   type NcConfirmExpect,
 } from '../../data/notification-center.js'
-import { namesArmedState } from './armed-state-rule.js'
 
 /** The cooldown stepper's ceiling. The hub accepts a day; a phone stepper past
  *  an hour is not a control anybody uses — a stored longer value still shows. */
@@ -102,7 +102,7 @@ export function commandActorKindLabelKey(kind: string): string {
 
 /**
  * Is this rule one a snooze can never silence? True when the rule SETS THE ALARM
- * OFF by itself (its gate names an armed state, `armed-state-rule.ts`), is ABOUT
+ * OFF by itself (its gate names an armed state), is ABOUT
  * the panel (a system-event alarm kind — the PUBLISHED list) or ACTUATES it (a command step whose
  * vocabulary action is on the alarm panel, among the steps of the Actions its
  * hooks and buttons name — `formActionSteps` / `storedActionSteps`). Derived,
@@ -110,7 +110,7 @@ export function commandActorKindLabelKey(kind: string): string {
  * so the editor does not offer what the hub ignores.
  */
 export function isSnoozeExempt(conditions: NcConditions, steps: readonly ActionStep[]): boolean {
-  if (namesArmedState(conditions) || isAboutAlarm(conditions)) return true
+  if (ruleGatedOnArmedState({ conditions }) || isAboutAlarm(conditions)) return true
   return steps.some(stepActuatesAlarmPanel)
 }
 

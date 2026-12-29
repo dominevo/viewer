@@ -23,6 +23,11 @@ import {
 } from './live-view-types.js'
 import { useHostAutoRetry } from './use-host-auto-retry.js'
 import { buildPlayerEmbedConfig, clipConfigOf } from './embed-player-config.js'
+import { answerTicketRequest } from './answer-ticket-request.js'
+import { isAbout, useDeniedView, useMediaOffer, useOpeningPass, useViewTarget } from './use-view-opening.js'
+import { LiveProtocolLink } from './LiveProtocolLink.js'
+import { playerStatusOf } from './player-status.js'
+import { coerceTicketRequest } from './page-ticket.js'
 import { hapticAlert } from '../lib/haptics.js'
 import { coercePlayerHostMessage, type PlayerCommand } from './embed-player-messages.js'
 import { coerceRecordingHostMessage } from '../recording/recording-messages.js'
@@ -35,8 +40,8 @@ import { coerceLiveOpenReport } from './live-open-report.js'
 import { coerceTimelineGestureReport } from './timeline-gesture-report.js'
 import { useLiveOpen } from './use-live-open.js'
 import { useScreenWakeLock } from './use-screen-wake-lock.js'
-import { playbackCommandToMessage } from './live-control-map.js'
-import type { PipStartResult } from './pip-request.js'
+import { playbackCommandToMessage } from '../lib/live-control-map.js'
+import type { PipStartResult } from '../lib/pip-request.js'
 import { LiveCaptureAssembler, parseLiveCapturePayload } from './live-capture-protocol.js'
 import { createLiveCaptureWait, type LiveCaptureWait } from './live-capture-wait.js'
 import { SnapshotBroker, parseSnapshotPayload } from './frame-snapshot-protocol.js'
@@ -54,7 +59,8 @@ const COVER_FADE_MS = 220
 export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveView(
   {
     deviceId,
-    target = DEFAULT_TARGET,
+    target: wantedTarget = DEFAULT_TARGET,
+    targetChoice,
     muted = true,
     videoStyle,
     showStats = false,
@@ -80,6 +86,10 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   const { token } = useServer()
   const { colors } = useTheme()
   const { t } = useTranslation()
+  // The hub's media connection (`page-ticket.ts`). Read when the page is loaded, like the rest of its configuration.
+  const { offersMedia } = useMediaOffer(deviceId)
+  const openingPass = useOpeningPass(deviceId)
+  const { target, pageReported } = useViewTarget({ deviceId, target: wantedTarget, targetChoice, offersMedia })
   // A live picture on screen keeps the screen on: the muted iframe video does
   // not reliably inhibit auto-lock in a PWA, and native gets this from its
   // audio session for free.
@@ -87,6 +97,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   // State AND its reason as one value — see `PlayerStatus`.
   const [status, setStatus] = useState<PlayerStatus>({ state: 'connecting' })
   const state = status.state
+  const { isDenied, heard } = useDeniedView(deviceId)
   // Mirror every transition to the host so it can render the indicator — and
   // the FAILURE — where the operator is looking (the toolbar ring); same
   // contract as the iOS host. This prop used to be silently ignored here, which
@@ -132,9 +143,12 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
             ...(initialSeekMs !== undefined ? { initialSeekMs } : {}),
             // The clip twin of the line above: the page opens on the file and never dials live.
             ...clipConfigOf(initialClip),
+            ...(offersMedia ? { media: true } : {}),
+            // Asked at each handshake, so it is also right for a page that was loaded again.
+            ...(openingPass.isUsed() ? { unasked: true } : {}),
           })
         : {},
-    [serverUrl, token, deviceId, target, muted, showStats, highlight, overlayBridge?.overlay, initialSeekMs, initialClip],
+    [serverUrl, token, deviceId, target, muted, showStats, highlight, overlayBridge?.overlay, initialSeekMs, initialClip, offersMedia, openingPass],
   )
 
   const channelRef = useRef(createEmbedChannel())
@@ -177,6 +191,13 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   }, [deviceId])
 
   const onHostMessage = useCallback((data: unknown): void => {
+    const ticketAsked = coerceTicketRequest(data)
+    if (ticketAsked !== null) {
+      void answerTicketRequest(ticketAsked, connection.controller.getSystem(), (value) =>
+        sendRef.current({ kind: 'ticketAnswer', value }),
+      )
+      return
+    }
     const snap = parseSnapshotPayload(data)
     if (snap !== null) {
       snapshotBrokerRef.current.accept(snap)
@@ -204,6 +225,8 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     const opened = coerceLiveOpenReport(data)
     if (opened !== null) {
       liveOpen.pageReported(opened)
+      openingPass.pageReported(opened)
+      pageReported(opened)
       timelineMeasure?.openReported(opened)
       return
     }
@@ -215,13 +238,13 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     const msg = coercePlayerHostMessage(data)
     if (msg) {
       if (msg.type === 'state') {
+        if (!isAbout(msg, deviceId)) return
+        openingPass.pageSaid(msg)
         // Tagged with the camera — the only grouping this line is ever read by.
         log.debug('live:state', msg.state, { deviceId, reason: msg.message })
-        setStatus(
-          msg.state === 'error' && msg.message !== undefined
-            ? { state: 'error', reason: msg.message }
-            : { state: msg.state },
-        )
+        const next = playerStatusOf(msg, t)
+        setStatus(next)
+        heard(next)
         if (msg.state === 'playing') setHasPlayed(true)
       } else if (msg.type === 'micState') channelRef.current.setMicState(msg.state)
       else if (msg.type === 'highlightVibrate') hapticAlert(msg.intensity) // web: a no-op in the driver
@@ -274,7 +297,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       // player is left exactly as it is.
       onClipIncomplete?.(rec)
     }
-  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, liveOpen, timelineMeasure])
+  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, liveOpen, timelineMeasure, connection, t, openingPass, pageReported, heard])
 
   const { iframeRef, src, postCommand: postCommandRaw, reload } = useEmbedIframe({
     serverUrl,
@@ -308,6 +331,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     postCommand({ kind: 'setOverlay', value: overlayBridge.overlay })
     postCommand({ kind: 'setReservedSlots', value: overlayBridge.reservedSlots })
     postCommand({ kind: 'setControlsVisible', value: overlayBridge.controlsVisible })
+    postCommand({ kind: 'setPictureOnly', value: overlayBridge.pictureOnly })
     postCommand({ kind: 'setInsets', value: overlayBridge.insets })
     postCommand({ kind: 'setLivePaused', value: overlayBridge.livePaused })
     postCommand({ kind: 'setDeviceInfo', value: overlayBridge.deviceInfo })
@@ -334,13 +358,14 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   // playback bar) only makes the next attempt sooner.
   const autoRetry = useHostAutoRetry({
     deviceId,
-    state,
+    status,
     connection,
-    reason: status.reason,
-    rebuild: () => {
+    rebuild: (byPerson) => {
       liveOpen.pageRetried()
+      if (byPerson) openingPass.asked()
       rebuildSurface()
     },
+    askPage: () => postCommand({ kind: 'reconnect' }),
   })
   // What the OPERATOR sees. A failure in its first fast retry is presented as
   // connecting: it is about to be retried in two seconds and most of them come
@@ -479,7 +504,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
           }
         >
           {/* Last known frame instead of a black box; still fully opaque. */}
-          <StreamPoster deviceId={deviceId} enabled={coverMounted} />
+          {isDenied ? null : <StreamPoster deviceId={deviceId} enabled={coverMounted} />}
           {/* Branch on the CURRENT state only — while fading out state is
               already 'playing', so nothing must render on top. */}
           {shownState === 'connecting' && onPlayerState === undefined ? (
@@ -504,6 +529,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
                 {status.reason !== undefined ? (
                   <Text style={[styles.hint, { color: colors.foregroundMuted }]}>{status.reason}</Text>
                 ) : null}
+                {status.offersProtocol === true ? <LiveProtocolLink fontSize={styles.hint.fontSize} /> : null}
                 <Pressable
                   onPress={handleRetry}
                   style={[styles.retryButton, { borderColor: colors.border }]}

@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
+const STILL = new URL('../../../../timeline/use-still-picture.tsx', import.meta.url)
+
 /**
  * A SERVED still goes to the image cache; a MINT goes to the fetch ladder.
  *
@@ -16,8 +18,8 @@ import { describe, expect, it } from 'vitest'
  * 'ArrayBuffer' and 'ArrayBufferView' are not supported"* across every clip
  * card on the operator's phone.
  */
-describe('EventThumb — the two still addresses are fetched differently', () => {
-  const src = readFileSync(new URL('../EventThumb.tsx', import.meta.url), 'utf8')
+describe('a still picture — the two still addresses are fetched differently', () => {
+  const src = readFileSync(STILL, 'utf8')
 
   it('sends the SERVED still to expo-image with the session header and a disk cache', () => {
     expect(src).toContain("stillSource.origin === 'served'")
@@ -49,7 +51,7 @@ describe('EventThumb — the two still addresses are fetched differently', () =>
  * using them, so one image could — and did — render with none.
  */
 describe('EventThumb — one credential resolver', () => {
-  const src = readFileSync(new URL('../EventThumb.tsx', import.meta.url), 'utf8')
+  const src = [STILL, new URL('../EventThumb.tsx', import.meta.url)].map((file) => readFileSync(file, 'utf8')).join('\n')
 
   it('builds every image source through `hubImageSource`', () => {
     const sources = src.match(/source=\{[^}]*\}/g) ?? []

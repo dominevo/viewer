@@ -24,7 +24,7 @@ import {
   isFilterAll,
   type ActivityFilter,
   type TimelineBarKind,
-} from './mock-data.js'
+} from '../../../timeline/activity-filter.js'
 import { useEventKinds } from '../../../data/use-event-kinds.js'
 import { classToMacroMap, type EventKindDescriptor } from '../../../data/event-kinds.js'
 import { useCameraPrefsStore } from '../../../store/camera-prefs-store.js'

@@ -30,7 +30,7 @@ import {
 } from '../use-notification-center.js'
 import { hubCalls } from '../../testing/hub-stub.js'
 import { NcHubTooOldToClearError, assertClearsLanded, ncNotConnectedError } from '../nc-errors.js'
-import { useNcErrorText, type NcErrorText } from '../../components/notifications/use-nc-error-text.js'
+import { useNcErrorText, type NcErrorText } from '../use-nc-error-text.js'
 import { routerCalls } from '../../testing/native-stubs/expo-router.js'
 import { TimelapseEditorScreen } from '../../screens/notifications/rule-editor/TimelapseEditorScreen.js'
 import { instanceRows } from '../../testing/nc-target-rows.js'

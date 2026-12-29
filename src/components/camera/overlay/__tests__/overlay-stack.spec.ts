@@ -3,7 +3,7 @@ import {
   OVERLAY_DEFAULTS,
   placeOverlay,
   type OverlayItemId,
-} from '../overlay-config.js'
+} from '../../../../lib/overlay-config.js'
 import {
   DEFAULT_STACK_ORDER,
   STACK_GAP,
@@ -16,7 +16,7 @@ import {
   stackDirection,
   stackItems,
 } from '../overlay-stack.js'
-import type { OverlayAnchor } from '../overlay-position.js'
+import type { OverlayAnchor } from '../../../../lib/overlay-position.js'
 
 const NO_DOORBELL = { hasDoorbell: false, deviceInfo: 'off' } as const
 const INSET = { top: 8, bottom: 8, left: 8, right: 8 } as const

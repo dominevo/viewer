@@ -63,7 +63,7 @@ import {
 } from './live-view-types.js'
 import { useHostAutoRetry } from './use-host-auto-retry.js'
 import { buildPlayerEmbedConfig, clipConfigOf, type EmbedConfig } from './embed-player-config.js'
-import { playbackCommandToScript, type PlaybackCommand } from './live-control-map.js'
+import { playbackCommandToScript, type PlaybackCommand } from '../lib/live-control-map.js'
 import {
   PIP_REQUEST_SCRIPT,
   PIP_MODE_WATCH_SCRIPT,
@@ -73,7 +73,7 @@ import {
   parsePipModeReport,
   type PipConfirmation,
   type PipStartResult,
-} from './pip-request.js'
+} from '../lib/pip-request.js'
 import { parseRecordingHostMessage } from '../recording/recording-messages.js'
 import { LiveCaptureAssembler, parseLiveCapturePayload } from './live-capture-protocol.js'
 import { createLiveCaptureWait, type LiveCaptureWait } from './live-capture-wait.js'
@@ -85,16 +85,26 @@ import { useSnapshotLink } from '../data/SnapshotOverviewProvider.js'
 import { resolveSnapshotUri } from '../data/snapshot-media-url.js'
 import { log } from '../lib/logger.js'
 import { noteStepCommand, noteStepPlayerCommand } from '../lib/step-trace.js'
-import { PIP_EXIT_SCRIPT } from './pip-foreground.js'
+import { PIP_EXIT_SCRIPT } from '../lib/pip-foreground.js'
 import { usePipForeground, type PipForegroundHandle } from './use-pip-foreground.js'
 import { markBoot } from '../connection/boot-timeline.js'
 import { useNativeEmbedSource } from './use-native-embed-source.js'
 import { embedCallScript } from './overlay-bridge.js'
-import { parsePlayerSound, parsePlayerVibrate } from './embed-player-messages.js'
+import { answerTicketRequest } from './answer-ticket-request.js'
+import { isAbout, useDeniedView, useMediaOffer, useOpeningPass, useViewTarget } from './use-view-opening.js'
+import { LiveProtocolLink } from './LiveProtocolLink.js'
+import { playerStatusOf } from './player-status.js'
+import { parseTicketRequest, ticketAnswerScript } from './page-ticket.js'
+import {
+  coercePlayerHostMessage,
+  parsePlayerSound,
+  parsePlayerVibrate,
+  type PlayerStateMessage,
+} from './embed-player-messages.js'
 import { controlsReadyAnswer, muteInjectScript } from './mute-inject.js'
 import { hapticAlert } from '../lib/haptics.js'
 import { playHighlightSoundOnHost } from './highlight-sound-host.js'
-import { useAudioClaim } from './use-audio-claim.js'
+import { useAudioClaim } from '../audio/use-audio-claim.js'
 import { parseLiveOpenReport } from './live-open-report.js'
 import { parseTimelineGestureReport } from './timeline-gesture-report.js'
 import { useLiveOpen } from './use-live-open.js'
@@ -116,14 +126,8 @@ const ERROR_SCRIM_ALPHA = 0.6
  *  to read as a dissolve, short enough not to delay the first live frame. */
 const COVER_FADE_MS = 220
 
-/** Player lifecycle states the embed page reports back over `onMessage`. */
-type EmbedState = 'connecting' | 'playing' | 'error'
-
 /** Message shape posted by the embed page (`postMessage`, JSON string). */
-interface EmbedMessage {
-  readonly type: 'state'
-  readonly state: EmbedState
-  readonly message?: string
+interface EmbedMessage extends PlayerStateMessage {
   /** What the PAGE says it can do (D483). Absent ⇒ an older page that
    *  advertises nothing, and every optional capability is treated as missing. */
   readonly caps?: readonly string[]
@@ -144,16 +148,10 @@ function parseEmbedMessage(raw: string): EmbedMessage | null {
   } catch {
     return null
   }
-  if (typeof data !== 'object' || data === null) return null
-  const obj = data as Record<string, unknown>
-  if (obj.type !== 'state') return null
-  const { state } = obj
-  if (state !== 'connecting' && state !== 'playing' && state !== 'error') return null
-  const message = typeof obj.message === 'string' ? obj.message : undefined
-  const caps = Array.isArray(obj.caps)
-    ? obj.caps.filter((c): c is string => typeof c === 'string')
-    : undefined
-  return { type: 'state', state, message, caps }
+  const message = coercePlayerHostMessage(data)
+  if (message === null || message.type !== 'state') return null
+  const listed: unknown = Reflect.get(Object(data), 'caps')
+  return Array.isArray(listed) ? { ...message, caps: listed.filter((c): c is string => typeof c === 'string') } : message
 }
 
 /** Parse a `{type:'stats'}` playback-quality reply into `StreamStats`, deriving
@@ -218,7 +216,8 @@ function buildBeforeContentScript(config: EmbedConfig): string {
 export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveViewWebView(
   {
     deviceId,
-    target = DEFAULT_TARGET,
+    target: wantedTarget = DEFAULT_TARGET,
+    targetChoice,
     muted = true,
     power,
     videoStyle,
@@ -251,6 +250,12 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   const connection = useConnection()
   const { colors } = useTheme()
   const { t } = useTranslation()
+  // The hub's media connection (`page-ticket.ts`). Read when a page is loaded or takes a camera, like the rest of its configuration.
+  const { isHubChosen, offersMedia } = useMediaOffer(deviceId)
+  const openingPass = useOpeningPass(deviceId)
+  const { target, pageReported } = useViewTarget({ deviceId, target: wantedTarget, targetChoice, offersMedia })
+  /** What an own page is loaded with, and how often it was loaded again. */
+  const [ownPage, setOwnPage] = useState({ isUnasked: false, reloads: 0 })
   // The page this player draws in: its own web view, or the app's ready one (`ready-view/`).
   const webViewRef = useRef<PlayerSurface | null>(null)
   const holdWebView = useCallback((view: React.ComponentRef<typeof WebView> | null): void => {
@@ -261,6 +266,7 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   // failure that is not happening.
   const [status, setStatus] = useState<PlayerStatus>({ state: 'connecting' })
   const state = status.state
+  const { isDenied, heard } = useDeniedView(deviceId)
   // The embed's own playback mode: a recorded view that is paused, at its end or in a gap makes no sound.
   const [playbackMode, setPlaybackMode] = useState<PlaybackMode | null>(null)
   // An unmuted player keeps the app's audio busy until it is muted, goes silent, fails or unmounts.
@@ -516,7 +522,7 @@ go();})(); true;`
   // decoded frame rather than reverting to a snapshot.
   const snapshotLink = useSnapshotLink(deviceId, undefined, !hasPlayed)
   const snapshot =
-    serverUrl && snapshotLink.row?.url
+    !isDenied && serverUrl && snapshotLink.row?.url
       ? resolveSnapshotUri({
           serverUrl,
           deviceId,
@@ -554,6 +560,8 @@ go();})(); true;`
         // can play one at all: the page opens ON the file and never dials
         // live. Read at load only, like the rest of this payload.
         ...clipConfigOf(initialClip),
+        ...(offersMedia ? { media: true } : {}),
+        ...(ownPage.isUnasked ? { unasked: true } : {}),
       })
     : undefined
   const injectedBefore = bootConfig === undefined ? undefined : buildBeforeContentScript(bootConfig)
@@ -592,6 +600,7 @@ go();})(); true;`
     },
     onMessage: (raw) => handleRawRef.current(raw),
     onLost: () => {
+      setOwnPage((page) => ({ ...page, isUnasked: openingPass.isUsed() }))
       setPlaybackMode(null)
       setStatus({ state: 'connecting' })
       setHasPlayed(false)
@@ -623,12 +632,17 @@ go();})(); true;`
    *  fresh session). Heavier than the embed's own in-page reconnect, and the
    *  only cure for a page that failed to load or a script that wedged — the two
    *  failures the in-embed retry loop can never recover from. */
-  const rebuildSurface = useCallback((): void => {
+  const rebuildSurface = useCallback((byPerson: boolean): void => {
     noteStepCommand(deviceId, 'webview-reload')
     setPlaybackMode(null)
     setStatus({ state: 'connecting' })
-    webViewRef.current?.reload()
-  }, [deviceId])
+    if (byPerson) openingPass.asked()
+    setOwnPage(({ reloads }) => ({ isUnasked: openingPass.isUsed(), reloads: reloads + 1 }))
+  }, [deviceId, openingPass])
+  // After the commit: a page is loaded with the configuration its web view has by then.
+  useEffect(() => {
+    if (ownPage.reloads > 0) webViewRef.current?.reload()
+  }, [ownPage.reloads])
 
   /**
    * The in-place camera SWAP (D483).
@@ -661,6 +675,7 @@ go();})(); true;`
     if (shownDeviceRef.current === deviceId) return
     const from = shownDeviceRef.current
     shownDeviceRef.current = deviceId
+    openingPass.asked()
     if (readyLeaseRef.current !== null) {
       endPendingRef.current()
       const take = takeNowRef.current()
@@ -683,7 +698,7 @@ go();})(); true;`
         needed,
         advertised: capsRef.current.length,
       })
-      rebuildSurface()
+      rebuildSurface(true)
       return
     }
     log.info('live:lifecycle', 'camera swapped in place', {
@@ -702,25 +717,40 @@ go();})(); true;`
         target.kind === 'profile' && target.profile !== undefined
           ? { kind: 'profile', profile: target.profile }
           : { kind: 'adaptive' },
+      media: offersMedia,
     })
     // The page rebuilds its player for the new camera, so the host's own view
     // of the stream starts over too.
     setPlaybackMode(null)
     setStatus({ state: 'connecting' })
-  }, [deviceId, initialSeekMs, muted, target, inject, rebuildSurface])
+  }, [deviceId, initialSeekMs, muted, target, inject, rebuildSurface, offersMedia, openingPass])
 
+  // Fast reconnect WITHOUT reloading the WebView: the embed bumps the player's
+  // reconnectSignal, so it tears down + reconnects while KEEPING its last
+  // decoded frame on screen (no black flash, no full-cover loader). A reload
+  // would blank the <video> + re-boot the embed SPA — reserved for a page that does not try again by itself.
+  //
+  // Back from the background, or on another network, nobody asked: the page then leaves a sleeping camera asleep.
+  const askPage = useCallback((byItself: boolean): void => {
+    log.debug('live:reconnect', 'inject reconnect()', { byItself })
+    setPlaybackMode(null)
+    webViewRef.current?.injectJavaScript(
+      `window.__dominevoEmbed && window.__dominevoEmbed.reconnect && window.__dominevoEmbed.reconnect(${byItself ? 'true' : ''}); true;`,
+    )
+  }, [])
+  const reconnect = useCallback((): void => askPage(true), [askPage])
 
   // Auto-retry in EVERY case, backing off. The manual affordance (now on the
   // host's playback bar) only makes the next attempt sooner.
   const autoRetry = useHostAutoRetry({
     deviceId,
-    state,
+    status,
     connection,
-    reason: status.reason,
-    rebuild: () => {
+    rebuild: (byPerson) => {
       liveOpen.pageRetried()
-      rebuildSurface()
+      rebuildSurface(byPerson)
     },
+    askPage: () => askPage(false),
   })
   // What the OPERATOR sees. A failure in its first fast retry is presented as
   // connecting: it is about to be retried in two seconds and most of them come
@@ -760,6 +790,10 @@ go();})(); true;`
         return new Promise<PipStartResult>((resolve) => {
           const confirmation = awaitPipConfirmation((result) => {
             if (pipConfirmRef.current === confirmation) pipConfirmRef.current = null
+            // The next request finds the player that has always had the small window.
+            if (result === 'unavailable' && isHubChosen) {
+              webViewRef.current?.injectJavaScript(embedCallScript('pictureInPictureRefused', true))
+            }
             resolve(result)
           })
           pipConfirmRef.current = confirmation
@@ -844,20 +878,8 @@ go();})(); true;`
       // The host bar's recovery control — see `LiveViewHandle.retry`.
       retry: handleRetry,
     }),
-    [inject, deviceId, handleRetry],
+    [inject, deviceId, handleRetry, isHubChosen],
   )
-
-  // Fast reconnect WITHOUT reloading the WebView: the embed bumps the player's
-  // reconnectSignal, so it tears down + reconnects while KEEPING its last
-  // decoded frame on screen (no black flash, no full-cover loader). A reload
-  // would blank the <video> + re-boot the embed SPA — reserved for manual retry.
-  const reconnect = useCallback((): void => {
-    log.debug('live:reconnect', 'inject reconnect()')
-    setPlaybackMode(null)
-    webViewRef.current?.injectJavaScript(
-      `window.__dominevoEmbed && window.__dominevoEmbed.reconnect && window.__dominevoEmbed.reconnect(); true;`,
-    )
-  }, [])
 
   // Self-heal after backgrounding: iOS suspends the WKWebView (and kills its
   // WebRTC peer) while in the background; on return the embed page's JS resumes
@@ -1019,6 +1041,7 @@ go();})(); true;`
     view.injectJavaScript(embedCallScript('setOverlay', overlayBridge.overlay))
     view.injectJavaScript(embedCallScript('setReservedSlots', overlayBridge.reservedSlots))
     view.injectJavaScript(embedCallScript('setControlsVisible', overlayBridge.controlsVisible))
+    view.injectJavaScript(embedCallScript('setPictureOnly', overlayBridge.pictureOnly))
     view.injectJavaScript(embedCallScript('setInsets', overlayBridge.insets))
     view.injectJavaScript(embedCallScript('setLivePaused', overlayBridge.livePaused))
     view.injectJavaScript(embedCallScript('setDeviceInfo', overlayBridge.deviceInfo))
@@ -1093,6 +1116,14 @@ go();})(); true;`
       })
       return
     }
+    // Of a page of this player's own; the ready page's are answered by its host.
+    const ticketAsked = parseTicketRequest(raw)
+    if (ticketAsked !== null) {
+      void answerTicketRequest(ticketAsked, connection.controller.getSystem(), (answer) =>
+        webViewRef.current?.injectJavaScript(ticketAnswerScript(answer)),
+      )
+      return
+    }
     const snap = parseSnapshotPayload(raw)
     if (snap !== null) {
       snapshotBrokerRef.current.accept(snap)
@@ -1130,6 +1161,8 @@ go();})(); true;`
     const opened = parseLiveOpenReport(raw)
     if (opened !== null) {
       liveOpen.pageReported(opened)
+      openingPass.pageReported(opened)
+      pageReported(opened)
       timelineMeasure?.openReported(opened)
       return
     }
@@ -1145,14 +1178,14 @@ go();})(); true;`
       // reloaded — auto-retry, a fallback rebuild — re-advertises on its way
       // back up instead of leaving the host believing an older page.
       if (msg.caps !== undefined) capsRef.current = msg.caps
+      if (!isAbout(msg, deviceId)) return
       // Tagged with the camera: a state timeline that cannot be grouped per
       // camera cannot answer the only question ever asked of it.
       log.debug('live:state', msg.state, { deviceId, reason: msg.message })
-      setStatus(
-        msg.state === 'error' && msg.message !== undefined
-          ? { state: 'error', reason: msg.message }
-          : { state: msg.state },
-      )
+      openingPass.pageSaid(msg)
+      const next = playerStatusOf(msg, t)
+      setStatus(next)
+      heard(next)
       if (msg.state === 'playing') {
         // The end of the thing the operator is complaining about. Recorded
         // once per launch (the timeline ignores repeats), and it emits the
@@ -1227,7 +1260,7 @@ go();})(); true;`
         onPlaybackState?.(mode)
       }
     }
-  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure])
+  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, t, openingPass, pageReported, heard])
   const handleMessage = useCallback((event: WebViewMessageEvent): void => handleRaw(event.nativeEvent.data), [handleRaw])
 
   useLayoutEffect(() => {
@@ -1364,7 +1397,7 @@ go();})(); true;`
           {/* The last known frame instead of a black box — still fully opaque,
               so the embed's own connecting loader / any garbage first frame
               stays hidden. */}
-          <StreamPoster deviceId={deviceId} enabled={coverMounted || ready.borrowed} />
+          {isDenied ? null : <StreamPoster deviceId={deviceId} enabled={coverMounted || ready.borrowed} />}
           {/* Branch on the CURRENT state only: while fading out state is
               already 'playing', so neither the spinner nor the error card must
               render (an `else` here would flash the error card on every open). */}
@@ -1398,6 +1431,7 @@ go();})(); true;`
                     {status.reason}
                   </Text>
                 ) : null}
+                {status.offersProtocol === true ? <LiveProtocolLink fontSize={styles.hint.fontSize} /> : null}
                 <Pressable
                   onPress={handleRetry}
                   style={[styles.retryButton, { borderColor: colors.border }]}

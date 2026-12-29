@@ -16,7 +16,7 @@
  * A store is also what keeps the entry points ignorant of the overlay. They
  * call `open({ deviceId, atMs })` and nothing else; the decision to open a
  * player rather than navigate lives in one pure function
- * (`live/ondemand-player.ts`, `resolveSeekRoute`), and neither the store nor
+ * (`lib/ondemand-player.ts`, `resolveSeekRoute`), and neither the store nor
  * the screens carry a copy of it.
  *
  * ## What persists, and what deliberately does not
@@ -49,8 +49,8 @@ import {
   ONDEMAND_SIZES,
   type OnDemandCorner,
   type OnDemandSize,
-} from '../live/ondemand-geometry.js'
-import { resolveOnDemandOnFocus, type OnDemandRequest } from '../live/ondemand-player.js'
+} from '../lib/ondemand-geometry.js'
+import { resolveOnDemandOnFocus, type OnDemandRequest } from '../lib/ondemand-player.js'
 
 const STORAGE_KEY = 'dominevo.v2.ondemand-player'
 

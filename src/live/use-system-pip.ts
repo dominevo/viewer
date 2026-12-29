@@ -19,7 +19,7 @@
  * decides WHEN to call it, not what it is.
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import type { PipStartResult } from './pip-request.js'
+import type { PipStartResult } from '../lib/pip-request.js'
 import type { PlayerConnectionState } from './live-view-types.js'
 import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 import {

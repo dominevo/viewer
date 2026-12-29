@@ -119,7 +119,7 @@ describe('viewer-kit contract', () => {
     const kit = read('../viewer-kit.ts')
     const doc = read('../../../docs/plugin-host-api.md')
     expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36)/)
-    expect(kit).toMatch(/export \{ Timeline,[^}]*TimelineProps[^}]*\} from '..\/components\/camera\/theater\/core\/Timeline.js'/)
+    expect(kit).toMatch(/export \{ Timeline,[^}]*TimelineProps[^}]*\} from '..\/timeline\/Timeline.js'/)
     expect(kit).toMatch(/export type \{ TimelineItem,/)
     expect(kit).toMatch(/export \{ useMediaDownload,/)
     expect(kit).toMatch(/export \{ MediaViewerModal as MediaViewer,/)
@@ -304,7 +304,7 @@ describe('host API 16 (planning#1288)', () => {
   })
 
   it('the Timeline props the doc names exist on the kit Timeline', () => {
-    const timeline = read('../../components/camera/theater/core/Timeline.tsx')
+    const timeline = read('../../timeline/Timeline.tsx')
     for (const prop of ['thumbRow?: boolean', 'zoomControls?: boolean', 'onLongPressEntry?: (item: TimelineItem) => void']) expect(timeline).toContain(prop)
   })
 })

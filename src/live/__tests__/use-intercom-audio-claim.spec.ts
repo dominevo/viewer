@@ -33,7 +33,7 @@ vi.mock('react-native-webrtc', () => ({
     close = h.pcClose
   },
 }))
-vi.mock('../audio-session.js', () => ({
+vi.mock('../../audio/audio-session.js', () => ({
   configureForIntercom: h.configureForIntercom,
   configureForPlayback: h.configureForPlayback,
   hasAudioSessionControl: () => true,
@@ -55,7 +55,7 @@ vi.mock('../../connection/ConnectionProvider.js', () => {
   return { useConnection: () => value }
 })
 
-import { audioOwners } from '../audio-owners.js'
+import { audioOwners } from '../../audio/audio-owners.js'
 import { useIntercom } from '../use-intercom.js'
 
 

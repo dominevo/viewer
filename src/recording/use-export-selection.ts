@@ -37,12 +37,8 @@ import { useIsAdmin } from '../data/use-me.js'
 import { invalidateFootageReads, useDeleteFootprint } from '../data/use-storage-management.js'
 import { commandErrorText, isCommandOutcomeUnknown } from '../lib/command-error-text.js'
 import { log } from '../lib/logger.js'
-import {
-  formatSelectionDuration,
-  formatSelectionSpan,
-  type ExportSelectionRange,
-  type SelectionCoverage,
-} from './export-selection.js'
+import { formatSelectionDuration, formatSelectionSpan } from '../lib/selection-duration.js'
+import type { ExportSelectionRange, SelectionCoverage } from './export-selection.js'
 import { selectActiveEpoch, type PlaybackMachine } from '@dominevo/ui-library/playback'
 import {
   planScopeSelectionCommit,

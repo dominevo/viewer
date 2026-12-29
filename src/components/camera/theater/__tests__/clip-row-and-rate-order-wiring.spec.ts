@@ -33,8 +33,8 @@ function read(...parts: readonly string[]): string {
 }
 
 const BAR = read(THEATER, 'TimelinePlaybackBar.tsx')
-const CARD = read(THEATER, 'ClusterCard.tsx')
-const SCROLLER = read(THEATER, 'TimelineScroller.tsx')
+const CARD = read(SRC, 'timeline', 'ClusterCard.tsx')
+const SCROLLER = read(SRC, 'timeline', 'TimelineScroller.tsx')
 const TIMELINE = read(THEATER, 'TheaterTimeline.tsx')
 const SCREEN = read(SRC, 'screens', 'CameraDetailScreen.tsx')
 const DOWNLOAD = read(SRC, 'clips', 'clip-download.ts')
@@ -127,7 +127,8 @@ describe('the running clip reaches the card it is about', () => {
   it('the card draws BOTH facts: the highlight and the strip', () => {
     // Two claims, two pieces of chrome. A card that only drew the bar would
     // leave "which row is playing" unanswered whenever the length is unknown.
-    expect(CARD).toContain('<ClipRowProgress')
+    expect(CARD.match(/renderClipProgress\?\.\(\{ playback: clipPlayback, width \}\)/g)).toHaveLength(2)
+    expect(read(THEATER, 'camera-card-parts.tsx')).toContain('<ClipRowProgress playback={playback} width={width} />')
     expect(CARD).toContain('const playing = clipPlayback !== undefined')
     // Which ONE frame wears the highlight (the card in the gallery, the tilted
     // pill in clips mode) is clusterCardFrame's call; both borders ask it.

@@ -276,7 +276,7 @@ describe('wiring — a diagnostic mode nobody mounts is a dead switch', () => {
     // its OWN chip, so asking for the ghosts no longer forces the survivors on
     // as the old top rung did.
     const layers = readFileSync(
-      join(root, 'src', 'components', 'camera', 'overlay', 'overlay-config.ts'),
+      join(root, 'src', 'lib', 'overlay-config.ts'),
       'utf8',
     )
     expect(layers).toContain("discarded: 'v2.overlay.layerDiscarded'")

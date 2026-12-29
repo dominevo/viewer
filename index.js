@@ -13,3 +13,5 @@ if (typeof globalThis.Buffer === "undefined") {
 // Defined at startup so the OS can wake the app for a position while it is closed (planning#946).
 require("./src/personal-device/task");
 require("expo-router/entry");
+// After the router: on web its runtime has to load before React does. The one import of Cameras here (planning#909).
+require("./src/cameras/contributions").registerCameraContributions();

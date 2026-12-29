@@ -18,7 +18,7 @@
  *
  * Pure — no React, no hub.
  */
-import { OVERLAY_LAYERS, type OverlayLayer } from '../../../src/components/camera/overlay/overlay-config'
+import { OVERLAY_LAYERS, type OverlayLayer } from '../../../src/lib/overlay-config'
 import type { DetectionBox } from '../../../src/data/detection-feed'
 import type { MotionRegionBox, PlaybackOverlayFrame } from '../../../src/playback-overlay/playback-overlay-source'
 import { discardReasonKey } from '../../../src/data/discarded-feed'

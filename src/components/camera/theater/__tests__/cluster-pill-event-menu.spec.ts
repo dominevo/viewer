@@ -7,6 +7,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import React from 'react'
+import { CAMERA_CARD_PARTS } from '../camera-card-parts.js'
 import { act, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,14 +16,14 @@ import { mountScreen } from '../../../../testing/mount.js'
 import { hubCalls } from '../../../../testing/hub-stub.js'
 import { setTestPlatform } from '../../../../testing/platform-control.js'
 import { useActivityStore } from '../../../../activity/activity-instance.js'
-import { ClusterCard } from '../ClusterCard.js'
-import { HOLD_MS } from '../ClusterPill.js'
+import { ClusterCard } from '../../../../timeline/ClusterCard.js'
+import { HOLD_MS } from '../../../../timeline/ClusterPill.js'
 import {
   EVENT_ACTION_CLIP_TEST_ID,
   EVENT_ACTION_KEYFRAME_TEST_ID,
   EVENT_ACTION_SNAPSHOT_TEST_ID,
 } from '../../../events/use-event-action-rows.js'
-import { clusterByZoom, type ObjectEvent } from '../event-cluster.js'
+import { clusterByZoom, type ObjectEvent } from '../../../../timeline/event-cluster.js'
 
 vi.mock('../../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../../testing/connection-stub.js')).connectionStubModule(),
@@ -51,7 +52,7 @@ const read = (rel: string): string => readFileSync(join(process.cwd(), rel), 'ut
 
 function card(onPress: () => void) {
   const [cluster] = clusterByZoom([EVENT], { topMs: START + 1_000, zoomIndex: 0, sizePx: 200, gapPx: 8 })
-  return mountScreen(React.createElement(ClusterCard, { cluster, width: 260, onPress }), {
+  return mountScreen(React.createElement(ClusterCard, { ...CAMERA_CARD_PARTS, cluster, width: 260, onPress }), {
     hub: {
       'recordingExport.createExport': () => ({ id: 'exp-1', deviceId: 7, state: 'queued', createdAt: START, profiles: ['high'] }),
       'pipelineAnalytics.listTrackMedia': MANIFEST,
@@ -87,8 +88,8 @@ describe('the cluster card has no download control', () => {
 
   it('the wiring is gone from the card, the scroller and the timeline', () => {
     for (const rel of [
-      'src/components/camera/theater/ClusterCard.tsx',
-      'src/components/camera/theater/TimelineScroller.tsx',
+      'src/timeline/ClusterCard.tsx',
+      'src/timeline/TimelineScroller.tsx',
       'src/components/camera/theater/TheaterTimeline.tsx',
     ]) {
       const src = read(rel)
@@ -140,13 +141,14 @@ describe('one set of rows for both surfaces', () => {
     for (const rel of ['src/components/events/EventActionMenu.tsx', 'src/components/events/EventDownloadMenu.tsx']) {
       expect(read(rel), rel).toContain('useEventActionRows(target, onClose)')
     }
-    expect(read('src/components/camera/theater/ClusterPill.tsx')).toContain('<EventActionMenu')
+    expect(read('src/components/camera/theater/camera-card-parts.tsx')).toContain('<EventActionMenu')
     expect(read('src/components/events/track/TrackDetailView.tsx')).toContain('<EventDownloadMenu')
   })
 
   it('neither surface carries its own download modal or action runner', () => {
     for (const rel of [
-      'src/components/camera/theater/ClusterPill.tsx',
+      'src/timeline/ClusterPill.tsx',
+      'src/components/camera/theater/camera-card-parts.tsx',
       'src/components/events/track/TrackDetailView.tsx',
     ]) {
       const src = read(rel)

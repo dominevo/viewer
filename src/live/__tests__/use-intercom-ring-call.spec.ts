@@ -31,7 +31,7 @@ vi.mock('react-native-webrtc', () => ({
     close = h.pcClose
   },
 }))
-vi.mock('../audio-session.js', () => ({
+vi.mock('../../audio/audio-session.js', () => ({
   configureForIntercom: h.configureForIntercom,
   configureForPlayback: h.configureForPlayback,
   hasAudioSessionControl: () => true,

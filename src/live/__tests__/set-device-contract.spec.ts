@@ -18,7 +18,7 @@ import {
   playbackCommandToScript,
   setDeviceValue,
   type PlaybackCommand,
-} from '../live-control-map.js'
+} from '../../lib/live-control-map.js'
 import { parseSetDeviceCommand } from '../../../embed/src/embed/set-device-command.js'
 
 const T = 1_700_000_000_000
@@ -53,6 +53,12 @@ describe('the swap the HOST sends is one the EMBED accepts', () => {
     const script = playbackCommandToScript({ kind: 'setDevice', deviceId: 101, atMs: T })
     expect(script).toContain('__dominevoEmbedPage.setDevice')
     expect(parseSetDeviceCommand(payloadFromScript(script))).toEqual({ deviceId: 101, atMs: T })
+  })
+
+  it.each([true, false])('both: which player the new camera opens on (%s)', (media) => {
+    const cmd: PlaybackCommand = { kind: 'setDevice', deviceId: 101, media }
+    expect(parseSetDeviceCommand(setDeviceValue(cmd))).toEqual({ deviceId: 101, media })
+    expect(parseSetDeviceCommand(payloadFromScript(playbackCommandToScript(cmd)))).toEqual({ deviceId: 101, media })
   })
 
   it('native: a device-only swap too', () => {

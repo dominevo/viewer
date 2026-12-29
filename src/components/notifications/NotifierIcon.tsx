@@ -31,7 +31,7 @@ import { useConnection } from '../../connection/ConnectionProvider.js'
 import { useServer } from '../../app/ServerProvider.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS } from '../../theme/tokens.js'
-import { hubRequestHeaders } from '../camera/theater/hub-image-source.js'
+import { hubRequestHeaders } from '../../lib/hub-image-source.js'
 import { buildNotifierIconUrl, isSvgMediaType } from './notifier-icon.js'
 import type { TargetKind } from '../../data/notification-center.js'
 

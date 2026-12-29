@@ -23,7 +23,7 @@
 import {
   OVERLAY_LAYERS,
   type OverlayLayer,
-} from '../components/camera/overlay/overlay-config.js'
+} from '../lib/overlay-config.js'
 
 
 /** Every row the per-camera view-options surface can draw. */

@@ -23,7 +23,7 @@ import {
   type CameraPref,
 } from '../store/camera-prefs-store.js'
 import { useOverlayConfigStore } from '../store/overlay-config-store.js'
-import type { OverlayConfig } from '../components/camera/overlay/overlay-config.js'
+import type { OverlayConfig } from '../lib/overlay-config.js'
 import { type GridHighlightSettings } from '../store/grid-store.js'
 import { migrateMasterOff, resolveTriggers } from '../components/camera/overlay/highlight-border.js'
 

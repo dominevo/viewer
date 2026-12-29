@@ -4,7 +4,7 @@
  * A camera's RECORDED playback from a given instant, with a compact scrub/live
  * timeline, floating over whatever page the operator is on. Opened from the
  * "go to this moment" button in a track detail and from a card in the tablet
- * camera reel; see `live/ondemand-player.ts` for what each entry point means.
+ * camera reel; see `lib/ondemand-player.ts` for what each entry point means.
  *
  * ## What is new here, and what is not
  *
@@ -74,7 +74,7 @@
  * composited; a gesture-driven `width`/`height`/`left`/`top` relayouts WebKit
  * every frame. So a drag moves a GHOST — an empty bordered View — and the real
  * box changes exactly once, at the release: `snapSizeForWidth` for a resize,
- * `nearestCorner` for a move. The maths is in `live/ondemand-geometry.ts`
+ * `nearestCorner` for a move. The maths is in `lib/ondemand-geometry.ts`
  * and asserted by value there; this file only feeds it the gesture.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -116,13 +116,13 @@ import {
   type OnDemandCorner,
   type OnDemandInsets,
   type OnDemandSize,
-} from '../../live/ondemand-geometry.js'
+} from '../../lib/ondemand-geometry.js'
 import {
   liveLoadingAfterPlayerState,
   onDemandSeedSeekMs,
   onDemandStartsLoading,
   type OnDemandRequest,
-} from '../../live/ondemand-player.js'
+} from '../../lib/ondemand-player.js'
 import { useIntercom } from '../../live/use-intercom.js'
 import { useSystemPip } from '../../live/use-system-pip.js'
 import type { PlayerConnectionState } from '../../live/live-view-types.js'
@@ -612,6 +612,7 @@ export function OnDemandPlayer({
             deviceId={request.deviceId}
             power={camera === null ? undefined : camera.features.includes(FEATURE.battery) ? 'battery' : 'mains'}
             target={liveTarget}
+            targetChoice="auto"
             muted={muted}
             initialSeekMs={seedSeekMs}
             onPlaybackState={(embed) => {

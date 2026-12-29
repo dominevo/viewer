@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createAudioOwners } from '../../live/audio-owners.js'
+import { createAudioOwners } from '../../audio/audio-owners.js'
 import { createWebSpeechOutput, type BrowserSpeech, type WebUtterance } from '../kit-speech-web.js'
 import { createSpeechLog } from '../kit-speech-log.js'
 import { fakeClock, type LoggedLine } from './kit-speech-fakes.js'

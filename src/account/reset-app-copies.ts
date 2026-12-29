@@ -12,7 +12,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { APP_PREFS_DEFAULTS } from '../apps/app-prefs.js'
-import { OVERLAY_DEFAULTS } from '../components/camera/overlay/overlay-config.js'
+import { OVERLAY_DEFAULTS } from '../lib/overlay-config.js'
 import { APP_PREFS_STORAGE_KEY, useAppPrefsStore } from '../store/app-prefs-store.js'
 import {
   DEFAULTS as EVENTS_DEFAULTS,

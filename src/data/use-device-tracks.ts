@@ -32,12 +32,12 @@ import {
   scopeIdsKey,
   scopeToIds,
   type TimelineScope,
-} from '../components/camera/theater/timeline-scope-read.js'
+} from '../timeline/timeline-scope-read.js'
 import { RECONCILE_MS } from './reconcile.js'
 import { mergeDiscardedTracks, useDiscardedTracks } from './use-discarded-tracks.js'
 import { toTrackSummary, type TrackSummary } from './track-events.js'
-import { notificationTextFields } from '../components/camera/theater/thumb-text.js'
-import type { ObjectEvent } from '../components/camera/theater/event-cluster.js'
+import { notificationTextFields } from '../lib/notification-text.js'
+import type { ObjectEvent } from '../timeline/event-cluster.js'
 import {
   parseNormalizedEnvelope,
   parsePositionBoxes,

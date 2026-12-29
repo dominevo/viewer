@@ -577,7 +577,10 @@
       "unmuteMic": "Attiva microfono",
       "hangUp": "Riaggancia",
       "notOpenedTitle": "Impossibile aprire la chiamata",
-      "notOpenedMessage": "La chiamata del campanello non si è potuta aprire sul server giusto. Apri l'app per vedere chi ha suonato."
+      "notOpenedMessage": "La chiamata del campanello non si è potuta aprire sul server giusto. Apri l'app per vedere chi ha suonato.",
+      "notAvailable": "L'app che mostra la camera non è stata caricata. Riaggancia, poi riapri l'app.",
+      "notDrawn": "La schermata della chiamata non si è potuta mostrare, quindi la chiamata è stata chiusa su questo telefono. Apri la camera per vedere chi ha suonato.",
+      "notDrawnWeb": "La schermata della chiamata non si è potuta mostrare, quindi la chiamata è stata chiusa su questo telefono. Ricarica la pagina, poi apri la camera per vedere chi ha suonato."
     },
     "cameraDetail": {
       "fallbackName": "Telecamera #{{id}}",
@@ -943,6 +946,12 @@
       "cameraPageNoLive": "non misurata",
       "readyLiveView": "Tieni pronta la vista live (prova)",
       "readyLiveViewHint": "Dopo la prima telecamera, le altre si aprono più in fretta. Usa più memoria mentre l'app è aperta. Solo su questo telefono",
+      "liveProtocol": "Protocollo live",
+      "liveProtocolOption": {
+        "hub": "Dominevo",
+        "webrtc": "WebRTC"
+      },
+      "liveProtocolHint": "Come arriva l'immagine dal vivo. Audio, conversazione, registrazioni, qualità automatica e tutto ciò che Dominevo non ha ancora usano WebRTC. Solo su questo dispositivo.",
       "hubUpdatesState": "Fonte: {{source}} · {{launch}} · aggiornamento {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "build incorporata",
       "hubUpdatesDownloaded": "aggiornamento scaricato",
@@ -1198,6 +1207,7 @@
             "applianceCycle": "Soglia del ciclo",
             "lockUsers": "Azionata da",
             "lockMethods": "Azionata con",
+            "serviceValue": "Valore di un servizio",
             "devicesExclude": "Dispositivi esclusi"
           },
           "noConditions": "Nessuna condizione disponibile.",
@@ -2773,7 +2783,24 @@
       "retry": "Riprova",
       "noConnection": "Nessuna connessione al server",
       "failed": "Connessione fallita",
-      "errorPageLoad": "Caricamento della pagina del player fallito."
+      "errorPageLoad": "Caricamento della pagina del player fallito.",
+      "refused": {
+        "notFound": "Non disponibile: questa telecamera potrebbe essere stata rimossa, o potresti non avere accesso.",
+        "scope": "Non hai il permesso di vedere questa telecamera.",
+        "asleep": "La telecamera dorme e non si è svegliata.",
+        "camera": "La telecamera non sta inviando immagini.",
+        "busy": "L'hub è occupato. Riprovo tra poco.",
+        "codec": "Video non supportato dal dispositivo."
+      },
+      "trouble": {
+        "noAnswer": "L'hub non risponde. Riprovo.",
+        "lost": "Collegamento perso. Riprovo.",
+        "noPicture": "L'immagine non arriva. Riprovo.",
+        "frozen": "L'immagine si è fermata. Riprovo.",
+        "decoder": "Problema nel mostrare l'immagine. Riprovo.",
+        "switchedOff": "Il protocollo live è spento sull'hub."
+      },
+      "changeProtocol": "Cambia protocollo live"
     },
     "ptz": {
       "title": "PTZ",
@@ -2868,6 +2895,7 @@
       "prevDay": "Giorno precedente",
       "nextDay": "Giorno successivo",
       "selectDate": "Seleziona una data",
+      "timelineSlider": "Posizione nella registrazione",
       "live": "LIVE",
       "now": "ORA",
       "auto": "Auto",
@@ -3901,7 +3929,10 @@
       "resize": "Ridimensiona il player",
       "move": "Sposta il player",
       "openCamera": "Apri la schermata della camera",
-      "goLive": "Diretta"
+      "goLive": "Diretta",
+      "notAvailableTitle": "Il player non è disponibile",
+      "notAvailable": "La parte dell'app che riproduce le camere non si è caricata.",
+      "notAvailableWeb": "La parte dell'app che riproduce le camere non si è caricata. Riprova; se succede ancora, ricarica la pagina."
     },
     "reelHighlight": {
       "title": "Highlight del reel",
@@ -5868,7 +5899,8 @@
       "tokensType": "Scala tipografica",
       "tokensControl": "Dimensioni di controlli e icone",
       "typeSample": "Ma la volpe col suo balzo",
-      "opensWith": "I fogli si aprono dal loro pulsante, o al caricamento con ?open=<id blocco>."
+      "opensWith": "I fogli si aprono dal loro pulsante, o al caricamento con ?open=<id blocco>.",
+      "notAvailable": "Non disponibile: l'app che disegna questi blocchi non è stata caricata."
     },
     "versions": {
       "hub": "Hub",

@@ -10,7 +10,7 @@
  *
  * ## Shape
  *
- * Same pattern as `clips/clip-telemetry.ts`: a screen of 60 cards settles in a
+ * Same pattern as `lib/clip-telemetry.ts`: a screen of 60 cards settles in a
  * burst, so each surface keeps a burst tally and cumulative totals since launch
  * and flushes one `events:media` line after a quiet moment. All failures and no
  * success is `warn` (the surface is broken); anything else is `info`.

@@ -24,7 +24,7 @@ import {
   deviceListStateOf,
   resolveSelectedDevices,
   type SelectedDeviceRow,
-} from '../../../components/notifications/device-selection.js'
+} from '../../../components/device-picker/device-selection.js'
 import type { RuleScopeDraft } from '../../../components/notifications/rule-scope-model.js'
 import { summaryDeviceList } from '../../../components/notifications/rule-summary-lines.js'
 

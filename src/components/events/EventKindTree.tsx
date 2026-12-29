@@ -34,7 +34,7 @@ import {
   type EventKindTreeNode,
 } from '../../data/event-kinds.js'
 import { macroCheckState, selectedMacroKinds } from '../../store/track-filter.js'
-import { resolveEventKindIcon, eventKindLabel } from './event-kind-icons.js'
+import { resolveEventKindIcon, eventKindLabel } from '../../data/event-kind-icons.js'
 import { useKindPaint } from '../../../shared/palette.js'
 import { SectionLabel } from '../ui/SectionLabel.js'
 

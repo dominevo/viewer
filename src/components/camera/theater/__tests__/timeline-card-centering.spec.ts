@@ -18,7 +18,7 @@ import {
   holdsTapPlacement,
   type CardCenteringInput,
 } from '../timeline-card-centering.js'
-import { timelineMaxScrollOffsetPx } from '../timeline-content-height.js'
+import { timelineMaxScrollOffsetPx } from '../../../../timeline/timeline-content-height.js'
 
 /** A 393×700 phone at the playback cursor (a half), with the default card. */
 const PHONE: CardCenteringInput = {

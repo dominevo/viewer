@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { containBox as liveContainBox, panExtent as livePanExtent } from '../stream-zoom-clamp'
-import { ZOOM_MAX, ZOOM_MIN } from '../zoom-steps'
+import { ZOOM_MAX, ZOOM_MIN } from '../../lib/zoom-steps'
 import {
   containBox as stillContainBox,
   MAX_ZOOM,
   MIN_ZOOM,
   panExtent as stillPanExtent,
-} from '../../components/camera/theater/detail/zoom-math'
+} from '../../components/media/zoom-math'
 
 /**
  * The live picture and the still picture must zoom the SAME way.
@@ -42,10 +42,10 @@ describe('the two zoom surfaces agree', () => {
    */
   it('does not let the still surface state the range in its own numbers again', () => {
     const src = readFileSync(
-      join(__dirname, '..', '..', 'components', 'camera', 'theater', 'detail', 'zoom-math.ts'),
+      join(__dirname, '..', '..', 'components', 'media', 'zoom-math.ts'),
       'utf-8',
     )
-    expect(src).toContain("from '../../../../live/zoom-steps.js'")
+    expect(src).toContain("from '../../lib/zoom-steps.js'")
     expect(src).toMatch(/export const MIN_ZOOM = ZOOM_MIN/)
     expect(src).toMatch(/export const MAX_ZOOM = ZOOM_MAX/)
   })

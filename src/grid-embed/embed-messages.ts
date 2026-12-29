@@ -253,7 +253,7 @@ export type GridCommand =
   // ── Grid-wide recorded playback (the grid timeline) ────────────────────────
   //
   // The SAME verbs the single-camera player embed exposes on
-  // `window.__dominevoEmbed` (see `live/live-control-map.ts`), applied by the
+  // `window.__dominevoEmbed` (see `lib/live-control-map.ts`), applied by the
   // page to EVERY tile at once. Grid-wide rather than per-tile because that is
   // what the surface means: one timeline, one moment, N cameras.
   //

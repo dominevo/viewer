@@ -13,7 +13,7 @@
  *    `info` blue (charging) and the muted caption tone next to controls drawn in
  *    the icon colour. Neutral = the icon colour; only a real warning is coloured.
  */
-import { OVERLAY_DEFAULTS } from '../overlay/overlay-config.js'
+import { OVERLAY_DEFAULTS } from '../../../lib/overlay-config.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { cleanup, render, screen } from '@testing-library/react'

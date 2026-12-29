@@ -16,8 +16,8 @@ import {
   pickImportantEvent,
   type ObjectEvent,
   type PositionedCluster,
-} from '../event-cluster.js'
-import { epochToOffset, pxPerHour } from '../timeline-geometry.js'
+} from '../../../../timeline/event-cluster.js'
+import { epochToOffset, pxPerHour } from '../../../../timeline/timeline-geometry.js'
 
 /**
  * The proximity model behind the expanding cluster cards. All of it is pure —

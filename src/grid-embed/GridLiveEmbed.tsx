@@ -33,7 +33,7 @@ import { RotateCw } from '../lib/icons.js'
 import { useServer } from '../app/ServerProvider.js'
 import { useLiveHubUrl } from '../connection/use-live-hub-url.js'
 import { useTheme } from '../theme/theme-provider.js'
-import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
+import type { OverlayPosition } from '../lib/overlay-position.js'
 import { GridDeviceInfo } from '../components/grid/GridDeviceInfo.js'
 import { RADIUS, SPACING } from '../theme/tokens.js'
 import type { GridQuality } from '../store/grid-store.js'
@@ -64,7 +64,7 @@ import { useGridEmbedPlaybackSink } from './use-grid-embed-playback.js'
 import { createGridEmbedLogRouter } from './grid-embed-log.js'
 import { log } from '../lib/logger.js'
 import { useRunningWork } from '../lib/running-work.js'
-import { useAudioClaim } from '../live/use-audio-claim.js'
+import { useAudioClaim } from '../audio/use-audio-claim.js'
 
 interface GridLiveEmbedProps {
   readonly devices: readonly number[]

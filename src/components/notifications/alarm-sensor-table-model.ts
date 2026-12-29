@@ -41,7 +41,7 @@ import type {
   NcAlarmSettingsPatch,
   NcAlarmSkipReason,
 } from '@dominevo/types'
-import type { PickerDevice } from './device-picker-model.js'
+import type { PickerDevice } from '../device-picker/device-picker-model.js'
 
 export type AlarmSensorsRead =
   | { readonly status: 'pending' }

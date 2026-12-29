@@ -20,8 +20,8 @@
 import { nodePickerItems, packagePickerItems } from '@dominevo/types/client'
 import type { NcInstalledPackageLike, NodeDirectory } from '@dominevo/types'
 import type { PickerFleetView } from './device-fleet-view.js'
-import type { PickerId, PickerItem } from './device-picker-model.js'
-import type { DeviceListState } from './device-selection.js'
+import type { PickerId, PickerItem } from '../device-picker/device-picker-model.js'
+import type { DeviceListState } from '../device-picker/device-selection.js'
 
 export interface ScopePickerState<Id extends PickerId> {
   /** What the picker DRAWS — `[]` until the query answers. */

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { streamSlotStyle, STREAM_SLOT_Z } from '../stream-slot.js'
-import { DRAWER_OVERLAY_Z } from '../landscape-drawer-geometry.js'
+import { DRAWER_OVERLAY_Z } from '../../../../timeline/landscape-drawer-geometry.js'
 import type { DetailLayoutMode } from '../../../../screens/camera-detail/detail-layout.js'
 
 const SHAPES: readonly DetailLayoutMode[] = ['fill', 'wide', 'stack']

@@ -139,7 +139,7 @@ describe("the overlays", () => {
     const layout = readFileSync(path.join(SRC, "..", "app/(app)/_layout.tsx"), "utf8");
     const from = layout.indexOf("overlays={");
     const overlays = layout.slice(from, layout.indexOf("<Stack", from));
-    for (const host of ["OnDemandPlayerHost", "DeviceCardSheetHost", "AppHost", "HubConnectionOverlay", "FirstConnectOverlay"]) {
+    for (const host of ["OnDemandPlayerPlace", "DeviceCardSheetHost", "AppHost", "HubConnectionOverlay", "FirstConnectOverlay"]) {
       expect(overlays, host).toContain(`<${host}`);
     }
   });

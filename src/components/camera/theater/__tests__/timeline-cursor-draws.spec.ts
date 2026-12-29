@@ -26,7 +26,7 @@ import {
   PROGRESS_STRIP_SWEEP_TEST_ID,
 } from '../../../ui/ProgressStrip.js'
 import type { TimelineCursor } from '../timeline-cursor.js'
-import { CURSOR_LINE_START_PX } from '../timeline-lanes-layout.js'
+import { CURSOR_LINE_START_PX } from '../../../../timeline/timeline-lanes-layout.js'
 
 afterEach(cleanup)
 

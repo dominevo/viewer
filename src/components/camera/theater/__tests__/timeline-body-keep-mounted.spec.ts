@@ -27,7 +27,7 @@ const read = (rel: string): string => readFileSync(join(SRC, rel), 'utf8')
 
 describe('a panel covers the timeline — it does not replace it', () => {
   const adapter = read('components/camera/theater/TheaterTimeline.tsx')
-  const timeline = read('components/camera/theater/core/TimelineBodyHost.tsx')
+  const timeline = read('timeline/TimelineBodyHost.tsx')
 
   it('the timeline layer is unconditional and the panel is the overlay', () => {
     // The base layer (TimelineView) must appear BEFORE the conditional panel

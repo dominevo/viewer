@@ -58,7 +58,7 @@ import {
   timelineDockDisc,
   ptzDisc,
 } from './stream-control-items.js'
-import type { TimelineDock } from './theater/timeline-dock.js'
+import type { TimelineDock } from '../../timeline/timeline-dock.js'
 import type { ClipAudioNotice } from '../../clips/clip-audio-notice.js'
 
 export interface StreamTimelineToggle {

@@ -17,7 +17,7 @@ import {
   recordingPlanKey,
   useRecordingProviderPlan,
 } from './use-recording-provider-plan.js'
-import { scopeQueryKey } from '../components/camera/theater/timeline-scope.js'
+import { scopeQueryKey } from '../timeline/timeline-scope.js'
 import {
   planScopeAsk,
   resolveScopeKnowledge,
@@ -26,7 +26,7 @@ import {
   type ScopeKnowledge,
   type ScopeVerdict,
   type TimelineScope,
-} from '../components/camera/theater/timeline-scope-read.js'
+} from '../timeline/timeline-scope-read.js'
 import {
   densityToMotionBuckets,
   densityToAudioBuckets,
@@ -36,7 +36,7 @@ import {
   type DensityRow,
   type Range,
   type Bucket,
-} from '../components/camera/theater/activity-bars.js'
+} from '../timeline/activity-bars.js'
 
 // ─── Return type ──────────────────────────────────────────────────────
 

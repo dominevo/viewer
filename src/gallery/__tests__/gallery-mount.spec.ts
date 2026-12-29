@@ -16,11 +16,16 @@ import '../../app/i18n.js'
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 
 import { DesignGalleryScreen } from '../DesignGalleryScreen.js'
-import { GALLERY_SECTIONS } from '../gallery-registry.js'
+import { registerCameraContributions } from '../../cameras/contributions.js'
+import { contributed } from '../../shell/contributions.js'
+import { gallerySections } from '../gallery-registry.js'
 import { galleryId, galleryName, groupByComponent } from '../gallery-naming.js'
 import { tokenEntries } from '../TokensBlocks.js'
 
 afterEach(cleanup)
+
+registerCameraContributions()
+const GALLERY_ENTRIES = gallerySections(contributed('playerSamples')).flatMap((s) => s.entries)
 
 function mount(): void {
   render(
@@ -34,12 +39,25 @@ function mount(): void {
 describe('design gallery screen', () => {
   it('mounts every block with no hub provider', () => {
     mount()
-    for (const entry of GALLERY_SECTIONS.flatMap((s) => s.entries)) {
+    for (const entry of GALLERY_ENTRIES) {
       const name = galleryName(entry.component, entry.variant, entry.state)
       expect(screen.getAllByText(name).length, name).toBeGreaterThan(0)
       expect(document.querySelector(`[data-testid="${galleryId(name)}"]`), name).not.toBeNull()
     }
   })
+
+  it('draws every block, those another app registered included: none falls back to not available', async () => {
+    mount()
+    await vi.waitFor(() => {
+      for (const entry of GALLERY_ENTRIES.filter((e) => e.file.startsWith('src/components/camera/'))) {
+        const name = galleryName(entry.component, entry.variant, entry.state)
+        const block = document.querySelector(`[data-testid="${galleryId(name)}"]`)
+        expect(block?.querySelector('[role="progressbar"]'), name).toBeNull()
+        expect(block?.querySelectorAll('*').length, name).toBeGreaterThan(5)
+      }
+    }, { timeout: 20_000 })
+    expect(screen.queryByText(/^Not available/)).toBeNull()
+  }, 30_000)
 
   it('labels the tokens with their tokens.ts names', () => {
     mount()
@@ -58,7 +76,7 @@ describe('design gallery screen', () => {
 
   it('names every variant frame and every component frame for the design file (data-figma-name)', () => {
     mount()
-    const entries = [...GALLERY_SECTIONS.flatMap((s) => s.entries), ...tokenEntries('dark')]
+    const entries = [...GALLERY_ENTRIES, ...tokenEntries('dark')]
     for (const entry of entries) {
       const name = galleryName(entry.component, entry.variant, entry.state)
       const frame = document.querySelector(`[data-testid="${galleryId(name)}"]`)

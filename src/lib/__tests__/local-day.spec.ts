@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  dayAtSameTime,
   dayBounds,
   dayStartForOffset,
   localDayBounds,
@@ -104,5 +105,24 @@ describe('shiftLocalDay — calendar ±1, same wall clock', () => {
     const fwd = new Date(shiftLocalDay(noon, 1))
     expect([back.getFullYear(), back.getMonth(), back.getDate(), back.getHours()]).toEqual([2026, 2, 28, 12])
     expect([fwd.getFullYear(), fwd.getMonth(), fwd.getDate(), fwd.getHours()]).toEqual([2026, 2, 30, 12])
+  })
+})
+
+describe('dayAtSameTime', () => {
+  const now = new Date(2026, 5, 17, 12, 0, 0).getTime()
+
+  it('keeps the time-of-day on the target day', () => {
+    const current = new Date(2026, 5, 17, 19, 30, 45, 0).getTime()
+    const targetDay = new Date(2026, 5, 15, 0, 0, 0, 0).getTime()
+    expect(dayAtSameTime(current, targetDay, now)).toBe(
+      new Date(2026, 5, 15, 19, 30, 45, 0).getTime(),
+    )
+  })
+
+  it('clamps to now when the resulting instant is in the future', () => {
+    // current time-of-day 19:30 on TODAY would be future (now is noon) → clamp.
+    const current = new Date(2026, 5, 17, 19, 30, 0, 0).getTime()
+    const targetDay = new Date(2026, 5, 17, 0, 0, 0, 0).getTime()
+    expect(dayAtSameTime(current, targetDay, now)).toBe(now)
   })
 })

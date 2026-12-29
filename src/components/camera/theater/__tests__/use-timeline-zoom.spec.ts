@@ -7,7 +7,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { DEFAULT_ZOOM_INDEX, ZOOM_LEVELS } from '../mock-data.js'
+import { DEFAULT_ZOOM_INDEX, ZOOM_LEVELS } from '../../../../timeline/zoom-levels.js'
 import { useTimelineZoom } from '../core/use-timeline-zoom.js'
 
 describe('useTimelineZoom', () => {

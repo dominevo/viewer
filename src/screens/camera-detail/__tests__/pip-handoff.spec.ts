@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { requestSystemPip, type PipRequestPorts } from '../pip-handoff.js'
-import type { PipStartResult } from '../../../live/pip-request.js'
+import type { PipStartResult } from '../../../lib/pip-request.js'
 import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 
 /**

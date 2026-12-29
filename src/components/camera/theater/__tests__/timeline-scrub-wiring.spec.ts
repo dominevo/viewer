@@ -92,6 +92,18 @@ describe('scrub wiring survives the component boundary', () => {
     expect(read('TheaterTimeline.tsx')).toContain('scrollerRef={scrub.scrollerRef}')
   })
 
+  it('the browser steps reach the wheel and the keys, and only where there is a second to step to', () => {
+    // `timeline-mouse.spec.ts` drives the scroller and the hook; this is the trip between them (planning#1722).
+    const theater = read('TheaterTimeline.tsx')
+    expect(theater).toMatch(/steps=\{\s*clipsSurface\.scrub && epochMap === null\s*\? \{ stepBy: scrub\.stepBy, endHeldStep: scrub\.endHeldStep/)
+    expect(theater).toContain("positionMs: props.activeEpoch,\n    seeking: props.mode === 'seeking',\n    onSeek: props.onSeek,\n    hidden: chromeHidden,\n  })")
+    expect(theater).toContain('onGlideAbandoned: scrub.onGlideAbandoned')
+    expect(theater).toContain('onListGone: scrub.onListGone')
+    const view = read('TimelineView.tsx')
+    expect(view).toContain('mouseDrag={keySteps !== undefined} onWheel={onWheel} onMousePressEnd={focusKeys}')
+    expect(view).toContain('<TimelineKeyControl ref={keyControlRef} steps={keySteps} />')
+  })
+
   it('TimelineView forwards the scroller props and the ref onward', () => {
     const src = read('TimelineView.tsx')
     expect(src).toContain('ref={scrollerRef}')
@@ -102,7 +114,7 @@ describe('scrub wiring survives the component boundary', () => {
   })
 
   it('TimelineScroller still declares the handlers and throttles scroll events', () => {
-    const src = read('TimelineScroller.tsx')
+    const src = readFileSync(join(process.cwd(), 'src/timeline/TimelineScroller.tsx'), 'utf8')
     for (const h of SCROLL_HANDLERS) expect(src).toContain(h)
     // Without a throttle iOS delivers `onScroll` once per gesture, which turns
     // a smooth scrub into a single jump — working, and useless.
@@ -116,7 +128,7 @@ describe('scrub wiring survives the component boundary', () => {
     // `lookbackDays`, and a re-inlined comparison would restore it with the
     // pure suite still green.
     const src = read('use-timeline-scrub.ts')
-    expect(src).toContain("from './lookback-walk.js'")
+    expect(src).toContain("from '../../../timeline/lookback-walk.js'")
     expect(src).toContain('observeLookbackDays(lookbackWalkRef.current, lookbackDays)')
     expect(src).toContain('decideLookbackExtension(walk, maxLookbackDays)')
     expect(src).toContain('markLookbackRequested(walk)')

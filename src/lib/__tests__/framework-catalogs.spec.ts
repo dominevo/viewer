@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { translateStateWord } from '../state-label.js'
-import { keyName, type RemoteLayoutButton } from '../../components/camera/remote/remote-layout.js'
+import { keyName, type RemoteLayoutButton } from '../../components/remote/remote-layout.js'
 
 // The shared readers answer in English unless framework-catalogs installed the
 // Italian catalogs; each spec imports ONLY the reader's own module, so it fails

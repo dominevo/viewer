@@ -24,8 +24,8 @@
  * common case (playhead far from every cluster) never changes identity at all.
  */
 
-import { msPerPixel, pxPerHour } from './timeline-geometry.js'
-import type { PositionedCluster } from './event-cluster.js'
+import { msPerPixel, pxPerHour } from '../../../timeline/timeline-geometry.js'
+import type { PositionedCluster } from '../../../timeline/event-cluster.js'
 
 const MS_PER_HOUR = 3_600_000
 

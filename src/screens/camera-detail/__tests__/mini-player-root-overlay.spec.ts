@@ -47,7 +47,7 @@ function code(source: string): string {
 describe('the mini-player is hosted at the app root, after the navigator', () => {
   it('is rendered as a sibling AFTER <Stack>, in the same positioned parent', () => {
     const stack = layout.indexOf('<Stack')
-    const hostAt = layout.indexOf('<OnDemandPlayerHost />')
+    const hostAt = layout.indexOf('<OnDemandPlayerPlace />')
     expect(stack).toBeGreaterThan(-1)
     expect(hostAt).toBeGreaterThan(stack)
     // Not inside the Stack: no Stack.Screen element wraps or names it.

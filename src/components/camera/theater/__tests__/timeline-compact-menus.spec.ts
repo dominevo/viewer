@@ -10,12 +10,14 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
+import { CAMERA_CARD_PARTS } from '../camera-card-parts.js'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import { mountScreen } from '../../../../testing/mount.js'
 import i18n from '../../../../app/i18n.js'
 import { ThemeProvider } from '../../../../theme/theme-provider.js'
-import { zoomIndicesByRange, type TimelineBarKind } from '../mock-data.js'
+import { zoomIndicesByRange } from '../../../../timeline/zoom-levels.js'
+import type { TimelineBarKind } from '../../../../timeline/activity-filter.js'
 import { TimelineScaleProvider } from '../TimelineScaleProvider.js'
 import {
   TimelineCompactBar,
@@ -32,8 +34,8 @@ import { TimelineFilterPanel } from '../TimelineFilterPanel.js'
 import { DRAWER_MIN_WIDTH, PANEL_MIN_WIDTH, WALL_PANEL_COMPACT_BELOW } from '../../../../grid/wall-panel-size.js'
 import { LEGACY_CONTROLS_VIEW } from '../../../../clips/clip-controls.js'
 import type { RecordControlBinding } from '../../../../recording/record-control.js'
-import { ClusterCard, CLUSTER_DENSE_ROW_TEST_ID, CLUSTER_DENSE_SAVE_TEST_ID } from '../ClusterCard.js'
-import type { ObjectEvent, PositionedCluster } from '../event-cluster.js'
+import { ClusterCard, CLUSTER_DENSE_ROW_TEST_ID, CLUSTER_DENSE_SAVE_TEST_ID } from '../../../../timeline/ClusterCard.js'
+import type { ObjectEvent, PositionedCluster } from '../../../../timeline/event-cluster.js'
 
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 vi.mock('../../../../connection/ConnectionProvider.js', async () =>
@@ -316,6 +318,7 @@ describe('the dense row', () => {
   const mount = (extra: Partial<React.ComponentProps<typeof ClusterCard>>): void => {
     mountScreen(
       React.createElement(ClusterCard, {
+        ...CAMERA_CARD_PARTS,
         cluster: CLUSTER,
         width: 300,
         dense: true,

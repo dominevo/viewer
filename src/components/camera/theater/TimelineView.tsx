@@ -25,14 +25,18 @@
  * painted over the activity strip) were both a control guessing at a space it
  * did not own.
  */
-import React, { type Ref } from 'react'
-import { View, StyleSheet } from 'react-native'
+import React, { useCallback, useMemo, useRef, type Ref } from 'react'
+import { Platform, View, StyleSheet } from 'react-native'
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated'
 import type { LayoutChangeEvent } from 'react-native'
 
 import { SPACING } from '../../../theme/tokens.js'
+import { CAMERA_CARD_PARTS } from './camera-card-parts.js'
 import { HeatmapBar, type HeatmapBarProps } from './HeatmapBar.js'
-import { TimelineScroller, type TimelineScrollerProps, type TimelineScrollHandle } from './TimelineScroller.js'
+import { TimelineKeyControl, type TimelineKeyControlHandle, type TimelineStepsBinding } from './TimelineKeyControl.js'
+import type { ClusterCardParts } from '../../../timeline/ClusterCard.js'
+import { TimelineScroller, type TimelineScrollerProps, type TimelineScrollHandle } from '../../../timeline/TimelineScroller.js'
+import { STILL_WHEEL, turnWheelEvent, type WheelRoll } from './wheel-roll.js'
 import { TimelinePlaybackBar, type TimelinePlaybackBarProps } from './TimelinePlaybackBar.js'
 import { TimelineCompactBar, type TimelineCompactBarProps } from './TimelineCompactBar.js'
 import { timelineChromeFor } from './compact-timeline.js'
@@ -50,8 +54,10 @@ import {
   TimelineCursorLaneDots,
   TimelineCursorLine,
 } from './TimelineCursorLayers.js'
+import { TimelineDragClock } from './TimelineDragClock.js'
+import type { DragClock } from '../../../timeline/timeline-drag-clock.js'
 import { TimelineLaneHeader } from './TimelineLaneHeader.js'
-import { LANES_RESERVE_PX, TICK_LABEL_WIDTH, type LaneKey } from './timeline-lanes-layout.js'
+import { LANES_RESERVE_PX, TICK_LABEL_WIDTH, type LaneKey } from '../../../timeline/timeline-lanes-layout.js'
 import type { TimelineCursor } from './timeline-cursor.js'
 
 const NO_HITS: readonly LaneKey[] = []
@@ -80,6 +86,8 @@ export interface TimelineIndicatorBinding {
   readonly cursor: TimelineCursor
   /** Lanes with an active segment at the cursor's time — the only ones that get a crossing dot. */
   readonly laneHits?: readonly LaneKey[]
+  /** The time under the playhead while a hand drags the list. Drawn, and hiding an hour label, only with the playhead. */
+  readonly dragClock?: DragClock
 }
 
 /**
@@ -113,9 +121,15 @@ export interface TimelineHistoryBinding {
 export interface TimelineViewProps {
   readonly playback: TimelinePlaybackBarProps
   readonly heatmap: HeatmapBarProps
-  readonly scroller: TimelineScrollerProps
+  /** What Cameras draws in a card is not the host's to choose: `CAMERA_CARD_PARTS`. */
+  readonly scroller: Omit<TimelineScrollerProps, keyof ClusterCardParts>
   readonly scrollerRef: Ref<TimelineScrollHandle>
   readonly indicator: TimelineIndicatorBinding
+  /**
+   * Browser only: the wheel's notches and the arrow keys (planning#1722). Absent where the list has no position to
+   * step (a list of files); the wheel then scrolls it natively and there is no slider.
+   */
+  readonly steps?: TimelineStepsBinding
   /** The floating tools — drawn in an overlay layer above the scroller. */
   readonly tools: Omit<TimelineFloatingToolsProps, 'leftReserve' | 'rightReserve'>
   /** See {@link TimelineFaultsBinding} — an unread day, an unread coverage
@@ -216,6 +230,7 @@ export function TimelineView({
   scroller,
   scrollerRef,
   indicator,
+  steps,
   tools,
   faults,
   history,
@@ -238,6 +253,22 @@ export function TimelineView({
   const chrome = timelineChromeFor(compact)
   const lanesShown = chrome.laneHeader && playhead && scroller.hideActivity !== true
   const shiftPx = indicator.shiftPx
+  const keySteps = Platform.OS === 'web' ? steps : undefined
+  const stepBy = keySteps?.stepBy
+  const { zoomIndex } = scroller
+  const rollRef = useRef<WheelRoll>(STILL_WHEEL)
+  const onWheel = useMemo(() => {
+    if (stepBy === undefined) return undefined
+    return (event: WheelEvent): void => {
+      const { roll, deltaMs } = turnWheelEvent(rollRef.current, event, zoomIndex)
+      rollRef.current = roll
+      if (deltaMs === null) return
+      event.preventDefault()
+      stepBy(deltaMs, false)
+    }
+  }, [stepBy, zoomIndex])
+  const keyControlRef = useRef<TimelineKeyControlHandle>(null)
+  const focusKeys = useCallback((): void => keyControlRef.current?.focus(), [])
   const indicatorShift = useAnimatedStyle(() => ({
     transform: [{ translateY: shiftPx ? shiftPx.get() : 0 }],
   }))
@@ -280,10 +311,10 @@ export function TimelineView({
 
       {dayStrip ? <HeatmapBar {...heatmap} compact={compact} /> : null}
 
-      {/* Vertical timeline. No touch/wheel gate: the ScrollView's onScroll is the
-          sole transport (wheel + drag + touch + momentum on ALL platforms), and
-          the programmatic-scroll ref — not a touch — tells a user scrub apart
-          from our own auto-follow. */}
+      {/* Vertical timeline. A finger, a trackpad and a mouse drag reach the scrub
+          through the ScrollView's onScroll, and the programmatic-scroll ref tells
+          them apart from our own auto-follow. In a browser a wheel notch and an
+          arrow key do not: they step the time (`stepBy`) and the list follows. */}
       <View style={styles.body} onLayout={onBodyLayout}>
         {/* The current-position LINE, rendered BEFORE the scroller on purpose:
             RN paints later siblings on top, so the line lies UNDER the cluster
@@ -297,11 +328,11 @@ export function TimelineView({
             style={[styles.indicatorRow, { top: indicator.offsetPx }, indicatorShift]}
             pointerEvents="none"
           >
-            <TimelineCursorLine cursor={indicator.cursor} />
+            <TimelineCursorLine cursor={indicator.cursor} dragClock={indicator.dragClock} />
           </Animated.View>
         ) : null}
 
-        <TimelineScroller ref={scrollerRef} {...scroller} />
+        <TimelineScroller ref={scrollerRef} {...CAMERA_CARD_PARTS} {...scroller} dragClock={playhead ? indicator.dragClock : undefined} mouseDrag={keySteps !== undefined} onWheel={onWheel} onMousePressEnd={focusKeys} />
 
         {/* Over the (empty) scroller, under the indicator: an empty clip day,
             an unread one and a dropped socket must not be the same picture. */}
@@ -323,6 +354,9 @@ export function TimelineView({
             style={[styles.indicatorRow, { top: indicator.offsetPx }, indicatorShift]}
             pointerEvents="none"
           >
+            {indicator.dragClock === undefined ? null : (
+              <TimelineDragClock cursor={indicator.cursor} clock={indicator.dragClock} />
+            )}
             {lanesShown ? (
               <TimelineCursorLaneDots
                 showAudio={scroller.showAudioLane}
@@ -332,6 +366,8 @@ export function TimelineView({
             ) : null}
           </Animated.View>
         ) : null}
+
+        {keySteps === undefined ? null : <TimelineKeyControl ref={keyControlRef} steps={keySteps} />}
 
         {/* The lanes' icons, over the top of the body: fixed, not scrolling. */}
         {lanesShown ? (

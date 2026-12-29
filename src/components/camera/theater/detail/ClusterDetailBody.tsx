@@ -37,7 +37,7 @@ import { useTrackById } from '../../../../data/use-track-by-id.js'
 import { planTrackNavigation, type TrackDetailNavigation } from '../../../../data/track-navigation.js'
 import { useEventKindResolver } from '../../../../data/use-event-kind-resolver.js'
 import type { TrackSummary } from '../../../../data/track-events.js'
-import type { PositionedCluster, ObjectEvent } from '../event-cluster.js'
+import type { PositionedCluster, ObjectEvent } from '../../../../timeline/event-cluster.js'
 
 const TRACK_CHIP = 56
 

@@ -20,7 +20,7 @@ import { SquareDashed } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING } from '../../../theme/tokens.js'
 import { ChipMultiselect, type ChipOption } from '../../ui/ChipMultiselect.js'
-import { LAYER_LABEL_KEY, type OverlayLayer } from './overlay-config.js'
+import { LAYER_LABEL_KEY, type OverlayLayer } from '../../../lib/overlay-config.js'
 
 export interface OverlayLayersRowProps {
   /** Which layers this surface offers, in display order. */

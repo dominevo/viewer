@@ -5,7 +5,7 @@
  * else. Playback never lights or scrolls a member.
  */
 import { eventMomentSeekMs } from '@dominevo/ui-library/playback'
-import type { ObjectEvent } from './event-cluster.js'
+import type { ObjectEvent } from '../../../timeline/event-cluster.js'
 
 /** A tap on a member lands this far BEFORE its event starts, so the operator
  *  sees the subject arrive rather than a subject already in the frame. */

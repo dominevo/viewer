@@ -17,7 +17,7 @@
 import { useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { useEventStills } from '../../data/use-event-stills.js'
+import { useEventStills } from './use-event-stills.js'
 import { useShareTrackMedia } from '../../data/use-share-track-media.js'
 import { hapticAction } from '../../lib/haptics.js'
 import { Camera, Clapperboard, Image } from '../../lib/icons.js'

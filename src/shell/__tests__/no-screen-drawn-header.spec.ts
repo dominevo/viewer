@@ -41,7 +41,7 @@ const INSETS_TOP_ALLOWED: Readonly<Record<string, string>> = {
   "components/ui/ConnectingIndicator.tsx": "a floating status pill over the page",
   "components/camera/CustomZoneDrawOverlay.tsx": "overlay over the camera picture",
   "components/camera/ptz/PtzOverlay.tsx": "overlay over the camera picture",
-  "components/camera/remote/RemoteSheet.tsx": "a sheet's own top edge",
+  "components/remote/RemoteSheet.tsx": "a sheet's own top edge",
   "components/camera/theater/LandscapeTimelineOverlay.tsx": "landscape overlay over the picture",
   "components/events/track/TrackDetailModal.tsx": "a full-screen modal",
   "components/media/MediaViewerModal.tsx": "a full-screen modal",
@@ -80,7 +80,7 @@ const BAR_HEIGHT_ALLOWED: Readonly<Record<string, string>> = {
   "navigation/bar-kind.ts": "the bar's metrics",
   "apps/shell-model.ts": "the web strip's offset below the bar",
   "screens/camera-detail/frame-top.ts": "camera detail geometry under the bar: the page draws no header row of its own",
-  "live/ondemand-insets.ts": "on-demand player geometry under the bar (moves with the camera header)",
+  "lib/ondemand-insets.ts": "on-demand player geometry under the bar (moves with the camera header)",
   "screens/GridViewScreen.tsx": "the Wall tab hosts the grid under the bar: the tiles' viewport is the window minus the bar",
 };
 

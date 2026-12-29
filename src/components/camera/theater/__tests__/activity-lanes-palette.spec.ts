@@ -12,11 +12,11 @@ const THEATER = join(process.cwd(), 'src', 'components', 'camera', 'theater')
 const read = (f: string): string => readFileSync(join(THEATER, f), 'utf8')
 
 describe('ActivityLanes shares the tape palette', () => {
-  const src = read('ActivityLanes.tsx')
+  const src = readFileSync(join(process.cwd(), 'src', 'timeline', 'ActivityLanes.tsx'), 'utf8')
   const tape = read('HeatmapBar.tsx')
 
   it('paints motion, recording and audio from the palette', () => {
-    expect(src).toContain("from '../../../../shared/palette.js'")
+    expect(src).toContain("from '../../shared/palette.js'")
     expect(src).toContain("paint('motion')")
     expect(src).toContain("paint('recording')")
     expect(src).toContain('audioPeakColor(b.intensity)')

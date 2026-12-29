@@ -83,7 +83,7 @@ describe('the clip player is a SHEET, and it holds no opinion about the machine'
 
 describe('the tile’s save control is the magnifier’s corner, and it never lies', () => {
   it('sits in the card’s existing actions row rather than a second corner', () => {
-    const src = code(join(SRC, 'components', 'camera', 'theater', 'ClusterCard.tsx'))
+    const src = code(join(SRC, 'timeline', 'ClusterCard.tsx'))
     expect(src).toContain('onSaveClip')
     // The same row the lens uses — `styles.actions` / `styles.action`.
     const row = src.slice(src.indexOf('styles.actions'))

@@ -577,7 +577,10 @@
       "unmuteMic": "Unmute microphone",
       "hangUp": "Hang up",
       "notOpenedTitle": "Could not open the call",
-      "notOpenedMessage": "The doorbell call could not be opened on the right server. Open the app to see who rang."
+      "notOpenedMessage": "The doorbell call could not be opened on the right server. Open the app to see who rang.",
+      "notAvailable": "The app that shows the camera has not loaded. Hang up, then open the app again.",
+      "notDrawn": "The call screen could not be shown, so the call was ended on this phone. Open the camera to see who rang.",
+      "notDrawnWeb": "The call screen could not be shown, so the call was ended on this phone. Reload the page, then open the camera to see who rang."
     },
     "cameraDetail": {
       "fallbackName": "Camera #{{id}}",
@@ -943,6 +946,12 @@
       "cameraPageNoLive": "not measured",
       "readyLiveView": "Keep the live view ready (trial)",
       "readyLiveViewHint": "After the first camera, the next ones open faster. Uses more memory while the app is open. This phone only",
+      "liveProtocol": "Live protocol",
+      "liveProtocolOption": {
+        "hub": "Dominevo",
+        "webrtc": "WebRTC"
+      },
+      "liveProtocolHint": "How the live picture reaches you. Sound, talk, recordings, automatic quality and anything else Dominevo does not have yet use WebRTC. This device only.",
       "hubUpdatesState": "Source: {{source}} · {{launch}} · update {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "embedded build",
       "hubUpdatesDownloaded": "downloaded update",
@@ -1198,6 +1207,7 @@
             "applianceCycle": "Cycle floor",
             "lockUsers": "Operated by",
             "lockMethods": "Operated with",
+            "serviceValue": "Service value",
             "devicesExclude": "Excluded devices"
           },
           "noConditions": "No conditions available.",
@@ -2773,7 +2783,24 @@
       "retry": "Retry",
       "noConnection": "No connection to the server",
       "failed": "Connection failed",
-      "errorPageLoad": "The player page failed to load."
+      "errorPageLoad": "The player page failed to load.",
+      "refused": {
+        "notFound": "Not available: this camera may have been removed, or you may not have access to it.",
+        "scope": "You are not allowed to see this camera.",
+        "asleep": "The camera is asleep and did not wake up.",
+        "camera": "The camera is not sending pictures.",
+        "busy": "The hub is busy. Trying again shortly.",
+        "codec": "This device cannot play this video."
+      },
+      "trouble": {
+        "noAnswer": "The hub does not answer. Trying again.",
+        "lost": "Connection lost. Trying again.",
+        "noPicture": "No picture yet. Trying again.",
+        "frozen": "The picture stopped. Trying again.",
+        "decoder": "The picture could not be shown. Trying again.",
+        "switchedOff": "The live protocol is switched off on the hub."
+      },
+      "changeProtocol": "Change live protocol"
     },
     "ptz": {
       "title": "PTZ",
@@ -2868,6 +2895,7 @@
       "prevDay": "Previous day",
       "nextDay": "Next day",
       "selectDate": "Pick a date",
+      "timelineSlider": "Position in the recording",
       "live": "LIVE",
       "now": "NOW",
       "auto": "Auto",
@@ -3901,7 +3929,10 @@
       "resize": "Resize player",
       "move": "Move player",
       "openCamera": "Open the camera screen",
-      "goLive": "Live"
+      "goLive": "Live",
+      "notAvailableTitle": "The player is not available",
+      "notAvailable": "The part of the app that plays cameras has not loaded.",
+      "notAvailableWeb": "The part of the app that plays cameras has not loaded. Try again; if it happens again, reload the page."
     },
     "reelHighlight": {
       "title": "Reel highlights",
@@ -5868,7 +5899,8 @@
       "tokensType": "Type scale",
       "tokensControl": "Control and icon sizes",
       "typeSample": "The quick brown fox",
-      "opensWith": "Sheets open from their button, or on load with ?open=<block id>."
+      "opensWith": "Sheets open from their button, or on load with ?open=<block id>.",
+      "notAvailable": "Not available: the app that draws these blocks has not loaded."
     },
     "versions": {
       "hub": "Hub",

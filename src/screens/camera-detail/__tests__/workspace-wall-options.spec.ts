@@ -6,13 +6,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { GridHighlightEmbedConfig } from '../../../grid-embed/embed-config.js'
-import { parseOverlayConfig } from '../../../components/camera/overlay/overlay-config.js'
+import { parseOverlayConfig } from '../../../lib/overlay-config.js'
 import { GRID_HIGHLIGHT_DEFAULTS } from '../../../store/grid-store.js'
+import { NO_WALL_OPTIONS } from '../../../store/workspace-options.js'
 import { useWorkspaceStore } from '../../../store/workspace-store.js'
 import { EMPTY_WORKSPACE } from '../../../store/workspace.js'
 import { toggleWallTransport } from '../../../live/battery-stream-gate.js'
 import {
-  NO_WALL_OPTIONS,
   resolveWorkspaceWall,
   toggleWallAudio,
   type WorkspaceWallPrimary,

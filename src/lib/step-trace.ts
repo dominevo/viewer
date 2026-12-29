@@ -16,7 +16,7 @@
  * Read on the hub: the client log (`/addon/stream-broker/clientlog`), scopes
  * `playback:step` (this app) and `embed:step` (the page), joined on `stepId`.
  */
-import { describeStepCommand } from '../live/live-control-map.js'
+import { describeStepCommand } from './live-control-map.js'
 import { log } from './logger.js'
 
 export const STEP_WINDOW_MS = 3000

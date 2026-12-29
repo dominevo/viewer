@@ -16,7 +16,7 @@ import {
   type TimelinePanel,
 } from '../timeline-layout.js'
 import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
-import { clusterByZoom } from '../event-cluster.js'
+import { clusterByZoom } from '../../../../timeline/event-cluster.js'
 
 /** A REAL cluster (no cast): the detail panel is the only one with a payload. */
 const CLUSTER = clusterByZoom(

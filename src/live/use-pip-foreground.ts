@@ -24,7 +24,7 @@ import {
   PIP_RESTORE_FALLBACK_MS,
   pipReturnPlan,
   PIP_RESTORE_SETTLE_MS,
-} from './pip-foreground.js'
+} from '../lib/pip-foreground.js'
 
 export interface PipForegroundInput {
   readonly deviceId: number

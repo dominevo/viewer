@@ -52,7 +52,7 @@ describe('PTZ is withheld at BOTH hosts, not only inside the pad', () => {
 })
 
 describe('linked-device actions are withheld, read-only rows are kept', () => {
-  const src = read('src/components/camera/accessory-controls/AccessoryControl.tsx')
+  const src = read('src/components/accessory-controls/AccessoryControl.tsx')
 
   it('the split is decided by the exhaustive registry map, not per call site', () => {
     expect(src).toContain('isActuatingControlKind')

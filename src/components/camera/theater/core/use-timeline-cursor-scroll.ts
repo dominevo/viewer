@@ -9,13 +9,13 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 
 import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
-import { mappedEpochToOffset, type TimelineEpochMap } from '../timeline-geometry.js'
+import { mappedEpochToOffset, type TimelineEpochMap } from '../../../../timeline/timeline-geometry.js'
 import {
   cardCenterScrollOffsetPx,
   holdsTapPlacement,
   type TapPlacement,
 } from '../timeline-card-centering.js'
-import type { PositionedCluster } from '../event-cluster.js'
+import type { PositionedCluster } from '../../../../timeline/event-cluster.js'
 
 export interface TimelineCursorScrollInput {
   readonly mode: PlaybackMachineMode

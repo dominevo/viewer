@@ -20,8 +20,9 @@ import type { CameraPower } from './live-open.js'
 import type { TimelineMeasurePort } from './use-timeline-measure.js'
 import type { ReadyViewPort } from './ready-view/use-ready-view.js'
 import type { WebrtcTarget } from './signaling-types.js'
-import type { PipStartResult } from './pip-request.js'
+import type { PipStartResult } from '../lib/pip-request.js'
 import type { GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
+import type { PlayerRetrier } from './embed-player-messages.js'
 import type { OverlayBridge } from './overlay-bridge.js'
 import type { PlaybackMode } from '@dominevo/ui-library/playback'
 
@@ -40,11 +41,22 @@ export interface PlayerStatus {
   /** Failure text as the embed reported it (or the host's own, for a surface
    *  that never loaded). Only meaningful with `state: 'error'`. */
   readonly reason?: string
+  /** Who tries again. Absent: the host does. */
+  readonly retry?: PlayerRetrier
+  /** Without a picture for long: the notice offers the live protocol of this device. */
+  readonly offersProtocol?: boolean
+  /** The person may not see this camera: nothing of it stays on the screen. */
+  readonly isDenied?: boolean
 }
 
 export interface LiveViewProps {
   readonly deviceId: number
   readonly target?: WebrtcTarget
+  /**
+   * Another value each time a person chooses a quality. A `target` that changes without it followed the network, and
+   * an open view on the hub's connection does not take it. Absent: every change of `target` counts.
+   */
+  readonly targetChoice?: string
   /** When true, the remote audio is muted. Defaults to muted — surveillance
    *  live view starts silent until the user opts in. */
   readonly muted?: boolean
@@ -268,7 +280,7 @@ export interface LiveViewHandle {
    */
   captureSnapshot(): Promise<FrameSnapshot>
   /**
-   * Rebuild the player surface NOW, resetting the auto-retry budget.
+   * Try again NOW, resetting the auto-retry budget: the page itself when it does that, else with a new surface.
    *
    * The recovery affordance lives on the host's playback bar — outside the
    * video's gesture layer, which is the only place a button can actually be

@@ -22,11 +22,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { log } from '../lib/logger.js'
 import { isStreamQuality, type StreamQuality } from './settings-store.js'
 // Pure, dependency-free module — the canonical home of the activity-kind vocab.
-import {
-  ALL_BAR_KINDS,
-  isFilterAll,
-  type TimelineBarKind,
-} from '../components/camera/theater/mock-data.js'
+import { ALL_BAR_KINDS, isFilterAll, type TimelineBarKind } from '../timeline/activity-filter.js'
 import { migrateDeviceLocalOnce } from './device-local-migration.js'
 import { onServerScopeChange, scopedStorageKey, whenServerScoped } from './server-scope.js'
 

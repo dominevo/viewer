@@ -31,7 +31,7 @@
  * Pure apart from its maps and timers: no React, no network.
  */
 
-import { CLIP_STILL_RETRY_MAX_WAIT_MS, type ClipStillOutcome } from './clip-still.js'
+import { CLIP_STILL_RETRY_MAX_WAIT_MS, type ClipStillOutcome } from '../lib/clip-still.js'
 
 /** One ask of the network, cancellable by the lane. */
 export type ClipStillAsk = (signal: AbortSignal) => Promise<ClipStillOutcome>

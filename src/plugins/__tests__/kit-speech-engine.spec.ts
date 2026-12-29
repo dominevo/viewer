@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { createAudioOwners } from '../../live/audio-owners.js'
+import { createAudioOwners } from '../../audio/audio-owners.js'
 import type { SpeechSupport } from '../../speech/speech-support.js'
 import {
   createSpeechEngine,

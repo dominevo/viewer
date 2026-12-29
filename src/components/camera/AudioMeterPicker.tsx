@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING, RADIUS } from '../../theme/tokens.js'
 import { OverlayPositionPicker } from './overlay/OverlayPositionPicker.js'
-import { type OverlayPosition } from './overlay/overlay-position.js'
+import { type OverlayPosition } from '../../lib/overlay-position.js'
 
 interface AudioMeterPickerProps {
   readonly position: OverlayPosition

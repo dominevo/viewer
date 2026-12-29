@@ -6,7 +6,7 @@ import { act, cleanup } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { audioOwners } from '../../live/audio-owners.js'
+import { audioOwners } from '../../audio/audio-owners.js'
 import { beginWork, whileWorking } from '../../lib/running-work.js'
 import { mountScreen } from '../../testing/mount.js'
 import { useActivityStore } from '../activity-instance.js'

@@ -13,7 +13,7 @@ import {
   SMALL_CONTROL_SIZE,
   type ToolbarFitInput,
 } from '../timeline-toolbar-fit.js'
-import { drawerWidth } from '../landscape-drawer-geometry.js'
+import { drawerWidth } from '../../../../timeline/landscape-drawer-geometry.js'
 import { GLASS_BAR } from '../../../../theme/tokens.js'
 
 /** The widest real header: everything on, three status badges. */

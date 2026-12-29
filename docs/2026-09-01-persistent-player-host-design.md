@@ -339,7 +339,7 @@ L'host possiede un registro `deviceId → sessione`. Ogni sessione ha:
 
 1. **PiP chiusa dall'utente.** Il segnale esiste già ed è affidabile:
    `PIP_MODE_WATCH_SCRIPT` posta `{type:'pipmode',mode:'inline'}`
-   (`src/live/pip-request.ts`). Una sessione `parked:pip` che riceve `inline` e
+   (`src/lib/pip-request.ts`). Una sessione `parked:pip` che riceve `inline` e
    non ha una rotta attaccata → sfratto immediato.
 2. **Tetto di sessioni.** Vedi sotto.
 3. **Scadenza del `warm`.** Una sessione `parked:warm` oltre N secondi → sfratto.
@@ -379,7 +379,7 @@ registrato). Si sposta nell'host, indicizzato per sessione.
 (la sessione audio è dell'operatore, non del video), il lock di
 `ScreenOrientation`, la playback machine, la cattura clip. Nota: la
 `AVAudioSession` è già configurata a livello di processo
-(`src/live/audio-session.ts`), non per rotta, quindi non cambia.
+(`src/audio/audio-session.ts`), non per rotta, quindi non cambia.
 
 ---
 

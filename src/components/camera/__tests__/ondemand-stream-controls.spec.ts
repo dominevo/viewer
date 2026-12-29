@@ -16,7 +16,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { resolveOnDemandOnFocus } from '../../../live/ondemand-player.js'
+import { resolveOnDemandOnFocus } from '../../../lib/ondemand-player.js'
 
 const read = (rel: string): string => readFileSync(join(process.cwd(), rel), 'utf8')
 const PLAYER = 'src/components/camera/OnDemandPlayer.tsx'

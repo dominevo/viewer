@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NcAlarmModeCoverage, NcAlarmSettings } from '@dominevo/types'
 import type { NcAlarmLive } from '../../../data/nc-alarm.js'
-import { resolveSelectedDevices } from '../device-selection.js'
+import { resolveSelectedDevices } from '../../device-picker/device-selection.js'
 import {
   ALARM_DELAY_MAX,
   alarmDeviceLabel,

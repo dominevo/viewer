@@ -39,15 +39,13 @@ import { useMe, useAdminVerdict } from '../../data/use-me.js'
 import {
   useFetchFreshAlarmConfig,
   useNcAlarmConfig,
-  useNcAlarmSensors,
-  useNcAlarmSwitch,
   useNcSetAlarmConfig,
-  type NcAlarmSwitchNotice,
 } from '../../data/use-nc-alarm.js'
+import { useNcAlarmSensors, useNcAlarmSwitch, type NcAlarmSwitchNotice } from '../../data/use-nc-alarm-sensors.js'
 import { NC_ALARM_FAST_POLL_MS, ncAlarmPollMs } from '../../data/nc-alarm.js'
 import { useHouseholdOpenings } from '../../data/use-alarm-setup.js'
 import { usePickerAreasRead } from '../../data/use-picker-areas.js'
-import type { PickerDevice } from '../../components/notifications/device-picker-model.js'
+import type { PickerDevice } from '../../components/device-picker/device-picker-model.js'
 import {
   alarmSensorRows,
   alarmSensorsHubTooOld,
@@ -55,7 +53,7 @@ import {
   type AlarmSensorsRead,
 } from '../../components/notifications/alarm-sensor-table-model.js'
 import { useDevicesByIds } from '../../data/use-devices-by-ids.js'
-import { deviceListStateOf, resolveSelectedDevices } from '../../components/notifications/device-selection.js'
+import { deviceListStateOf, resolveSelectedDevices } from '../../components/device-picker/device-selection.js'
 import {
   alarmDeviceLabel,
   alarmEditsEmpty,
@@ -78,7 +76,7 @@ import {
   typeDelay,
   type AlarmSettingsEdits,
 } from '../../components/notifications/alarm-settings-model.js'
-import { useNcErrorText } from '../../components/notifications/use-nc-error-text.js'
+import { useNcErrorText } from '../../data/use-nc-error-text.js'
 import { useConfirm } from '../../components/ui/confirm.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'

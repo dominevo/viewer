@@ -99,7 +99,7 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 
 import { useClipStage, type ClipStagePorts } from '../clips/use-clip-stage.js'
 import { clipStartOnFrame } from '../clips/clip-on-frame.js'
-import { noteClipOpenStep } from '../clips/clip-telemetry.js'
+import { noteClipOpenStep } from '../lib/clip-telemetry.js'
 import { clipStageStep } from '../clips/clip-stage.js'
 import { resolvePauseAuthority, shouldEndLiveCapture } from '../clips/clip-transport.js'
 import { adoptClipList } from '../clips/clip-list-identity.js'
@@ -133,6 +133,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import * as FileSystem from 'expo-file-system/legacy'
 import * as Sharing from 'expo-sharing'
+import { usePictureZoomed } from '../live/use-picture-zoomed.js'
 import { useSnapshotCapture } from '../hooks/use-snapshot-capture.js'
 import { useStreamFullscreen } from '../hooks/use-stream-fullscreen.js'
 import { useTheaterOrientation } from '../hooks/use-theater-orientation.js'
@@ -150,7 +151,7 @@ import { entrySeekStep, type EntrySeek } from '../recording/entry-seek.js'
 import { evaluateDivergence } from '../recording/position-divergence.js'
 import { log } from '../lib/logger.js'
 import { noteStepCommand, stepLog, stepTracer, type StepKind } from '../lib/step-trace.js'
-import { createJogSeekScope, jogTargetBy } from '../recording/jog-level.js'
+import { createJogSeekScope, jogTargetBy } from '../lib/jog-level.js'
 import { useJogLevelStore } from '../store/jog-level-store.js'
 import { inPipReturnWindow } from '../live/pip-return-clock.js'
 import { useSystemPip } from '../live/use-system-pip.js'
@@ -184,13 +185,13 @@ import {
   resolveRecordedProfileForReconnect,
   shouldReassertRecordedOnReconnect,
 } from '../live/reassert-recorded-on-reconnect.js'
-import type { PipStartResult } from '../live/pip-request.js'
+import type { PipStartResult } from '../lib/pip-request.js'
 import { captureFileExtension } from '../live/live-capture-protocol.js'
-import { formatSelectionDuration } from '../recording/export-selection.js'
+import { formatSelectionDuration } from '../lib/selection-duration.js'
 import type { LiveCaptureFlow } from '../recording/record-control.js'
 import { useStreamZoom } from '../live/use-stream-zoom.js'
 import { dropLiveOpen, noteLiveOpen } from '../live/live-open-intent.js'
-import { DOUBLE_TAP_MAX_DELAY_MS, DOUBLE_TAP_MAX_DISTANCE } from '../live/zoom-touch-sequence.js'
+import { DOUBLE_TAP_MAX_DELAY_MS, DOUBLE_TAP_MAX_DISTANCE } from '../lib/zoom-touch-sequence.js'
 import { zoomBoxHeight, type ZoomBoxParams } from './camera-detail/zoom-box.js'
 import { useDeviceCapNames } from '../data/use-device-cap-names.js'
 import { useExportSelection } from '../recording/use-export-selection.js'
@@ -198,7 +199,7 @@ import { useIntercom } from '../live/use-intercom.js'
 import { StreamOverlayControls } from '../components/camera/StreamOverlayControls.js'
 import { DriveOverlay } from '../components/camera/navigation/DriveOverlay.js'
 import { PtzOverlay } from '../components/camera/ptz/PtzOverlay.js'
-import { drawerWidth } from '../components/camera/theater/landscape-drawer-geometry.js'
+import { drawerWidth } from '../timeline/landscape-drawer-geometry.js'
 import { OverlayDiscGroup, type OverlayDisc } from '../components/camera/OverlayDiscGroup.js'
 import {
   resolveLivePaused,
@@ -228,8 +229,8 @@ import {
 import type { ZoneShape } from '../components/camera/theater/zone-filter.js'
 import { computeWideDetailSizes } from './camera-detail/wide-detail-sizes.js'
 import { BelowStreamArea } from './camera-detail/BelowStreamArea.js'
-import { resolveReelInstant } from '../live/ondemand-player.js'
-import { carriedAtParam, viewedInstant } from '../recording/viewed-instant.js'
+import { resolveReelInstant } from '../lib/ondemand-player.js'
+import { carriedAtParam, viewedInstant } from '../lib/viewed-instant.js'
 import { focusOnDemandCamera, openOnDemandPlayer } from '../store/ondemand-player-store.js'
 import { WorkspaceStage } from './camera-detail/WorkspaceStage.js'
 import { gateLiveHighlight, WALL_DEFAULT_QUALITY, type WorkspaceWallPrimary } from './camera-detail/workspace-wall-options.js'
@@ -290,21 +291,21 @@ import {
   sideTimelineWidth,
   timelineShown,
   type TimelineDock,
-} from '../components/camera/theater/timeline-dock.js'
+} from '../timeline/timeline-dock.js'
 import { timelineDockDisc } from '../components/camera/stream-control-items.js'
 import { CameraStatusDot } from '../components/camera/CameraStatusDot.js'
 import { useRunOnKeyChange } from '../hooks/use-run-on-key-change.js'
 import { useDetections } from '../data/use-detections.js'
 import { useAudioActive } from '../data/use-audio.js'
-import { AUDIO_HIGHLIGHT_HOLD_SEC } from '../components/camera/audio-level.js'
+import { AUDIO_HIGHLIGHT_HOLD_SEC } from '../lib/audio-level.js'
 import { useHeld } from '../data/use-held.js'
 import { useCameraLocalStore } from '../store/camera-local-store.js'
 import { useDeviceSettingsStore } from '../store/device-settings-store.js'
-import { opensMuted } from '../live/audio-on-open.js'
+import { opensMuted } from '../lib/audio-on-open.js'
 import { buildTileLabels } from '../grid-embed/tile-labels.js'
-import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
+import type { OverlayPosition } from '../lib/overlay-position.js'
 import { AudioMeterPicker } from '../components/camera/AudioMeterPicker.js'
-import { placeOverlay } from '../components/camera/overlay/overlay-config.js'
+import { placeOverlay } from '../lib/overlay-config.js'
 import { useCameraViewOptions } from '../hooks/use-camera-view-options.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
 import { buildHighlightEmbedConfig, type GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
@@ -520,12 +521,16 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   // without a second path. An explicit High / Mid / Low is never clamped. The
   // chip keeps the PREFERENCE and says "(remote)" while the clamp applies.
   const routeChannel = useRouteChannel()
+  // How often the person chose: the same quality again asks for it again.
+  const [choices, setChoices] = useState(0)
+  const targetChoice = `${quality}:${choices}`
   const liveTarget = useMemo(
     () => qualityToTargetForRoute(quality, routeChannel),
-    [quality, routeChannel],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new choice is a new object, which tells the player
+    [quality, routeChannel, choices],
   )
   const onQualityChange = useCallback(
-    (q: StreamQuality) => { setQuality(q); setCameraQuality(deviceId, q) },
+    (q: StreamQuality) => { setQuality(q); setChoices((n) => n + 1); setCameraQuality(deviceId, q) },
     [deviceId, setCameraQuality],
   )
 
@@ -1596,7 +1601,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
    * deve rimanere allo stesso istante sulla nuova camera». So the gesture means
    * "camera B at the moment I am looking at" — exactly the verb the reel's
    * on-demand entry point carries, and both read the same computation
-   * (`recording/viewed-instant.ts`).
+   * (`lib/viewed-instant.ts`).
    *
    * Live carries NOTHING, which is the half that would break silently: an
    * `?at=<now>` would open camera B in RECORDED playback a fraction of a second
@@ -1875,7 +1880,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
    * The overlay survives navigation on purpose, so opening camera X full-screen
    * while the overlay shows X left two pictures of one camera on one screen,
    * each paying for its own media session. The decision is
-   * `resolveOnDemandOnFocus` and it lives in `live/ondemand-player.ts`; this is
+   * `resolveOnDemandOnFocus` and it lives in `lib/ondemand-player.ts`; this is
    * only the arrival that feeds it.
    *
    * Keyed on the camera and NOT on every render, which is the half that matters:
@@ -2853,6 +2858,11 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   const hostLocale = useDateLocale()
   const tileLabels = useMemo(() => buildTileLabels(t), [t])
   const kindLabels = useEventKindLabels()
+  // Zoomed in, the person looks at a detail: nothing is drawn over the picture
+  // (planning#1734). `controlsVisible` itself is untouched, so at 1x the page
+  // is as it was before the pinch.
+  const pictureZoomed = usePictureZoomed(zoom.scale)
+  const chromeVisible = controlsVisible && !pictureZoomed
   const overlayBridge = useMemo<OverlayBridge>(
     () => ({
       overlay: singleViewOverlayFor(overlay, deviceId, overlaySize, deviceInfoPosition, {
@@ -2862,6 +2872,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
       }),
       reservedSlots,
       controlsVisible,
+      pictureOnly: pictureZoomed,
       // The safe area the app's own chrome keeps clear: what the stack's
       // `edgePad` was, handed to the page that now draws the stack.
       insets: fill
@@ -2871,7 +2882,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
       livePaused: status.isLive && paused,
       deviceInfo: deviceInfoPosition === 'off' ? null : deviceInfoEmbedFor(hostLocale, hostBattery, hostNetwork),
     }),
-    [overlay, deviceId, name, tileLabels, kindLabels, overlaySize, deviceInfoPosition, reservedSlots, controlsVisible, fill, insets.left, insets.right, insets.bottom, timelineBeside, status.isLive, paused, hostLocale, hostBattery, hostNetwork],
+    [overlay, deviceId, name, tileLabels, kindLabels, overlaySize, deviceInfoPosition, reservedSlots, controlsVisible, pictureZoomed, fill, insets.left, insets.right, insets.bottom, timelineBeside, status.isLive, paused, hostLocale, hostBattery, hostNetwork],
   )
   const activeEmbedHighlight = useMemo<GridHighlightEmbedConfig>(
     () => gateLiveHighlight(embedHighlight, liveOverlaysVisible),
@@ -2958,6 +2969,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   const streamFailed = playerStatus.state === 'error' || playback.state.mode === 'error'
   const playerReason = playerStatus.reason
   const playerState = playerStatus.state
+  const offersProtocol = playerState === 'error' && playerStatus.offersProtocol === true
   const streamFaultBinding: TimelineStreamFaultBinding = useMemo(
     () => (wallShowing ? NO_PICTURE_FAULT : {
       failed: streamFailed,
@@ -2966,9 +2978,10 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
       // to its generic string — an error with no text reads as a UI glitch
       // rather than as a stream that is down, so SOMETHING is always said.
       reason: playerState === 'error' ? (playerReason ?? null) : null,
+      offersProtocol,
       onRetry: onRetryStream,
     }),
-    [wallShowing, streamFailed, playerState, playerReason, onRetryStream],
+    [wallShowing, streamFailed, playerState, playerReason, offersProtocol, onRetryStream],
   )
   // The jog (the device's chosen level, 10 s by default) routes THROUGH the machine (re-arms the seek anchor so the reconcile
   // holds the new position) rather than a raw imperative seek. The jog BASE is
@@ -3110,6 +3123,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
                 power={cameraPower}
                 muted={muted}
                 target={liveTarget}
+                targetChoice={targetChoice}
                 highlight={activeEmbedHighlight}
                 overlayBridge={overlayBridge}
                 onOverlayPress={onOverlayPress}
@@ -3163,11 +3177,11 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
               (live AND playback) while the filter applies. Non-interactive;
               same un-transformed box coordinates as the drawing overlay.
               Hidden while drawing mode shows its own (editable) rect. */}
-          {timelineZone !== null && !zoneDrawing ? (
+          {timelineZone !== null && !zoneDrawing && !pictureZoomed ? (
             <ZoneActiveOverlay zone={timelineZone} />
           ) : null}
           {/* The camera's CONFIGURED zones (outline + name), off by default. */}
-          {overlay.zones ? <ConfiguredZonesOverlay deviceId={deviceId} transform={zoom.renderTransform} /> : null}
+          {overlay.zones && !pictureZoomed ? <ConfiguredZonesOverlay deviceId={deviceId} transform={zoom.renderTransform} /> : null}
 
           {/* No-recording placeholder — shown when the navigated time has no
               footage (the server feeder reports a gap). Non-interactive so the
@@ -3185,7 +3199,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
               embed (iOS) draws its OWN on the live edge, so there this one draws
               only over RECORDED playback, where the embed's highlight is gated
               off. Color/thickness from the global highlight appearance settings. */}
-          {highlightType && playbackOverlaysVisible && gates.border && highlightBorderEnabled(cameraHighlight) && triggerDrawsBorder(cameraHighlight, highlightType) ? (
+          {highlightType && !pictureZoomed && playbackOverlaysVisible && gates.border && highlightBorderEnabled(cameraHighlight) && triggerDrawsBorder(cameraHighlight, highlightType) ? (
             <View
               pointerEvents="none"
               style={[
@@ -3218,7 +3232,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
               (operator call, 2026-08-15). `batteryHold` still gates the stream
               mount itself; only the extra overlay is gone. */}
 
-          {audioPickerOpen ? (
+          {audioPickerOpen && !pictureZoomed ? (
             <AudioMeterPicker position={overlay.audioMeter} onPick={onSetAudioPosition} onClose={onCloseAudioPicker} />
           ) : null}
 
@@ -3232,7 +3246,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
           <StreamOverlayControls
             frame={{ fit: fill || isWideDetail ? 'contain' : 'cover', aspect: streamAspect }}
             layer={{ config: overlay, onReserve: setReservedSlots }}
-            visible={controlsVisible}
+            visible={chromeVisible}
             onRequestHide={onHideControls}
             paused={effectivePaused}
             onTogglePause={onToggleEffectivePause}
@@ -3263,7 +3277,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
           {fullscreenPtz && ptzOverlayOpen ? (
             <PtzOverlay
               deviceId={deviceId}
-              visible={controlsVisible}
+              visible={chromeVisible}
               edgePad={{ left: insets.left, right: timelineBeside ? 0 : insets.right, bottom: insets.bottom }}
               onInteract={onChromeActivity}
             />
@@ -3277,7 +3291,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
           {fill && hasNavigation && drivePlaying ? (
             <DriveOverlay
               deviceId={deviceId}
-              visible={controlsVisible}
+              visible={chromeVisible}
               edgePad={{ left: insets.left, right: insets.right, bottom: insets.bottom }}
               onOpenControls={onOpenDriveControls}
               drawer={{ open: timelineDock === 'overlay', width: drawerWidth(winWidth) }}

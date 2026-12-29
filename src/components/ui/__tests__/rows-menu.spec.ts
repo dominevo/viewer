@@ -322,7 +322,7 @@ describe('who opens it, and who draws its pieces without it', () => {
   })
 
   it('the event menu that stays a card is the one over the timeline', () => {
-    expect(drawing('EventActionMenu')).toEqual(['src/components/camera/theater/ClusterPill.tsx'])
+    expect(drawing('EventActionMenu')).toEqual(['src/components/camera/theater/camera-card-parts.tsx'])
   })
 
   it('a menu row is drawn directly only by the menu, by the two sheets of mixed content and by the gallery', () => {

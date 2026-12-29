@@ -5,7 +5,7 @@
 // over whichever app is active — a framed app such as Notifications included — and
 // sharing the one connection of the (app) layout.
 import { Stack, useLocalSearchParams } from "expo-router";
-import { CallScreen } from "../../../src/screens/CallScreen";
+import { CallPlace } from "../../../src/call/CallPlace";
 
 export default function CallRoute() {
   const { id, callId } = useLocalSearchParams<{ id: string; callId?: string }>();
@@ -14,7 +14,7 @@ export default function CallRoute() {
   return (
     <>
       <Stack.Screen options={{ headerShown: false, gestureEnabled: false, animation: "fade" }} />
-      <CallScreen deviceId={deviceId} callId={typeof callId === "string" && callId !== "" ? callId : undefined} />
+      <CallPlace deviceId={deviceId} callId={typeof callId === "string" && callId !== "" ? callId : undefined} />
     </>
   );
 }

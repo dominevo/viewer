@@ -12,13 +12,13 @@ import { Pressable, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { AlarmArmMode, NcAlarmModeCoverage } from '@dominevo/types'
 import { Section } from '../../components/ui/Section.js'
-import { AlarmControl } from '../../components/camera/accessory-controls/controls-alarm.js'
+import { AlarmControl } from '../../components/accessory-controls/controls-alarm.js'
 import {
   alarmSensorTableState,
   type AlarmSensorRow,
   type AlarmSwitchWrite,
 } from '../../components/notifications/alarm-sensor-table-model.js'
-import type { PickerAreasRead } from '../../components/notifications/device-picker-model.js'
+import type { PickerAreasRead } from '../../components/device-picker/device-picker-model.js'
 import type { NcAlarmLive } from '../../data/nc-alarm.js'
 import {
   ALARM_DELAY_MAX,

@@ -26,7 +26,7 @@ import {
   LIVE_INDICATOR_POSITION_PCT,
   PLAYBACK_INDICATOR_POSITION_PCT,
 } from '../timeline-indicator.js'
-import { timelineContentHeightPx } from '../timeline-content-height.js'
+import { timelineContentHeightPx } from '../../../../timeline/timeline-content-height.js'
 
 const VIEWPORT = 700
 const LIVE_PX = indicatorOffsetPx(VIEWPORT, LIVE_INDICATOR_POSITION_PCT)
@@ -264,7 +264,7 @@ describe('the transition fires ONCE per crossing, finger down or not', () => {
 
 describe('the move is a TRANSFORM, and the geometry holds throughout it', () => {
   const theaterDir = join(process.cwd(), 'src', 'components', 'camera', 'theater')
-  const scroller = readFileSync(join(theaterDir, 'TimelineScroller.tsx'), 'utf8')
+  const scroller = readFileSync(join(process.cwd(), 'src/timeline/TimelineScroller.tsx'), 'utf8')
   const view = readFileSync(join(theaterDir, 'TimelineView.tsx'), 'utf8')
 
   it('the scroller carries cursor + zoom shifts on ONE wrapper, as transforms', () => {

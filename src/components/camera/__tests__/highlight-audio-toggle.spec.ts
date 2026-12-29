@@ -27,7 +27,7 @@ import React from 'react'
 import '../../../app/i18n.js'
 import { mountScreen } from '../../../testing/mount.js'
 import { HighlightTriggerRows } from '../HighlightTriggerRows.js'
-import { dbfsForAudioUi } from '../audio-level.js'
+import { dbfsForAudioUi } from '../../../lib/audio-level.js'
 import { GRID_HIGHLIGHT_DEFAULTS, type GridHighlightSettings } from '../../../store/grid-store.js'
 
 afterEach(cleanup)

@@ -10,7 +10,7 @@ describe('remoteRoute', () => {
   })
 
   it('the remote sheet has no full-screen button (planning#1130); the hero row still opens the route', () => {
-    const sheet = readFileSync(new URL('../../components/camera/remote/RemoteSheet.tsx', import.meta.url), 'utf8')
+    const sheet = readFileSync(new URL('../../components/remote/RemoteSheet.tsx', import.meta.url), 'utf8')
     expect(sheet).not.toContain('remoteRoute(')
     expect(sheet).not.toContain('remote-open-full')
     expect(sheet).toContain('RemoteKeyPad')
