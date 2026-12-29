@@ -68,6 +68,7 @@ import { parsePlayerPageConfig } from '../embed/player-config'
 import type { PlayerAttachment } from '../embed/player-attachment'
 import { PAGE_CAPABILITIES, usePageCamera } from '../embed/use-page-camera'
 import { useExclusiveIntercom } from '../embed/use-exclusive-intercom'
+import { readSound, SOUND_REPORT_DELAY_MS } from '../embed/sound-report'
 import { RecordedTrackSession } from '../playback/recorded-track-session'
 import { createRecordedCommandRouter } from '../playback/recorded-command-router'
 import { fireInitialSeek } from '../playback/initial-seek'
@@ -746,7 +747,16 @@ function EmbedPlayer({
           data: { restored },
         })
       }
-      return
+      const report = setTimeout(() => {
+        const { verdict, elements } = readSound(document)
+        emitHost({
+          type: 'log',
+          scope: 'live-audio',
+          msg: 'sound after unmute',
+          data: { verdict, elements },
+        })
+      }, SOUND_REPORT_DELAY_MS)
+      return () => clearTimeout(report)
     }
     const id = setInterval(() => {
       let corrected = 0
