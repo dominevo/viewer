@@ -577,7 +577,7 @@ private struct ContainerDetailPage: View {
     }
     .detailPage(detail)
     // The home's read (the refresh button, the wrist raised) covers the whole page: the detail is read with it.
-    .onChange(of: model.thumbnailEpoch) { detail.load() }
+    .onChange(of: model.thumbnailEpoch) { detail.followHome() }
   }
 }
 

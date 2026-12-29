@@ -28,7 +28,7 @@ final class WatchDetailModel: ObservableObject {
   /// The continuous control a swipe button asked for, until the page went to it: asked before the first answer, it waits.
   @Published var focus: WatchSecondaryKind?
   private var loadTask: Task<Void, Never>?
-  private var generation = 0
+  private var reads = WatchDetailReads()
   private var runTasks: [String: Task<Void, Never>] = [:]
 
   init(deviceId: Int, poolTile: WatchTile?, choiceFrom: Int? = nil, focus: WatchSecondaryKind? = nil, hub: WatchHubTarget = .active) {
@@ -64,10 +64,16 @@ final class WatchDetailModel: ObservableObject {
   func load() {
     loadTask?.cancel()
     heroController.clearAwaiting()
-    generation += 1
-    let mine = generation
+    let mine = reads.begin()
     refreshing = true
     loadTask = Task { [weak self] in await self?.fetch(mine) }
+  }
+
+  /// The home was refreshed around this page. A command still awaited keeps its own re-read: replacing it would clear
+  /// the spinner over a state that may be the old one (planning#1735).
+  func followHome() {
+    guard reads.followsHome else { return }
+    load()
   }
 
   /// A run the hub answered "still moving" (planning#1382): read the detail again after 2, 4 and 8 s until the hero's
@@ -75,21 +81,26 @@ final class WatchDetailModel: ObservableObject {
   private func rereadUntilChanged() {
     let baseline = heroTile
     loadTask?.cancel()
-    generation += 1
-    let mine = generation
+    let mine = reads.beginAwaited()
     refreshing = true
     loadTask = Task { [weak self] in
-      defer { if let baseline { self?.heroController.endAwaiting(baseline.id) } }
+      defer { self?.endAwaited(mine, baseline) }
       var attempt = 0
       while let delay = WatchPendingReread.delay(afterAttempts: attempt) {
         try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-        guard let self, !Task.isCancelled, mine == self.generation else { return }
+        guard let self, !Task.isCancelled, self.reads.isCurrent(mine) else { return }
         await self.fetch(mine)
-        guard !Task.isCancelled, mine == self.generation else { return }
+        guard !Task.isCancelled, self.reads.isCurrent(mine) else { return }
         if WatchPendingReread.settled(baseline: baseline, current: self.heroTile) { return }
         attempt += 1
       }
     }
+  }
+
+  /// Every end of the awaited read ends the hero's spinner, unless a newer read took over.
+  private func endAwaited(_ mine: Int, _ baseline: WatchTile?) {
+    guard reads.end(mine), let baseline else { return }
+    heroController.endAwaiting(baseline.id)
   }
 
   func manualRefresh() {
@@ -98,7 +109,7 @@ final class WatchDetailModel: ObservableObject {
   }
 
   private func fetch(_ mine: Int) async {
-    guard !Task.isCancelled, mine == generation else { return }
+    guard !Task.isCancelled, reads.isCurrent(mine) else { return }
     let id = deviceId
     let locale = WatchTilesWire.locale()
     let since = state.ifChangedSince
@@ -107,7 +118,7 @@ final class WatchDetailModel: ObservableObject {
       WatchTilesWire.detailRequest(hub: base, token: token, deviceId: id, locale: locale, ifChangedSince: since, choiceFrom: from)
     }
     // An older read that lands after a newer one began must not overwrite it.
-    guard !Task.isCancelled, mine == generation else { return }
+    guard !Task.isCancelled, reads.isCurrent(mine) else { return }
     let answer: WatchDetailAnswer
     switch result {
     case .unpaired, .unreachable, .oversize: answer = .unavailable
@@ -200,6 +211,7 @@ final class WatchDetailModel: ObservableObject {
   func sceneEnded() {
     loadTask?.cancel()
     loadTask = nil
+    reads.stop()
     refreshing = false
     runTasks.values.forEach { $0.cancel() }
     runTasks = [:]
