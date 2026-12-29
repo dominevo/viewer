@@ -14,7 +14,7 @@ Pod::Spec.new do |s|
   s.swift_version  = '5.4'
   s.source         = { :git => 'https://github.com/example/dominevo-device-key.git', :tag => "#{s.version}" }
   s.static_framework = true
-  s.source_files   = 'ios/**/*.{h,m,mm,swift}'
+  s.source_files   = 'ios/Core/*.swift', 'ios/Module/*.swift'
   s.requires_arc   = true
 
   s.dependency "ExpoModulesCore"

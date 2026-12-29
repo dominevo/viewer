@@ -56,6 +56,11 @@ public final class DominevoDeviceKeyModule: Module {
     AsyncFunction("deleteKey") { (alias: String) throws -> Bool in
       return try Self.deleteIfPresent(alias)
     }
+
+    // Not about the device key: the signature of someone else, under the public key the caller gives.
+    AsyncFunction("verify") { (publicKeySpki: Data, signature: Data, message: Data) -> String in
+      Es256.verify(publicKeySpki: publicKeySpki, signature: signature, message: message).rawValue
+    }
   }
 
   // MARK: - Keychain
