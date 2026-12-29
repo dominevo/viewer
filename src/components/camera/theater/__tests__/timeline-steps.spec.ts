@@ -1,29 +1,47 @@
 import { describe, expect, it } from 'vitest'
 
-import { keyStepMs, readWheelNotch, timelineStepTarget, wheelStepMs } from '../timeline-steps.js'
+import { keyStepMs, readWheelNotch, timelineStepTarget, wheelStepMs, type WheelReading } from '../timeline-steps.js'
 
 const key = (name: string, shiftKey = false, ctrlKey = false) => ({ key: name, shiftKey, ctrlKey, altKey: false, metaKey: false })
 
+const reading = (deltaY: number, wheelDeltaY: number | null, more: Partial<WheelReading> = {}): WheelReading => ({
+  deltaMode: 0, deltaY, wheelDeltaY, pageZoom: 1, pixelRatio: 1, ...more,
+})
+const MAC_TICK_PX = 4.000244140625
+
 describe('a mouse wheel is told from a trackpad', () => {
   it.each([
-    ['Chrome on Windows', { deltaMode: 0, deltaY: 100, wheelDeltaY: -120 }, { notches: 1, px: 100 }],
-    ['Chrome on Linux', { deltaMode: 0, deltaY: -120, wheelDeltaY: 120 }, { notches: -1, px: -120 }],
-    ['two notches in one event', { deltaMode: 0, deltaY: 200, wheelDeltaY: -240 }, { notches: 2, px: 200 }],
-    ['Firefox', { deltaMode: 1, deltaY: 3, wheelDeltaY: null }, { notches: 1, px: 100 }],
-    ['Firefox, one line', { deltaMode: 1, deltaY: -1, wheelDeltaY: null }, { notches: -1, px: -100 }],
-    ['Chrome on macOS', { deltaMode: 0, deltaY: 4.000244140625, wheelDeltaY: -12 }, { notches: 1, px: 4.000244140625 }],
-  ])('%s', (_name, reading, notch) => {
-    expect(readWheelNotch(reading)).toEqual(notch)
+    ['Chrome on Windows', reading(100, -120), { notches: 1, px: 100 }],
+    ['Chrome on Linux', reading(-120, 120), { notches: -1, px: -120 }],
+    ['two notches in one event', reading(200, -240), { notches: 2, px: 200 }],
+    ['Firefox', reading(3, -120, { deltaMode: 1 }), { notches: 1, px: 100 }],
+    ['Firefox, one line', reading(-1, null, { deltaMode: 1 }), { notches: -1, px: -100 }],
+    ['macOS', reading(MAC_TICK_PX, -12), { notches: 1, px: MAC_TICK_PX }],
+    ['macOS, page at 110% on a double screen', reading((MAC_TICK_PX * 6) / 1.1, -65, { pageZoom: 1.1, pixelRatio: 2.2 }), { notches: 1, px: (MAC_TICK_PX * 6) / 1.1 }],
+  ])('%s', (_name, event, notch) => {
+    expect(readWheelNotch(event)).toEqual(notch)
+  })
+
+  // Read in Chrome: the page's zoom divides the units and cuts the fraction off.
+  it.each([
+    [596 / 542, -109],
+    [500 / 200, -48],
+    [500 / 555, -133],
+    [756 / 1128, -179],
+  ])('with the page at %f', (pageZoom, units) => {
+    expect(readWheelNotch(reading(100, units, { pageZoom, pixelRatio: pageZoom }))).toEqual({ notches: 1, px: 100 })
   })
 
   it.each([
-    ['a small move', { deltaMode: 0, deltaY: 3, wheelDeltaY: -9 }],
-    ['forty pixels on macOS, which make 120 units', { deltaMode: 0, deltaY: 40, wheelDeltaY: -120 }],
-    ['a sideways move', { deltaMode: 0, deltaY: 0, wheelDeltaY: 0 }],
-    ['a Firefox trackpad', { deltaMode: 0, deltaY: 12, wheelDeltaY: null }],
-    ['a wheel without notches', { deltaMode: 0, deltaY: 12.5, wheelDeltaY: -15 }],
-  ])('leaves %s to the browser', (_name, reading) => {
-    expect(readWheelNotch(reading)).toBeNull()
+    ['a small move', reading(3, -9)],
+    ['forty pixels on macOS, which make 120 units', reading(40, -120)],
+    ['the same on a zoomed page', reading(40 / 1.1, -109, { pageZoom: 1.1, pixelRatio: 2.2 })],
+    ['four whole pixels, next to a tick', reading(4, -12, { pixelRatio: 2 })],
+    ['a sideways move', reading(0, 0)],
+    ['pixels without units', reading(12, null)],
+    ['a wheel without notches', reading(12.5, -15)],
+  ])('leaves %s to the browser', (_name, event) => {
+    expect(readWheelNotch(event)).toBeNull()
   })
 })
 

@@ -4,7 +4,7 @@
  * scrub hook on react-native-web's own ScrollView. jsdom lays nothing out, so the box's height is given and a written
  * `scrollTop` fires the `scroll` event a browser would.
  */
-import { createElement, type FunctionComponent } from 'react'
+import { createElement, type FunctionComponent, useRef } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -15,8 +15,8 @@ import { glideStep, releaseSpeed } from '../../../../lib/mouse-drag-scroll.js'
 import { TimelineKeyControl, TIMELINE_KEY_CONTROL_TEST_ID } from '../TimelineKeyControl.js'
 import { TimelineScroller } from '../TimelineScroller.js'
 import { msPerPixel } from '../timeline-geometry.js'
-import { wheelEventStepMs } from '../timeline-steps.js'
 import { useTimelineScrub } from '../use-timeline-scrub.js'
+import { STILL_WHEEL, turnWheelEvent, type WheelRoll } from '../wheel-roll.js'
 
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 
@@ -61,6 +61,7 @@ function mount(positionMs: number | null, options: { readonly steps?: boolean; r
       onScrollOffset: () => undefined,
       onExtendLookback: () => undefined,
     })
+    const rollRef = useRef<WheelRoll>(STILL_WHEEL)
     return createElement('div', null,
       createElement(TimelineScroller, {
         ref: scrub.scrollerRef,
@@ -81,7 +82,8 @@ function mount(positionMs: number | null, options: { readonly steps?: boolean; r
         onMomentumScrollBegin: scrub.onMomentumScrollBegin,
         onMomentumScrollEnd: scrub.onMomentumScrollEnd,
         onWheel: options.steps === false ? undefined : (event: WheelEvent) => {
-          const deltaMs = wheelEventStepMs(event, zoomIndex)
+          const { roll, deltaMs } = turnWheelEvent(rollRef.current, event, zoomIndex)
+          rollRef.current = roll
           if (deltaMs === null) return
           event.preventDefault()
           scrub.stepBy(deltaMs, false)
@@ -139,7 +141,7 @@ const drag = (from: number, to: number, pxPerStep: number): void => {
 }
 const wheel = (box: Element, deltaY: number, wheelDeltaY: number, init: WheelEventInit = {}): WheelEvent => {
   const event = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true, ...init })
-  Object.defineProperty(event, 'wheelDeltaY', { value: wheelDeltaY })
+  Object.defineProperties(event, { wheelDeltaY: { value: wheelDeltaY }, timeStamp: { value: Date.now() } })
   act(() => { box.dispatchEvent(event) })
   return event
 }
@@ -293,15 +295,27 @@ describe('dragging with the mouse', () => {
 })
 
 describe('the wheel', () => {
-  it('moves one second a notch at the closest zoom, and a turn is one seek', () => {
+  it('turned slowly moves one second a notch at the closest zoom, and a turn is one seek', () => {
     const { box, calls } = mount(HOUR_AGO)
     for (let i = 0; i < 7; i++) {
       expect(wheel(box, 100, -120).defaultPrevented).toBe(true)
-      wait(50)
+      wait(200)
     }
     expect(calls.commits).toEqual([])
     wait(2_000)
     expect(calls.commits).toEqual([HOUR_AGO - 7_000])
+  })
+
+  it('rolled quickly crosses an hour at the closest zoom in one seek', () => {
+    const { box, calls } = mount(HOUR_AGO)
+    for (let i = 0; i < 25; i++) {
+      wheel(box, 100, -120)
+      wait(40)
+    }
+    expect(calls.commits).toEqual([])
+    wait(2_000)
+    expect(calls.commits).toHaveLength(1)
+    expect(HOUR_AGO - (calls.commits[0] ?? HOUR_AGO)).toBeGreaterThan(3_600_000)
   })
 
   it('leaves a trackpad, the browser zoom and a list without a position to the browser', () => {

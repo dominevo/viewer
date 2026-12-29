@@ -34,7 +34,7 @@ import { SPACING } from '../../../theme/tokens.js'
 import { HeatmapBar, type HeatmapBarProps } from './HeatmapBar.js'
 import { TimelineKeyControl, type TimelineKeyControlHandle, type TimelineStepsBinding } from './TimelineKeyControl.js'
 import { TimelineScroller, type TimelineScrollerProps, type TimelineScrollHandle } from './TimelineScroller.js'
-import { wheelEventStepMs } from './timeline-steps.js'
+import { STILL_WHEEL, turnWheelEvent, type WheelRoll } from './wheel-roll.js'
 import { TimelinePlaybackBar, type TimelinePlaybackBarProps } from './TimelinePlaybackBar.js'
 import { TimelineCompactBar, type TimelineCompactBarProps } from './TimelineCompactBar.js'
 import { timelineChromeFor } from './compact-timeline.js'
@@ -249,10 +249,12 @@ export function TimelineView({
   const keySteps = Platform.OS === 'web' ? steps : undefined
   const stepBy = keySteps?.stepBy
   const { zoomIndex } = scroller
+  const rollRef = useRef<WheelRoll>(STILL_WHEEL)
   const onWheel = useMemo(() => {
     if (stepBy === undefined) return undefined
     return (event: WheelEvent): void => {
-      const deltaMs = wheelEventStepMs(event, zoomIndex)
+      const { roll, deltaMs } = turnWheelEvent(rollRef.current, event, zoomIndex)
+      rollRef.current = roll
       if (deltaMs === null) return
       event.preventDefault()
       stepBy(deltaMs, false)
