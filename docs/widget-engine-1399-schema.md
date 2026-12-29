@@ -190,6 +190,12 @@ through the same cache (the calendars picked in its settings, the forecast of th
 the days without a read. Today leaves out the appointments that have ended. An event that began on another day has no hour
 to write and is drawn like an all-day one. What does not fit is counted.
 
+The weather widget (WidgetKit kind `DominevoWeather`, planning#1733) has a layout of its own too: `WeatherWidgetView` paints a
+`WeatherFace`. Its one setting is the place, from `weatherForecast.listPlaces`, the home until another is picked; it never
+asks where the phone is. The background is the sky at the place now: clear, clouds, or night. One read draws the next hours
+too. Without a forecast it says why (no access, no position for the home, a removed place, no answer); a forecast of six
+hours or more says its age beside the name. A tap opens the Calendar app with the target `weather:<place id>`.
+
 The designer of the app writes v2 (sources plus the preset trees of its templates: device state, value, gauge,
 several values, camera), never a template word.
 

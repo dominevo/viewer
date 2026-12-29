@@ -165,6 +165,12 @@ struct WeatherReadTests {
     let hub = WeatherHub([body(list), nil])
     #expect(await reader(hub).places(now: start)?.map(\.id) == ["home", "lake"])
     #expect(await reader(hub).places(now: start)?.last?.name == "Lake")
+    // The list that was kept answers for the places it names, and only an id it does not hold asks the hub.
+    let asked = hub.requests.count
+    #expect(await reader(hub).places(naming: ["lake"], now: start)?.map(\.id) == ["home", "lake"])
+    #expect(hub.requests.count == asked)
+    _ = await reader(hub).places(naming: ["lake", "attic"], now: start)
+    #expect(hub.requests.count == asked + 1)
   }
 }
 

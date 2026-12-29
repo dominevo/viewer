@@ -15,6 +15,12 @@ enum DesignWeather {
   /// The places the person may pick; nil when the hub never gave a list.
   static func places() async -> [WeatherPlaceInfo]? { await reader().places() }
 
+  /// The places a widget's settings name; the home needs no list.
+  static func places(naming ids: [String]) async -> [WeatherPlaceInfo]? {
+    let others = ids.filter { $0 != WeatherPlaceInfo.homeId }
+    return others.isEmpty ? nil : await reader().places(naming: others)
+  }
+
   private static func reader() -> WeatherReader {
     let slot = CalendarStore.appGroup()?.load().slot
     let access = DesignHub.access(preferredSlot: slot)

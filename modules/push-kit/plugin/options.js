@@ -587,8 +587,8 @@ function devicesWidgetLocalizedStrings(catalogs) {
   return out;
 }
 
-/** The literals of "Today and tomorrow" (`Widgets/DominevoTwoDaysWidget.swift`), by their `native.widget.intent.*` key. */
-const WEATHER_WIDGET_KEYS = ["twoDaysName", "twoDaysDescription"];
+/** The literals of "Today and tomorrow" and of the weather widget (`Widgets/DominevoTwoDaysWidget.swift`, `DominevoWeatherWidget.swift`), by their `native.widget.intent.*` key. */
+const WEATHER_WIDGET_KEYS = ["twoDaysName", "twoDaysDescription", "weatherName", "weatherDescription", "weatherParamPlace"];
 
 /** Their rows of the iOS widget extension's `Localizable.strings`, keyed by the English text of each literal. */
 function weatherWidgetLocalizedStrings(catalogs) {

@@ -84,6 +84,9 @@ public enum WidgetDeepLink {
     return String(format: "day:%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
   }
 
+  /// `weather:<place id>`: the Calendar app's weather page, at a place.
+  public static func weatherTarget(placeId: String) -> String { "weather:\(placeId)" }
+
   /// `event:<id>` of a HUB event: a phone event's id means nothing to the hub's calendar, so it has no target.
   public static func eventTarget(_ event: CalendarEventItem) -> String? {
     event.source == .hub && !event.id.isEmpty ? "event:\(event.id)" : nil

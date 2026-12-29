@@ -250,6 +250,12 @@ public struct WeatherReader {
     return places
   }
 
+  /// The places a widget's settings already name: the kept list when it holds them all, so drawing a widget asks nothing more.
+  public func places(naming ids: [String], now: Date = Date()) async -> [WeatherPlaceInfo]? {
+    if let slot, let kept = cache?.places(slot: slot), Set(ids).isSubset(of: kept.map(\.id)) { return kept }
+    return await places(now: now)
+  }
+
   private func ask(_ request: URLRequest?, credentials: ApiCredentials) async -> WeatherReply {
     guard let request else { return .failed("request") }
     guard let response = try? await http.exchange(request) else {

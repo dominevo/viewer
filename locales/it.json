@@ -7480,7 +7480,10 @@
         "systemPage": "Pagina successiva",
         "systemPageKey": "Widget",
         "twoDaysName": "Oggi e domani",
-        "twoDaysDescription": "I tuoi eventi e il meteo, oggi e domani."
+        "twoDaysDescription": "I tuoi eventi e il meteo, oggi e domani.",
+        "weatherName": "Meteo",
+        "weatherDescription": "Il cielo adesso, le prossime ore e cinque giorni, in uno dei tuoi luoghi.",
+        "weatherParamPlace": "Luogo"
       },
       "devices": {
         "pick": "Scegli i dispositivi nelle impostazioni del widget",

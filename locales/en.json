@@ -7480,7 +7480,10 @@
         "systemPage": "Next page",
         "systemPageKey": "Widget",
         "twoDaysName": "Today and tomorrow",
-        "twoDaysDescription": "Your events and the weather, today and tomorrow."
+        "twoDaysDescription": "Your events and the weather, today and tomorrow.",
+        "weatherName": "Weather",
+        "weatherDescription": "The sky now, the next hours and five days, at one of your places.",
+        "weatherParamPlace": "Place"
       },
       "devices": {
         "pick": "Choose devices in the widget settings",
