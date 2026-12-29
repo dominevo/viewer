@@ -31,6 +31,28 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.256',
+    date: '2026-12-29',
+    notes: {
+      en: [
+        'New iPhone widgets: Weather, and Today and tomorrow with events and forecast.',
+        'The month widget draws events as bars, with the forecast in each day.',
+        'The lock-screen calendar lists four appointments and the all-day events.',
+        'A notification can show two live cameras, one tile each (needs a hub update).',
+        'An opened notification starts on what its rule chose: live, clip or picture.',
+        'Apple Watch: the weather station opens on all its readings.',
+      ],
+      it: [
+        'Nuovi widget iPhone: Meteo, e Oggi e domani con eventi e previsioni.',
+        'Il widget del mese disegna gli eventi come barre, con il meteo in ogni giorno.',
+        'Il calendario sul blocco schermo elenca quattro impegni e gli eventi del giorno.',
+        'Una notifica può mostrare due telecamere live, un riquadro l’una (serve un aggiornamento dell’hub).',
+        'Una notifica aperta parte da ciò che la regola ha scelto: live, clip o immagine.',
+        'Apple Watch: la stazione meteo si apre su tutte le sue letture.',
+      ],
+    },
+  },
+  {
     version: '0.1.255',
     date: '2026-12-29',
     notes: {
