@@ -18,22 +18,27 @@ final class WatchDetailModel: ObservableObject {
   /// The hub the page reads and runs on: a device opened from a notification of another hub stays on that hub.
   let hub: WatchHubTarget
   let heroController = WatchRowController()
+  /// Called once a run of the page settled (the hero's or a control's), for the list that also draws this device.
+  var onSettled: ((WatchTile, WatchRunOutcome) -> Void)?
   @Published private(set) var state = WatchDetailState()
   @Published private(set) var refreshing = false
   @Published private(set) var board = WatchControlBoard()
   /// The control the confirm sheet is up for.
   @Published var confirming: WatchControlCommand?
+  /// The continuous control a swipe button asked for, until the page went to it: asked before the first answer, it waits.
+  @Published var focus: WatchSecondaryKind?
   private var loadTask: Task<Void, Never>?
   private var generation = 0
   private var runTasks: [String: Task<Void, Never>] = [:]
 
-  init(deviceId: Int, poolTile: WatchTile?, choiceFrom: Int? = nil, hub: WatchHubTarget = .active) {
+  init(deviceId: Int, poolTile: WatchTile?, choiceFrom: Int? = nil, focus: WatchSecondaryKind? = nil, hub: WatchHubTarget = .active) {
+    self.focus = focus
     self.choiceFrom = choiceFrom
     self.deviceId = deviceId
     self.poolTile = poolTile
     self.hub = hub
     heroController.hub = hub
-    heroController.onSettled = { [weak self] _, outcome in self?.afterRun(outcome) }
+    heroController.onSettled = { [weak self] tile, outcome in self?.afterRun(tile, outcome) }
   }
 
   /// The page's hub is the one the app shows (the favourites are that hub's).
@@ -43,6 +48,14 @@ final class WatchDetailModel: ObservableObject {
     case .hub(let id): return id == activeHubId
     case .none: return false
     }
+  }
+
+  /// The row to scroll to, once: a later refresh must not pull the page back while the viewer scrolls. nil before the
+  /// detail was read, and when it holds no such control.
+  func takeFocus() -> String? {
+    guard let wanted = focus, let detail = state.detail else { return nil }
+    focus = nil
+    return detail.rowId(for: wanted)
   }
 
   var heroTile: WatchTile? { state.detail?.tile ?? poolTile }
@@ -171,11 +184,12 @@ final class WatchDetailModel: ObservableObject {
     case .done: WKInterfaceDevice.current().play(.success)
     case .refused, .unavailable, .unpaired: WKInterfaceDevice.current().play(.failure)
     }
-    afterRun(outcome)
+    if let tile = heroTile { afterRun(tile, outcome) }
   }
 
   /// A settled run (a control's or the hero's) reads the detail again: what the device now says is the hub's.
-  private func afterRun(_ outcome: WatchRunOutcome) {
+  private func afterRun(_ tile: WatchTile, _ outcome: WatchRunOutcome) {
+    onSettled?(tile, outcome)
     switch outcome {
     case .done(_, let pending): if pending { rereadUntilChanged() } else { load() }
     case .refused(.stale), .refused(.changedMeanwhile), .refused(.notLinked): load()

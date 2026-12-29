@@ -7,26 +7,16 @@ import SwiftUI
 struct WatchDeviceDetailView: View {
   @StateObject private var model: WatchDetailModel
 
-  /// The continuous control a secondary's swipe button asked for: the page scrolls to it once the detail is read.
-  private let focus: WatchSecondaryKind?
-  @State private var focused = false
-
+  /// `focus`: the continuous control a secondary's swipe button asked for; the page scrolls to it once the detail is read.
   init(deviceId: Int, poolTile: WatchTile?, choiceFrom: Int? = nil, focus: WatchSecondaryKind? = nil, hub: WatchHubTarget = .active) {
-    _model = StateObject(wrappedValue: WatchDetailModel(deviceId: deviceId, poolTile: poolTile, choiceFrom: choiceFrom, hub: hub))
-    self.focus = focus
+    _model = StateObject(wrappedValue: WatchDetailModel(deviceId: deviceId, poolTile: poolTile, choiceFrom: choiceFrom, focus: focus, hub: hub))
   }
 
   var body: some View {
     content
       .navigationTitle(model.heroTile.map { WatchFavouritesModel.shared.displayName($0) } ?? "")
       .refreshButton(refreshing: model.refreshing) { model.manualRefresh() }
-      .sheet(
-        item: Binding(get: { model.confirming }, set: { model.confirming = $0 }), onDismiss: { model.cancel() }
-      ) { command in
-        ControlConfirmSheet(model: model, command: command)
-      }
-      .onAppear { model.load() }
-      .onDisappear { model.sceneEnded() }
+      .detailPage(model)
   }
 
   @ViewBuilder private var content: some View {
@@ -36,28 +26,66 @@ struct WatchDeviceDetailView: View {
           TileRow(controller: model.heroController, tile: hero, hero: true)
             .listRowBackground(Color.clear)
             .tileConfirmSheet(model.heroController)
-          if let detail = model.state.detail {
-            DetailBody(model: model, detail: detail)
-          } else {
-            ProgressView().frame(maxWidth: .infinity)
-          }
+          DetailUnderHero(model: model)
           // The favourites are the shown hub's: a device of another hub has no star here.
           if model.isOnShownHub(WatchPairingStatus.shared.activeHubId) { FavouriteToggle(deviceId: model.deviceId, favourites: .shared) }
         }
-        .onChange(of: model.state.detail) { _, detail in
-          // Once, on the first read: a later refresh must not pull the page back while the viewer scrolls.
-          guard !focused, let focus, let detail else { return }
-          focused = true
-          guard let id = detail.continuousControlId(for: focus) else { return }
-          withAnimation { proxy.scrollTo(id, anchor: .center) }
-        }
+        .goingToFocus(model, proxy)
       }
     } else {
-      ScrollView { notice.padding(.horizontal, 4) }
+      ScrollView { DetailNotice(model: model).padding(.horizontal, 4) }
     }
   }
+}
 
-  @ViewBuilder private var notice: some View {
+extension View {
+  /// What a page that draws a device's detail needs around it: the read on appearing, the end of its work on leaving and
+  /// the question of a control that asks first.
+  func detailPage(_ model: WatchDetailModel) -> some View {
+    sheet(
+      item: Binding(get: { model.confirming }, set: { model.confirming = $0 }), onDismiss: { model.cancel() }
+    ) { command in
+      ControlConfirmSheet(model: model, command: command)
+    }
+    .onAppear { model.load() }
+    .onDisappear { model.sceneEnded() }
+  }
+}
+
+extension View {
+  /// Scrolls to the control a swipe button asked for, once the detail holds it and the list has drawn its rows (a scroll
+  /// in the turn the detail arrives finds no such row yet). On appearing too: with no tile to draw first, the list appears
+  /// with the detail already in it.
+  func goingToFocus(_ model: WatchDetailModel, _ proxy: ScrollViewProxy) -> some View {
+    func go() {
+      guard let id = model.takeFocus() else { return }
+      DispatchQueue.main.async { withAnimation { proxy.scrollTo(id, anchor: .center) } }
+    }
+    return onAppear { go() }.onChange(of: model.focus) { go() }.onChange(of: model.state.detail) { go() }
+  }
+}
+
+/// Everything that stands under a hero: the facts, the badges and the rows once they were read, else the wait or why
+/// they were not. The device's page and a container's page draw the same one.
+struct DetailUnderHero: View {
+  @ObservedObject var model: WatchDetailModel
+  /// Other devices follow on the page, so an empty detail needs no word of its own.
+  var hasMoreBelow = false
+
+  var body: some View {
+    if let detail = model.state.detail {
+      DetailBody(model: model, detail: detail, saysEmpty: !hasMoreBelow)
+    } else {
+      DetailNotice(model: model)
+    }
+  }
+}
+
+/// Why there is no detail to draw: still being read, not there, not allowed, or a hub that did not answer.
+private struct DetailNotice: View {
+  @ObservedObject var model: WatchDetailModel
+
+  var body: some View {
     switch model.state.status {
     case .loading: ProgressView().frame(maxWidth: .infinity)
     case .missing: Text(WatchDetailText.text(.missing)).font(.footnote).foregroundStyle(WatchPalette.muted)
@@ -95,8 +123,10 @@ struct FavouriteToggle: View {
 private struct DetailBody: View {
   @ObservedObject var model: WatchDetailModel
   let detail: WatchDetail
+  let saysEmpty: Bool
 
   var body: some View {
+    let badges = detail.badgesToDraw
     ForEach(detail.facts) { fact in
       HStack(spacing: 6) {
         if let icon = fact.icon { CatalogGlyph(key: icon, side: 14) }
@@ -104,9 +134,9 @@ private struct DetailBody: View {
       }
       .foregroundStyle(WatchPalette.tone(fact.tone))
     }
-    if !detail.badges.isEmpty {
+    if !badges.isEmpty {
       HStack(spacing: 10) {
-        ForEach(detail.badges) { badge in
+        ForEach(badges) { badge in
           HStack(spacing: 3) {
             CatalogGlyph(key: badge.icon, side: 14)
             Text(badge.value.map { WatchControlMath.format($0, unit: "%") } ?? badge.label).font(.caption2)
@@ -116,7 +146,7 @@ private struct DetailBody: View {
       }
     }
     ForEach(detail.rows) { row in DetailRowView(model: model, row: row) }
-    if detail.isEmpty {
+    if saysEmpty, detail.isEmpty {
       Text(WatchDetailText.text(.nothingToShow)).font(.caption2).foregroundStyle(WatchPalette.muted)
     }
   }
@@ -145,7 +175,7 @@ private struct DetailRowView: View {
         }
       }
       ForEach(row.controls) { control in
-        ControlView(model: model, control: control).id(control.id)
+        ControlView(model: model, control: control)
         if let line = WatchDetailText.line(of: model.board.phase(of: control.id)) {
           Text(line).font(.caption2).foregroundStyle(
             model.board.phase(of: control.id) == .running(unlocked: false) || model.board.phase(of: control.id) == .running(unlocked: true)

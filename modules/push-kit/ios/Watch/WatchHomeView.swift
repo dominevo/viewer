@@ -135,7 +135,7 @@ struct WatchHomeView: View {
       }
       model.controller.onOpenDetail = { tile, focus in
         guard case .device(let id) = tile.ref else { return }
-        path.append(WatchRoute.opening(id, containers: model.sections?.containers ?? [], focus: focus, from: path.last, choiceFrom: tile.choiceFrom))
+        path.append(WatchRoute.opening(id, containers: model.sections?.containers ?? [], focus: focus, choiceFrom: tile.choiceFrom))
       }
       model.refresh()
       takeOpening()
@@ -338,13 +338,9 @@ struct RefreshButton: ViewModifier {
 
 extension View {
   /// The refresh button of any page that reads from the hub: `refreshing` drives the spinner and `action` is the read
-  /// (the device detail and the walkie pages own theirs; the home models use `refreshButton(_:)`).
+  /// (the device detail, the walkie pages and the home's `PageFrame`).
   func refreshButton(refreshing: Bool, action: @escaping () -> Void) -> some View {
     modifier(RefreshButton(refreshing: refreshing, action: action))
-  }
-
-  @MainActor func refreshButton(_ model: WatchHomeModel) -> some View {
-    refreshButton(refreshing: model.refreshing) { model.manualRefresh() }
   }
 }
 
@@ -356,6 +352,8 @@ private struct PageFrame<Content: View>: View {
   let emptyText: String
   let state: WatchPageState
   var grid = false
+  /// A read of the page's own is going, beside the home's (a container's detail).
+  var alsoRefreshing = false
   @ViewBuilder let content: Content
 
   var body: some View {
@@ -379,7 +377,7 @@ private struct PageFrame<Content: View>: View {
       }
     }
     .navigationTitle(title)
-    .refreshButton(model)
+    .refreshButton(refreshing: model.refreshing || alsoRefreshing) { model.manualRefresh() }
   }
 
   @ViewBuilder private var notices: some View {
@@ -499,8 +497,9 @@ private struct DevicesPage: View {
   }
 }
 
-/// A container is one device: its page draws the primary child as the hero (the big glyph is its primary action) on top,
-/// then the other children as rows under a header (planning#1382).
+/// A container is one device (planning#1382, #1735): its page draws the hero (the big glyph is the primary action) and the
+/// whole detail of the device on top, the container itself or its primary child, then the other children as rows under a
+/// header, then the star.
 private struct ContainerPage: View {
   @ObservedObject var model: WatchHomeModel
   @ObservedObject var favourites: WatchFavouritesModel
@@ -510,21 +509,87 @@ private struct ContainerPage: View {
     let container = model.sections.flatMap { WatchContainers.container(containerId, in: $0.containers) }
     let page = container.map { WatchContainers.page($0, pool: model.pool) }
     let count = (page?.others.count ?? 0) + (page?.primary == nil ? 0 : 1)
-    PageFrame(
-      model: model, title: model.pool.tile(containerId)?.name ?? "", emptyText: WatchHomeText.text(.emptyDevices),
-      state: WatchHomePage.state(
-        load: model.load, answered: container.map { WatchContainers.answered($0, pool: model.pool) } ?? false,
-        rowCount: count)
-    ) {
-      if let primary = page?.primary {
-        // The same row as the lists, as the page's top: its name opens the primary's detail, its swipes and menu offer
-        // the extras and the favourite, and the star is also a row of its own.
-        TileRow(controller: model.controller, tile: primary, favourites: favourites, hero: true)
-        if case .device(let id) = primary.ref { FavouriteToggle(deviceId: id, favourites: favourites) }
+    let title = model.pool.tile(containerId)?.name ?? ""
+    let state = WatchHomePage.state(
+      load: model.load, answered: container.map { WatchContainers.answered($0, pool: model.pool) } ?? false, rowCount: count)
+    if let primary = page?.primary, let target = WatchContainers.detailTarget(of: primary) {
+      // Keyed by the device on top: when the hub names another one, its detail is read afresh.
+      ContainerDetailPage(
+        model: model, favourites: favourites, title: title, state: state, top: primary, target: target,
+        others: page?.others ?? []
+      ).id(target)
+    } else {
+      PageFrame(model: model, title: title, emptyText: WatchHomeText.text(.emptyDevices), state: state) {
+        ContainerChildren(model: model, favourites: favourites, others: page?.others ?? [])
       }
-      if let others = page?.others, !others.isEmpty {
-        Section(WatchHomeText.text(.containerChildren)) { rows(others, model: model, favourites: favourites) }
+    }
+  }
+}
+
+/// The page of a container whose top device is known. It owns the read of that device's detail, so the hero and the
+/// children stay on screen whatever becomes of it.
+private struct ContainerDetailPage: View {
+  @ObservedObject var model: WatchHomeModel
+  @ObservedObject var favourites: WatchFavouritesModel
+  @StateObject private var detail: WatchDetailModel
+  let title: String
+  let state: WatchPageState
+  let top: WatchTile
+  let others: [WatchTile]
+
+  init(
+    model: WatchHomeModel, favourites: WatchFavouritesModel, title: String, state: WatchPageState, top: WatchTile,
+    target: WatchDetailTarget, others: [WatchTile]
+  ) {
+    self.model = model
+    self.favourites = favourites
+    self.title = title
+    self.state = state
+    self.top = top
+    self.others = others
+    _detail = StateObject(wrappedValue: Self.detail(target, top: top, home: model))
+  }
+
+  /// The detail's hero stands in for the home's row: it opens the same live view, a run repaints the home's tile too, and
+  /// a swipe button's control is on this very page.
+  private static func detail(_ target: WatchDetailTarget, top: WatchTile, home: WatchHomeModel) -> WatchDetailModel {
+    let detail = WatchDetailModel(deviceId: target.deviceId, poolTile: top, choiceFrom: target.choiceFrom)
+    detail.heroController.onOpenLive = home.controller.onOpenLive
+    detail.heroController.onFocusControl = { [weak detail] in detail?.focus = $0 }
+    detail.onSettled = { [weak home] tile, outcome in home?.settled(tile, outcome) }
+    return detail
+  }
+
+  var body: some View {
+    ScrollViewReader { proxy in
+      PageFrame(
+        model: model, title: title, emptyText: WatchHomeText.text(.emptyDevices), state: state,
+        alsoRefreshing: detail.refreshing
+      ) {
+        // The detail's tile once it was read, else the pool's: a hero is always there.
+        TileRow(controller: detail.heroController, tile: detail.state.detail?.tile ?? top, favourites: favourites, hero: true)
+          .tileConfirmSheet(detail.heroController)
+        DetailUnderHero(model: detail, hasMoreBelow: !others.isEmpty)
+        ContainerChildren(model: model, favourites: favourites, others: others)
+        FavouriteToggle(deviceId: detail.deviceId, favourites: favourites)
       }
+      .goingToFocus(detail, proxy)
+    }
+    .detailPage(detail)
+    // The home's read (the refresh button, the wrist raised) covers the whole page: the detail is read with it.
+    .onChange(of: model.thumbnailEpoch) { detail.load() }
+  }
+}
+
+/// The other devices of a container, under their header.
+private struct ContainerChildren: View {
+  @ObservedObject var model: WatchHomeModel
+  @ObservedObject var favourites: WatchFavouritesModel
+  let others: [WatchTile]
+
+  var body: some View {
+    if !others.isEmpty {
+      Section(WatchHomeText.text(.containerChildren)) { rows(others, model: model, favourites: favourites) }
     }
   }
 }

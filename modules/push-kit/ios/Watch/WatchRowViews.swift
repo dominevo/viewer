@@ -27,6 +27,11 @@ final class WatchRowController: ObservableObject {
   /// long look, the detail page's own hero).
   /// `focus`: the continuous control a swipe button asked for (nil for a tap on the row's body).
   var onOpenDetail: ((WatchTile, WatchSecondaryKind?) -> Void)?
+  /// Set instead of `onOpenDetail` where the row tops the page that already holds its detail (a container's page): a swipe
+  /// button goes to that control on the same page, and a tap on the name opens nothing.
+  var onFocusControl: ((WatchSecondaryKind) -> Void)?
+  /// The surface has the device's continuous controls to go to, so a row offers their openers.
+  var canOpenDetail: Bool { onOpenDetail != nil || onFocusControl != nil }
   /// Runs in flight, by tile id; each removes itself when it ends.
   private var runTasks: [String: Task<Void, Never>] = [:]
   /// Rows whose run the hub answered "still moving": their glyph keeps its spinner until the owner of the list has read
@@ -54,7 +59,7 @@ final class WatchRowController: ObservableObject {
       confirmingExtra = extra
     case .openPhone: phoneHint = tile.id
     case .openLive: onOpenLive?(tile)
-    case .openDetail(let focus): onOpenDetail?(tile, focus)
+    case .openDetail(let focus): if let focus, let onFocusControl { onFocusControl(focus) } else { onOpenDetail?(tile, focus) }
     }
   }
 
@@ -140,7 +145,7 @@ struct TileRow: View {
 
   var body: some View {
     // Openers only where a detail page exists to open: not the detail page's own hero, not the long look.
-    let extras = tile.extras(canOpenDetail: controller.onOpenDetail != nil)
+    let extras = tile.extras(canOpenDetail: controller.canOpenDetail)
     let look = WatchRowText.look(of: tile, phase: controller.phase(of: tile))
     let deviceId: Int? = { if case .device(let id) = tile.ref { return id } else { return nil } }()
     let isFavourite = deviceId.map { favourites?.isFavourite($0) ?? false } ?? false

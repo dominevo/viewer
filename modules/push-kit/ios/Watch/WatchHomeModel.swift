@@ -230,7 +230,8 @@ final class WatchHomeModel: ObservableObject {
     }
   }
 
-  private func settled(_ tile: WatchTile, _ outcome: WatchRunOutcome) {
+  /// A run settled: a row's, or one on the container page's own detail, which draws a tile of the pool too.
+  func settled(_ tile: WatchTile, _ outcome: WatchRunOutcome) {
     switch WatchHomeSettle.action(for: tile, outcome: outcome) {
     case .none: break
     case .repaint(let next):
