@@ -159,6 +159,21 @@ final class ContentWiringTests: XCTestCase {
     XCTAssertTrue(header.contains("bodyLabel.text = ([bodyIsOut ? \"\" : body] + notes)"), "a line of ours stays when the text goes")
   }
 
+  /// A still that lands late must not restart the player (planning#1249), and whoever opens a live view again must end the open
+  /// first, or nothing would open.
+  func testAShownLiveViewIsKeptAndEveryReopenEndsItFirst() throws {
+    let code = try code("ContentExtension/NotificationViewController.swift")
+    let display = try XCTUnwrap(code.range(of: "private func display(_ id: String) {"))
+    let kept = try XCTUnwrap(code.range(of: "if tile.kind == .live, MediaTileModel.keepsLiveView(of: id, open: openTile, attached: openAttached) { return }"))
+    let signature = try XCTUnwrap(code.range(of: "guard signature != displayedSignature else { return }"))
+    XCTAssertLessThan(display.lowerBound, kept.lowerBound)
+    XCTAssertLessThan(kept.lowerBound, signature.lowerBound)
+    XCTAssertTrue(code.contains("if tile.kind == .live, let open = openTile, open != id { abandonOpen() }"), "from one camera to the other")
+    let resets = code.components(separatedBy: "displayedSignature = nil").dropLast()
+    XCTAssertEqual(resets.count, 3, "the retry, the tap on a sleeping camera, the HLS reopen")
+    for before in resets { XCTAssertTrue(before.hasSuffix("abandonOpen() ") || before.hasSuffix("self.abandonOpen() self."), String(before.suffix(60))) }
+  }
+
   /// The rules are `KeptControls` and `MediaCache.keep`: neither file writes the folder in another way.
   func testTheContentExtensionKeepsListsAndPicturesOnlyThroughThePurgeCheck() throws {
     let controls = try code("ContentExtension/ControlsCoordinator.swift")

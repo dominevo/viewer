@@ -124,7 +124,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var hubCredentials: ApiCredentials?
   /// Acts on that slot when the hub refuses its credential, whichever call it was (planning#1285).
   private var onCredentialRefused: CredentialRefusedHandler?
-  /// What the pane shows now (tile, state, poster): the same signature again does not restart a clip or a live view.
+  /// What the pane shows now (tile, state, poster): the same signature again does not restart a clip.
+  /// A live view on screen is `keepsLiveView`'s to leave alone.
   private var displayedSignature: String?
   private var notificationID = ""
   /// The audio tile the viewer tapped; it starts playing as soon as its file is shown.
@@ -810,6 +811,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private func display(_ id: String) {
     guard let session, let tile = session.model.tile(id: id) else { return }
     defer { refreshSize() }
+    if tile.kind == .live, MediaTileModel.keepsLiveView(of: id, open: openTile, attached: openAttached) { return }
     let poster = tile.kind == .live ? livePoster(id) : posterFile()
     let state = session.states[id]
     let reviewReady = tile.kind == .review && review?.phase == .ready
@@ -991,7 +993,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     liveTapAt = nil
   }
 
-  /// Live starts only here: the tile was tapped, or it is the only thing the push has. The still stays under it.
+  /// Live starts only here: the tile was tapped, the rule opens on it, or the notification opened on it because the push has
+  /// nothing before it. The still, when it is there by now, stays under it until the first frame.
   /// One view at a time: `showLoading` releases what the pane was playing, the other camera included, before this one is
   /// asked for.
   private func startLive(_ tile: String, poster: URL?) {

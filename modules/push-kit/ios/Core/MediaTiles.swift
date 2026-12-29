@@ -257,6 +257,10 @@ public struct MediaTileModel: Equatable {
   /// tile is the selected one. The viewer, or the review frame arriving, may have taken the pane while it ran.
   public static func liveAnswerIsShown(of tile: String = liveTileID, selected: String?) -> Bool { selected == tile }
 
+  /// Whether showing the live tile `id` again leaves the pane alone: its view is the one attached there. What lands around it (a
+  /// still, a frame) never restarts it; whoever means to open it again ends the open first.
+  public static func keepsLiveView(of id: String, open: String?, attached: Bool) -> Bool { attached && open == id }
+
   /// The tiles that show the still `id` in place of a picture of their own. The review does so only until its frame is
   /// there: a still that lands later must not cover it.
   public func borrowers(of id: String, reviewReady: Bool) -> [MediaTile] {

@@ -143,6 +143,16 @@ final class LiveCamerasTests: XCTestCase {
     XCTAssertFalse(MediaTileModel.liveAnswerIsShown(of: "live2", selected: "m0"))
   }
 
+  /// A still that lands after the live view started shows the selected tile again: the player is left alone. The other camera,
+  /// a view still waiting for its pass, and one that was ended are opened.
+  func testShowingTheLiveTileAgainLeavesTheViewThatIsThere() {
+    XCTAssertTrue(MediaTileModel.keepsLiveView(of: "live", open: "live", attached: true))
+    XCTAssertTrue(MediaTileModel.keepsLiveView(of: "live2", open: "live2", attached: true))
+    XCTAssertFalse(MediaTileModel.keepsLiveView(of: "live2", open: "live", attached: true), "the other camera is asked for")
+    XCTAssertFalse(MediaTileModel.keepsLiveView(of: "live", open: "live", attached: false), "its pass is still on the way")
+    XCTAssertFalse(MediaTileModel.keepsLiveView(of: "live", open: nil, attached: false), "a retry ended the open first")
+  }
+
   // MARK: what each tile knows
 
   func testEachTileHasItsOwnPassAndThePrimaryKeepsTodaysKey() {
