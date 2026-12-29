@@ -1204,6 +1204,7 @@
             "applianceCycle": "Cycle floor",
             "lockUsers": "Operated by",
             "lockMethods": "Operated with",
+            "serviceValue": "Service value",
             "devicesExclude": "Excluded devices"
           },
           "noConditions": "No conditions available.",

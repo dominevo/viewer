@@ -1204,6 +1204,7 @@
             "applianceCycle": "Soglia del ciclo",
             "lockUsers": "Azionata da",
             "lockMethods": "Azionata con",
+            "serviceValue": "Valore di un servizio",
             "devicesExclude": "Dispositivi esclusi"
           },
           "noConditions": "Nessuna condizione disponibile.",
