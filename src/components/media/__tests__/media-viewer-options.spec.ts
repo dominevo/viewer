@@ -23,7 +23,7 @@ interface SeenZoom {
 const seen = vi.hoisted(() => ({ images: [] as unknown[], zooms: [] as unknown[] }))
 
 vi.mock('expo-image', () => ({ Image: (props: unknown) => (seen.images.push(props), null) }))
-vi.mock('../../camera/theater/detail/ZoomableImage.js', () => ({
+vi.mock('../ZoomableImage.js', () => ({
   ZoomableImage: (props: { readonly children: React.ReactNode }) => (seen.zooms.push(props), React.createElement('div', { 'data-testid': 'zoomable' }, props.children)),
 }))
 

@@ -56,10 +56,10 @@
  */
 import { useCallback, useEffect, useMemo } from 'react'
 import { clampPan, streamPanExtent, type StreamFit } from './stream-zoom-clamp.js'
-import { focalPan, ZOOM_MAX, ZOOM_MIN, ZOOM_STEPS } from './zoom-steps.js'
+import { focalPan, ZOOM_MAX, ZOOM_MIN, ZOOM_STEPS } from '../lib/zoom-steps.js'
 import { doubleTapTarget } from '../../shared/zoom/double-tap-zoom.js'
 import { foldGrowth, type RenderTransform } from './zoom-render.js'
-import { doubleTapRefusal } from './zoom-tap-gate.js'
+import { doubleTapRefusal } from '../lib/zoom-tap-gate.js'
 import { seedFromLive } from './zoom-seed.js'
 import {
   EMPTY_TOUCH_SEQUENCE,
@@ -68,7 +68,7 @@ import {
   touchDown,
   touchUp,
   type TouchSequence,
-} from './zoom-touch-sequence.js'
+} from '../lib/zoom-touch-sequence.js'
 import {
   beginZoomTrace,
   formatZoomTrace,

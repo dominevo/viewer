@@ -19,10 +19,10 @@
  * EVERY one must be a worklet — a marked function that internally calls an
  * unmarked one would still crash on the nested call.
  */
-import { ZOOM_MAX, ZOOM_MIN } from '../../../../live/zoom-steps.js'
+import { ZOOM_MAX, ZOOM_MIN } from '../../lib/zoom-steps.js'
 
 /**
- * The zoom RANGE has one definition, in `src/live/zoom-steps.ts`, and both
+ * The zoom RANGE has one definition, in `src/lib/zoom-steps.ts`, and both
  * surfaces re-export it rather than each stating a number. A still and a live
  * picture that disagree about how far zoom goes is a difference the operator
  * feels and nobody wrote down: this file said 4 and the live hook said 4, and

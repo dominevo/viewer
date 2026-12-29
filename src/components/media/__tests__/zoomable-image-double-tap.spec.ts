@@ -11,15 +11,15 @@
 import React from 'react'
 import { act, cleanup, createEvent, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { StubGesture } from '../../../../../testing/native-stubs/gesture-handler.js'
-import { setTestPlatform } from '../../../../../testing/platform-control.js'
-import { ThemeProvider } from '../../../../../theme/theme-provider.js'
+import type { StubGesture } from '../../../testing/native-stubs/gesture-handler.js'
+import { setTestPlatform } from '../../../testing/platform-control.js'
+import { ThemeProvider } from '../../../theme/theme-provider.js'
 import { ZoomableImage } from '../ZoomableImage.js'
 
 let composed: StubGesture | null = null
 
 vi.mock('react-native-gesture-handler', async () => {
-  const stub = await import('../../../../../testing/native-stubs/gesture-handler.js')
+  const stub = await import('../../../testing/native-stubs/gesture-handler.js')
   return {
     ...stub,
     GestureDetector: ({ gesture, children }: { gesture: StubGesture; children: React.ReactNode }) => {

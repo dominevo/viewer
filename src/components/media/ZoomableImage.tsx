@@ -31,12 +31,12 @@ import type { ViewInstance } from 'react-native'
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 import { Gesture, GestureDetector, type GestureType } from 'react-native-gesture-handler'
-import { ImageOff } from '../../../../lib/icons.js'
+import { ImageOff } from '../../lib/icons.js'
 import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
-import { useTheme } from '../../../../theme/theme-provider.js'
-import { RenderErrorBoundary } from '../../../ui/RenderErrorBoundary.js'
-import { focalPan, nextZoomStep } from '../../../../live/zoom-steps.js'
-import { doubleTapRefusal } from '../../../../live/zoom-tap-gate.js'
+import { useTheme } from '../../theme/theme-provider.js'
+import { RenderErrorBoundary } from '../ui/RenderErrorBoundary.js'
+import { focalPan, nextZoomStep } from '../../lib/zoom-steps.js'
+import { doubleTapRefusal } from '../../lib/zoom-tap-gate.js'
 import {
   DOUBLE_TAP_MAX_DELAY_MS,
   DOUBLE_TAP_MAX_DISTANCE,
@@ -46,7 +46,7 @@ import {
   touchDown,
   touchUp,
   type TouchSequence,
-} from '../../../../live/zoom-touch-sequence.js'
+} from '../../lib/zoom-touch-sequence.js'
 import {
   clampPanContent,
   clampZoom,
