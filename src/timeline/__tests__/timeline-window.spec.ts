@@ -164,6 +164,21 @@ describe('ticksInBand', () => {
     }
   })
 
+  it('labels each whole minute once at the closest zoom, 68 px apart', () => {
+    const ticks = ticksInBand({
+      topMs: T0,
+      zoomIndex: 5,
+      band: { fromPx: 0, toPx: 680 },
+      oldestMs: T0 - 86_400_000,
+      futurePx: 0,
+    })
+    expect(ticks).toHaveLength(10)
+    ticks.forEach((tick, i) => {
+      expect(tick % 60_000).toBe(0)
+      if (i > 0) expect(epochToOffset(tick, T0, 5) - epochToOffset(ticks[i - 1] ?? 0, T0, 5)).toBeCloseTo(68)
+    })
+  })
+
   it('includes the FUTURE band above the live edge', () => {
     const band = { fromPx: -400, toPx: 400 }
     const ticks = ticksInBand({
@@ -223,7 +238,7 @@ describe('layoutAnchorMs', () => {
     // The scrub keeps REAL now (its live-edge tolerance is measured in
     // seconds), so the drawn geometry and the scroll↔time mapping use two
     // anchors. This is the bound that makes that safe.
-    for (const zoomIndex of [0, 1, 2, 3]) {
+    for (const zoomIndex of [0, 1, 2, 3, 4, 5]) {
       for (const offsetMs of [0, 1, 500, 999, 60_000, 3_599_999]) {
         const now = T0 + offsetMs
         const epoch = now - 6 * 3_600_000

@@ -78,6 +78,7 @@ import { hapticTap } from '../../../lib/haptics.js'
 import { currentDateLocale } from '../../../lib/date-locale.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
 import { useMouseDragScroll, type ScrollReport } from '../../../hooks/use-mouse-drag-scroll.js'
+import { isUnderDragClock, useDragClock, type DragClock } from '../../../timeline/timeline-drag-clock.js'
 import { formatGapLabel, GAP_ELLIPSIS } from '../../../timeline/gap-label.js'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -182,6 +183,8 @@ export interface TimelineScrollerProps {
   readonly onGlideAbandoned?: (e: ScrollReport) => void
   /** Browser: the left button came up after a press on the list. */
   readonly onMousePressEnd?: () => void
+  /** The clock drawn on the playhead during a drag: the hour label under it is hidden meanwhile. */
+  readonly dragClock?: DragClock
   /** Tap on a cluster card — the visible page AND the card it came from.
    *  The card is not decoration: in clips mode the caller resolves it to the
    *  CLIP the card draws, which is what the advance sequencer keys off. */
@@ -325,6 +328,7 @@ export const TimelineScroller = memo(
       mouseDrag = false,
       onGlideAbandoned,
       onMousePressEnd,
+      dragClock,
       onClusterPress,
       onClusterOpenDetail,
       expansion,
@@ -601,6 +605,8 @@ export const TimelineScroller = memo(
               key={tickMs}
               tickMs={tickMs}
               top={top}
+              playheadPx={indicatorOffsetPx}
+              dragClock={dragClock}
               labelColor={colors.foregroundSubtle}
               lineColor={colors.borderSubtle}
             />
@@ -810,17 +816,23 @@ const ClusterSlot = memo(function ClusterSlot({
 const TickRow = memo(function TickRow({
   tickMs,
   top,
+  playheadPx,
+  dragClock,
   labelColor,
   lineColor,
 }: {
   readonly tickMs: number
   readonly top: number
+  /** The playhead, from the top of the viewport. */
+  readonly playheadPx: number
+  readonly dragClock: DragClock | undefined
   readonly labelColor: string
   readonly lineColor: string
 }): React.ReactElement {
+  const covered = useDragClock(dragClock, (reading) => reading !== null && isUnderDragClock(top - reading.offsetPx - playheadPx))
   return (
     <View pointerEvents="none" style={[styles.tickRow, { top }]}>
-      <Text style={[styles.tickLabel, { color: labelColor }]}>{formatHHMM(tickMs)}</Text>
+      <Text style={[styles.tickLabel, { color: labelColor }, covered ? styles.tickLabelCovered : null]}>{formatHHMM(tickMs)}</Text>
       <View style={[styles.tickLine, { backgroundColor: lineColor }]} />
     </View>
   )
@@ -884,6 +896,10 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     width: TICK_LABEL_WIDTH,
     flexShrink: 0,
+  },
+  // Still laid out, so its grid line stays where it is.
+  tickLabelCovered: {
+    opacity: 0,
   },
   // Live-edge marker (playback only): a subtle full-width hairline with a small
   // right-docked "● LIVE" cap, both centered on the live-edge row.

@@ -1,11 +1,11 @@
-import { ZOOM_LEVELS, TIMELINE_ROW_HEIGHT, clampZoomIndex } from './zoom-levels.js'
+import { ZOOM_LEVELS, clampZoomIndex } from './zoom-levels.js'
 
 export const MS_PER_HOUR = 3_600_000
 
 /** Vertical pixels that represent one hour at the given zoom level. */
 export function pxPerHour(zoomIndex: number): number {
   const level = ZOOM_LEVELS[clampZoomIndex(zoomIndex)]
-  return (60 / level.rowMinutes) * TIMELINE_ROW_HEIGHT
+  return (60 / level.rowMinutes) * level.rowHeightPx
 }
 
 /**
@@ -23,9 +23,10 @@ export function msPerPixel(zoomIndex: number): number {
  *
  * Every card is positioned from the live edge, and the live edge advances once
  * a second — so `clusterByZoom` re-ran and re-minted every cluster object every
- * second, and each new object defeats `ClusterCard`'s memo. At every zoom this
- * repo offers, a second of wall clock is a FRACTION OF A PIXEL: the work bought
- * nothing that could be seen.
+ * second, and each new object defeats `ClusterCard`'s memo. At every zoom but
+ * the closest, a second of wall clock is a FRACTION OF A PIXEL: the work bought
+ * nothing that could be seen. At 15m it is a little more than one pixel, so
+ * there the cards really do move every second.
  *
  * Snapping the anchor to the pixel grid makes the re-layout happen exactly when
  * it moves something — and never otherwise. The clustering itself is unaffected

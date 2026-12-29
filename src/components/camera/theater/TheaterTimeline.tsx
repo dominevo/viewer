@@ -2557,6 +2557,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             measured: viewportHeight > 0,
             cursor: timelineCursor,
             laneHits,
+            dragClock: scrub.dragClock,
           }}
           // A list of clips has no second to step to: the surface says so, as for the drag.
           steps={

@@ -15,6 +15,7 @@ import { ThemeProvider } from '../../../../theme/theme-provider.js'
 import { glideStep, releaseSpeed } from '../../../../lib/mouse-drag-scroll.js'
 import { TimelineKeyControl, TIMELINE_KEY_CONTROL_TEST_ID, type TimelineKeyControlHandle } from '../TimelineKeyControl.js'
 import { TimelineScroller } from '../TimelineScroller.js'
+import type { DragClock } from '../../../../timeline/timeline-drag-clock.js'
 import { msPerPixel } from '../../../../timeline/timeline-geometry.js'
 import { useTimelineScrub } from '../use-timeline-scrub.js'
 import { STILL_WHEEL, turnWheelEvent, type WheelRoll } from '../wheel-roll.js'
@@ -39,6 +40,8 @@ interface Mounted {
   readonly calls: Calls
   /** What the app does around the list, each as the theater does it. */
   readonly app: AppActions
+  /** The seconds the clock on the playhead shows; `null` while it is not drawn. */
+  readonly clock: () => number | null
   readonly setHidden: (hidden: boolean) => void
   readonly unmount: () => void
 }
@@ -55,6 +58,9 @@ interface AppActions {
   /** The hand is on the day bar and has not let go. */
   heatmapDrag: (epochMs: number) => void
   hide: (hidden: boolean) => void
+  /** The live edge moves on, as it does every second. */
+  tick: (ms: number) => void
+  armSelection: () => void
 }
 
 const NO_ACTIVITY = { recording: [], motion: [], audio: [] }
@@ -75,7 +81,8 @@ function mount(startMs: number | null, options: MountOptions = {}): Mounted {
     goLive: () => { calls.told = 'live' },
   }
   const nothing = (): void => undefined
-  const app: AppActions = { seek: nothing, playerGoesLive: nothing, goLiveButton: nothing, place: nothing, zoom: nothing, heatmapDrag: nothing, hide: nothing }
+  const app: AppActions = { seek: nothing, playerGoesLive: nothing, goLiveButton: nothing, place: nothing, zoom: nothing, heatmapDrag: nothing, hide: nothing, tick: nothing, armSelection: nothing }
+  let dragClock: DragClock | null = null
   const startZoom = options.zoomIndex ?? CLOSEST
   const Probe: FunctionComponent = () => {
     // The real machine, as a camera and a wall have it.
@@ -88,12 +95,14 @@ function mount(startMs: number | null, options: MountOptions = {}): Mounted {
     const positionMs = selectActiveEpoch(playback.state)
     const [hidden, setHiddenProp] = useState(false)
     const [zoomIndex, setZoomIndex] = useState(startZoom)
+    const [topMs, setTopMs] = useState(TOP_MS)
+    const [selectionArmed, setSelectionArmed] = useState(false)
     const scrub = useTimelineScrub({
       deviceId: 1,
-      topMs: TOP_MS,
+      topMs,
       zoomIndex,
       isLive: positionMs === null,
-      selectionArmed: false,
+      selectionArmed,
       indicatorPx: 60,
       viewportHeight: 600,
       timelineFromMs: OLDEST_MS,
@@ -119,6 +128,9 @@ function mount(startMs: number | null, options: MountOptions = {}): Mounted {
       app.hide = (next) => setHiddenProp(next)
       app.place = (offset) => scrub.scrollListTo(offset, false)
       app.zoom = (next) => setZoomIndex(next)
+      app.tick = (ms) => setTopMs((now) => now + ms)
+      app.armSelection = () => setSelectionArmed(true)
+      dragClock = scrub.dragClock
     })
     const zoomed = useRef(startZoom)
     useEffect(() => {
@@ -131,7 +143,7 @@ function mount(startMs: number | null, options: MountOptions = {}): Mounted {
     return createElement('div', null,
       createElement(TimelineScroller, {
         ref: scrub.scrollerRef,
-        topMs: TOP_MS,
+        topMs,
         zoomIndex,
         dayWindow: { from: OLDEST_MS, to: TOP_MS },
         clusters: [],
@@ -191,7 +203,7 @@ function mount(startMs: number | null, options: MountOptions = {}): Mounted {
     hidden = next
     act(() => app.hide(next))
   }
-  return { box, slider: view.getByTestId(TIMELINE_KEY_CONTROL_TEST_ID), calls, app, setHidden, unmount: view.unmount }
+  return { box, slider: view.getByTestId(TIMELINE_KEY_CONTROL_TEST_ID), calls, app, clock: () => dragClock?.read()?.second ?? null, setHidden, unmount: view.unmount }
 }
 
 /** react-native-web's scroll box: the one element that scrolls up and down. */
@@ -374,6 +386,118 @@ describe('dragging with the mouse', () => {
     wait(2_000)
     expect(calls.live).toBeGreaterThan(0)
     expect(calls.commits).toEqual([])
+  })
+})
+
+describe('the clock on the playhead', () => {
+  const second = (ms: number): number => Math.floor(ms / 1_000)
+
+  it.each([['closest', 5], ['half an hour', 4], ['widest', 0]])('shows while dragging what a release lands on, zoom %s', (_name, zoomIndex) => {
+    const { box, calls, clock } = mount(HOUR_AGO, { zoomIndex })
+    expect(clock()).toBeNull()
+    press(box, 300)
+    expect(clock()).toBeNull()
+    drag(300, 200, 2)
+    wait(500)
+    const shown = clock()
+    expect(shown).not.toBeNull()
+    release(200)
+    expect(clock()).toBeNull()
+    wait(2_000)
+    expect(calls.commits).toHaveLength(1)
+    expect(second(calls.commits[0] ?? 0)).toBe(shown)
+  })
+
+  it('counts single seconds on a careful drag at the widest zoom, not the 53 s a pixel is wide', () => {
+    const position = HOUR_AGO + 20_000
+    const { box, calls, clock } = mount(position, { zoomIndex: 0 })
+    press(box, 300)
+    drag(300, 295, 5)
+    drag(295, 294, 1)
+    expect(clock()).toBe(second(position - 1_000))
+    release(294)
+    wait(2_000)
+    expect(calls.commits).toEqual([position - 1_000])
+  })
+
+  it('follows the live edge while the hand holds still, as the release does', () => {
+    const { box, calls, clock, app } = mount(HOUR_AGO)
+    press(box, 300)
+    drag(300, 200, 2)
+    const before = clock() ?? 0
+    for (let i = 0; i < 3; i++) {
+      wait(1_000)
+      act(() => app.tick(1_000))
+    }
+    expect((clock() ?? 0) - before).toBe(3)
+    const shown = clock()
+    release(200)
+    wait(2_000)
+    expect(second(calls.commits[0] ?? 0)).toBe(shown)
+  })
+
+  it('shows now at the live edge, where a release is live', () => {
+    const { box, calls, clock } = mount(TOP_MS - 60_000)
+    press(box, 300)
+    // Ten seconds or so short of the edge, which is inside its tolerance.
+    drag(300, 366, 6)
+    expect(box.scrollTop).toBeGreaterThan(0)
+    expect(clock()).toBe(second(TOP_MS))
+    release(366)
+    wait(2_000)
+    expect(calls.commits).toEqual([])
+    expect(calls.told).toBe('live')
+  })
+
+  it('stays on the last place at the live edge while a selection is armed', () => {
+    const { box, calls, clock, app } = mount(TOP_MS - 60_000)
+    act(() => app.armSelection())
+    press(box, 300)
+    drag(300, 330, 5)
+    const shown = clock()
+    drag(330, 400, 10)
+    expect(clock()).toBe(second(calls.moves.at(-1) ?? 0))
+    expect(clock()).toBeGreaterThanOrEqual(shown ?? 0)
+    expect(clock()).toBeLessThan(second(TOP_MS))
+  })
+
+  it('goes at a glide, at a wheel turn, at a key and when the list is taken away', () => {
+    const { box, slider, clock, setHidden } = mount(HOUR_AGO)
+    fling(box)
+    expect(clock()).toBeNull()
+    wait(5_000)
+    wheel(box, 100, -120)
+    expect(clock()).toBeNull()
+    keyDown(slider, 'ArrowLeft')
+    keyUp(slider, 'ArrowLeft')
+    expect(clock()).toBeNull()
+    wait(2_000)
+    press(box, 300)
+    drag(300, 200, 2)
+    expect(clock()).not.toBeNull()
+    setHidden(true)
+    release(200)
+    expect(clock()).toBeNull()
+  })
+})
+
+describe('a change of zoom in the middle of a drag', () => {
+  it('keeps the time under the playhead from 30m to 15m, and the seek lands on it', () => {
+    const { box, calls, clock, app } = mount(HOUR_AGO, { zoomIndex: 4 })
+    press(box, 300)
+    drag(300, 200, 2)
+    const at = calls.moves.at(-1) ?? 0
+    const before = box.scrollTop
+    act(() => app.zoom(CLOSEST))
+    expect(box.scrollTop / before).toBeCloseTo(2, 1)
+    // The list is put at the last place the player was told, one throttled sample behind the hand.
+    expect(Math.abs((clock() ?? 0) - at / 1_000)).toBeLessThan(2)
+    wait(200)
+    const shown = clock()
+    release(200)
+    wait(2_000)
+    expect(Math.floor((calls.commits[0] ?? 0) / 1_000)).toBe(shown)
+    expect(Math.abs((calls.commits[0] ?? 0) - at)).toBeLessThan(5_000)
   })
 })
 
@@ -592,7 +716,8 @@ describe('the wheel', () => {
 
   it('rolled quickly crosses an hour at the closest zoom in one seek', () => {
     const { box, calls } = mount(HOUR_AGO)
-    for (let i = 0; i < 25; i++) {
+    // Full notches cover 100 px, 88 s each.
+    for (let i = 0; i < 45; i++) {
       wheel(box, 100, -120)
       wait(40)
     }
