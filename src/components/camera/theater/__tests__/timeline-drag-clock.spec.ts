@@ -16,7 +16,7 @@ import { TimelineCursorLine, CURSOR_LINE_TEST_ID, CURSOR_ORIGIN_DOT_TEST_ID } fr
 import { TimelineDragClock, DRAG_CLOCK_TEST_ID } from '../TimelineDragClock.js'
 import { TimelineScroller } from '../TimelineScroller.js'
 import { EPOCH_CURSOR } from '../timeline-cursor.js'
-import { createDragClock, dragClockLabel, DRAG_CLOCK_LEFT_PX, DRAG_CLOCK_WIDTH_PX, type DragClock } from '../../../../timeline/timeline-drag-clock.js'
+import { createDragClock, dragClockFormat, dragClockLabel, DRAG_CLOCK_LEFT_PX, DRAG_CLOCK_WIDTH_PX, type DragClock } from '../../../../timeline/timeline-drag-clock.js'
 
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 
@@ -29,10 +29,31 @@ const SPACER_PX = 60
 const themed = (node: ReactElement): ReactElement => createElement(ThemeProvider, null, node)
 
 describe('what the clock says', () => {
-  it('is HH:MM:SS on the 24 hour clock, in the timezone of the hour labels', () => {
-    expect(dragClockLabel(at(19, 24, 10) / 1_000, 'it')).toBe('19:24:10')
-    expect(dragClockLabel(at(19, 24, 10) / 1_000, 'en-US')).toBe('19:24:10')
-    expect(dragClockLabel(at(0, 0, 5) / 1_000, 'en-US')).toBe('00:00:05')
+  const says = (locale: string, ms: number): string => dragClockLabel(dragClockFormat(locale), ms / 1_000)
+
+  it('is the time to the second, in the timezone and on the hour cycle of the hour labels', () => {
+    expect(says('it', at(19, 24, 10))).toBe('19:24:10')
+    expect(says('en-GB', at(0, 0, 5))).toBe('00:00:05')
+    expect(says('en-US', at(19, 24, 10))).toBe('07:24:10')
+    expect(says('en-US', at(0, 0, 5))).toBe('12:00:05')
+  })
+
+  it('leaves the half of the day to the label beside it, on whichever side the language puts it', () => {
+    for (const locale of ['en-US', 'zh-TW', 'ko', 'hi']) expect(says(locale, at(19, 24, 10))).toBe('07:24:10')
+  })
+
+  it('builds no formatter while the time runs', () => {
+    const clock = createDragClock()
+    const view = render(themed(createElement(TimelineDragClock, { cursor: EPOCH_CURSOR, clock })))
+    act(() => clock.show(at(19, 24, 10), 100))
+    const built = vi.spyOn(Intl, 'DateTimeFormat')
+    const localised = vi.spyOn(Date.prototype, 'toLocaleTimeString')
+    for (let s = 11; s < 20; s += 1) act(() => clock.show(at(19, 24, s), 100 + s))
+    expect(view.getByTestId(DRAG_CLOCK_TEST_ID).textContent).toMatch(/:24:19$/)
+    expect(built).not.toHaveBeenCalled()
+    expect(localised).not.toHaveBeenCalled()
+    built.mockRestore()
+    localised.mockRestore()
   })
 
   it('tells nobody of a move that changes neither the second nor the pixel', () => {
@@ -62,7 +83,7 @@ describe('where the clock is', () => {
     expect(view.queryByTestId(DRAG_CLOCK_TEST_ID)).toBeNull()
     expect(view.queryByTestId(CURSOR_ORIGIN_DOT_TEST_ID)).not.toBeNull()
     act(() => clock.show(at(19, 24, 10), 100))
-    expect(view.getByTestId(DRAG_CLOCK_TEST_ID).textContent).toBe('19:24:10')
+    expect(view.getByTestId(DRAG_CLOCK_TEST_ID).textContent).toMatch(/^(19|07):24:10$/)
     expect(view.queryByTestId(CURSOR_ORIGIN_DOT_TEST_ID)).toBeNull()
     expect(view.queryByTestId(CURSOR_LINE_TEST_ID)).not.toBeNull()
     act(() => clock.hide())
@@ -72,7 +93,7 @@ describe('where the clock is', () => {
 })
 
 describe('the hour labels while the clock is up', () => {
-  function mountScroller(clock: DragClock): { readonly labels: () => readonly string[]; readonly renders: () => number } {
+  function mountScroller(clock: DragClock): { readonly labels: () => readonly string[]; readonly renders: () => number; readonly labelStyles: () => readonly CSSStyleDeclaration[] } {
     const onRender = vi.fn()
     const view = render(themed(createElement(Profiler, { id: 'list', onRender },
       createElement(TimelineScroller, {
@@ -96,8 +117,17 @@ describe('the hour labels while the clock is up', () => {
         .filter((el) => el.childElementCount === 0 && /^\d\d:\d\d/.test(el.textContent ?? '') && getComputedStyle(el).opacity !== '0')
         .map((el) => el.textContent ?? ''),
       renders: () => onRender.mock.calls.length,
+      labelStyles: () => [...view.container.querySelectorAll('*')]
+        .filter((el) => el.childElementCount === 0 && /^\d\d:\d\d/.test(el.textContent ?? ''))
+        .map((el) => getComputedStyle(el)),
     }
   }
+
+  it('keeps every hour label on one line, however large the text', () => {
+    const { labelStyles } = mountScroller(createDragClock())
+    expect(labelStyles().length).toBeGreaterThan(5)
+    for (const style of labelStyles()) expect(style.whiteSpace).toBe('nowrap')
+  })
 
   it('hides the one under it, and brings it back', () => {
     const clock = createDragClock()

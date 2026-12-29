@@ -71,11 +71,15 @@ const CLEAR_PX = DRAG_CLOCK_HEIGHT_PX / 2 + 1
 export const isUnderDragClock = (labelTopPx: number): boolean =>
   labelTopPx < CLEAR_PX && labelTopPx + HOUR_LABEL_HEIGHT_PX > -CLEAR_PX
 
-export function dragClockLabel(second: number, locale: string): string {
-  return new Date(second * 1_000).toLocaleTimeString(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  })
+/** The hour cycle is the locale's, as on the hour labels. Costly to build: once for a locale, not for every second. */
+export function dragClockFormat(locale: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+}
+
+/** From the first digit to the last: AM or PM would not fit in the hour column, and the hour label beside it says it. */
+const DIGITS = /\p{Nd}.*\p{Nd}/u
+
+export function dragClockLabel(format: Intl.DateTimeFormat, second: number): string {
+  const text = format.format(second * 1_000)
+  return DIGITS.exec(text)?.[0] ?? text
 }

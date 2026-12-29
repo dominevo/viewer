@@ -1,8 +1,8 @@
 /**
  * TimelineDragClock — HH:MM:SS on the playhead while a hand drags the list, in the hour column in place of the dot
- * (`TimelineCursorLayers`). It renders by itself: see `timeline-drag-clock.ts`.
+ * (`TimelineCursorLayers`). Only the reading below renders while the time runs: see `timeline-drag-clock.ts`.
  */
-import React from 'react'
+import React, { useMemo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
 import { useDateLocale } from '../../../lib/date-locale.js'
@@ -14,6 +14,7 @@ import {
   DRAG_CLOCK_HEIGHT_PX,
   DRAG_CLOCK_LEFT_PX,
   DRAG_CLOCK_WIDTH_PX,
+  dragClockFormat,
   dragClockLabel,
   useDragClock,
   type DragClock,
@@ -26,17 +27,29 @@ export interface TimelineDragClockProps {
   readonly clock: DragClock
 }
 
-export function TimelineDragClock({ cursor, clock }: TimelineDragClockProps): React.JSX.Element | null {
+export function TimelineDragClock({ cursor, clock }: TimelineDragClockProps): React.JSX.Element {
   const { colors } = useTheme()
   const locale = useDateLocale()
+  const format = useMemo(() => dragClockFormat(locale), [locale])
   const color = useCursorColor(cursor)
+  return <Reading clock={clock} format={format} color={color} ink={colors.primaryOn} />
+}
+
+interface ReadingProps {
+  readonly clock: DragClock
+  readonly format: Intl.DateTimeFormat
+  readonly color: string
+  readonly ink: string
+}
+
+function Reading({ clock, format, color, ink }: ReadingProps): React.JSX.Element | null {
   const second = useDragClock(clock, (reading) => reading?.second ?? null)
   if (second === null) return null
   return (
     <View testID={DRAG_CLOCK_TEST_ID} pointerEvents="none" style={[styles.clock, { backgroundColor: color }]}>
       {/* The box has the width of the hour column: larger system text would not fit in it. */}
-      <Text allowFontScaling={false} numberOfLines={1} style={[styles.text, { color: colors.primaryOn }]}>
-        {dragClockLabel(second, locale)}
+      <Text allowFontScaling={false} numberOfLines={1} style={[styles.text, { color: ink }]}>
+        {dragClockLabel(format, second)}
       </Text>
     </View>
   )

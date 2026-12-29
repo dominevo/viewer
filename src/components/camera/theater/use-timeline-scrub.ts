@@ -162,6 +162,8 @@ export interface TimelineScrub {
   readonly speakPosition: () => void
   /** Where a release would land, while a hand drags the list. A finger in a browser has no drag of its own there. */
   readonly dragClock: DragClock
+  /** The list is unmounted: no end of a drag comes from it any more. */
+  readonly onListGone: () => void
 }
 
 interface DragCensus {
@@ -297,6 +299,29 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     }
   }, [])
 
+  /** What `handleGestureEnd` would commit for this offset, asked without folding a sample into the mapping. */
+  const landingEpoch = useCallback((offsetY: number): number => {
+    const rawEpoch = Math.round(mappedOffsetToEpoch(offsetY, topMs, zoomIndex, epochMap))
+    if (atLiveEdge(topMs - rawEpoch, LIVE_EDGE_TOLERANCE_MS)) {
+      return selectionArmed ? scrubGestureRef.current.lastEpoch ?? positionMsRef.current ?? topMs : topMs
+    }
+    const state = dragMapRef.current
+    const prevRaw = lastRawSampleRef.current
+    const msPerPx = msPerPixel(zoomIndex)
+    if (state === null || prevRaw === null || msPerPx <= 0) return rawEpoch
+    const sample = { dxPx: (rawEpoch - prevRaw.epoch) / msPerPx, dtMs: Math.max(Date.now() - prevRaw.at, 1) }
+    const { cursorMs } = mapDragSample(state, sample, { coarseMsPerPx: msPerPx })
+    return Math.round(Math.min(Math.max(cursorMs, timelineFromMsRef.current), topMs))
+  }, [topMs, zoomIndex, epochMap, selectionArmed])
+  /** Only where the drag is surely over: a finger that is still down must keep the list. */
+  const forgetFinger = useCallback((): void => { pointerDownRef.current = false }, [])
+  const { dragClock, begin: beginDragClock, moved: moveDragClock, pause: pauseDragClock, end: endDragClock } =
+    useTimelineDragClock({ topMs, zoomIndex, hidden, landingEpoch, onTouchLost: forgetFinger })
+  const dragIsOver = useCallback((): void => {
+    endDragClock()
+    forgetFinger()
+  }, [endDragClock, forgetFinger])
+
   const scrollListTo = useCallback((offset: number, animated: boolean): void => {
     settledProgrammaticRef.current = null
     programmaticRef.current = true
@@ -308,10 +333,12 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     }, PROGRAMMATIC_MAX_MS)
     const axis = axisRef.current
     // Auto zoom and an armed selection place the list during a glide, where the glide itself has got to.
-    const samePlace = !animated && glideIsOurs() && ownEpochsRef.current.slice(-OWN_PLACES).some((epochMs) =>
+    const ownPlace = !animated && ownEpochsRef.current.slice(-OWN_PLACES).some((epochMs) =>
       Math.abs(mappedEpochToOffset(epochMs, axis.topMs, axis.zoomIndex, epochMapRef.current) - offset) <= OWN_PLACE_PX)
-    scrollerRef.current?.scrollToOffset({ offset, animated, samePlace })
-  }, [glideIsOurs])
+    // Anywhere else, the app has taken the list from the hand.
+    if (!ownPlace) pauseDragClock()
+    scrollerRef.current?.scrollToOffset({ offset, animated, samePlace: ownPlace && glideIsOurs() })
+  }, [glideIsOurs, pauseDragClock])
 
   const clearIdleCommit = useCallback((): void => {
     if (idleCommitTimerRef.current) {
@@ -374,23 +401,6 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     },
     [zoomIndex, topMs],
   )
-
-  /** What `handleGestureEnd` would commit for this offset, asked without folding a sample into the mapping. */
-  const landingEpoch = useCallback((offsetY: number): number => {
-    const rawEpoch = Math.round(mappedOffsetToEpoch(offsetY, topMs, zoomIndex, epochMap))
-    if (atLiveEdge(topMs - rawEpoch, LIVE_EDGE_TOLERANCE_MS)) {
-      return selectionArmed ? scrubGestureRef.current.lastEpoch ?? positionMsRef.current ?? topMs : topMs
-    }
-    const state = dragMapRef.current
-    const prevRaw = lastRawSampleRef.current
-    const msPerPx = msPerPixel(zoomIndex)
-    if (state === null || prevRaw === null || msPerPx <= 0) return rawEpoch
-    const sample = { dxPx: (rawEpoch - prevRaw.epoch) / msPerPx, dtMs: Math.max(Date.now() - prevRaw.at, 1) }
-    const { cursorMs } = mapDragSample(state, sample, { coarseMsPerPx: msPerPx })
-    return Math.round(Math.min(Math.max(cursorMs, timelineFromMsRef.current), topMs))
-  }, [topMs, zoomIndex, epochMap, selectionArmed])
-  const { dragClock, begin: beginDragClock, moved: moveDragClock, end: endDragClock } =
-    useTimelineDragClock({ topMs, zoomIndex, landingEpoch })
 
   const [spoken, setSpoken] = useState<SpokenPosition>({ positionMs, topMs })
   const speak = useCallback((spokenMs: number | null): void => {
@@ -583,9 +593,11 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
   )
 
   const onMomentumScrollBegin = useCallback((): void => {
+    // A list that glides has no finger on it, also where the release was never reported.
+    dragIsOver()
     momentumRef.current = true
     clearDragEndCommit()
-  }, [clearDragEndCommit])
+  }, [clearDragEndCommit, dragIsOver])
 
   /**
    * Momentum settled. After a hand release this is a NO-OP by construction —
@@ -901,7 +913,9 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
   )
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>): void => {
     readScroll(e)
-    moveDragClock(e.nativeEvent.contentOffset.y)
+    // Read after it: a report of our own scroll has left one of the two marks by then.
+    const byHand = !programmaticRef.current && settledProgrammaticRef.current === null
+    moveDragClock(e.nativeEvent.contentOffset.y, byHand)
   }, [readScroll, moveDragClock])
 
   return {
@@ -918,5 +932,6 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     spoken,
     speakPosition,
     dragClock,
+    onListGone: dragIsOver,
   }
 }

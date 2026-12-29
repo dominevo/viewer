@@ -183,6 +183,8 @@ export interface TimelineScrollerProps {
   readonly onGlideAbandoned?: (e: ScrollReport) => void
   /** Browser: the left button came up after a press on the list. */
   readonly onMousePressEnd?: () => void
+  /** The list is being unmounted, also under a finger: another shape of the screen mounts a new one. Must be stable. */
+  readonly onListGone?: () => void
   /** The clock drawn on the playhead during a drag: the hour label under it is hidden meanwhile. */
   readonly dragClock?: DragClock
   /** Tap on a cluster card — the visible page AND the card it came from.
@@ -268,6 +270,8 @@ export interface TimelineScrollerProps {
 
 /** Entries kept before the label cache starts over (a day of 1-minute rows). */
 const TICK_LABEL_CACHE_MAX = 1_440
+/** A longer label says the half of the day too. */
+const HH_MM_LENGTH = 'HH:MM'.length
 const tickLabelCache = new Map<number, string>()
 /** The locale the cached labels were formatted in; a language switch drops them. */
 let tickLabelCacheLocale = ''
@@ -328,6 +332,7 @@ export const TimelineScroller = memo(
       mouseDrag = false,
       onGlideAbandoned,
       onMousePressEnd,
+      onListGone,
       dragClock,
       onClusterPress,
       onClusterOpenDetail,
@@ -380,6 +385,7 @@ export const TimelineScroller = memo(
     // whether the card fills its band; see `cluster-band.ts`.
     const ui = useTimelineScale()
 
+    useEffect(() => () => onListGone?.(), [onListGone])
     const mouse = useMouseDragScroll({
       enabled: mouseDrag,
       scrollViewRef,
@@ -829,10 +835,13 @@ const TickRow = memo(function TickRow({
   readonly labelColor: string
   readonly lineColor: string
 }): React.ReactElement {
+  const label = formatHHMM(tickMs)
   const covered = useDragClock(dragClock, (reading) => reading !== null && isUnderDragClock(top - reading.offsetPx - playheadPx))
   return (
     <View pointerEvents="none" style={[styles.tickRow, { top }]}>
-      <Text style={[styles.tickLabel, { color: labelColor }, covered ? styles.tickLabelCovered : null]}>{formatHHMM(tickMs)}</Text>
+      <Text style={[styles.tickLabel, label.length > HH_MM_LENGTH ? styles.tickLabelWithHalf : null, { color: labelColor }, covered ? styles.tickLabelCovered : null]} numberOfLines={1} adjustsFontSizeToFit>
+        {label}
+      </Text>
       <View style={[styles.tickLine, { backgroundColor: lineColor }]} />
     </View>
   )
@@ -894,8 +903,13 @@ const styles = StyleSheet.create({
   tickLabel: {
     fontSize: 9,
     fontVariant: ['tabular-nums'],
-    width: TICK_LABEL_WIDTH,
+    // One line: AM and PM take the gap before the cards, and a larger system text is fitted to that.
+    minWidth: TICK_LABEL_WIDTH,
+    maxWidth: TICK_LABEL_WIDTH + SPACING.sm,
     flexShrink: 0,
+  },
+  tickLabelWithHalf: {
+    letterSpacing: -0.3,
   },
   // Still laid out, so its grid line stays where it is.
   tickLabelCovered: {
