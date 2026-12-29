@@ -587,13 +587,33 @@ function devicesWidgetLocalizedStrings(catalogs) {
   return out;
 }
 
+/** The literals of "Today and tomorrow" (`Widgets/DominevoTwoDaysWidget.swift`), by their `native.widget.intent.*` key. */
+const WEATHER_WIDGET_KEYS = ["twoDaysName", "twoDaysDescription"];
+
+/** Their rows of the iOS widget extension's `Localizable.strings`, keyed by the English text of each literal. */
+function weatherWidgetLocalizedStrings(catalogs) {
+  const text = (language, key) => {
+    const value = catalogs[language]?.native?.widget?.intent?.[key];
+    if (typeof value !== "string" || value === "") throw new Error(`push-kit: locales/${language}.json has no native.widget.intent.${key}`);
+    return value;
+  };
+  if (!catalogs.en) throw new Error("push-kit: locales/en.json is required");
+  return Object.fromEntries(
+    Object.keys(catalogs).map((language) => [
+      language,
+      Object.fromEntries(WEATHER_WIDGET_KEYS.map((key) => [text("en", key), text(language, key)])),
+    ]),
+  );
+}
+
 /** The widgets of the iOS extension, one table per language. */
 function iosWidgetLocalizedStrings(catalogs) {
   const design = designWidgetLocalizedStrings(catalogs);
   const calendar = calendarWidgetLocalizedStrings(catalogs);
   const devices = devicesWidgetLocalizedStrings(catalogs);
+  const weather = weatherWidgetLocalizedStrings(catalogs);
   return Object.fromEntries(
-    Object.keys(design).map((language) => [language, { ...design[language], ...calendar[language], ...devices[language] }]),
+    Object.keys(design).map((language) => [language, { ...design[language], ...calendar[language], ...devices[language], ...weather[language] }]),
   );
 }
 
@@ -713,6 +733,7 @@ module.exports = {
   widgetLocalizedStrings,
   designWidgetLocalizedStrings,
   calendarWidgetLocalizedStrings,
+  weatherWidgetLocalizedStrings,
   devicesWidgetLocalizedStrings,
   iosWidgetLocalizedStrings,
   calendarUsageInfoPlist,

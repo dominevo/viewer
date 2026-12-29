@@ -7478,7 +7478,9 @@
         "devicesParamLayoutDescription": "Automatico mantiene i dispositivi e la densità impostati qui. Un layout salvato porta con sé dispositivi, posizioni ed etichette.",
         "devicesLayoutAutomatic": "Automatico",
         "systemPage": "Pagina successiva",
-        "systemPageKey": "Widget"
+        "systemPageKey": "Widget",
+        "twoDaysName": "Oggi e domani",
+        "twoDaysDescription": "I tuoi eventi e il meteo, oggi e domani."
       },
       "devices": {
         "pick": "Scegli i dispositivi nelle impostazioni del widget",

@@ -52,8 +52,10 @@ public struct CalendarCacheFile: Codable, Equatable, Sendable {
 public struct CalendarStore {
   public static let fileName = "calendar-widget.json"
   /// The WidgetKit kinds that draw a calendar (a calendar is a design): the design widget, and the calendar widget the
-  /// operator already placed (its kind is kept so a placed widget never goes blank). The app and the arrows reload both.
-  public static let widgetKinds = ["DominevoDesign", "DominevoCalendar", LockCalendarSelection.widgetKind]
+  /// operator already placed (its kind is kept so a placed widget never goes blank), the lock-screen one and "Today and
+  /// tomorrow". The app and the arrows reload them all.
+  public static let widgetKinds = ["DominevoDesign", "DominevoCalendar", LockCalendarSelection.widgetKind, twoDaysKind]
+  public static let twoDaysKind = "DominevoTwoDays"
   private let url: URL
 
   public init(directory: URL) { url = directory.appendingPathComponent(Self.fileName) }

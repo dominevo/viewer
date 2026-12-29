@@ -183,6 +183,13 @@ The installed iPhone calendar widget (WidgetKit kind `DominevoCalendar`) stays: 
 SAME interpreter. Its configuration intent picks the calendar preset and the source options, and it keeps reading its
 legacy offset keys. No second renderer exists.
 
+"Today and tomorrow" (WidgetKit kind `DominevoTwoDays`, planning#1732) is not a design: it has a layout of its own and nothing
+to compose, so it is drawn by `TwoDaysView` from a `TwoDaysFace` that Core decides. Small is today alone, medium two boxes side
+by side, large two boxes one over the other with the hours; never more than two days. It reads what the calendar widget reads,
+through the same cache (the calendars picked in its settings, the forecast of the home), three days ahead, so midnight turns
+the days without a read. Today leaves out the appointments that have ended. An event that began on another day has no hour
+to write and is drawn like an all-day one. What does not fit is counted.
+
 The designer of the app writes v2 (sources plus the preset trees of its templates: device state, value, gauge,
 several values, camera), never a template word.
 

@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { calendarUsageInfoPlist, calendarWidgetLocalizedStrings, designWidgetLocalizedStrings, devicesWidgetLocalizedStrings, iosWidgetLocalizedStrings, resolveOptions, widgetLocalizedStrings, widgetSpecs } from '../options'
+import { calendarUsageInfoPlist, calendarWidgetLocalizedStrings, designWidgetLocalizedStrings, devicesWidgetLocalizedStrings, iosWidgetLocalizedStrings, resolveOptions, weatherWidgetLocalizedStrings, widgetLocalizedStrings, widgetSpecs } from '../options'
 
 const { writeWidgetStrings } = createRequire(import.meta.url)('../index')
 
@@ -109,6 +109,25 @@ describe('the watch widget resources', () => {
     expect(strings.it['Run a device command']).not.toBe('Run a device command')
     expect(strings.it['Run a locked device command']).not.toBe('Run a locked device command')
     expect(() => devicesWidgetLocalizedStrings({ en: {}, it: {} })).toThrow(/native\.widget\.intent/)
+  })
+
+  it('translates every literal of the widgets that show the weather, keyed by its English text', () => {
+    const strings = weatherWidgetLocalizedStrings(catalogs)
+    const source = fs.readdirSync(path.join(ROOT, 'modules/push-kit/ios/Widgets'))
+      .filter((file) => ['DominevoTwoDaysWidget.swift', 'DominevoWeatherWidget.swift'].includes(file))
+      .map((file) => fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets', file), 'utf8'))
+      .join('\n')
+    const literalSite =
+      /(?:@Parameter\(title: |TypeDisplayRepresentation = |LocalizedStringResource = |IntentDescription\(|configurationDisplayName\(|\.description\()"([^"\\]+)"/g
+    const literals = new Set([...source.matchAll(literalSite)].map((m) => m[1]))
+    // The two calendar parameters are the calendar widget's, translated by its table.
+    const calendarRows = Object.keys(calendarWidgetLocalizedStrings(catalogs).en)
+    expect([...literals].filter((literal) => !calendarRows.includes(literal)).sort()).toEqual(Object.keys(strings.en).sort())
+    for (const row of Object.keys(strings.en)) {
+      expect(strings.it[row]).not.toBe(row)
+      expect(iosWidgetLocalizedStrings(catalogs).it[row]).toBe(strings.it[row])
+    }
+    expect(() => weatherWidgetLocalizedStrings({ en: {}, it: {} })).toThrow(/native\.widget\.intent/)
   })
 
   it('merges the devices rows into the iOS extension table', () => {
