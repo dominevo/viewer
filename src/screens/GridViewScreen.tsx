@@ -40,7 +40,7 @@ import {
   StatusBar as RNStatusBar,
 } from 'react-native'
 import { useViewportSize } from '../hooks/use-viewport-size.js'
-import { orientationOf, resolveSpans, withSpans } from '../grid/wall-spans.js'
+import { orientationOf, resolveSpans, withSpans } from '../lib/wall-spans.js'
 import {
   beginSpanEdit,
   canCustomiseWall,
@@ -70,11 +70,11 @@ import { ChevronLeft } from '../lib/icons.js'
 import { GlassButton } from '../components/ui/GlassButton.js'
 import { HEADER_BUTTON_SIZE, HEADER_PADDING_TOP, HEADER_PADDING_X } from '../components/screen-header-metrics.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { AUDIO_HIGHLIGHT_HOLD_SEC } from '../components/camera/audio-level.js'
+import { AUDIO_HIGHLIGHT_HOLD_SEC } from '../lib/audio-level.js'
 import { wallMotionOn } from '../grid/grid-motion.js'
 import { WALL_STATUS_BAR } from '../app/status-bar-options.js'
 import { wallSeedBox, wallStatusBarHidden, wallBottomBarHidden, hideStatusBar } from '../grid/wall-bars.js'
-import { resolveToolbarPlacement, type ToolbarPosition } from '../grid/grid-toolbar-placement.js'
+import { resolveToolbarPlacement, type ToolbarPosition } from '../lib/grid-toolbar-placement.js'
 import { useStreamFullscreen } from '../hooks/use-stream-fullscreen.js'
 import { GridWallTimeline } from '../components/grid/GridWallTimeline.js'
 import { resolveDetailLayoutMode } from '../screens/camera-detail/detail-layout.js'
@@ -97,7 +97,7 @@ import { shouldInterceptGridTap, type GridPanelsOpen } from '../grid/panel-dismi
 import { useCanActuate } from '../hooks/use-user-scope.js'
 import {
   type OverlayLayer,
-} from '../components/camera/overlay/overlay-config.js'
+} from '../lib/overlay-config.js'
 import { useCameraPrefsStore } from '../store/camera-prefs-store.js'
 import { SPACING, RADIUS } from '../theme/tokens.js'
 import {

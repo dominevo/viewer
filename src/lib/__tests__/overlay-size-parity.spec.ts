@@ -25,7 +25,7 @@ import {
   OVERLAY_SIZE_SHARE as EMBED_SHARE,
   OVERLAY_SIZES as EMBED_SIZES,
   overlayScale as embedScale,
-} from '../../../../../embed/src/embed/overlay-size.js'
+} from '../../../embed/src/embed/overlay-size.js'
 
 const ROOT = process.cwd()
 const read = (...p: string[]): string => readFileSync(join(ROOT, ...p), 'utf8')

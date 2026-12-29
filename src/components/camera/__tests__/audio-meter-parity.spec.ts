@@ -14,8 +14,8 @@ import {
   meterRenderOrder,
   meterSegmentSize,
   DEFAULT_AUDIO_METER_POSITION,
-} from '../audio-level.js'
-import { OVERLAY_ANCHORS } from '../overlay/overlay-position.js'
+} from '../../../lib/audio-level.js'
+import { OVERLAY_ANCHORS } from '../../../lib/overlay-position.js'
 import {
   meterOrientation as embedOrientation,
   meterRenderOrder as embedRenderOrder,

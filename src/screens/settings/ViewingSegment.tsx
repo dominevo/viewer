@@ -32,7 +32,7 @@ import {
 } from '../../components/camera/theater/timeline-scale-tokens.js'
 import { useSettings } from '../../data/use-settings.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
-import { OVERLAY_SIZES, type OverlaySize } from '../../components/camera/overlay/overlay-size.js'
+import { OVERLAY_SIZES, type OverlaySize } from '../../lib/overlay-size.js'
 import {
   MOTION_HOLD_SECONDS,
   matchTimelineDensityPreset,

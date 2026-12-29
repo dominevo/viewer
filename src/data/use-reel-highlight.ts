@@ -38,7 +38,7 @@ import { useDetections } from './use-detections.js'
 import { useMotionHighlight } from './use-motion.js'
 import { useAudioActive } from './use-audio.js'
 import { useHeld } from './use-held.js'
-import { AUDIO_HIGHLIGHT_HOLD_SEC } from '../components/camera/audio-level.js'
+import { AUDIO_HIGHLIGHT_HOLD_SEC } from '../lib/audio-level.js'
 import { reelHighlightDemand } from '../store/reel-highlight.js'
 import type { GridHighlightSettings } from '../store/grid-store.js'
 

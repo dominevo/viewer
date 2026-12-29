@@ -1,7 +1,7 @@
 /**
  * overlay-size — how big the indicators on a hosted grid tile are drawn.
  *
- * The embed's mirror of the app's `components/camera/overlay/overlay-size.ts`
+ * The embed's mirror of the app's `lib/overlay-size.ts`
  * (the embed is a separate bundle and cannot import it; a parity spec in the
  * app's suite pins that the two agree). The rule is the same: the device's
  * level (`small | medium | large`) is a share of the RENDERED PICTURE width,

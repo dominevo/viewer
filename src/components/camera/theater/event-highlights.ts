@@ -14,7 +14,7 @@
  * Pure & deterministic given their inputs — no fetching, no Date.now.
  */
 import { audioPaint, audioScaleColors, getPaletteView, paintKind } from '../../../../shared/palette.js'
-import { AUDIO_LEVEL_STEPS } from '../audio-level.js'
+import { AUDIO_LEVEL_STEPS } from '../../../lib/audio-level.js'
 import type { ActivityFilter, HeatmapBin } from './mock-data.js'
 import { HEATMAP_BINS, isFilterAll } from './mock-data.js'
 import type { Bucket } from './activity-bars.js'

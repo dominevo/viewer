@@ -36,7 +36,7 @@ import { HAPTICS_DEFAULTS, type HapticsConfig } from '../lib/event-haptics.js'
 import {
   isOverlayPosition,
   type OverlayPosition,
-} from '../components/camera/overlay/overlay-position.js'
+} from '../lib/overlay-position.js'
 // Pure vocabulary module (no React) — how a camera's sound starts, and the
 // migration off the boolean this field used to be.
 import {

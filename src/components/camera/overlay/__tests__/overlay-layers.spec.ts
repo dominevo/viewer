@@ -10,7 +10,7 @@ import {
   toggleLayer,
   type OverlayConfig,
   type OverlayLayer,
-} from '../overlay-config.js'
+} from '../../../../lib/overlay-config.js'
 
 /**
  * The box overlay is a CHECKABLE SET of four independent layers, not an ordered

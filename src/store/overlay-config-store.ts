@@ -22,7 +22,7 @@ import {
   OVERLAY_DEFAULTS,
   parseOverlayConfig,
   type OverlayConfig,
-} from '../components/camera/overlay/overlay-config.js'
+} from '../lib/overlay-config.js'
 import { onServerScopeChange, scopedStorageKey, whenServerScoped } from './server-scope.js'
 import { CAMERA_PREFS_STORAGE_KEY } from './camera-prefs-store.js'
 

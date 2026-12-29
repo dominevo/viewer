@@ -18,7 +18,7 @@ import {
   type GridHighlightEmbedConfig,
   type TileOverlayEmbedConfig,
 } from './embed-config.js'
-import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
+import type { OverlayPosition } from '../lib/overlay-position.js'
 import { GridDeviceInfo } from '../components/grid/GridDeviceInfo.js'
 import { buildTileLabels } from './tile-labels.js'
 import { useEventKindLabels } from '../data/use-event-kind-labels.js'

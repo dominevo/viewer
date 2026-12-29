@@ -4,7 +4,7 @@
  */
 import type { ActivityItem } from './activity-model.js'
 import { hubCountLabel, hubProgressPercent, type DisplayItem } from './hub-jobs-model.js'
-import { formatSelectionDuration } from '../recording/export-selection.js'
+import { formatSelectionDuration } from '../lib/selection-duration.js'
 
 /** The state an item row draws. Folds the export states and the snapshot. */
 export type ActivityRowState =

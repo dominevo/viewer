@@ -26,7 +26,7 @@ import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING } from '../../theme/tokens.js'
 import { SegmentedControl, type SegmentOption } from '../ui/SegmentedControl.js'
-import { PickerLine } from './ItemPicker.js'
+import { PickerLine } from '../device-value-picker/PickerLine.js'
 import { RULE_SCOPE_MODE_LABEL_KEYS } from './rule-scope-form.js'
 import {
   RULE_SCOPE_MODES,

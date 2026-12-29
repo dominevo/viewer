@@ -11,7 +11,7 @@ import type { PlaybackMachine } from '@dominevo/ui-library/playback'
 
 import { useWallTransport } from '../use-wall-transport.js'
 import { JOG_LEVEL_STORAGE_KEY, useJogLevelStore } from '../../store/jog-level-store.js'
-import { DEFAULT_JOG_LEVEL_MS } from '../jog-level.js'
+import { DEFAULT_JOG_LEVEL_MS } from '../../lib/jog-level.js'
 
 beforeEach(async () => {
   await AsyncStorage.clear()

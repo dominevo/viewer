@@ -18,7 +18,7 @@ import {
   useDeviceSettingsStore,
 } from '../../../store/device-settings-store.js'
 import { OverlayFrame, useOverlayScale } from '../overlay/OverlayFrame.js'
-import { overlayScale, videoRectIn, type OverlaySize, type VideoFit } from '../overlay/overlay-size.js'
+import { overlayScale, videoRectIn, type OverlaySize, type VideoFit } from '../../../lib/overlay-size.js'
 import { Text } from 'react-native'
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>

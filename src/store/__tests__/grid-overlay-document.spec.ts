@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { resolveGridOptions } from '../grid-store.js'
-import { OVERLAY_DEFAULTS, parseOverlayConfig } from '../../components/camera/overlay/overlay-config.js'
+import { OVERLAY_DEFAULTS, parseOverlayConfig } from '../../lib/overlay-config.js'
 
 describe('a grid carries its OWN copy of the single view overlay document', () => {
   it('a grid that never stored one resolves the single view defaults, motion layer OFF as before', () => {

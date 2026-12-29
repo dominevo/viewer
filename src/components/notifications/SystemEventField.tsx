@@ -32,9 +32,9 @@ import { Hint } from './FieldHint.js'
 import { AddonEventKindPicker, NodePicker, PackagePicker } from './ScopePickers.js'
 import {
   NC_DEVICE_TYPE_OPTIONS,
-  deviceTypeLabelKey,
   type NcSystemEventKindOption,
 } from './rule-editor.js'
+import { deviceTypeLabelKey } from '../../lib/device-type-label.js'
 import {
   batteryKindsNarrowedByType,
   familyFilterVisibility,

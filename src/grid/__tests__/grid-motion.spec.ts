@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { parseOverlayConfig } from '../../components/camera/overlay/overlay-config.js'
+import { parseOverlayConfig } from '../../lib/overlay-config.js'
 import { resolveGridOptions } from '../../store/grid-store.js'
 import { buildTileOverlayMap, tileOverlayFor } from '../../grid-embed/embed-config.js'
 import { wallMotionOn } from '../grid-motion.js'

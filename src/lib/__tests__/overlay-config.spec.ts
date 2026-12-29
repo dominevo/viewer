@@ -16,7 +16,7 @@ import {
   sizeStepOf,
   defaultAnchorFor,
 } from '../overlay-config.js'
-import { parseLiveFields, formatLiveValue } from '../../../../data/live-fields.js'
+import { parseLiveFields, formatLiveValue } from '../../data/live-fields.js'
 
 describe('the defaults of the one global overlay document', () => {
   it('the camera name is an overlay, on at the top-left, and it fades with the controls', () => {

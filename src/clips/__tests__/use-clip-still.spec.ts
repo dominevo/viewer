@@ -19,7 +19,7 @@ import {
   CLIP_STILL_REASON_HEADER,
   CLIP_STILL_RETRY_ATTEMPTS,
   type ClipStillOutcome,
-} from '../clip-still.js'
+} from '../../lib/clip-still.js'
 import { fetchClipStill, useClipStill } from '../use-clip-still.js'
 import { forgetClipStills } from '../clip-still-memory.js'
 

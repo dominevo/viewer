@@ -9,7 +9,7 @@
  */
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { availabilityToCoverage, type AvailabilitySpan } from '../recording/recording-availability.js'
+import { availabilityToCoverage, type AvailabilitySpan } from './availability-coverage.js'
 import type { TimeRange } from '../timeline/coverage.js'
 import { log } from '../lib/logger.js'
 import { isRecord, capQuery } from './cap-query.js'

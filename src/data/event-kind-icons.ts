@@ -55,8 +55,8 @@ import {
   VolumeX,
   Wind,
   type LucideIcon,
-} from '../../lib/icons.js'
-import type { EventKindDescriptor } from '../../data/event-kinds.js'
+} from '../lib/icons.js'
+import type { EventKindDescriptor } from './event-kinds.js'
 
 /** Minimal translation function shape — single-key lookup returning a string.
  *  Compatible with react-i18next's `t` (called with one key). */
@@ -145,18 +145,6 @@ export function resolveEventKindIcon(iconId: string): LucideIcon {
   if (iconId.startsWith('audio-')) return Volume2
   return Tag
 }
-
-/**
- * Namespace a BARE audio-macro id to its taxonomy/glyph key (`dog` → `audio-dog`).
- * Audio events persist the macro id un-namespaced; the taxonomy + this glyph
- * dict key audio subs under `audio-<id>`, so the prefix routes a bare audio
- * label to the curated audio glyph and never collides with the video sub of the
- * same bare id (`water` video Droplet vs `audio-water` Droplets).
- */
-// MOVED to `src/data/event-kinds.ts` — it is pure string work, and this module
-// pulls the icon set (and therefore react-native) in with it, which put it out
-// of reach of the pure data layer that needs it for filtering.
-export { audioKindId } from '../../data/event-kinds.js'
 
 /**
  * Translated label for an event kind — `t(labelKey)` when a translation exists,

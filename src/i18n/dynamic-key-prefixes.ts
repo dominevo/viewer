@@ -140,7 +140,7 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.nc.summary.rank.*", values: ["importance","recency","dwell"] },
   { pattern: "v2.nc.templateField.groups.*", values: ["time","sensor","occupancy","system","sound","subject","place","rule","digest","ai"] },
   { pattern: "v2.nc.templateVars.*", values: { open: "hub template variables (`defaultValue`)" } },
-  { pattern: "v2.overlay.positions.*", values: {"file":"src/components/camera/overlay/overlay-position.ts","symbol":"OverlayPosition"} },
+  { pattern: "v2.overlay.positions.*", values: {"file":"src/lib/overlay-position.ts","symbol":"OverlayPosition"} },
   { pattern: "v2.playback.tier.*", values: {"file":"src/components/camera/theater/auto-profile-badge.ts","symbol":"AutoProfileTier"} },
   { pattern: "v2.recordMenu.*", values: {"file":"src/recording/record-menu.ts","symbol":"RecordMenuAction"} },
   { pattern: "v2.remote.failure.*", values: {"file":"src/data/use-remote.ts","symbol":"RemotePressFailure"} },

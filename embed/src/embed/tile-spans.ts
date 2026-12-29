@@ -3,9 +3,9 @@
  * one (planning#1258).
  *
  * THIS FILE EXISTS TWICE: here (the wall the operator watches) and in
- * `src/grid/wall-spans.ts` (the host that stores and edits them). The embed is
+ * `src/lib/wall-spans.ts` (the host that stores and edits them). The embed is
  * a separate bundle that cannot import from the host, so `snapSpan` and
- * `nextSpan` are mirrored; `src/grid/__tests__/wall-spans-single-authority.spec.ts`
+ * `nextSpan` are mirrored; `src/lib/__tests__/wall-spans-single-authority.spec.ts`
  * runs both over the same inputs and fails when they drift.
  */
 import type { CellSpan } from './grid-layout'

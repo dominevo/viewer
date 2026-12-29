@@ -12,7 +12,7 @@
  */
 import type { GridShareParams, ShareHighlight } from '../grid-embed/share-url.js'
 import { EVENTS_FIELD_KEYS, type EventsShareParams } from '../../shared/events/events-share-url.js'
-import { audioLevelFromStored } from '../components/camera/audio-level.js'
+import { audioLevelFromStored } from '../lib/audio-level.js'
 
 /** A YAML scalar that cannot be misread (a title with `:` or `#` stays a string). */
 function yamlString(value: string): string {

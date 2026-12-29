@@ -24,7 +24,7 @@
  * camera's picture" had no single answer and no per-camera answer.
  *
  * Now it has both: these sections edit `OverlayConfig` (see
- * `overlay/overlay-config.ts`), persisted per camera with the rest of the
+ * `lib/overlay-config.ts`), persisted per camera with the rest of the
  * prefs, and `CameraDetailScreen` draws from the same document.
  *
  * ## The border section owns its TRIGGERS too
@@ -65,7 +65,7 @@ import {
 import { useSettingsStore } from '../../../store/settings-store.js'
 import { StepperRow } from '../../ui/StepperRow.js'
 import { CheckboxRow } from '../../ui/CheckboxRow.js'
-import { OVERLAY_STEP_MAX, OVERLAY_STEP_MIN } from '../overlay/overlay-size.js'
+import { OVERLAY_STEP_MAX, OVERLAY_STEP_MIN } from '../../../lib/overlay-size.js'
 
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
@@ -95,8 +95,8 @@ import {
   type OverlayItemId,
   toggleLayer,
   type OverlayConfig,
-} from '../overlay/overlay-config.js'
-import { type OverlayAnchor, type OverlayPosition } from '../overlay/overlay-position.js'
+} from '../../../lib/overlay-config.js'
+import { type OverlayAnchor, type OverlayPosition } from '../../../lib/overlay-position.js'
 
 export interface OverlaySettingsSectionsProps {
   /** The camera these sections edit. Absent in a grid: the sections then draw

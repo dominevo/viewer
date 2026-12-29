@@ -18,7 +18,7 @@
  *
  * Pure module — no React. Safe for tests.
  */
-import { videoRectIn, type Rect, type Size } from './overlay-size.js'
+import { videoRectIn, type Rect, type Size } from '../../../lib/overlay-size.js'
 
 /** A box in normalised frame coordinates, 0..1 on both axes. */
 export interface NormalizedBox {

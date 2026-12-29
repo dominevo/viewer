@@ -9,7 +9,7 @@
  * Pure — no React, no native module.
  */
 import type { TileOverlayEmbedConfig } from '../grid-embed/embed-config.js'
-import type { OverlayAnchor } from '../components/camera/overlay/overlay-position.js'
+import type { OverlayAnchor } from '../lib/overlay-position.js'
 import type { HostBatteryStatus } from '../data/use-host-battery.js'
 import { networkLabel, type HostNetworkStatus } from '../data/host-network.js'
 

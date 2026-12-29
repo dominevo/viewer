@@ -54,7 +54,7 @@ import {
   type PickerGroupHeading,
   type PickerAreasRead,
 } from '../../components/notifications/device-picker-model.js'
-import { deviceTypeLabel, deviceTypeLabelKey } from '../../components/notifications/rule-editor.js'
+import { deviceTypeLabel, deviceTypeLabelKey } from '../../lib/device-type-label.js'
 
 const UI = 'v2.nc.alarm.table'
 

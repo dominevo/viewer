@@ -5,7 +5,7 @@ import {
   stackBox,
   stackItems,
 } from '../../../../src/components/camera/overlay/overlay-stack'
-import { OVERLAY_DEFAULTS } from '../../../../src/components/camera/overlay/overlay-config'
+import { OVERLAY_DEFAULTS } from '../../../../src/lib/overlay-config'
 import { stackBoxToCss } from '../tile-stack'
 
 /** The tile stacks its indicators with the single view's own module. */

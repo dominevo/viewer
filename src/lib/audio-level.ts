@@ -14,7 +14,7 @@
  * maps to 0 (no segment lit).
  */
 
-import type { OverlayPosition } from './overlay/overlay-position.js'
+import type { OverlayPosition } from './overlay-position.js'
 
 /** dBFS below which nothing lights (silence / noise floor). */
 export const AUDIO_METER_FLOOR_DBFS = -60
@@ -132,8 +132,8 @@ export function formatAudioDbfs(dbfs: number | null): string {
 }
 
 /** The default meter position when first enabled from `off`. The meter's
- *  position TYPE is the shared `OverlayPosition` vocabulary (`overlay/
- *  overlay-position.ts`) — the meter no longer owns a union of its own. */
+ *  position TYPE is the shared `OverlayPosition` vocabulary
+ *  (`overlay-position.ts`) — the meter no longer owns a union of its own. */
 export const DEFAULT_AUDIO_METER_POSITION: OverlayPosition = 'top-center'
 
 /** Increasing bar heights (px) for the compact corner pill, shortest first. */

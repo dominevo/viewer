@@ -43,7 +43,7 @@ import {
   audioLevelFromStored,
   dbfsForAudioUi,
   type AudioHighlightLevel,
-} from './audio-level.js'
+} from '../../lib/audio-level.js'
 import { classesFromEditor } from '../../../shared/highlight-classes.js'
 import { normalizeActions } from '../../../shared/highlight-actions.js'
 import type { GridHighlightSettings, GridClusterLabelMode } from '../../store/grid-store.js'

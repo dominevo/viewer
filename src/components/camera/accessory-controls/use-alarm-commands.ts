@@ -14,7 +14,7 @@ import {
   useNcArmAlarmAnyway,
   useNcDisarmAlarm,
 } from '../../../data/use-nc-alarm.js'
-import { useNcErrorText } from '../../notifications/use-nc-error-text.js'
+import { useNcErrorText } from '../../../data/use-nc-error-text.js'
 import { alarmControlModel, type AlarmControlModel } from './alarm-control-model.js'
 import { capProblem } from './alarm-text.js'
 

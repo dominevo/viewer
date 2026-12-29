@@ -31,6 +31,18 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.251',
+    date: '2026-12-29',
+    notes: {
+      en: [
+        'The app connects sooner when one of the addresses of your hub does not answer.',
+      ],
+      it: [
+        "L'app si collega prima quando uno degli indirizzi del tuo hub non risponde.",
+      ],
+    },
+  },
+  {
     version: '0.1.250',
     date: '2026-12-28',
     notes: {
