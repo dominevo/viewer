@@ -23,7 +23,8 @@ exports.PERMISSION_TEXTS = {
     // exercises of apps.
     NSMicrophoneUsageDescription:
       "Dominevo uses the microphone for two-way talk to your cameras and for the speaking exercises in apps.",
-    NSCameraUsageDescription: "Dominevo uses the camera to scan the QR code that links this device to your hub.",
+    NSCameraUsageDescription:
+      "Dominevo uses the camera to scan the QR code that links this device to your hub and to take the photos you add in apps.",
     NSSpeechRecognitionUsageDescription:
       "Dominevo uses speech recognition to understand what you say in the speaking exercises in apps.",
     NSPhotoLibraryUsageDescription:
@@ -46,7 +47,7 @@ exports.PERMISSION_TEXTS = {
     NSMicrophoneUsageDescription:
       "Dominevo usa il microfono per parlare attraverso le telecamere e per gli esercizi di pronuncia nelle app.",
     NSCameraUsageDescription:
-      "Dominevo usa la fotocamera per leggere il codice QR che collega questo dispositivo al tuo hub.",
+      "Dominevo usa la fotocamera per leggere il codice QR che collega questo dispositivo al tuo hub e per scattare le foto che aggiungi nelle app.",
     NSSpeechRecognitionUsageDescription:
       "Dominevo usa il riconoscimento vocale per capire quello che dici negli esercizi di pronuncia nelle app.",
     NSPhotoLibraryUsageDescription: "Dominevo usa la tua libreria foto solo per le foto e i video che scegli tu.",

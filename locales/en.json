@@ -6227,6 +6227,11 @@
         "unknown": "Discarded before it could be confirmed"
       }
     },
+    "kitPhoto": {
+      "close": "Close the camera",
+      "take": "Take the photo",
+      "flip": "Switch camera"
+    },
     "assistant": {
       "nounPhone": "phone",
       "nounDevice": "device",

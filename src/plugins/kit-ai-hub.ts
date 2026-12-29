@@ -17,7 +17,6 @@
  */
 import { AiSchema, toJsonSchema, validateAgainstAiSchema } from '@dominevo/types/client'
 import type { AiSchema as AiSchemaShape } from '@dominevo/types'
-import * as ExpoCrypto from 'expo-crypto'
 
 import { signalUnauthorized } from '../auth/unauthorized-signal.js'
 import { log } from '../lib/logger.js'
@@ -25,9 +24,10 @@ import { aiHubCalls } from './kit-ai-hub-calls.js'
 import type { AiHubEngine } from './kit-ai-engine.js'
 import { createAiHubEngine, type AiHubEngineControls } from './kit-ai-hub-engine.js'
 import { aiHubLink } from './kit-ai-hub-link.js'
-import { aiRequestId } from './kit-ai-request-id.js'
 import { cutToSchema, withDistinctEnumValues } from './kit-ai-schema-device.js'
 import type { AiSchemaValidator } from './kit-ai-run.js'
+import { kitPhotoSource } from './kit-photos.js'
+import { newUuid } from './kit-uuid.js'
 
 /**
  * The schema of a structured answer as an app writes it: the hub's closed subset. A root object of leaves
@@ -65,16 +65,6 @@ const fit: AiSchemaFit<KitAiSchema> = (schema, value) => {
   return parsed.success ? cutToSchema(parsed.data, value) : value
 }
 
-/** A UUID for one run, also where the runtime has no ready one (`kit-ai-request-id.ts`). Never throws. */
-function newRequestId(): string {
-  return aiRequestId({
-    // The module's own first; on the web it is the browser's, which a page on an insecure origin does not have.
-    uuids: [() => ExpoCrypto.randomUUID(), () => globalThis.crypto.randomUUID()],
-    fills: [(bytes) => ExpoCrypto.getRandomValues(bytes), (bytes) => globalThis.crypto.getRandomValues(bytes)],
-    random: Math.random,
-  })
-}
-
 const realTimers = {
   set(run: () => void, ms: number): () => void {
     const timer = setTimeout(run, ms)
@@ -88,11 +78,10 @@ export const AI_HUB_SEAM: AiHubSeam<KitAiSchema> = {
     calls: aiHubCalls,
     timers: realTimers,
     now: () => Date.now(),
-    newRequestId,
+    newRequestId: newUuid,
     // The scope of `kit-ai.ts` (`AI_LOG_SCOPE`); named here because that module imports this one.
     log: (message, data) => log.info('ai', message, data),
-    // The shell keeps no photos of a chat yet, so this engine takes none, whatever the hub could look at.
-    photos: null,
+    photos: kitPhotoSource,
     renewSession: signalUnauthorized,
   }),
   validate,

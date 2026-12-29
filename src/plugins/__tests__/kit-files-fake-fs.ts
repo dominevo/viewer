@@ -1,13 +1,14 @@
 /**
- * An in-memory `KitFilesFs` with failure injection, for the kit-files specs. It behaves like iOS where
+ * An in-memory `KitFilesFs` (and `KitPhotosFs`) with failure injection, for the kit-files specs. It behaves like iOS where
  * that is the harder case: `move` deletes its destination first and can fail in the gap (`moveGap`),
  * and a failed `writeText` can leave partial content behind.
  */
-import type { KitFilesFs, KitFilesStat } from '../kit-files-model.js'
+import type { KitFilesStat } from '../kit-files-model.js'
+import type { KitPhotosFs } from '../kit-photos-model.js'
 
 export type FsOp = 'makeDir' | 'list' | 'stat' | 'writeText' | 'readText' | 'move' | 'moveGap' | 'remove' | 'freeBytes'
 
-export interface FakeFs extends KitFilesFs {
+export interface FakeFs extends KitPhotosFs {
   readonly files: Map<string, string>
   /**
    * Makes the next matching call of `op` reject with `error` (`once` false: every one). `partial` is what a
@@ -102,6 +103,9 @@ export function createFakeFs(options: { readonly yieldEvery?: boolean } = {}): F
       if (text === undefined) throw new Error(`ENOENT ${path}`)
       return text
     },
+    // A file written from base64 is kept as that: the store reads it back the same way.
+    writeBase64: (path, base64) => fake.writeText(path, base64),
+    readBase64: (path) => fake.readText(path),
     move: async (from, to) => {
       const failure = await enter('move', from)
       if (failure !== undefined) throw failure.error

@@ -2,6 +2,7 @@
 /** The phone's page: what its WebView is told, and what it does with what the WebView says (planning#1577). */
 import React from 'react'
 import { cleanup, render } from '@testing-library/react'
+import asset from '../../../../assets/pdf/pdf-page.html'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebViewProps } from 'react-native-webview'
 
@@ -15,8 +16,8 @@ vi.mock('react-native-webview', () => ({
 }))
 
 import { setTestPlatform } from '../../../testing/platform-control.js'
-import { PdfPage } from '../PdfPage.js'
-import type { PdfPagePort } from '../pdf-handover.js'
+import { LockedPage } from '../LockedPage.js'
+import type { LockedPagePort } from '../locked-page-props.js'
 
 const OWN = 'file:///test/dominevo-embed.html'
 const REQUEST = { title: '', loading: true, canGoBack: false, canGoForward: false, lockIdentifier: 0, navigationType: 'other', isTopFrame: true } as const
@@ -24,8 +25,8 @@ const NAVIGATION = { title: '', loading: false, canGoBack: false, canGoForward: 
 
 const onBroken = vi.fn<(detail: string) => void>()
 const onMessage = vi.fn<(raw: unknown) => void>()
-const onPort = vi.fn<(port: PdfPagePort | null) => void>()
-const show = (): ReturnType<typeof render> => render(React.createElement(PdfPage, { onPort, onMessage, onBroken, background: 'white' }))
+const onPort = vi.fn<(port: LockedPagePort | null) => void>()
+const show = (): ReturnType<typeof render> => render(React.createElement(LockedPage, { asset, title: 'A page', onPort, onMessage, onBroken, background: 'white' }))
 
 beforeEach(() => {
   Object.assign(web, { props: null, posted: [] })
@@ -36,7 +37,7 @@ afterEach(() => {
   setTestPlatform('ios')
 })
 
-describe('PdfPage on a phone', () => {
+describe('LockedPage on a phone', () => {
   it('loads its own file and refuses every other address', () => {
     show()
     expect(web.props?.source).toEqual({ uri: OWN })

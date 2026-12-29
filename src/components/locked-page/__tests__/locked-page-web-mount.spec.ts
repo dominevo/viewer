@@ -2,14 +2,15 @@
 /** The web's page: the frame it draws, whom it listens to, and what a second document in it means (planning#1577). */
 import React from 'react'
 import { cleanup, fireEvent, render } from '@testing-library/react'
+import asset from '../../../../assets/pdf/pdf-page.html'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { PdfPage } from '../PdfPage.web.js'
+import { LockedPage } from '../LockedPage.web.js'
 
 const onBroken = vi.fn<(detail: string) => void>()
 const onMessage = vi.fn<(raw: unknown) => void>()
 const show = (): HTMLIFrameElement => {
-  const { container } = render(React.createElement(PdfPage, { onPort: () => undefined, onMessage, onBroken, background: 'white' }))
+  const { container } = render(React.createElement(LockedPage, { asset, title: 'A page', onPort: () => undefined, onMessage, onBroken, background: 'white' }))
   const frame = container.querySelector('iframe')
   if (frame === null) throw new Error('no frame')
   return frame
@@ -21,7 +22,7 @@ const post = (source: MessageEventSource | null, data: string): void => {
 beforeEach(() => vi.clearAllMocks())
 afterEach(cleanup)
 
-describe('PdfPage on the web', () => {
+describe('LockedPage on the web', () => {
   it('is a frame with scripts and nothing else', () => {
     const frame = show()
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts')

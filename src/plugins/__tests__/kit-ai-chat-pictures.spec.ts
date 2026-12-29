@@ -86,6 +86,18 @@ describe('pictures in the choices', () => {
     expect(s.runner.availability({ ...WANT, choice: { chat: 'm-3' } })).toEqual({ state: 'unavailable', reason: 'model-not-available' })
   })
 
+  it('say who looks at a photo in place of a model that cannot, by name when the hub leaves no doubt', async () => {
+    const seeing = async (offer: object) => (await scene({ offer: { ...OFFER, ...offer } })).runner.chatChoices(WANT)[0]?.seeing
+    const place = OFFER.images
+    expect(await seeing({})).toEqual({ label: null, reach: place.reach, provider: place.provider })
+    const named = { ...ONLINE, id: 'm-4', label: 'Sees well', destinationId: place.destinationId }
+    expect(await seeing({ models: [LOCAL, ONLINE, named] })).toMatchObject({ label: 'Sees well' })
+    expect(await seeing({ models: [LOCAL, named, { ...named, id: 'm-5', label: 'Sees too' }] })).toMatchObject({ label: null })
+    expect(await seeing({ images: null })).toBeNull()
+    const s = await scene()
+    expect(s.runner.chatChoices({ ...WANT, reach: 'device-only' })[0]?.seeing).toBeNull()
+  })
+
   it('cannot be picked for: such a pick is refused by name', async () => {
     const s = await scene()
     expect(await s.runner.chat(ask(pretend({ choice: { pictures: 'm-2' } }))).result).toEqual(refusal('model-not-available'))

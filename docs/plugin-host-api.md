@@ -1111,3 +1111,33 @@ AiChatLine = { type: string; [key: string]: AiJsonValue }
 - **`features`** are the hub's own words for what else it lets that model do. The shell passes them on and acts on none; treat a word you do not know as absent.
 - **`ext`** is a plain JSON object for the hub, at most 64 KiB as JSON, passed on unread. One that is not plain JSON, or is larger, ends the run with `error` and nothing is sent. It is sent only to a hub that says it reads one (`takesExt`), because another hub refuses a request with a field it does not know. The chat runs either way, and `ext` of the result says `sent` or `not-taken`: check `takesExt` first when the chat makes no sense without it.
 - **`onLine`** gets every line of the hub's answer whose `type` the shell does not know, in its place among the texts, and nothing after the end. Such a line is no part of the text. Read it as data of the hub: field by field. Once a line was handed over, a conversation that turns out too long ends as `too-long` instead of being asked again without its oldest turns.
+
+**Photos** (`useKitImages`, planning#1665). A person adds photos to an app, and the app hands their ids to `chat` in `images` of a turn. Check `typeof kit.useKitImages === 'function'`; without it, draw no button.
+
+```
+useKitImages(namespace: string): KitImages
+
+KitImages = {
+  sources: ('camera' | 'library' | 'files')[]
+  add(source, max: number): Promise<{ images: KitImage[]; problems: KitImageProblem[] }>
+  find(ids: string[]): Promise<KitImageFound[]>
+  keep(ids: string[]): Promise<boolean>
+  remove(ids: string[]): Promise<boolean>
+  openSystemSettings: (() => void) | null
+}
+KitImage = { id: string; width: number; height: number }
+KitImageFound = { id; state: 'here'; uri: string } | { id; state: 'gone' } | { id; state: 'unread' }
+KitImageProblem = 'permission-denied' | 'type-not-supported' | 'too-large' | 'too-many' | 'storage-full' | 'failed'
+
+AiAbilityChoices = { ...; seeing: { label: string | null; reach: AiReach; provider: string | null } | null }
+```
+
+- **`sources`** is what this device and this build of the native app have, in the order to show them. Draw a row only for one that is there, and no button when it is empty. A phone whose native app has no picker for its photo library offers `files` instead. In a browser `library` is the browser's own chooser.
+- **`add`** only from a tap; in a browser the chooser opens only from the tap itself, so call it before any `await`. On a phone the shell waits for a sheet that is closing. No images and no problems: the person closed the picker. Some photos may be added and others not: `problems` says each reason once.
+  - `permission-denied`: the phone does not let the app use the camera or the photos. Offer `openSystemSettings`, which is `null` in a browser.
+  - `type-not-supported`: not a photo, or one this device cannot open. `too-large`: more than 25 MiB, or still too large when shrunk. `too-many`: the first `max` were added. `storage-full`: no room on the device, or in the 200 MiB one app has for one person. `failed`: anything else.
+- **The original goes nowhere.** The photo is drawn anew on the device, at most 1600 pixels a side and 2 MiB, and written without the place, the time, the device or any note. The app sees only that copy.
+- **`find`** answers for each id, in order. Draw `uri` with an image on this device and do not keep it: ask again. `gone`: there is no such photo any more, so leave its id out of `turns`, or the chat ends as `error`. `unread`: nobody knows now; do not say that it is gone.
+- **`keep`** when the id is written down in the app's own files. A photo that was added and not kept is deleted at the next start of the app. **`remove`** when what named it is deleted.
+- **They follow the person**, like the files of an app: deleted when another person signs in on that hub and when the hub is removed. In a browser they last as long as the page, and are never found again after it is loaded anew.
+- **`seeing`**, next to `choices`, is who looks at a photo when the hub answers with a model that cannot: the hub's own model for photos. `label` is `null` when the hub does not say which model it is; name `provider` then, or your hub. `seeing` is `null` when nobody can. It is not somebody to pick, and it never stands in for this device.

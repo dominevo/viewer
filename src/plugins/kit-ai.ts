@@ -217,8 +217,9 @@ export function useKitAi(): KitAi<KitAiSchema> {
   const deviceLabel = t('v2.assistant.chatChoiceDevice', { device })
   const chatChoices = useCallback(
     (requirement: AiChatRequirement): readonly AiAbilityChoices[] =>
-      frame.chatChoices(requirement).map(({ ability, choices }) => ({
+      frame.chatChoices(requirement).map(({ ability, choices, seeing }) => ({
         ability,
+        seeing,
         choices: choices.map((choice) => ({ ...choice, label: choice.label ?? deviceLabel })),
       })),
     [frame, deviceLabel],

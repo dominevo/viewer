@@ -1,14 +1,8 @@
-/** The surface that shows the bundled page: a WebView on a phone (`PdfPage.tsx`), a sandboxed frame on the web (`PdfPage.web.tsx`). */
+/** The page that draws a PDF, as `PdfView` holds it. */
 import type { PdfPagePort } from './pdf-handover.js'
+import type { LockedPageProps } from '../locked-page/locked-page-props.js'
 
-export interface PdfPageProps {
+export interface PdfPageProps extends Omit<LockedPageProps, 'asset' | 'title' | 'onPort'> {
   /** The page is there to be written to; `null` when it goes away. */
   readonly onPort: (port: PdfPagePort | null) => void
-  /** What the page said, unchecked. */
-  readonly onMessage: (raw: unknown) => void
-  /** The page cannot run here; `detail` is for the log. */
-  readonly onBroken: (detail: string) => void
-  /** Behind the page until it paints. */
-  readonly background: string
-  readonly testID?: string
 }

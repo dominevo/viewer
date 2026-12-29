@@ -155,6 +155,16 @@ export type AiOwner = 'house' | 'mine'
 export interface AiAbilityChoices {
   readonly ability: AiAbility
   readonly choices: readonly AiChatChoice[]
+  /** Who looks at a photo when the hub answers with a model that cannot. `null`: nobody. */
+  readonly seeing: AiSeeing | null
+}
+
+/** The hub's own model for photos: nobody picks it. */
+export interface AiSeeing {
+  /** `null`: the hub did not say which model it is. */
+  readonly label: string | null
+  readonly reach: AiReach
+  readonly provider: string | null
 }
 
 /** One who may answer a conversation. */

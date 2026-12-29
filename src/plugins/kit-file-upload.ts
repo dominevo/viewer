@@ -119,12 +119,22 @@ export function adoptWebFiles(files: readonly File[]): KitPickedFile[] {
 /** How long after the window regains focus a picker with no `cancel` event is given to deliver `change`. */
 const FOCUS_GRACE_MS = 1000
 
-function pickOnWeb({ kinds = 'any', multiple = false }: KitPickOptions): Promise<KitPickedFile[]> {
+export interface WebFileChoice {
+  /** As the input's `accept` takes it. */
+  readonly accept: string
+  readonly multiple: boolean
+  /** A phone's browser opens the camera instead of the files. */
+  readonly camera?: boolean
+}
+
+/** The browser's own chooser. Only from a tap. Empty: the person took none. */
+export function chooseWebFiles({ accept, multiple, camera = false }: WebFileChoice): Promise<readonly File[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'
     input.multiple = multiple
-    input.accept = PICK_MIME_TYPES[kinds].join(',')
+    input.accept = accept
+    if (camera) input.setAttribute('capture', 'environment')
     input.style.display = 'none'
     // Some browsers drop the events of an input that is not in the document.
     document.body.appendChild(input)
@@ -134,7 +144,7 @@ function pickOnWeb({ kinds = 'any', multiple = false }: KitPickOptions): Promise
       settled = true
       window.removeEventListener('focus', onFocus)
       input.remove()
-      resolve(adoptWebFiles(files))
+      resolve(files)
     }
     // A browser with no `cancel` event gives no other sign: the window regaining focus ends the wait.
     const onFocus = (): void => {
@@ -146,6 +156,9 @@ function pickOnWeb({ kinds = 'any', multiple = false }: KitPickOptions): Promise
     input.click()
   })
 }
+
+const pickOnWeb = async ({ kinds = 'any', multiple = false }: KitPickOptions): Promise<KitPickedFile[]> =>
+  adoptWebFiles(await chooseWebFiles({ accept: PICK_MIME_TYPES[kinds].join(','), multiple }))
 
 async function pickOnNative({ kinds = 'any', multiple = false }: KitPickOptions): Promise<KitPickedFile[]> {
   const result = await DocumentPicker.getDocumentAsync({
