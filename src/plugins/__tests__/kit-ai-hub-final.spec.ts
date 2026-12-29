@@ -75,6 +75,12 @@ describe('a limit', () => {
   })
 })
 
+it('a photo that could not be read is named by its id, and by nothing else', () => {
+  expect(parseAiFailure({ status: 'error', photo: 'chat.x' }, LIMITS)).toEqual({ status: 'error', photo: 'chat.x' })
+  for (const photo of [undefined, null, 7, '', 'x'.repeat(2001)]) expect(parseAiFailure({ status: 'error', photo }, LIMITS)).toEqual({ status: 'error' })
+  expect(parseAiFailure({ status: 'busy', photo: 'chat.x' }, LIMITS)).toEqual({ status: 'busy' })
+})
+
 describe('who answers', () => {
   it('is listed by the ids of the hub, with the photos as one of its places plus the limits', async () => {
     const s = await finalScene({ granted: [HOME, yesTo(AWAY.destinationId)] })

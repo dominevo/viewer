@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { bytesToBase64 } from '../../lib/bytes-to-base64.js'
 import { base64ToBytes, cleanJpeg, photoFormatOf } from '../kit-photo-bytes.js'
-import { COMMENT, DEVICE, PHOTO_CLEAN, PHOTO_WITH_EVERYTHING, PLACE, TRAILER } from './kit-photo-samples.js'
+import { COMMENT, DEVICE, HIDDEN, PHOTO_CLEAN, PHOTO_WITH_EVERYTHING, photoWith, PLACE, segment, text, TRAILER } from './kit-photo-samples.js'
 
 const bytesOf = (text: string): Uint8Array => Uint8Array.from(text, (char) => char.charCodeAt(0))
 const said = (bytes: Uint8Array): string => Buffer.from(bytes).toString('latin1')
@@ -17,6 +17,33 @@ describe('a photo without what it says about itself', () => {
 
   it('is the same photo when there was nothing to leave out', () => {
     expect(cleanJpeg(PHOTO_CLEAN)?.bytes).toEqual(PHOTO_CLEAN)
+  })
+
+  it.each([
+    ['of a kind nobody uses (F0)', segment(0xf0, text(HIDDEN))],
+    ['of a kind reserved for later (02)', segment(0x02, text(HIDDEN))],
+    ['of the colours (EE) that is not theirs', segment(0xee, text(HIDDEN))],
+    ['of the colours (EE) of a kind there is not', segment(0xee, [...text('Adobe'), 0, 100, 0, 0, 0, 0, 65])],
+  ])('loses the words in a segment %s', (_name, hidden) => {
+    expect(cleanJpeg(photoWith(hidden))?.bytes).toEqual(photoWith())
+  })
+
+  it('keeps of the segment of the colours (EE) only how they are coded', () => {
+    const words = [...text('Adobe'), 0, 100, 72, 73, 74, 75, 1, ...text(HIDDEN)]
+    expect(cleanJpeg(photoWith(segment(0xee, words)))?.bytes).toEqual(PHOTO_CLEAN)
+  })
+
+  it.each([
+    ['a table (DB)', segment(0xdb, [0, ...Array.from({ length: 64 }, () => 1), ...text(HIDDEN)])],
+    ['a table (C4)', segment(0xc4, [0, ...Array.from({ length: 16 }, () => 0), ...text(HIDDEN)])],
+    ['the restarts (DD)', segment(0xdd, [0, 4, ...text(HIDDEN)])],
+  ])('is nothing when there are words after %s, where a decoder reads none', (_name, hidden) => {
+    expect(cleanJpeg(photoWith(hidden))).toBeNull()
+  })
+
+  it('keeps the tables and the restarts', () => {
+    const whole = photoWith(segment(0xc4, [0, 1, ...Array.from({ length: 15 }, () => 0), 7]), segment(0xdd, [0, 4]))
+    expect(cleanJpeg(whole)?.bytes).toEqual(whole)
   })
 
   it('is nothing when it is not a whole JPEG', () => {

@@ -201,6 +201,7 @@ export function createKitPhotoStore(deps: KitPhotosDeps, scope: KitFilesScope, n
       each(ids, async (id) => {
         const file = fileOf(id)
         if (file !== null && (await fs.stat(`${file}${NEW}`)).exists) await fs.move(`${file}${NEW}`, `${file}${KEPT}`)
+        else if (file === null || !(await fs.stat(`${file}${KEPT}`)).exists) throw new Error('there is no such photo')
       }),
 
     remove: (ids) =>
@@ -271,7 +272,7 @@ export function createKitPhotoMemory(deps: KitPhotoMemoryDeps): KitPhotoMemory {
             return { id, state: mine() ? 'gone' : 'unread' }
           })
         },
-        keep: async () => mine(),
+        keep: async (ids) => mine() && ids.every((id) => at(id) !== undefined),
         async remove(ids) {
           if (mine()) forget((id) => ids.includes(id) && at(id) !== undefined)
           return mine()

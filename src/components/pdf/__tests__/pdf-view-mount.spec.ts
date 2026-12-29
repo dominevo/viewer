@@ -161,7 +161,7 @@ describe('PdfView', () => {
   it('gives another try a page of its own', () => {
     show()
     say({ t: 'hello' })
-    act(() => page.props?.onBroken('gone'))
+    act(() => page.props?.onBroken('gone', 'other'))
     fireEvent.click(screen.getByText('Retry'))
     expect(page.mounts).toBe(2)
     openFour()
@@ -227,7 +227,7 @@ describe('PdfView', () => {
   })
 
   it.each([
-    ['the page broke', () => act(() => page.props?.onBroken('gone'))],
+    ['the page broke', () => act(() => page.props?.onBroken('gone', 'other'))],
     ['the page refused', () => say({ t: 'failed', why: 'failed' })],
   ])('stops reading when it fails: %s', (_why, breakIt) => {
     net.fetch.mockReturnValue(new Promise(() => undefined))

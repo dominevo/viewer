@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { LockedPage } from '../LockedPage.web.js'
 
-const onBroken = vi.fn<(detail: string) => void>()
+const onBroken = vi.fn<(detail: string, why: 'process-ended' | 'other') => void>()
 const onMessage = vi.fn<(raw: unknown) => void>()
 const show = (): HTMLIFrameElement => {
   const { container } = render(React.createElement(LockedPage, { asset, title: 'A page', onPort: () => undefined, onMessage, onBroken, background: 'white' }))

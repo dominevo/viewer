@@ -13,7 +13,7 @@ export function LockedPage({ asset, title, onPort, onMessage, onBroken, backgrou
 
   useEffect(() => {
     if (uri === null) {
-      onBroken('the bundled page is missing')
+      onBroken('the bundled page is missing', 'other')
       return
     }
     const listen = (event: MessageEvent<unknown>): void => {
@@ -47,7 +47,7 @@ export function LockedPage({ asset, title, onPort, onMessage, onBroken, backgrou
             // The page never goes anywhere: a second document in the frame is not ours, and gets no word from the app.
             onLoad: () => {
               loads.current += 1
-              if (loads.current > 1) onBroken('the frame left its page')
+              if (loads.current > 1) onBroken('the frame left its page', 'other')
             },
             referrerPolicy: 'no-referrer',
             title,

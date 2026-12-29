@@ -71,7 +71,7 @@ describe('a photo is drawn anew', () => {
     const { at, timers } = desk()
     const [first, second, third] = [at.shrink(PHOTO_CLEAN, 'image/jpeg'), at.shrink(PHOTO_CLEAN, 'image/jpeg'), at.shrink(PHOTO_CLEAN, 'image/jpeg')]
     const { page } = openPage(at)
-    at.broken(page)
+    at.broken(page, 'other')
     expect(await first).toEqual({ ok: false, why: 'failed' })
     // A page that ended is not used again.
     expect(at.view().page).not.toBe(page)
@@ -81,6 +81,22 @@ describe('a photo is drawn anew', () => {
     expect(await third).toEqual({ ok: false, why: 'failed' })
     expect(at.view().page).toBeNull()
     expect(await at.shrink(PHOTO_CLEAN, 'image/jpeg')).toEqual({ ok: false, why: 'failed' })
+  })
+})
+
+describe('a page that ends', () => {
+  it.each([
+    ['while it draws the photo: the photo is too much for it', true, 'process-ended', 'too-large'],
+    ['before it had the whole photo: nobody knows', false, 'process-ended', 'failed'],
+    ['for another reason: nobody knows', true, 'other', 'failed'],
+  ] as const)('%s', async (_name, whole, why, expected) => {
+    const { at } = desk()
+    const result = at.shrink(PHOTO_CLEAN, 'image/jpeg')
+    const { page, told, say } = openPage(at)
+    say({ t: 'ready' })
+    if (whole) say({ t: 'taken', job: told[0]?.job })
+    at.broken(page, why)
+    expect(await result).toEqual({ ok: false, why: expected })
   })
 })
 

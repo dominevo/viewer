@@ -272,6 +272,8 @@ export interface AiChatInput {
 export type AiPlainFailureStatus = 'cancelled' | 'busy' | 'error' | 'invalid-output'
 export interface AiPlainFailure {
   readonly status: AiPlainFailureStatus
+  /** With `error`: the image id of the first photo that could not be read, so that nothing was sent. */
+  readonly photo?: string
 }
 export interface AiRefused {
   readonly status: 'refused'

@@ -79,12 +79,26 @@ describe('the photos of an app on the device', () => {
     const before = createKitPhotoStore(device(fs), ANNA, 'chat')
     const kept = await added(before)
     const forgotten = await added(before)
-    expect(await before.keep([kept, 'chat.no-such'])).toBe(true)
+    expect(await before.keep([kept])).toBe(true)
+    expect(await before.keep([kept])).toBe(true)
     expect(await before.find([kept, forgotten])).toMatchObject([{ state: 'here' }, { state: 'here' }])
     fs.files.set('file:///docs/kit-files/hub-a/anna/photos.chat/~half', 'x')
     const after = createKitPhotoStore(device(fs), ANNA, 'chat')
     expect(await after.find([kept, forgotten])).toMatchObject([{ state: 'here' }, { state: 'gone' }])
     expect(fs.files.size).toBe(1)
+  })
+
+  it('are not kept when one is not there, or cannot be; the others are', async () => {
+    const deps = device()
+    const store = createKitPhotoStore(deps, ANNA, 'chat')
+    const [first, second] = [await added(store), await added(store)]
+    await store.remove([first])
+    expect(await store.keep([first, second])).toBe(false)
+    expect([...deps.fs.files.keys()][0]).not.toContain('.new.')
+    expect(await store.keep(['chat.no-such'])).toBe(false)
+    const third = await added(store)
+    deps.fs.failOn('move', () => true, new Error('busy'))
+    expect(await store.keep([third])).toBe(false)
   })
 
   it('are removed one by one, and say so when they could not be', async () => {
@@ -146,6 +160,7 @@ describe('the photos of an app in a browser', () => {
     const [first, second] = [await added(anna), await added(anna)]
     expect(await anna.bytes(first)).toEqual(PHOTO_CLEAN)
     expect(await anna.remove([first])).toBe(true)
+    expect([await anna.keep([second]), await anna.keep([first, second])]).toEqual([true, false])
     expect(await memory.of('a:anna', 'chat')?.find([first, second])).toMatchObject([{ state: 'gone' }, { state: 'here' }])
     expect(await memory.of('a:anna', 'notes')?.find([second])).toMatchObject([{ state: 'gone' }])
     expect(open.size).toBe(1)

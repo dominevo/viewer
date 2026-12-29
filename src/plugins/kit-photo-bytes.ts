@@ -2,9 +2,10 @@
  * kit-photo-bytes — what a photo is, byte by byte (planning#1665). Pure, and the last word before one is stored or sent.
  *
  * Every photo is drawn anew on this device first (`assets/photos/shrink-page.html`), which already leaves out what the
- * original said about itself. `cleanJpeg` does not rely on that: it writes the file again with only what a decoder
- * needs, so that no engine of a system can add a place, a time, a device or a second picture. What it does not
- * understand is `null`, and is neither stored nor sent.
+ * original said about itself. `cleanJpeg` does not rely on that: it writes the file again with only the segments a
+ * decoder needs, by a list of them, so that no engine of a system can add a place, a time, a device, a word or a second
+ * picture. Every other segment is left out. A file whose needed ones are not as they have to be is `null`, and is
+ * neither stored nor sent.
  */
 
 /** The formats a photo may come in. Anything else is refused before it is opened, a drawing written as text included. */
@@ -36,15 +37,41 @@ export interface CleanJpeg {
 const SOI = 0xd8
 const EOI = 0xd9
 const SOS = 0xda
+/** The tables of the picture, and how often its code starts anew. */
+const CODES = 0xc4
+const LEVELS = 0xdb
+const RESTARTS = 0xdd
 const APP0 = 0xe0
-/** Says how the colours are coded: without it some files are drawn in the wrong ones. It holds nothing else. */
+/** Says how the colours are coded: without it some files are drawn in the wrong ones. */
 const APP14 = 0xee
+const ADOBE = [0x41, 0x64, 0x6f, 0x62, 0x65]
 
 const isRestart = (marker: number): boolean => marker >= 0xd0 && marker <= 0xd7
-/** The frame headers, which hold the size. C4, C8 and CC are something else. */
-const isFrame = (marker: number): boolean => marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc
-/** APP1 to APP15 and the comment: the place, the time, the device, previews. */
-const isAboutThePhoto = (marker: number): boolean => (marker > APP0 && marker <= 0xef && marker !== APP14) || marker === 0xfe
+/** The frame headers a decoder of any system reads: they hold the size. */
+const isFrame = (marker: number): boolean => marker >= 0xc0 && marker <= 0xc2
+
+/** `true`: tables one after the other fill the segment to its end. `sizeOf`: of the one that starts there. */
+function isTables(content: Uint8Array, sizeOf: (at: number) => number): boolean {
+  let at = 0
+  while (at < content.length) at += sizeOf(at)
+  return at === content.length && at > 0
+}
+
+/** Each kind of segment a decoder needs, and whether one is filled by what a decoder reads, with nothing after it. */
+function isWhole(marker: number, content: Uint8Array): boolean {
+  if (isFrame(marker)) return content.length >= 6 && content.length === 6 + 3 * (content[5] ?? 0)
+  if (marker === SOS) return content.length === 4 + 2 * (content[0] ?? 0)
+  if (marker === RESTARTS) return content.length === 2
+  if (marker === CODES) return isTables(content, (at) => 17 + content.subarray(at + 1, at + 17).reduce((sum, count) => sum + count, 0))
+  return isTables(content, (at) => ((content[at] ?? 0) >> 4 === 0 ? 65 : 129))
+}
+const NEEDED: ReadonlySet<number> = new Set([0xc0, 0xc1, 0xc2, CODES, LEVELS, RESTARTS, SOS])
+
+/** Written anew from the one value a decoder reads of it. */
+function coloursOf(content: Uint8Array): Uint8Array | null {
+  const coding = content[11] ?? 0xff
+  return ascii(content, 0, 5) === 'Adobe' && coding <= 2 ? new Uint8Array([0xff, APP14, 0, 14, ...ADOBE, 0, 100, 0, 0, 0, 0, coding]) : null
+}
 
 function joined(parts: readonly Uint8Array[]): Uint8Array {
   const all = new Uint8Array(parts.reduce((sum, part) => sum + part.byteLength, 0))
@@ -86,18 +113,20 @@ export function cleanJpeg(bytes: Uint8Array): CleanJpeg | null {
     const length = ((bytes[at + 2] ?? 0) << 8) | (bytes[at + 3] ?? 0)
     const end = at + 2 + length
     if (length < 2 || end > bytes.length) return null
+    const content = bytes.subarray(at + 4, end)
+    const needed = NEEDED.has(marker)
+    if (needed && !isWhole(marker, content)) return null
     if (isFrame(marker)) {
-      if (length < 8) return null
-      size = { height: ((bytes[at + 5] ?? 0) << 8) | (bytes[at + 6] ?? 0), width: ((bytes[at + 7] ?? 0) << 8) | (bytes[at + 8] ?? 0) }
+      size = { height: ((content[1] ?? 0) << 8) | (content[2] ?? 0), width: ((content[3] ?? 0) << 8) | (content[4] ?? 0) }
       if (size.width === 0 || size.height === 0) return null
     }
     const stop = marker === SOS ? endOfScan(bytes, end) : end
     if (stop < 0) return null
     drawn = drawn || marker === SOS
+    if (needed) kept.push(bytes.subarray(at, stop))
     // The first header may carry a small preview after its own fourteen bytes: it is written without.
-    if (marker === APP0) {
-      if (ascii(bytes, at + 4, at + 9) === 'JFIF\0' && length >= 16) kept.push(new Uint8Array([0xff, APP0, 0, 16, ...bytes.subarray(at + 4, at + 16), 0, 0]))
-    } else if (!isAboutThePhoto(marker)) kept.push(bytes.subarray(at, stop))
+    else if (marker === APP0 && ascii(content, 0, 5) === 'JFIF\0' && length >= 16) kept.push(new Uint8Array([0xff, APP0, 0, 16, ...content.subarray(0, 12), 0, 0]))
+    else if (marker === APP14) kept.push(coloursOf(content) ?? new Uint8Array())
     at = stop
   }
   return null

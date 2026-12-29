@@ -15,7 +15,7 @@ export function LockedPage({ asset, onPort, onMessage, onBroken, background, tes
 
   useEffect(() => {
     if (uri === null) {
-      onBroken('the bundled page is missing')
+      onBroken('the bundled page is missing', 'other')
       return
     }
     onPort({ send: (message) => web.current?.postMessage(JSON.stringify(message)) })
@@ -23,7 +23,7 @@ export function LockedPage({ asset, onPort, onMessage, onBroken, background, tes
   }, [uri, onPort, onBroken])
 
   // A file that needs too much memory ends the page's process, not the app's.
-  const onGone = useCallback((): void => onBroken('the page process ended'), [onBroken])
+  const onGone = useCallback((): void => onBroken('the page process ended', 'process-ended'), [onBroken])
 
   if (uri === null) return null
   return (
@@ -38,7 +38,7 @@ export function LockedPage({ asset, onPort, onMessage, onBroken, background, tes
       onShouldStartLoadWithRequest={({ url }) => isLockedPageAddress(url, uri)}
       // Android goes on when the check above is not answered in time, so where the page ended up is looked at too.
       onNavigationStateChange={({ url }) => {
-        if (isForeignAddress(url, uri)) onBroken('the page left its address')
+        if (isForeignAddress(url, uri)) onBroken('the page left its address', 'other')
       }}
       setSupportMultipleWindows={false}
       javaScriptCanOpenWindowsAutomatically={false}
@@ -59,7 +59,7 @@ export function LockedPage({ asset, onPort, onMessage, onBroken, background, tes
       overScrollMode="never"
       setBuiltInZoomControls={false}
       onMessage={(event) => onMessage(event.nativeEvent.data)}
-      onError={(event) => onBroken(event.nativeEvent.description)}
+      onError={(event) => onBroken(event.nativeEvent.description, 'other')}
       onContentProcessDidTerminate={onGone}
       onRenderProcessGone={onGone}
       style={[styles.fill, { backgroundColor: background }]}

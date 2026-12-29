@@ -11,7 +11,7 @@ import { StyleSheet, View } from 'react-native'
 import shrinkPageAsset from '../../assets/photos/shrink-page.html'
 import { useServer } from '../app/ServerProvider.js'
 import { LockedPage } from '../components/locked-page/LockedPage.js'
-import type { LockedPagePort } from '../components/locked-page/locked-page-props.js'
+import type { LockedPageBroken, LockedPagePort } from '../components/locked-page/locked-page-props.js'
 import { useMe } from '../data/use-me.js'
 import { log } from '../lib/logger.js'
 import { useTheme } from '../theme/theme-provider.js'
@@ -24,10 +24,10 @@ function ShrinkPage({ desk, page }: { readonly desk: PhotoDesk; readonly page: n
   const onPort = useCallback((port: LockedPagePort | null) => desk.setPort(page, port), [desk, page])
   const onMessage = useCallback((raw: unknown) => desk.hear(page, raw), [desk, page])
   const onBroken = useCallback(
-    (detail: string) => {
+    (detail: string, why: LockedPageBroken) => {
       // i18n-ok: a diagnostic log line, never shown to a person
       log.warn('kit-photo', 'The page that shrinks photos ended', { detail })
-      desk.broken(page)
+      desk.broken(page, why)
     },
     [desk, page],
   )

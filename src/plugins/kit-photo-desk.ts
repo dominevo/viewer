@@ -7,10 +7,12 @@
  *   said about itself comes along. The page is there only while there is work, one photo at a time.
  * - The page is told the photo in parts, the next one after it took the one before: a phone's bridge carries text only.
  * - CAPTURE. One screen of the camera at a time; whoever asks while it is open gets nothing.
- * - Nobody is left waiting: without a host, when the page ends, and after `SHRINK_WAIT_MS`, the answer is `failed`.
+ * - Nobody is left waiting: without a host, when the page ends, and after `SHRINK_WAIT_MS`, the answer is `failed`. A page
+ *   the system ended while it was drawing is one whose photo needs too much memory: `too-large`, as it would end again.
  */
 import { bytesToBase64 } from '../lib/bytes-to-base64.js'
 import { base64ToBytes, type PhotoFormat } from './kit-photo-bytes.js'
+import type { LockedPageBroken } from '../components/locked-page/locked-page-props.js'
 import { field } from './kit-ai-parse.js'
 import type { AiTimerClear, AiTimers } from './kit-ai-timers.js'
 import { KIT_PHOTO_MAX_BYTES } from './kit-photos-model.js'
@@ -63,7 +65,7 @@ export interface PhotoDesk {
   setHost(mounted: boolean): void
   setPort(page: number, port: ShrinkPort | null): void
   hear(page: number, raw: unknown): void
-  broken(page: number): void
+  broken(page: number, why: LockedPageBroken): void
   captured(capture: number, result: CaptureResult): void
 }
 
@@ -95,6 +97,8 @@ export function createPhotoDesk(timers: AiTimers): PhotoDesk {
   let port: ShrinkPort | null = null
   let ready = false
   let sent = 0
+  /** The page has the whole photo. */
+  let drawing = false
   let clearWait: AiTimerClear = () => undefined
   let endCapture: ((result: CaptureResult) => void) | null = null
 
@@ -109,6 +113,7 @@ export function createPhotoDesk(timers: AiTimers): PhotoDesk {
 
   const sendPart = (job: Job): void => {
     if (sent >= job.photo.byteLength) {
+      drawing = true
       port?.send({ t: 'end', job: job.id })
       return
     }
@@ -122,6 +127,7 @@ export function createPhotoDesk(timers: AiTimers): PhotoDesk {
     const job = queue[0]
     if (job === undefined || port === null || !ready) return
     sent = 0
+    drawing = false
     port.send({ t: 'begin', job: job.id, format: job.format, steps: SHRINK_STEPS, maxBytes: KIT_PHOTO_MAX_BYTES, maxPixels: SHRINK_MAX_PIXELS })
     sendPart(job)
   }
@@ -132,6 +138,7 @@ export function createPhotoDesk(timers: AiTimers): PhotoDesk {
     if (job === undefined) return
     clearWait()
     queue = rest
+    drawing = false
     if (another || rest.length === 0) {
       port = null
       ready = false
@@ -213,8 +220,8 @@ export function createPhotoDesk(timers: AiTimers): PhotoDesk {
       const jpeg = typeof b64 === 'string' ? base64ToBytes(b64) : null
       finish(jpeg === null ? FAILED : { ok: true, jpeg }, false)
     },
-    broken(page) {
-      if (page === view.page) finish(FAILED, true)
+    broken(page, why) {
+      if (page === view.page) finish(why === 'process-ended' && drawing ? { ok: false, why: 'too-large' } : FAILED, true)
     },
     captured(capture, result) {
       if (capture === view.capture) captured(result)

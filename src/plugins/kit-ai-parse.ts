@@ -95,7 +95,10 @@ const ERROR: AiFailure = { status: 'error' }
  */
 export function parseAiFailure(value: unknown, ownLimits: AiLimits): AiFailure {
   const status = field(value, 'status')
-  if (isPlainFailure(status)) return { status }
+  if (isPlainFailure(status)) {
+    const photo = field(value, 'photo')
+    return status === 'error' && isStoredId(photo) ? { status, photo } : { status }
+  }
   if (status === 'refused') {
     const by = field(value, 'by')
     return isRefuser(by) ? { status, by } : ERROR

@@ -7,6 +7,9 @@ export interface LockedPagePort {
   readonly sendBytes?: (bytes: Uint8Array) => void
 }
 
+/** `process-ended`: the system ended the page, as it does with one that needs too much memory. */
+export type LockedPageBroken = 'process-ended' | 'other'
+
 export interface LockedPageProps {
   /** The imported `.html`. */
   readonly asset: number
@@ -17,7 +20,7 @@ export interface LockedPageProps {
   /** What the page said, unchecked. */
   readonly onMessage: (raw: unknown) => void
   /** The page cannot run here; `detail` is for the log. */
-  readonly onBroken: (detail: string) => void
+  readonly onBroken: (detail: string, why: LockedPageBroken) => void
   /** Behind the page until it paints. */
   readonly background: string
   readonly testID?: string

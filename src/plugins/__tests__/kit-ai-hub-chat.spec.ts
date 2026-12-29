@@ -296,11 +296,11 @@ describe('what is not sent', () => {
     expect(await unsent({ offer: hubChat({ images: null }), request: photos('a') })).toEqual({ status: 'unavailable', reason: 'images-not-supported' })
   })
 
-  it('a conversation one of whose photos cannot be read', async () => {
+  it('a conversation one of whose photos cannot be read, and it says which', async () => {
     const breaks: AiChatPhotoSource = { bytes: () => Promise.reject(new Error('no store')) }
-    expect(await unsent({ request: photos('a', 'gone') })).toEqual({ status: 'error' })
-    expect(await unsent({ request: photos('empty') })).toEqual({ status: 'error' })
-    expect(await unsent({ request: photos('a'), photos: breaks })).toEqual({ status: 'error' })
+    expect(await unsent({ request: photos('a', 'gone') })).toEqual({ status: 'error', photo: 'gone' })
+    expect(await unsent({ request: photos('empty') })).toEqual({ status: 'error', photo: 'empty' })
+    expect(await unsent({ request: photos('a'), photos: breaks })).toEqual({ status: 'error', photo: 'a' })
     expect(await unsent({ request: photos('a'), photos: null })).toEqual({ status: 'error' })
   })
 })
