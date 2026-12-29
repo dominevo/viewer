@@ -156,8 +156,17 @@ public enum CalendarLayout {
 
   // MARK: Next events (agenda, lock screen)
 
-  /// The first `limit` events that have not ended: a running or all-day one first, then the next to start.
-  public static func upcoming(_ events: [CalendarEventItem], now: Date, limit: Int) -> [CalendarEventItem] {
-    Array(ordered(events).filter { $0.end > now || ($0.end <= $0.start && $0.start >= now) }.prefix(limit))
+  /// The first `limit` events that have not ended, day by day: what began earlier and goes on is on today. Within a day
+  /// the timed ones come first, the running ones before the next to start, and the all-day ones after them: there is
+  /// room for few rows, and an all-day event later in the week must not take one from an appointment of today.
+  public static func upcoming(_ events: [CalendarEventItem], now: Date, limit: Int, calendar: Calendar) -> [CalendarEventItem] {
+    let today = calendar.startOfDay(for: now)
+    let coming = ordered(events).filter { $0.end > now || ($0.end <= $0.start && $0.start >= now) }
+    let days = Dictionary(grouping: coming) { max(calendar.startOfDay(for: $0.start), today) }
+    let rows = days.keys.sorted().flatMap { day -> [CalendarEventItem] in
+      let events = days[day] ?? []
+      return events.filter { !$0.allDay } + events.filter(\.allDay)
+    }
+    return Array(rows.prefix(limit))
   }
 }
