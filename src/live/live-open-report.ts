@@ -92,6 +92,11 @@ export interface DrawnHow {
   /** The camera slept, or the hub had to start a conversion. */
   readonly waitedFor: (typeof WAITED_FOR)[number] | null
   readonly mediaSource: (typeof MEDIA_SOURCES)[number] | null
+  /** A data channel made for this opening, from the start of its set-up: the offer was ready, the hub's answer came, it
+   *  was open. */
+  readonly channelOfferMs: number | null
+  readonly channelAnswerMs: number | null
+  readonly channelOpenMs: number | null
 }
 
 export const NOTHING_KNOWN: DrawnHow = {
@@ -103,6 +108,9 @@ export const NOTHING_KNOWN: DrawnHow = {
   attach: null,
   waitedFor: null,
   mediaSource: null,
+  channelOfferMs: null,
+  channelAnswerMs: null,
+  channelOpenMs: null,
 }
 
 export interface IcePath {
@@ -152,6 +160,9 @@ export function icePathOf(local: unknown, remote: unknown, protocol: unknown): I
   }
 }
 
+const msOf = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+
 /** Each field on its own: a word this build does not know is unknown, and loses no other. */
 export function drawnHowOf(value: unknown): DrawnHow | null {
   if (typeof value !== 'object' || value === null) return null
@@ -166,6 +177,9 @@ export function drawnHowOf(value: unknown): DrawnHow | null {
     attach: oneOf(ATTACHED_TO, field('attach')),
     waitedFor: oneOf(WAITED_FOR, field('waitedFor')),
     mediaSource: oneOf(MEDIA_SOURCES, field('mediaSource')),
+    channelOfferMs: msOf(field('channelOfferMs')),
+    channelAnswerMs: msOf(field('channelAnswerMs')),
+    channelOpenMs: msOf(field('channelOpenMs')),
   }
 }
 

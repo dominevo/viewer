@@ -79,6 +79,9 @@ describe('an ordinary opening', () => {
       attach: null,
       waitedFor: null,
       mediaSource: null,
+      channelOfferMs: null,
+      channelAnswerMs: null,
+      channelOpenMs: null,
     })
   })
 
@@ -213,6 +216,9 @@ describe('over the media connection', () => {
     attach: 'current-gop',
     waitedFor: null,
     mediaSource: 'managed',
+    channelOfferMs: null,
+    channelAnswerMs: null,
+    channelOpenMs: null,
   } as const
   const on = (transport: 'media' | 'webrtc', fallback: 'command' | null, pageMs: number): LiveOpenReport => ({
     ...base,

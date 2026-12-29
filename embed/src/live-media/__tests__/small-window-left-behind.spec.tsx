@@ -37,7 +37,7 @@ afterEach(() => {
 
 function onPage() {
   const media = createPageMedia(nothing)
-  const link = media.linkTo('https://hub.test')
+  const link = media.linkTo('https://hub.test', false)
   const hidden = vi.spyOn(link, 'hidden')
   const page = render(
     <MediaPicture

@@ -11,6 +11,7 @@ import {
   type HighlightSoundVolume,
   type HighlightVibrationIntensity,
 } from '../../shared/highlight-actions.js'
+import type { ChannelAnswerCommand } from './page-channel.js'
 import type { TicketAnswerCommand } from './page-ticket.js'
 import type { WebrtcTarget } from './signaling-types.js'
 import type { GridHighlightEmbedConfig, TileOverlayEmbedConfig } from '../grid-embed/embed-config.js'
@@ -37,6 +38,8 @@ export type PlayerCommand =
   | { readonly kind: 'setToken'; readonly value: string }
   /** Page: `__dominevoEmbedPage.ticketAnswer`. */
   | TicketAnswerCommand
+  /** Page: `__dominevoEmbedPage.channelAnswer`. */
+  | ChannelAnswerCommand
 
 // `setDevice` is deliberately NOT here. The in-place camera swap (D483) lives
 // in the SHARED `PlaybackCommand` vocabulary (`live-control-map.ts`) with the

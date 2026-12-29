@@ -67,6 +67,7 @@ vi.mock('react-native-webview', async () => {
 /** `connecting` without a word for longer than the host waits. */
 const STUCK_MS = 26_000
 const TICKET = 'the-secret-ticket'
+const ASK_CHANNEL = { type: 'channelRequest', requestId: 'c-1', ticket: TICKET, offer: 'the-secret-offer' }
 const ASK = { type: 'ticketRequest', requestId: 'p-1', reason: 'open' }
 
 let posted: unknown[] = []
@@ -86,6 +87,8 @@ interface Host {
   readonly config: () => Promise<unknown>
   /** Every ticket answer the page got. */
   readonly ticketAnswers: () => unknown[]
+  /** Every data channel answer the page got. */
+  readonly channelAnswers: () => unknown[]
   /** Every quality the page was told. */
   readonly targets: () => unknown[]
 }
@@ -102,6 +105,11 @@ const HOSTS: readonly Host[] = [
     ticketAnswers: () =>
       view.scripts.flatMap((script) => {
         const found = /ticketAnswer\((\{.*\})\); true;$/.exec(script)
+        return found === null ? [] : [JSON.parse(found[1] ?? '')]
+      }),
+    channelAnswers: () =>
+      view.scripts.flatMap((script) => {
+        const found = /channelAnswer\((\{.*\})\); true;$/.exec(script)
         return found === null ? [] : [JSON.parse(found[1] ?? '')]
       }),
     targets: () =>
@@ -130,6 +138,11 @@ const HOSTS: readonly Host[] = [
       posted.flatMap((m) => {
         const command: unknown = Reflect.get(Object(m), 'command')
         return Reflect.get(Object(command), 'kind') === 'ticketAnswer' ? [Reflect.get(Object(command), 'value')] : []
+      }),
+    channelAnswers: () =>
+      posted.flatMap((m) => {
+        const command: unknown = Reflect.get(Object(m), 'command')
+        return Reflect.get(Object(command), 'kind') === 'channelAnswer' ? [Reflect.get(Object(command), 'value')] : []
       }),
     targets: () =>
       posted.flatMap((m) => {
@@ -352,6 +365,21 @@ describe.each(HOSTS)('the $name host', (host) => {
     ])
     expect(hubCalls().filter(({ path }) => path === 'auth.mintSocketTicket')).toHaveLength(2)
     expect(JSON.stringify(levels.flatMap((spy) => spy.mock.calls))).not.toContain(TICKET)
+  })
+
+  it('says to every page that it opens data channels', async () => {
+    mount()
+    expect(await host.config()).toMatchObject({ mediaChannel: true })
+  })
+
+  it('spends a ticket of the page on its offer, on its own hub, and writes none of it anywhere', async () => {
+    choose('hub')
+    const levels = (['debug', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(log, level))
+    mount({}, { 'auth.openMediaChannel': { answer: 'the-secret-answer' } })
+    await host.say(ASK_CHANNEL)
+    expect(host.channelAnswers()).toEqual([{ requestId: 'c-1', answer: 'the-secret-answer' }])
+    expect(hubCalls().filter(({ path }) => path === 'auth.openMediaChannel')).toHaveLength(1)
+    expect(JSON.stringify(levels.flatMap((spy) => spy.mock.calls))).not.toContain('the-secret')
   })
 
   it('answers at once when the hub has no tickets to give', async () => {

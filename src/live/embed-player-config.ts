@@ -29,6 +29,9 @@ export interface EmbedConfig {
   /** The page may play over the hub's media connection: this host answers its ticket questions (`page-ticket.ts`).
    *  Absent without the setting, and the page then plays as it always did. */
   readonly media?: true
+  /** This host opens data channels for the page (`page-channel.ts`), so the media connection is also there at an http
+   *  address. Of the host, not of a camera: every page is told, also one that is offered the connection later. */
+  readonly mediaChannel?: true
   /** The host loads the page again by itself. The page then opens the camera without waking it. */
   readonly unasked?: true
 }
@@ -45,7 +48,7 @@ export function clipConfigOf(
   }
 }
 
-export type BuildPlayerEmbedConfigInput = EmbedConfig
+export type BuildPlayerEmbedConfigInput = Omit<EmbedConfig, 'mediaChannel'>
 
 export function buildPlayerEmbedConfig(input: BuildPlayerEmbedConfigInput): EmbedConfig {
   return {
@@ -63,6 +66,7 @@ export function buildPlayerEmbedConfig(input: BuildPlayerEmbedConfigInput): Embe
     ...(input.initialClipProvider !== undefined ? { initialClipProvider: input.initialClipProvider } : {}),
     ...(input.initialClipProfile !== undefined ? { initialClipProfile: input.initialClipProfile } : {}),
     ...(input.media === true ? { media: true } : {}),
+    mediaChannel: true,
     ...(input.unasked === true ? { unasked: true } : {}),
   }
 }

@@ -36,11 +36,18 @@ describe('parseLiveOpenReport', () => {
       attach: 'next-keyframe',
       waitedFor: 'waking',
       mediaSource: 'plain',
+      channelOfferMs: 4,
+      channelAnswerMs: 90,
+      channelOpenMs: 140,
     }
     expect(coerceLiveOpenReport({ ...drawn, how })).toEqual({ ...drawn, how })
     expect(coerceLiveOpenReport({ ...drawn, how: { ...how, codec: '10.0.0.1', ticket: 'abc' } })).toEqual({
       ...drawn,
       how: { ...how, codec: null },
+    })
+    expect(coerceLiveOpenReport({ ...drawn, how: { ...how, carrier: 'datachannel', channelOpenMs: '192.0.2.1' } })).toEqual({
+      ...drawn,
+      how: { ...how, carrier: 'datachannel', channelOpenMs: null },
     })
   })
 

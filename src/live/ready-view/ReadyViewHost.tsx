@@ -17,8 +17,10 @@ import { useConnection } from '../../connection/ConnectionProvider.js'
 import { useLiveHubUrl } from '../../connection/use-live-hub-url.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { useTheme } from '../../theme/theme-provider.js'
+import { answerChannelRequest } from '../answer-channel-request.js'
 import { answerTicketRequest } from '../answer-ticket-request.js'
 import { WAITING_PAGE_CONFIG } from '../../lib/page-camera.js'
+import { channelAnswerScript, parseChannelRequest } from '../page-channel.js'
 import { parseTicketRequest, ticketAnswerScript } from '../page-ticket.js'
 import { audioOwners } from '../../audio/audio-owners.js'
 import { useAudioClaim } from '../../audio/use-audio-claim.js'
@@ -85,12 +87,19 @@ function ReadyPage({ serverUrl }: { readonly serverUrl: string }): React.JSX.Ele
     surfaceRef.current = view
     readyView.setSurface(view === null ? null : { injectJavaScript: (script) => view.injectJavaScript(script) })
   }, [])
-  /** The connection is the page's, whoever has the page now, so its tickets are not for a camera page to give. */
-  const isTicketRequest = (raw: string): boolean => {
-    const asked = parseTicketRequest(raw)
-    if (asked === null) return false
-    void answerTicketRequest(asked, controller.getSystem(), (answer) =>
-      surfaceRef.current?.injectJavaScript(ticketAnswerScript(answer)),
+  /** The connection is the page's, whoever has the page now, so what it asks for it is not for a camera page to answer. */
+  const isOfItsConnection = (raw: string): boolean => {
+    const ticketAsked = parseTicketRequest(raw)
+    if (ticketAsked !== null) {
+      void answerTicketRequest(ticketAsked, controller.getSystem(), (answer) =>
+        surfaceRef.current?.injectJavaScript(ticketAnswerScript(answer)),
+      )
+      return true
+    }
+    const channelAsked = parseChannelRequest(raw)
+    if (channelAsked === null) return false
+    void answerChannelRequest(channelAsked, controller.getSystem(), (answer) =>
+      surfaceRef.current?.injectJavaScript(channelAnswerScript(answer)),
     )
     return true
   }
@@ -125,7 +134,7 @@ function ReadyPage({ serverUrl }: { readonly serverUrl: string }): React.JSX.Ele
                   injectedJavaScriptBeforeContentLoaded={BOOT_SCRIPT}
                   onMessage={(event) => {
                     reportEmbedAlive()
-                    if (!isTicketRequest(event.nativeEvent.data)) readyView.hear(event.nativeEvent.data)
+                    if (!isOfItsConnection(event.nativeEvent.data)) readyView.hear(event.nativeEvent.data)
                   }}
                   onError={reportLoadFailure}
                   onHttpError={reportLoadFailure}

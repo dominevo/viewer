@@ -3,6 +3,7 @@
  * again.
  */
 import type { OpeningReport } from '@dominevo/ui-library/media-player'
+import type { ChannelSetUp } from './dial-data-channel'
 import { type DrawnHow, drawnHowOf, NOTHING_KNOWN } from '../../../src/live/live-open-report'
 
 /** From a codec string (`avc1.640028`, `hvc1.1.6.L120.90`) or a MIME type (`video/H265`). */
@@ -12,8 +13,18 @@ export function codecWord(codec: string | null): 'h264' | 'h265' | null {
   return /^h(vc|ev)1\.|h265$/i.test(codec) ? 'h265' : null
 }
 
-export function howOfMedia(opening: OpeningReport): DrawnHow {
-  return drawnHowOf({ ...opening, codec: codecWord(opening.codec) }) ?? NOTHING_KNOWN
+/** @param setUp of the last data channel. It is no part of an opening that found one open. */
+export function howOfMedia(opening: OpeningReport, setUp: ChannelSetUp | null): DrawnHow {
+  const took = opening.carrier === 'datachannel' && opening.warmConnection === false ? setUp : null
+  return (
+    drawnHowOf({
+      ...opening,
+      codec: codecWord(opening.codec),
+      channelOfferMs: took?.offerMs,
+      channelAnswerMs: took?.answerMs,
+      channelOpenMs: took?.openMs,
+    }) ?? NOTHING_KNOWN
+  )
 }
 
 /** The one thing WebRTC says about its picture that both can be compared by. */

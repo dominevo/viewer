@@ -90,10 +90,12 @@ import { usePipForeground, type PipForegroundHandle } from './use-pip-foreground
 import { markBoot } from '../connection/boot-timeline.js'
 import { useNativeEmbedSource } from './use-native-embed-source.js'
 import { embedCallScript } from './overlay-bridge.js'
+import { answerChannelRequest } from './answer-channel-request.js'
 import { answerTicketRequest } from './answer-ticket-request.js'
 import { isAbout, useDeniedView, useMediaOffer, useOpeningPass, useViewTarget } from './use-view-opening.js'
 import { LiveProtocolLink } from './LiveProtocolLink.js'
 import { playerStatusOf } from './player-status.js'
+import { channelAnswerScript, parseChannelRequest } from './page-channel.js'
 import { parseTicketRequest, ticketAnswerScript } from './page-ticket.js'
 import {
   coercePlayerHostMessage,
@@ -1121,6 +1123,13 @@ go();})(); true;`
     if (ticketAsked !== null) {
       void answerTicketRequest(ticketAsked, connection.controller.getSystem(), (answer) =>
         webViewRef.current?.injectJavaScript(ticketAnswerScript(answer)),
+      )
+      return
+    }
+    const channelAsked = parseChannelRequest(raw)
+    if (channelAsked !== null) {
+      void answerChannelRequest(channelAsked, connection.controller.getSystem(), (answer) =>
+        webViewRef.current?.injectJavaScript(channelAnswerScript(answer)),
       )
       return
     }

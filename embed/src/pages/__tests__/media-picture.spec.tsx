@@ -197,6 +197,36 @@ describe('a page that was offered it', () => {
     expect(transports()).toEqual([[A, 'webrtc', 'no-media-source']])
   })
 
+  it('opens on the media connection at an http address when the host opens data channels', async () => {
+    await openPage(media(A, { serverUrl: 'http://hub.test', mediaChannel: true }))
+    await settle()
+    expect(isMedia()).toBe(true)
+    expect(transports()).toEqual([[A, 'media', null]])
+  })
+
+  it.each(['address', 'busy', 'NOT_FOUND', 'failed'])('stays here, and tries again, when the hub refuses the data channel: %s', async (refused) => {
+    held.isReal = true
+    await openPage(media(A, { serverUrl: 'http://hub.test', mediaChannel: true }))
+    const answered = new Set<unknown>()
+    const answers = (): void => {
+      for (const asked of said.filter(({ requestId }) => requestId !== undefined && !answered.has(requestId))) {
+        answered.add(asked.requestId)
+        act(() => {
+          if (asked.type === 'ticketRequest') window.__dominevoEmbedPage?.ticketAnswer({ requestId: asked.requestId, ticket: 't' })
+          if (asked.type === 'channelRequest') window.__dominevoEmbedPage?.channelAnswer({ requestId: asked.requestId, refused })
+        })
+      }
+    }
+    for (let n = 0; n < 40; n += 1) {
+      answers()
+      await settle(250)
+    }
+    expect(said.filter((m) => m.type === 'channelRequest').length).toBeGreaterThan(2)
+    expect(transports()).toEqual([[A, 'media', null]])
+    expect(said.filter((m) => m.step === 'trouble').map((m) => m.failure)).toContain('no-connection')
+    expect(FakePeer.all.every((peer) => peer.closed)).toBe(true)
+  })
+
   it.each(['NOT_FOUND', 'restarting', 'switched-off'])('stays here when the hub gives no ticket: %s', async (refused) => {
     held.isReal = true
     await openPage(media())

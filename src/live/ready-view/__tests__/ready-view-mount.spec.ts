@@ -559,4 +559,21 @@ describe('the tickets of the ready page', () => {
     await ask(page, 'p-2')
     expect(answers(page).map((script) => /p-\d/.exec(script)?.[0])).toEqual(['p-1', 'p-2'])
   })
+
+  it('are spent on a data channel by its host too, with a camera page and without one', async () => {
+    prepare()
+    const page = readyPage()
+    const offer = async (requestId: string): Promise<void> => {
+      say(page, { type: 'channelRequest', requestId, ticket: 't', offer: 'o' })
+      await act(async () => void (await vi.advanceTimersByTimeAsync(0)))
+    }
+    open(7)
+    answer(page)
+    await offer('c-1')
+    leave()
+    answer(page)
+    await offer('c-2')
+    const scripts = page.scripts.filter((script) => script.includes('.channelAnswer('))
+    expect(scripts.map((script) => /c-\d/.exec(script)?.[0])).toEqual(['c-1', 'c-2'])
+  })
 })

@@ -26,6 +26,8 @@ export interface LiveTransportInput<S> {
   /** `null`: the host did not offer the media connection. */
   readonly media: PageMedia | null
   readonly hubUrl: string
+  /** The host opens data channels for the page (`src/live/page-channel.ts`). */
+  readonly hostOpensChannels: boolean
   readonly opensInRecorded: boolean
   readonly opensMuted: boolean
   readonly opensWith: EmbedTarget
@@ -69,14 +71,14 @@ export interface LiveTransportControls<S> {
 }
 
 function openingChoice<S>(input: LiveTransportInput<S>): Choice {
-  const { media, hubUrl, opensInRecorded, opensMuted, opensWith } = input
+  const { media, hubUrl, hostOpensChannels, opensInRecorded, opensMuted, opensWith } = input
   const webrtc = (why: HandOverReason | null): Choice => ({ kind: 'webrtc', link: null, why, still: null })
   if (media === null) return webrtc(null)
   if (opensInRecorded) return webrtc('command')
   if (!opensMuted) return webrtc('sound')
-  const why = missingForQuality(opensWith) ?? media.limit(hubUrl)
+  const why = missingForQuality(opensWith) ?? media.limit(hubUrl, hostOpensChannels)
   if (why !== null) return webrtc(why)
-  return { kind: 'media', link: media.linkTo(hubUrl), why: null, still: null }
+  return { kind: 'media', link: media.linkTo(hubUrl, hostOpensChannels), why: null, still: null }
 }
 
 export function useLiveTransport<S>(input: LiveTransportInput<S>): LiveTransport<S> {

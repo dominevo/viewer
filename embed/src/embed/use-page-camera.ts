@@ -220,6 +220,7 @@ export function usePageCamera(configResult: ConfigResult<PlayerPageConfig> | nul
       takeCamera,
       giveBackCamera,
       ticketAnswer: media.ticketAnswer,
+      channelAnswer: media.channelAnswer,
     }
     // Web (iframe) path: the same commands arrive as `embed-command`
     // messages. Dormant on native (commands are injected JS there).
@@ -236,6 +237,7 @@ export function usePageCamera(configResult: ConfigResult<PlayerPageConfig> | nul
       if (command.kind === 'takeCamera') takeCamera(command.value)
       else if (command.kind === 'giveBackCamera') giveBackCamera(command.value)
       else if (command.kind === 'ticketAnswer') media.ticketAnswer(command.value)
+      else if (command.kind === 'channelAnswer') media.channelAnswer(command.value)
     })
     return () => {
       if (window.__dominevoEmbedPage) delete window.__dominevoEmbedPage

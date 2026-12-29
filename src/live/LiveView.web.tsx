@@ -23,10 +23,12 @@ import {
 } from './live-view-types.js'
 import { useHostAutoRetry } from './use-host-auto-retry.js'
 import { buildPlayerEmbedConfig, clipConfigOf } from './embed-player-config.js'
+import { answerChannelRequest } from './answer-channel-request.js'
 import { answerTicketRequest } from './answer-ticket-request.js'
 import { isAbout, useDeniedView, useMediaOffer, useOpeningPass, useViewTarget } from './use-view-opening.js'
 import { LiveProtocolLink } from './LiveProtocolLink.js'
 import { playerStatusOf } from './player-status.js'
+import { coerceChannelRequest } from './page-channel.js'
 import { coerceTicketRequest } from './page-ticket.js'
 import { hapticAlert } from '../lib/haptics.js'
 import { coercePlayerHostMessage, type PlayerCommand } from './embed-player-messages.js'
@@ -195,6 +197,13 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     if (ticketAsked !== null) {
       void answerTicketRequest(ticketAsked, connection.controller.getSystem(), (value) =>
         sendRef.current({ kind: 'ticketAnswer', value }),
+      )
+      return
+    }
+    const channelAsked = coerceChannelRequest(data)
+    if (channelAsked !== null) {
+      void answerChannelRequest(channelAsked, connection.controller.getSystem(), (value) =>
+        sendRef.current({ kind: 'channelAnswer', value }),
       )
       return
     }

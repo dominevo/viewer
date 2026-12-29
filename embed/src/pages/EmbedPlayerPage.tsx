@@ -130,6 +130,8 @@ declare global {
       giveBackCamera: (raw: unknown) => void
       /** The answer to a `ticketRequest` of this page (`src/live/page-ticket.ts`). Untrusted input. */
       ticketAnswer: (raw: unknown) => void
+      /** The answer to a `channelRequest` of this page (`src/live/page-channel.ts`). Untrusted input. */
+      channelAnswer: (raw: unknown) => void
     }
     __dominevoEmbed?: {
       setMuted: (muted: boolean) => void
@@ -454,8 +456,8 @@ function EmbedPlayer({
     () =>
       mediaSessionRef.current === null
         ? howOfPeer(peerConnectionRef.current)
-        : howOfMedia(mediaSessionRef.current.opening),
-    [],
+        : howOfMedia(mediaSessionRef.current.opening, media?.channelSetUp() ?? null),
+    [media],
   )
   // How far this opening got, for the host's one `live:open` line. The player remounts per camera, and so does this.
   const [liveOpen] = useState(() =>
@@ -472,6 +474,7 @@ function EmbedPlayer({
   const transport = useLiveTransport<RecordedTrackSession>({
     media,
     hubUrl: system.serverUrl,
+    hostOpensChannels: attachment.config.mediaChannel === true,
     opensInRecorded: opensInRecorded({ initialClipId, initialSeekMs }),
     opensMuted: initialMuted,
     opensWith: initialTarget,
