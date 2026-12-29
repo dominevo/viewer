@@ -285,9 +285,12 @@ describe('guard: the viewer never enumerates the switches', () => {
     // words this app uses everywhere, so they are not checked here — the
     // distinctive ones are enough to catch a catalog being reintroduced).
     const ids = ['stream-broker', 'object-detection', 'audio-analysis', 'device-audio']
+    // `stream-broker` is also the ADDON that serves the live socket. Its address
+    // (`addonId: 'stream-broker'`) names a route, not a switch.
+    const addonAddress = /\baddonId: 'stream-broker'/g
     const offenders: string[] = []
     for (const file of sourceFiles(SRC_ROOT)) {
-      const text = readFileSync(file, 'utf8')
+      const text = readFileSync(file, 'utf8').replace(addonAddress, '')
       for (const id of ids) {
         if (text.includes(`'${id}'`) || text.includes(`"${id}"`)) {
           offenders.push(`${file.slice(SRC_ROOT.length + 1)} → ${id}`)
