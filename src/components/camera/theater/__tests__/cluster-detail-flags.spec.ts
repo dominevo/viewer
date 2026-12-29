@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url'
 import { mountScreen } from '../../../../testing/mount.js'
 import { THEME } from '../../../../theme/tokens.js'
 import { ClusterDetailBody } from '../detail/ClusterDetailBody.js'
-import type { PositionedCluster, ObjectEvent } from '../event-cluster.js'
+import type { PositionedCluster, ObjectEvent } from '../../../../timeline/event-cluster.js'
 
 vi.mock('../../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../../testing/connection-stub.js')).connectionStubModule(),

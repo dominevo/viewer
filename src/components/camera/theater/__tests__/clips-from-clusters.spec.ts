@@ -12,7 +12,7 @@ import {
   type DerivedClip,
   type FootageRange,
 } from '../clips-from-clusters.js'
-import { clusterByZoom, type ObjectEvent, type PositionedCluster } from '../event-cluster.js'
+import { clusterByZoom, type ObjectEvent, type PositionedCluster } from '../../../../timeline/event-cluster.js'
 import { buildClipAxis } from '../../../../clips/clip-axis.js'
 import { stillMediaPath } from '../../../../data/still-media-url.js'
 

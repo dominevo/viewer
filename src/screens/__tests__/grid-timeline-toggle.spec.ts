@@ -46,7 +46,7 @@ import { GRID_PLAYBACK_COMMANDS } from '../../grid-embed/embed-messages.js'
 import { useGridStore, type Grid } from '../../store/grid-store.js'
 import { GridViewScreen } from '../GridViewScreen.js'
 import { GRID_WALL_SLOT_TEST_ID } from '../../grid/grid-timeline-surface.js'
-import { TIMELINE_CHROME_TEST_ID } from '../../components/camera/theater/core/TimelineBodyHost.js'
+import { TIMELINE_CHROME_TEST_ID } from '../../timeline/TimelineBodyHost.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
@@ -279,7 +279,7 @@ describe('the mechanism, in the source', () => {
 
   it('the chrome is hidden with `display: none`, not shrunk to nothing', () => {
     const src = read('src', 'components', 'camera', 'theater', 'TheaterTimeline.tsx')
-    const host = read('src', 'components', 'camera', 'theater', 'core', 'TimelineBodyHost.tsx')
+    const host = read('src', 'timeline', 'TimelineBodyHost.tsx')
     expect(host).toContain(`chromeHidden: {\n    display: 'none',\n  },`)
     // Applied at all three placements: the stacked toolbar above the slot, the
     // body (inside the host), and the wide rail. A placement somebody forgets
@@ -301,7 +301,7 @@ describe('the mechanism, in the source', () => {
   it('the hidden chrome stops reading, and freezes', () => {
     const src = read('src', 'components', 'camera', 'theater', 'TheaterTimeline.tsx')
     expect(src).toContain('useTimelineDeferral(props.loading) && !chromeHidden')
-    const host = read('src', 'components', 'camera', 'theater', 'core', 'TimelineBodyHost.tsx')
+    const host = read('src', 'timeline', 'TimelineBodyHost.tsx')
     expect(host).toContain('frozen={panelOpen || chromeHidden}')
   })
 })

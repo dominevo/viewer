@@ -15,7 +15,7 @@ describe('cursor-aligned cluster activation', () => {
   })
 
   it('keeps temporal geometry fixed and uses proximity only as a selection cue', () => {
-    const src = read('components/camera/theater/TimelineScroller.tsx')
+    const src = read('timeline/TimelineScroller.tsx')
     // The card's slot is placed from the cluster's own `topPx` and NOTHING
     // else; proximity only decides `selected`. (Both moved into `ClusterSlot`
     // when the list was windowed — the rule did not.)
@@ -27,7 +27,7 @@ describe('cursor-aligned cluster activation', () => {
 
 describe('the card: the gallery panel, always open', () => {
   it('has no paging, no gallery toggle and no close button', () => {
-    const src = read('components/camera/theater/ClusterCard.tsx')
+    const src = read('timeline/ClusterCard.tsx')
     for (const gone of ['carouselOpen', 'stepCarousel', 'canStepCarousel', 'onOpenCarousel', 'settings.clusters.carousel']) {
       expect(src, gone).not.toContain(gone)
     }
@@ -39,7 +39,7 @@ describe('the card: the gallery panel, always open', () => {
   })
 
   it('a tap on a thumbnail seeks it, the lens opens the detail on the selected one', () => {
-    const src = read('components/camera/theater/ClusterCard.tsx')
+    const src = read('timeline/ClusterCard.tsx')
     expect(src).toContain('onPress(event)')
     expect(src).toContain('onOpenDetail(activeEvent)')
     expect(src).toContain('const activeEvent = events[Math.max(selectedIndex, 0)]')
@@ -49,7 +49,7 @@ describe('the card: the gallery panel, always open', () => {
   })
 
   it('the scroller owns (and pulses) the card-level handlers', () => {
-    const scroller = read('components/camera/theater/TimelineScroller.tsx')
+    const scroller = read('timeline/TimelineScroller.tsx')
     expect(scroller).toContain('hapticTap()')
     expect(scroller).not.toContain('ClusterFanOverlay')
     expect(scroller).not.toContain('setFan')
@@ -58,7 +58,7 @@ describe('the card: the gallery panel, always open', () => {
 
 describe('the lens and the seek', () => {
   it('the LENS opens the cluster detail DIRECTLY — no intermediate overlay', () => {
-    const scroller = read('components/camera/theater/TimelineScroller.tsx')
+    const scroller = read('timeline/TimelineScroller.tsx')
     expect(scroller).toContain('onOpenDetail(cluster)')
     const timeline = read('components/camera/theater/TheaterTimeline.tsx')
     expect(timeline).toContain('onClusterOpenDetail: clipsMode ? undefined : openClusterDetail')

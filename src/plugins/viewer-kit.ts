@@ -73,8 +73,8 @@ export { SecretField, type SecretFieldProps } from '../components/ui/SecretField
 export { KEEP_SECRET, secretPayload, type SecretChange } from '../components/ui/secret-field-model.js'
 export { CodeBlock, type CodeBlockProps } from '../components/ui/CodeBlock.js'
 // Host API 7: the timeline core and the media hand-over (planning#1198).
-export { Timeline, type TimelineProps, type TimelineWindow, type TimelineThumbArgs, type TimelineFilters } from '../components/camera/theater/core/Timeline.js'
-export type { TimelineItem, TimelineItemThumbnail } from '../components/camera/theater/timeline-item.js'
+export { Timeline, type TimelineProps, type TimelineWindow, type TimelineThumbArgs, type TimelineFilters } from '../timeline/Timeline.js'
+export type { TimelineItem, TimelineItemThumbnail } from '../timeline/timeline-item.js'
 export { useMediaDownload, type MediaDownloadRequest, type MediaDownloader } from '../components/media/use-media-download.js'
 export { MediaViewerModal as MediaViewer, type MediaViewerModalProps as MediaViewerProps, type ViewerMedia, type ViewerMetaRow } from '../components/media/MediaViewerModal.js'
 export type { MediaImageCache } from '../components/media/MediaStageImage.js'

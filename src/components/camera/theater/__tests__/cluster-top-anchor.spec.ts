@@ -14,8 +14,8 @@
  * made-up box.
  */
 import { describe, expect, it } from 'vitest'
-import { clusterByZoom, type ObjectEvent } from '../event-cluster.js'
-import { CLUSTER_PANEL_HEIGHT } from '../cluster-frame-box.js'
+import { clusterByZoom, type ObjectEvent } from '../../../../timeline/event-cluster.js'
+import { CLUSTER_PANEL_HEIGHT } from '../../../../timeline/cluster-frame-box.js'
 import { MEMBER_SEEK_LEAD_MS, memberSeekMs } from '../cluster-members.js'
 import { distanceToClusterPx } from '../cluster-proximity.js'
 import { epochToOffset } from '../../../../timeline/timeline-geometry.js'

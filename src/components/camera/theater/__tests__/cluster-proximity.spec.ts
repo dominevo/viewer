@@ -16,7 +16,7 @@ import {
   pickImportantEvent,
   type ObjectEvent,
   type PositionedCluster,
-} from '../event-cluster.js'
+} from '../../../../timeline/event-cluster.js'
 import { epochToOffset, pxPerHour } from '../../../../timeline/timeline-geometry.js'
 
 /**

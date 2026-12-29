@@ -29,7 +29,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
-import type { HubImageSource } from '../../../components/camera/theater/hub-image-source.js'
+import type { HubImageSource } from '../../../lib/hub-image-source.js'
 import { displayedImageRect, type NormBox } from '../../../retrain/boxes.js'
 import {
   committedDraw,

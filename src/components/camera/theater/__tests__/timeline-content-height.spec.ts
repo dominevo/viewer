@@ -151,10 +151,10 @@ describe('the scroller uses the rule', () => {
     // a fix while the scroller actually runs it. Re-inlining would restore the
     // 558 px shortfall with this whole file still green.
     const src = readFileSync(
-      join(process.cwd(), 'src', 'components', 'camera', 'theater', 'TimelineScroller.tsx'),
+      join(process.cwd(), 'src', 'timeline', 'TimelineScroller.tsx'),
       'utf8',
     )
-    expect(src).toContain("from '../../../timeline/timeline-content-height.js'")
+    expect(src).toContain("from './timeline-content-height.js'")
     expect(src).toContain('timelineContentHeightPx({')
     expect(src).not.toMatch(/contentHeight\s*=\s*indicatorOffsetPx\s*\+/)
   })

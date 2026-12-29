@@ -9,7 +9,7 @@
  * its class glyph instead of 404-ing against an invented owner.
  */
 import type { MediaAddress } from '../../../data/use-event-media.js'
-import type { ObjectEvent } from './event-cluster.js'
+import type { ObjectEvent } from '../../../timeline/event-cluster.js'
 import { isUnconfirmed } from '../../../../shared/events/events-discard.js'
 
 /**

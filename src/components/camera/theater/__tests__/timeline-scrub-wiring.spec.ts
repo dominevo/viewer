@@ -114,7 +114,7 @@ describe('scrub wiring survives the component boundary', () => {
   })
 
   it('TimelineScroller still declares the handlers and throttles scroll events', () => {
-    const src = read('TimelineScroller.tsx')
+    const src = readFileSync(join(process.cwd(), 'src/timeline/TimelineScroller.tsx'), 'utf8')
     for (const h of SCROLL_HANDLERS) expect(src).toContain(h)
     // Without a throttle iOS delivers `onScroll` once per gesture, which turns
     // a smooth scrub into a single jump — working, and useless.
@@ -128,7 +128,7 @@ describe('scrub wiring survives the component boundary', () => {
     // `lookbackDays`, and a re-inlined comparison would restore it with the
     // pure suite still green.
     const src = read('use-timeline-scrub.ts')
-    expect(src).toContain("from './lookback-walk.js'")
+    expect(src).toContain("from '../../../timeline/lookback-walk.js'")
     expect(src).toContain('observeLookbackDays(lookbackWalkRef.current, lookbackDays)')
     expect(src).toContain('decideLookbackExtension(walk, maxLookbackDays)')
     expect(src).toContain('markLookbackRequested(walk)')

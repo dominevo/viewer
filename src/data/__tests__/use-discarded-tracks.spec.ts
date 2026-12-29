@@ -5,7 +5,7 @@ import {
   mergeDiscardedTracks,
   DISCARDED_MAX_PAGES,
 } from '../use-discarded-tracks.js'
-import type { ObjectEvent } from '../../components/camera/theater/event-cluster.js'
+import type { ObjectEvent } from '../../timeline/event-cluster.js'
 
 const DISCARD = { reason: 'scored-below-threshold', bestScore: 0.52, appliedMinConfidence: 0.6, decidedAt: 1, notified: false, collapsedCount: 1, cell: 'a' }
 

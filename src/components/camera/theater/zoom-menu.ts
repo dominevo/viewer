@@ -4,7 +4,7 @@
  * spans and "Auto" through one definition.
  */
 import { zoomSpanLabel, zoomIndicesByRange } from '../../../timeline/zoom-levels.js'
-import { formatZoomSpan, type ZoomSpanTranslator } from './zoom-range-label.js'
+import { formatZoomSpan, type ZoomSpanTranslator } from '../../../timeline/zoom-range-label.js'
 import type { TimelineZoomMode } from './timeline-zoom-mode.js'
 
 export type ZoomMenuValue = number | 'auto'

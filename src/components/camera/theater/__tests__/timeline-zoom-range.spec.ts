@@ -22,7 +22,7 @@ import {
   zoomIndicesByRange,
   type ZoomSpanLabel,
 } from '../../../../timeline/zoom-levels.js'
-import { formatZoomSpan, type ZoomSpanTranslator } from '../zoom-range-label.js'
+import { formatZoomSpan, type ZoomSpanTranslator } from '../../../../timeline/zoom-range-label.js'
 
 const THEATER = join(dirname(fileURLToPath(import.meta.url)), '..')
 const LOCALES = join(THEATER, '..', '..', '..', '..', 'locales')

@@ -38,8 +38,8 @@ import { KitRichText } from '../KitRichText.js'
 import { useKitClipboard } from '../kit-clipboard.js'
 import { useKitShareFile } from '../kit-share-file.js'
 import { useKitShareMedia } from '../kit-share-media.js'
-import { Timeline, type TimelineThumbArgs } from '../../components/camera/theater/core/Timeline.js'
-import type { TimelineItem } from '../../components/camera/theater/timeline-item.js'
+import { Timeline, type TimelineThumbArgs } from '../../timeline/Timeline.js'
+import type { TimelineItem } from '../../timeline/timeline-item.js'
 
 const SERIES = [12, 18, 15, 30, 42, null, null, 35, 28, 40, 55, 48]
 const LOGS: readonly LogViewLine[] = [

@@ -1,7 +1,6 @@
 {
   "shellToCameras": [
     "app/(app)/_layout.tsx -> src/components/camera/OnDemandPlayerHost.tsx",
-    "src/components/camera/theater/TimelineScroller.tsx -> src/components/camera/theater/ClusterCard.tsx",
     "src/components/media/MediaGallery.tsx -> src/live/use-video-audio-claim.ts",
     "src/components/media/MediaViewerModal.tsx -> src/live/use-video-audio-claim.ts",
     "src/gallery/entries/player.tsx -> src/components/camera/StreamOverlayControls.tsx",
@@ -16,10 +15,8 @@
     "src/live/ready-view/ready-view.ts -> src/live/pip-request.ts",
     "src/live/use-native-embed-source.ts -> src/live/embed-source-uri.ts",
     "src/media/MediaPlayerScreen.tsx -> src/live/use-video-audio-claim.ts",
-    "src/plugins/kit-showroom/KitShowroomScreen.tsx -> src/components/camera/theater/core/Timeline.tsx",
     "src/plugins/kit-speech.ts -> src/live/audio-session.ts",
     "src/plugins/marking-video.tsx -> src/live/use-video-audio-claim.ts",
-    "src/plugins/viewer-kit.ts -> src/components/camera/theater/core/Timeline.tsx",
     "src/screens/CallScreen.tsx -> src/live/LiveView.tsx",
     "src/screens/CallScreen.tsx -> src/live/LiveView.web.tsx",
     "src/screens/CallScreen.tsx -> src/live/talk-toggle.ts",

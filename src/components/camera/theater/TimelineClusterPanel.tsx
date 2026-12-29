@@ -27,7 +27,7 @@ import { currentDateLocale } from '../../../lib/date-locale.js'
 
 import { TimelinePanelHost } from './TimelinePanelHost.js'
 import { ClusterDetailBody } from './detail/ClusterDetailBody.js'
-import type { PositionedCluster } from './event-cluster.js'
+import type { PositionedCluster } from '../../../timeline/event-cluster.js'
 
 export interface TimelineClusterPanelProps {
   readonly deviceId: number

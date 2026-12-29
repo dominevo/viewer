@@ -10,7 +10,8 @@ import { describe, expect, it } from 'vitest'
 
 import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 import { shiftLocalDay } from '../../../../lib/local-day.js'
-import { MAX_LOOKBACK_DAYS, useTimelineDayWindow } from '../core/use-timeline-day-window.js'
+import { MAX_LOOKBACK_DAYS } from '../../../../timeline/lookback-walk.js'
+import { useTimelineDayWindow } from '../core/use-timeline-day-window.js'
 
 const NOW = new Date(2026, 5, 15, 12, 0, 0).getTime()
 const DAY_FROM = (ms: number): number => new Date(new Date(ms).setHours(0, 0, 0, 0)).getTime()

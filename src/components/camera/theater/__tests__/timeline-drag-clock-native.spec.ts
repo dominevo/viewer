@@ -11,12 +11,13 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '../../../../app/i18n.js'
+import { CAMERA_CARD_PARTS } from '../camera-card-parts.js'
 import { emitAppState, setTestAppState } from '../../../../testing/app-state-control.js'
 import { setTestPlatform } from '../../../../testing/platform-control.js'
 import { ThemeProvider } from '../../../../theme/theme-provider.js'
 import { epochToOffset, msPerPixel } from '../../../../timeline/timeline-geometry.js'
 import type { ScrollReport } from '../../../../hooks/use-mouse-drag-scroll.js'
-import { TimelineScroller } from '../TimelineScroller.js'
+import { TimelineScroller } from '../../../../timeline/TimelineScroller.js'
 import { useTimelineScrub, type TimelineScrub } from '../use-timeline-scrub.js'
 
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
@@ -86,6 +87,7 @@ function mount(): Phone {
     })
     api = scrub
     const list = createElement(TimelineScroller, {
+      ...CAMERA_CARD_PARTS,
       ref: scrub.scrollerRef,
       topMs,
       zoomIndex,

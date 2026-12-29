@@ -15,7 +15,7 @@ import {
   holdsTapPlacement,
   type TapPlacement,
 } from '../timeline-card-centering.js'
-import type { PositionedCluster } from '../event-cluster.js'
+import type { PositionedCluster } from '../../../../timeline/event-cluster.js'
 
 export interface TimelineCursorScrollInput {
   readonly mode: PlaybackMachineMode

@@ -71,7 +71,7 @@ import { headerQualityButton, playbackBarQualityProps } from './playback-bar-bin
 import { useTimelineFilter } from './use-timeline-filter.js'
 import { TimelineView } from './TimelineView.js'
 import { SendFrameToTrainingControl } from './SendFrameToTrainingControl.js'
-import { chromeHiddenStyle, TimelineBodyHost } from './core/TimelineBodyHost.js'
+import { chromeHiddenStyle, TimelineBodyHost } from '../../../timeline/TimelineBodyHost.js'
 import {
   TimelineBodyPanel,
   type TimelineDeviceBinding,
@@ -84,7 +84,7 @@ import { useTimelineZoom } from './core/use-timeline-zoom.js'
 import { useTimelineHeatmap } from './core/use-timeline-heatmap.js'
 import { useTimelineCursorScroll } from './core/use-timeline-cursor-scroll.js'
 import { CLIP_AXIS_MIN_GAP_MS, useTimelineListAxis } from './core/use-timeline-list-axis.js'
-import { MAX_LOOKBACK_DAYS, useTimelineDayWindow } from './core/use-timeline-day-window.js'
+import { useTimelineDayWindow } from './core/use-timeline-day-window.js'
 import { useTimelineCursorMotion } from './core/use-timeline-cursor-motion.js'
 import { autoZoomMayFollow, beginAutoZoom, mapAutoZoomSample } from '../../../utils/auto-zoom-map.js'
 import type { TimelineZoomMode } from './timeline-zoom-mode.js'
@@ -121,9 +121,10 @@ import {
 import { log } from '../../../lib/logger.js'
 import { withTimelineHand } from '../../../live/timeline-hand.js'
 import {
+  MAX_LOOKBACK_DAYS,
   autoWalkVerdict,
   walkReadiness,
-} from './lookback-walk.js'
+} from '../../../timeline/lookback-walk.js'
 import { filterDetectionsByKind } from './event-highlights.js'
 import { filterEventsByZone, resolveFrameSize, zonePillAction } from './zone-filter.js'
 import { collapseToMacro, expandSelectionToServerClasses } from '../../../data/event-kinds.js'
@@ -146,7 +147,7 @@ import type { ClipProfile } from '../../../clips/clip-quality.js'
 import { ClipExportModal } from './ClipExportModal.js'
 import { IDLE_CLIP_EXPORT } from '../../../clips/clip-export-progress.js'
 import { resolveTimelineCursor } from './timeline-cursor.js'
-import type { ClipSaveBinding } from './TimelineScroller.js'
+import type { ClipSaveBinding } from '../../../timeline/TimelineScroller.js'
 import { resolveClipsSurface } from '../../../clips/clips-surface.js'
 import type { ClipProgressBinding } from '../../../clips/clip-progress.js'
 import type { ClipLoopBinding } from '../../../clips/clip-loop.js'
@@ -158,7 +159,7 @@ import {
   clipRowFromHeld,
   type ClipRowPlayback,
 } from '../../../clips/clip-row-playback.js'
-import { noteClipOpenStep, noteTimelineInputIgnored } from '../../../clips/clip-telemetry.js'
+import { noteClipOpenStep, noteTimelineInputIgnored } from '../../../lib/clip-telemetry.js'
 import { useConnection } from '../../../connection/ConnectionProvider.js'
 import {
   resolveTimelineFaults,
@@ -168,12 +169,12 @@ import {
   type TimelineFaultSignals,
 } from './timeline-faults.js'
 import { useTimelineActivity } from '../../../data/use-timeline-activity.js'
-import { clusterCardHeight } from './cluster-frame-box.js'
+import { clusterCardHeight } from '../../../timeline/cluster-frame-box.js'
 import { memberSeekMs } from './cluster-members.js'
-import { type ObjectEvent, type PositionedCluster } from './event-cluster.js'
+import { type ObjectEvent, type PositionedCluster } from '../../../timeline/event-cluster.js'
 import { isUnconfirmed } from '../../../../shared/events/events-discard.js'
 import { useEventsFilterStore } from '../../../store/events-filter-store.js'
-import { placeCards } from './core/timeline-placement.js'
+import { placeCards } from '../../../timeline/timeline-placement.js'
 import {
   clipEndByCardId,
   cardIdForClip,

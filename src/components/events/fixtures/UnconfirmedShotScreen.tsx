@@ -4,10 +4,11 @@ import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { ConnectionContext, type ConnectionContextValue } from "../../../connection/ConnectionProvider.js";
-import { ClusterCard } from "../../camera/theater/ClusterCard.js";
+import { ClusterCard } from "../../../timeline/ClusterCard.js";
+import { CAMERA_CARD_PARTS } from "../../camera/theater/camera-card-parts.js";
 import { TimelineFilterPanel } from "../../camera/theater/TimelineFilterPanel.js";
 import { ALL_BAR_KINDS } from "../../../timeline/activity-filter.js";
-import type { ObjectEvent, PositionedCluster } from "../../camera/theater/event-cluster.js";
+import type { ObjectEvent, PositionedCluster } from "../../../timeline/event-cluster.js";
 import { TrackDetailView } from "../track/TrackDetailView.js";
 import { EventTile } from "../gallery/EventTile.js";
 import { NO_TILE_DETAILS } from "../gallery/events-gallery-layout.js";
@@ -135,7 +136,7 @@ function Content({ view, on, fx }: { readonly view: UnconfirmedShotView; readonl
       </View>
     );
   }
-  return <View style={styles.list}>{timelineClusters(on).map((c) => <ClusterCard key={c.id} cluster={c} width={cardWidth} paging onPress={noop} />)}</View>;
+  return <View style={styles.list}>{timelineClusters(on).map((c) => <ClusterCard {...CAMERA_CARD_PARTS} key={c.id} cluster={c} width={cardWidth} paging onPress={noop} />)}</View>;
 }
 
 /** The REAL unconfirmed surfaces over a fixture client: no hub, no sign-in. Opened only through `app/dev/unconfirmed.tsx`. */

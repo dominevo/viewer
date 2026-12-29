@@ -34,7 +34,7 @@ import { noteMediaLoad, type MediaSurface } from '../../../lib/media-load-teleme
 import { resolveEventKindIcon } from '../../../data/event-kind-icons.js'
 import type { EventsTrackRow } from '../../../../shared/events/events-track-row.js'
 import type { TileChips } from './tile-model.js'
-import { UnconfirmedBadge } from '../UnconfirmedMarks.js'
+import { UnconfirmedBadge } from '../../../timeline/UnconfirmedMarks.js'
 
 export interface TileHeroProps {
   readonly row: EventsTrackRow

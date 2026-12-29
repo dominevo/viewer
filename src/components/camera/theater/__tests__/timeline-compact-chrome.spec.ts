@@ -15,6 +15,8 @@ import enLocale from '../../../../../locales/en.json'
 import itLocale from '../../../../../locales/it.json'
 import { ThemeProvider } from '../../../../theme/theme-provider.js'
 import { zoomIndicesByRange } from '../../../../timeline/zoom-levels.js'
+import { CAMERA_CARD_PARTS } from '../camera-card-parts.js'
+import type { TimelineScrollerProps } from '../../../../timeline/TimelineScroller.js'
 import { TimelineScaleProvider } from '../TimelineScaleProvider.js'
 import {
   TimelineCompactBar,
@@ -41,11 +43,12 @@ import {
   HEATMAP_COMPACT_TAPE_HEIGHT_PX,
   heatmapCursorGeometry,
 } from '../heatmap-cursor.js'
-import { clusterCardHeight } from '../cluster-frame-box.js'
+import { clusterCardHeight } from '../../../../timeline/cluster-frame-box.js'
 import type { ZoomMenuValue } from '../zoom-menu.js'
 import { resolveTimelineCursor } from '../timeline-cursor.js'
 import { TimelineView, type TimelineViewProps } from '../TimelineView.js'
 
+const scrollerSeen: { props: TimelineScrollerProps | null } = { props: null }
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 
 // The pieces TimelineView composes are stubbed to a marker each: this spec is
@@ -67,8 +70,11 @@ vi.mock('../HeatmapBar.js', () => ({
   HeatmapBar: (p: { compact?: boolean }) =>
     React.createElement('div', { 'data-testid': 'stub-heatmap', 'data-compact': String(p.compact === true) }),
 }))
-vi.mock('../TimelineScroller.js', () => ({
-  TimelineScroller: React.forwardRef(() => React.createElement('div', { 'data-testid': 'stub-scroller' })),
+vi.mock('../../../../timeline/TimelineScroller.js', () => ({
+  TimelineScroller: React.forwardRef(function TimelineScroller(props: TimelineScrollerProps) {
+    scrollerSeen.props = props
+    return React.createElement('div', { 'data-testid': 'stub-scroller' })
+  }),
 }))
 vi.mock('../TimelineFaultNotice.js', () => ({ TimelineFaultNotice: () => null }))
 vi.mock('../TimelineClipIncompleteNotice.js', () => ({ TimelineClipIncompleteNotice: () => null }))
@@ -180,6 +186,14 @@ describe('the chrome table', () => {
 
   it('the bar holds exactly play, LIVE, day, zoom, Filters, Clips', () => {
     expect(COMPACT_BAR_CONTROLS).toEqual(['play', 'live', 'day', 'zoom', 'filters', 'clips'])
+  })
+})
+
+describe('TimelineView, what a card draws', () => {
+  it('hands the scroller the camera picture, the event menu and the clip progress', () => {
+    render(wrap(React.createElement(TimelineView, viewProps())))
+    const { renderThumb, renderHoldMenu, renderClipProgress } = scrollerSeen.props ?? {}
+    expect({ renderThumb, renderHoldMenu, renderClipProgress }).toEqual(CAMERA_CARD_PARTS)
   })
 })
 
