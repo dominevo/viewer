@@ -7,15 +7,15 @@
  */
 import type { GridQuality, GridLayout, ResolvedGridOptions, GridHighlightSettings } from '../store/grid-store.js'
 import type { HighlightAppearance } from '../store/settings-store.js'
-import { DEFAULT_OVERLAY_SIZE, type OverlaySize } from '../components/camera/overlay/overlay-size.js'
+import { DEFAULT_OVERLAY_SIZE, type OverlaySize } from '../lib/overlay-size.js'
 import {
   SIZED_OVERLAYS,
   sizeStepOf,
   type FadeableOverlay,
   type OverlayConfig,
   type OverlayLayer,
-} from '../components/camera/overlay/overlay-config.js'
-import type { OverlayAnchor, OverlayPosition } from '../components/camera/overlay/overlay-position.js'
+} from '../lib/overlay-config.js'
+import type { OverlayAnchor, OverlayPosition } from '../lib/overlay-position.js'
 import { highlightBorderEnabled } from '../components/camera/overlay/highlight-border.js'
 import type { GridCellSpan } from './embed-messages.js'
 import type { TileLabelsEmbedConfig } from './tile-labels.js'

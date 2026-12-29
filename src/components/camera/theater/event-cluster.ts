@@ -4,9 +4,9 @@
  * React, no side-effects, no `any`. Import geometry from timeline-geometry.ts.
  */
 
-import { epochToOffset } from './timeline-geometry.js'
+import { epochToOffset } from '../../../timeline/timeline-geometry.js'
 import type { PixelRect, ZoneRect } from './zone-filter.js'
-import type { NotificationText } from './thumb-text.js'
+import type { NotificationText } from '../../../lib/notification-text.js'
 import { isUnconfirmed, type DiscardView } from '../../../../shared/events/events-discard.js'
 
 // ─── Types ────────────────────────────────────────────────────────────

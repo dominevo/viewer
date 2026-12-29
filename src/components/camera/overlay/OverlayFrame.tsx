@@ -36,7 +36,7 @@ import {
   type Rect,
   type Size,
   type VideoFit,
-} from './overlay-size.js'
+} from '../../../lib/overlay-size.js'
 
 interface OverlayMetrics {
   /** Multiplier on every overlay dimension. 1 outside a frame. */

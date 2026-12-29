@@ -8,7 +8,7 @@ import React from 'react'
 import { DeviceInfoOverlay } from '../camera/DeviceInfoOverlay.js'
 import { OverlayStack } from '../camera/overlay/OverlayStack.js'
 import { OverlayFrame } from '../camera/overlay/OverlayFrame.js'
-import type { OverlayPosition } from '../camera/overlay/overlay-position.js'
+import type { OverlayPosition } from '../../lib/overlay-position.js'
 
 /** A wall is far wider than any one picture is read at; the pill grows with the
  *  overlay size but not past this multiplier. */

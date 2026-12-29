@@ -39,7 +39,7 @@ import {
 import { APP_PREFS_STORAGE_KEY, useAppPrefsStore } from '../store/app-prefs-store.js'
 import { APP_PREFS_DEFAULTS } from '../apps/app-prefs.js'
 import { OVERLAY_CONFIG_STORAGE_KEY, useOverlayConfigStore } from '../store/overlay-config-store.js'
-import { OVERLAY_DEFAULTS } from '../components/camera/overlay/overlay-config.js'
+import { OVERLAY_DEFAULTS } from '../lib/overlay-config.js'
 import { rowChoicesOf, withRowChoices } from '../accessories/row-choices.js'
 import { CAMERA_PREFS_STORAGE_KEY, parseCameraPrefs, useCameraPrefsStore, type AppCameraPrefs } from '../store/camera-prefs-store.js'
 import { accountGridsOf, useGridStore } from '../store/grid-store.js'

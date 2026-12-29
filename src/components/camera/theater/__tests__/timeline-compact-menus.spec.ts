@@ -15,7 +15,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { mountScreen } from '../../../../testing/mount.js'
 import i18n from '../../../../app/i18n.js'
 import { ThemeProvider } from '../../../../theme/theme-provider.js'
-import { zoomIndicesByRange, type TimelineBarKind } from '../mock-data.js'
+import { zoomIndicesByRange } from '../../../../timeline/zoom-levels.js'
+import type { TimelineBarKind } from '../../../../timeline/activity-filter.js'
 import { TimelineScaleProvider } from '../TimelineScaleProvider.js'
 import {
   TimelineCompactBar,

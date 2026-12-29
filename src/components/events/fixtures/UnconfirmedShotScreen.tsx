@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ConnectionContext, type ConnectionContextValue } from "../../../connection/ConnectionProvider.js";
 import { ClusterCard } from "../../camera/theater/ClusterCard.js";
 import { TimelineFilterPanel } from "../../camera/theater/TimelineFilterPanel.js";
-import { ALL_BAR_KINDS } from "../../camera/theater/mock-data.js";
+import { ALL_BAR_KINDS } from "../../../timeline/activity-filter.js";
 import type { ObjectEvent, PositionedCluster } from "../../camera/theater/event-cluster.js";
 import { TrackDetailView } from "../track/TrackDetailView.js";
 import { EventTile } from "../gallery/EventTile.js";

@@ -29,8 +29,8 @@ import { SPACING } from '../../theme/tokens.js'
 import { ClusterLabelRow } from '../camera/HighlightTriggerRows.js'
 import { OverlaySettingsSections } from '../camera/theater/TimelineOverlayPanel.js'
 import type { GridHighlightSettings } from '../../store/grid-store.js'
-import type { OverlayConfig } from '../camera/overlay/overlay-config.js'
-import type { OverlayPosition } from '../camera/overlay/overlay-position.js'
+import type { OverlayConfig } from '../../lib/overlay-config.js'
+import type { OverlayPosition } from '../../lib/overlay-position.js'
 import { GROUP_HEADER_KEY } from '../../grid/view-options-scope.js'
 
 export interface GridMenuPanelProps {

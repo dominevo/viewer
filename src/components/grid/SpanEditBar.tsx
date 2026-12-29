@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next'
 
 import { useTheme } from '../../theme/theme-provider.js'
 import { accentInk, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
-import type { Orientation } from '../../grid/wall-spans.js'
+import type { Orientation } from '../../lib/wall-spans.js'
 import { GlassButton } from '../ui/GlassButton.js'
 import { GlassSurface } from '../ui/GlassSurface.js'
 

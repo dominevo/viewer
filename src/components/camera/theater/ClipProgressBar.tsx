@@ -34,7 +34,7 @@ import {
   clipSeekFloorFraction,
 } from '../../../clips/clip-controls.js'
 import type { ClipProgressBinding } from '../../../clips/clip-progress.js'
-import { formatSelectionDuration } from '../../../recording/export-selection.js'
+import { formatSelectionDuration } from '../../../lib/selection-duration.js'
 
 export const CLIP_PROGRESS_TEST_ID = 'clip-progress-track'
 

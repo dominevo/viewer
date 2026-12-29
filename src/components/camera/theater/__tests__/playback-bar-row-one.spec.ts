@@ -23,7 +23,7 @@ import {
   type TimelinePlaybackBarProps,
 } from '../TimelinePlaybackBar.js'
 import { headerQualityButton, playbackBarQualityProps } from '../playback-bar-bindings.js'
-import type { ToolbarDensity } from '../timeline-scale-tokens.js'
+import type { ToolbarDensity } from '../../../../timeline/timeline-scale-tokens.js'
 
 afterEach(cleanup)
 

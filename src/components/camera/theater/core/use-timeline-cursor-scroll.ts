@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 
 import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
-import { mappedEpochToOffset, type TimelineEpochMap } from '../timeline-geometry.js'
+import { mappedEpochToOffset, type TimelineEpochMap } from '../../../../timeline/timeline-geometry.js'
 import {
   cardCenterScrollOffsetPx,
   holdsTapPlacement,

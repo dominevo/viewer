@@ -7,7 +7,8 @@
  * cards sliced every one it crossed (operator, 2026-08-02) — and the lane
  * crossing DOTS above them. `TimelineView` places both; the colour is
  * `timeline-cursor.ts`'s single verdict. (A readout pill used to sit in the
- * label column; the operator replaced it with the dot, 2026-10-17.)
+ * label column; the operator replaced it with the dot, 2026-10-17. While a
+ * hand drags the list a clock takes the dot's place: `TimelineDragClock`.)
  *
  * ## Both layers speak the EPOCH axis only (2026-09-23)
  *
@@ -31,6 +32,7 @@ import { StyleSheet, View } from 'react-native'
 
 import { paintKind, usePaletteView } from '../../../../shared/palette.js'
 import type { TimelineCursor } from './timeline-cursor.js'
+import { useDragClock, type DragClock } from '../../../timeline/timeline-drag-clock.js'
 import { laneColor, visibleLanes } from './TimelineLaneHeader.js'
 import {
   CURSOR_LINE_START_PX,
@@ -38,7 +40,7 @@ import {
   LANE_DOT_PX,
   laneCentreFromRight,
   type LaneKey,
-} from './timeline-lanes-layout.js'
+} from '../../../timeline/timeline-lanes-layout.js'
 
 /** The hairline's weight. */
 export const CURSOR_LINE_HEIGHT = 1.5
@@ -55,21 +57,32 @@ const CROSSING_DOT_PX = LANE_DOT_PX + 3
 /** How faint it is: a hint of where the line meets the lane, not a mark. */
 const CROSSING_DOT_OPACITY = 0.4
 
-export interface TimelineCursorLineProps {
-  readonly cursor: TimelineCursor
+export function useCursorColor(cursor: TimelineCursor): string {
+  return paintKind(usePaletteView(), cursor.kind === 'live' ? 'live' : 'recording')
 }
 
-export function TimelineCursorLine({ cursor }: TimelineCursorLineProps): React.JSX.Element {
-  const palette = usePaletteView()
-  const color = cursor.kind === 'live' ? paintKind(palette, 'live') : paintKind(palette, 'recording')
+export interface TimelineCursorLineProps {
+  readonly cursor: TimelineCursor
+  /** While it has a time, `TimelineDragClock` is drawn where the dot is. */
+  readonly dragClock?: DragClock
+}
+
+export function TimelineCursorLine({ cursor, dragClock }: TimelineCursorLineProps): React.JSX.Element {
+  const color = useCursorColor(cursor)
   return (
     <>
       <View testID={CURSOR_LINE_TEST_ID} style={[styles.line, { backgroundColor: color }]} />
       {/* The time marker: a dot at the line's left end, just past the label
           column. It replaced a 74 pt readout pill that sat IN the label column. */}
-      <View testID={CURSOR_ORIGIN_DOT_TEST_ID} style={[styles.originDot, { backgroundColor: color }]} />
+      <OriginDot color={color} dragClock={dragClock} />
     </>
   )
+}
+
+function OriginDot({ color, dragClock }: { readonly color: string; readonly dragClock: DragClock | undefined }): React.JSX.Element | null {
+  const replaced = useDragClock(dragClock, (reading) => reading !== null)
+  if (replaced) return null
+  return <View testID={CURSOR_ORIGIN_DOT_TEST_ID} style={[styles.originDot, { backgroundColor: color }]} />
 }
 
 export interface TimelineCursorLaneDotsProps {

@@ -65,7 +65,7 @@ import { ClusterLabelRow } from './HighlightTriggerRows.js'
 import { ClipSourceRow } from './ClipSourceRow.js'
 import { RecordingSourceRow } from './RecordingSourceRow.js'
 import { OverlaySettingsSections } from './theater/TimelineOverlayPanel.js'
-import type { OverlayConfig } from './overlay/overlay-config.js'
+import type { OverlayConfig } from '../../lib/overlay-config.js'
 import type { GridHighlightSettings } from '../../store/grid-store.js'
 import { useCanDelete } from '../../hooks/use-user-scope.js'
 import {

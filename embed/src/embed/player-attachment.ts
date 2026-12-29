@@ -59,6 +59,11 @@ function stopVideo(video: HTMLVideoElement): void {
   video.muted = true
   video.pause()
   video.srcObject = null
+  // The media connection's picture is an address, not a stream.
+  if (video.hasAttribute('src')) {
+    video.removeAttribute('src')
+    video.load()
+  }
 }
 
 export function createPlayerAttachment(input: PlayerAttachmentInput): PlayerAttachment {

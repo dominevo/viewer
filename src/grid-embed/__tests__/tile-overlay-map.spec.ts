@@ -5,7 +5,7 @@ import { buildTileOverlayMap, tileOverlayFor } from '../embed-config.js'
 import {
   OVERLAY_DEFAULTS,
   type OverlayConfig,
-} from '../../components/camera/overlay/overlay-config.js'
+} from '../../lib/overlay-config.js'
 
 /**
  * The per-device channel the grid protocol grew so the hosted wall could paint

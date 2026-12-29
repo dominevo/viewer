@@ -13,11 +13,11 @@
  *
  * Pure & deterministic given their inputs — no fetching, no Date.now.
  */
-import { audioPaint, audioScaleColors, getPaletteView, paintKind } from '../../../../shared/palette.js'
-import { AUDIO_LEVEL_STEPS } from '../audio-level.js'
-import type { ActivityFilter, HeatmapBin } from './mock-data.js'
-import { HEATMAP_BINS, isFilterAll } from './mock-data.js'
-import type { Bucket } from './activity-bars.js'
+import { getPaletteView, paintKind } from '../../../../shared/palette.js'
+import { isFilterAll, type ActivityFilter } from '../../../timeline/activity-filter.js'
+import { audioPeakColor, FALLBACK_MACRO } from '../../../timeline/lane-paint.js'
+import { HEATMAP_BINS, type HeatmapBin } from './mock-data.js'
+import type { Bucket } from '../../../timeline/activity-bars.js'
 import { dayBounds } from '../../../lib/local-day.js'
 
 /** Length of the local calendar day that contains `dayStartMs`. */
@@ -32,42 +32,6 @@ export interface DetectionLike {
   readonly id: string
   readonly timestamp: number
   readonly className: string
-}
-
-/** Known detection subs → the three theater macros, so a heatmap slot without
- *  a live taxonomy map still paints person / vehicle / animal. */
-const FALLBACK_MACRO: Readonly<Record<string, string>> = {
-  person: 'person',
-  face: 'person',
-  vehicle: 'vehicle',
-  car: 'vehicle',
-  truck: 'vehicle',
-  bus: 'vehicle',
-  motorcycle: 'vehicle',
-  bicycle: 'vehicle',
-  airplane: 'vehicle',
-  boat: 'vehicle',
-  train: 'vehicle',
-  animal: 'animal',
-  bird: 'animal',
-  dog: 'animal',
-  cat: 'animal',
-  horse: 'animal',
-  sheep: 'animal',
-  cow: 'animal',
-  elephant: 'animal',
-  bear: 'animal',
-  zebra: 'animal',
-  giraffe: 'animal',
-}
-
-/** Color a class as its theater macro (person / vehicle / animal). */
-export function classPaintColor(
-  className: string,
-  toMacro?: ReadonlyMap<string, string>,
-): string {
-  const macro = toMacro?.get(className) ?? FALLBACK_MACRO[className] ?? className
-  return paintKind(getPaletteView(), macro)
 }
 
 /** Colour an event by its kind. Motion, audio and every class are palette entries. */
@@ -335,23 +299,6 @@ function dominantClass(counts: Record<string, number>): string | undefined {
     }
   }
   return best
-}
-
-/** Map a 0..1 tape intensity onto the live meter's 0..5 rung. */
-export function audioIntensityToRung(intensity: number): number {
-  const t = Math.min(1, Math.max(0, intensity))
-  if (t <= 0) return 0
-  return Math.min(AUDIO_LEVEL_STEPS - 1, Math.ceil(t * AUDIO_LEVEL_STEPS) - 1)
-}
-
-/**
- * Colour an audio peak by intensity (0..1): the palette's audio hex, paler
- * when quiet. The six alphas are the gradient on that entry. The live meter
- * keeps its own green → red rungs (`audio-level.ts`).
- */
-export function audioPeakColor(intensity: number): string {
-  const audio = audioPaint(getPaletteView())
-  return audioScaleColors()[audioIntensityToRung(intensity)] ?? audio.hex
 }
 
 export interface HeatmapBinLayer {

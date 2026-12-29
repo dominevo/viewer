@@ -38,7 +38,7 @@ import {
   OVERLAY_ANCHORS,
   OVERLAY_POSITION_GRID,
   type OverlayPosition,
-} from './overlay-position.js'
+} from '../../../lib/overlay-position.js'
 
 export interface OverlayPositionPickerProps {
   readonly value: OverlayPosition

@@ -39,7 +39,7 @@
 import { shouldUseWideDetail, type ViewportInput } from '../hooks/sidebar-rules.js'
 import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 import type { PlayerConnectionState } from './live-view-types.js'
-import { viewedInstant } from '../recording/viewed-instant.js'
+import { viewedInstant } from '../lib/viewed-instant.js'
 
 /**
  * The instant an overlay opens at: an epoch, or the LIVE edge, said in so many
@@ -135,7 +135,7 @@ export function resolveSeekRoute(input: ViewportInput, request: MomentRequest): 
  * And deliberately not "B's last event": that needs a query, can answer with
  * nothing, and would silently mean a different time on every card.
  *
- * Delegates to `recording/viewed-instant.ts`, which is the ONE place that
+ * Delegates to `lib/viewed-instant.ts`, which is the ONE place that
  * answers "what moment is the operator looking at" — the reel TAP (which swaps
  * the screen) reads the same answer, and applies the opposite rule to the
  * degenerate case. See that module for why the answer is a union and not a
@@ -160,7 +160,7 @@ export function liveOnDemandRequest(deviceId: number): OnDemandRequest {
 /**
  * The `initialSeekMs` the overlay's player is mounted with: the instant, or
  * NOTHING for live — the embed's live path is the absence of a seek, exactly as
- * `?at=` is absent for a live swap (`recording/viewed-instant.ts`, `atParam`).
+ * `?at=` is absent for a live swap (`lib/viewed-instant.ts`, `atParam`).
  */
 export function onDemandSeedSeekMs(request: OnDemandRequest): number | undefined {
   return request.atMs === 'live' ? undefined : request.atMs

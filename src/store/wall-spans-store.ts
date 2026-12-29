@@ -5,7 +5,7 @@
  * An own grid keeps its spans in `grid.options.spans`. A derived wall is not a
  * saved grid, so its sizes live here, keyed by the wall key
  * (`wall-grids.ts`: `favourites`, `zone:…`, `location:…`). Each value is the
- * same per-orientation document an own grid stores (`grid/wall-spans.ts`).
+ * same per-orientation document an own grid stores (`lib/wall-spans.ts`).
  *
  * ACCOUNT level, one cached copy per hub (`scopedStorageKey`), synced by
  * `account/account-settings-sync.ts` in `viewer.grids`.
@@ -13,7 +13,7 @@
 import { create } from 'zustand'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { onServerScopeChange, scopedStorageKey, whenServerScoped } from './server-scope.js'
-import { resolveSpans, withSpans, type Orientation, type SpanMap, type StoredSpans } from '../grid/wall-spans.js'
+import { resolveSpans, withSpans, type Orientation, type SpanMap, type StoredSpans } from '../lib/wall-spans.js'
 
 /** Base key; an ACCOUNT setting, so one cached copy per hub. */
 export const WALL_SPANS_STORAGE_KEY = 'dominevo.v2.wall-spans'

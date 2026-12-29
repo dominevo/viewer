@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React from 'react'
 
-import { AccessoryControl } from '../../components/camera/accessory-controls/AccessoryControl.js'
+import { AccessoryControl } from '../../components/accessory-controls/AccessoryControl.js'
 import { HeroRowBody } from '../../hero/HeroRowBody.js'
 import { HeroToggleSegments } from '../../hero/HeroToggleSegments.js'
 import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'

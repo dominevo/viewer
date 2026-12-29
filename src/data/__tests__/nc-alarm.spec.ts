@@ -19,7 +19,7 @@ import {
   alarmSensorsShouldRetry,
   alarmSwitchPress,
   readAlarmSensorsChunked,
-} from '../use-nc-alarm.js'
+} from '../use-nc-alarm-sensors.js'
 import { NC_ALARM_SENSORS_MAX } from '@dominevo/types/client'
 import type { AlarmSensorRow, AlarmSwitchWrite } from '../../components/notifications/alarm-sensor-table-model.js'
 import {

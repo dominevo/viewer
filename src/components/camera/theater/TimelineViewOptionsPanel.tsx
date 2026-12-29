@@ -26,7 +26,7 @@ import { useTranslation } from 'react-i18next'
 
 import { TimelinePanelHost } from './TimelinePanelHost.js'
 import { CameraViewOptionsSurface } from '../CameraViewOptionsSurface.js'
-import type { OverlayConfig } from '../overlay/overlay-config.js'
+import type { OverlayConfig } from '../../../lib/overlay-config.js'
 import type { GridHighlightSettings } from '../../../store/grid-store.js'
 
 export interface TimelineViewOptionsPanelProps {

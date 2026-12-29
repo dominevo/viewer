@@ -23,7 +23,7 @@ import {
   timelineMaxScrollOffsetPx,
   timelineTrailingRoomPx,
   type TimelineContentHeightInput,
-} from '../timeline-content-height.js'
+} from '../../../../timeline/timeline-content-height.js'
 import {
   indicatorOffsetPx,
   LIVE_INDICATOR_POSITION_PCT,
@@ -154,7 +154,7 @@ describe('the scroller uses the rule', () => {
       join(process.cwd(), 'src', 'components', 'camera', 'theater', 'TimelineScroller.tsx'),
       'utf8',
     )
-    expect(src).toContain("from './timeline-content-height.js'")
+    expect(src).toContain("from '../../../timeline/timeline-content-height.js'")
     expect(src).toContain('timelineContentHeightPx({')
     expect(src).not.toMatch(/contentHeight\s*=\s*indicatorOffsetPx\s*\+/)
   })

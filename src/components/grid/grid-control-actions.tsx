@@ -34,10 +34,10 @@ import { SPACING } from '../../theme/tokens.js'
 import { GridMenuPanel } from './GridMenuPanel.js'
 import type { GridLayout, GridQuality, GridHighlightSettings } from '../../store/grid-store.js'
 import { QUALITY_ORDER, qualityLabelKey } from '../camera/stream-quality-labels.js'
-import type { OverlayConfig } from '../camera/overlay/overlay-config.js'
-import type { OverlayPosition } from '../camera/overlay/overlay-position.js'
+import type { OverlayConfig } from '../../lib/overlay-config.js'
+import type { OverlayPosition } from '../../lib/overlay-position.js'
 import { highlightBorderEnabled } from '../camera/overlay/highlight-border.js'
-import { TOOLBAR_POSITIONS, type ToolbarPosition } from '../../grid/grid-toolbar-placement.js'
+import { TOOLBAR_POSITIONS, type ToolbarPosition } from '../../lib/grid-toolbar-placement.js'
 
 interface CameraRow {
   readonly id: number

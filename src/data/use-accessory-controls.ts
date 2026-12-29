@@ -42,7 +42,7 @@ import { refusalOf } from './command-refusal.js'
 import { isHubNotConnectedError } from '@dominevo/sdk'
 import { isForbiddenError } from '../auth/forbidden.js'
 import { isCommandOutcomeUnknown } from '../lib/command-error-text.js'
-import { useNcErrorText } from '../components/notifications/use-nc-error-text.js'
+import { useNcErrorText } from './use-nc-error-text.js'
 
 // ── status shapes (UI subset of the server *StatusSchema) ────────────────────
 

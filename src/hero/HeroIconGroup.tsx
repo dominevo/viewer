@@ -7,8 +7,8 @@
  */
 import React from 'react'
 import type { HeroControl } from '@dominevo/types'
-import { UnknownOnOffSegments } from '../components/camera/accessory-controls/unknown-state.js'
-import { IconButton } from '../components/camera/accessory-controls/control-atoms.js'
+import { UnknownOnOffSegments } from '../components/accessory-controls/unknown-state.js'
+import { IconButton } from '../components/accessory-controls/control-atoms.js'
 import { IconButtonGroup } from '../components/ui/IconButtonGroup.js'
 import { Play, Power, Square, type LucideIcon } from '../lib/icons.js'
 import { controlView, heroText, type HeroLocale } from './hero-view.js'

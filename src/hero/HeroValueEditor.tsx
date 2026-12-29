@@ -12,7 +12,7 @@
 import React, { useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { IconButton, fireControlHaptic } from '../components/camera/accessory-controls/control-atoms.js'
+import { IconButton, fireControlHaptic } from '../components/accessory-controls/control-atoms.js'
 import { snapValue, type SliderRange } from '../components/ui/slider-model.js'
 import { Check, X } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'

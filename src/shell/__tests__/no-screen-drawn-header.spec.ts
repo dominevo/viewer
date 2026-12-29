@@ -41,7 +41,7 @@ const INSETS_TOP_ALLOWED: Readonly<Record<string, string>> = {
   "components/ui/ConnectingIndicator.tsx": "a floating status pill over the page",
   "components/camera/CustomZoneDrawOverlay.tsx": "overlay over the camera picture",
   "components/camera/ptz/PtzOverlay.tsx": "overlay over the camera picture",
-  "components/camera/remote/RemoteSheet.tsx": "a sheet's own top edge",
+  "components/remote/RemoteSheet.tsx": "a sheet's own top edge",
   "components/camera/theater/LandscapeTimelineOverlay.tsx": "landscape overlay over the picture",
   "components/events/track/TrackDetailModal.tsx": "a full-screen modal",
   "components/media/MediaViewerModal.tsx": "a full-screen modal",

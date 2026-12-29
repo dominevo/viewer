@@ -1,4 +1,6 @@
 import { dayBounds } from '../../../lib/local-day.js'
+import { isFilterAll, type ActivityFilter, type TimelineBarKind } from '../../../timeline/activity-filter.js'
+import { clampZoomIndex, DEFAULT_ZOOM_INDEX, ZOOM_LEVELS } from '../../../timeline/zoom-levels.js'
 
 /**
  * Static mock data for the Theater Timeline (DUMMY, no fetching).
@@ -28,17 +30,6 @@ export interface HeatmapBin {
   /** Whether this bin falls inside a recorded segment. */
   readonly recorded: boolean
 }
-
-export type TimelineBarKind = 'motion' | 'audio'
-
-/**
- * The set of activity classes currently shown. Empty/all-on both mean "show
- * everything"; a partial set hides the deselected kinds in heatmap + rows.
- */
-export type ActivityFilter = ReadonlySet<TimelineBarKind>
-
-/** Every selectable activity class, in display order. */
-export const ALL_BAR_KINDS: readonly TimelineBarKind[] = ['motion', 'audio']
 
 /** A single positioned activity bar inside a timeline row's track. */
 export interface TimelineBar {
@@ -71,97 +62,6 @@ export interface TimelineRow {
 export const HEATMAP_BINS = 48
 
 const MINUTES_PER_HOUR = 60
-
-/**
- * Vertical-list zoom levels, WIDEST RANGE → NARROWEST (minutes covered by one
- * row, and the wall-clock stretch that fills one span).
- *
- * The operator picks a RANGE, not a density: the footer offers 15m · 30m · 1h ·
- * 3h · 6h · 12h and the row granularity comes along with it. That replaced a
- * (−)/(+) pair that stepped an unnamed "level" — two controls for one setting,
- * whose current value could only be inferred from how tall the rows looked.
- *
- * The index ordering is unchanged (higher index = finer scale), because every
- * geometry helper in `timeline-geometry.ts` and every scroll mapping is written
- * against it. The SELECTOR lists them shortest-range-first via
- * {@link zoomIndicesByRange} — the ladder's internal order is not an operator
- * fact. Auto zoom's floor is the tightest rung (15m).
- *
- * Default open stays 30m (index 4): the 15m rung is available from the menu and
- * from Auto when the scrub is slow, but opening there is denser than the
- * operator asked to land on.
- */
-export interface ZoomLevelSpec {
-  /** Minutes covered by a single row at this zoom. */
-  readonly rowMinutes: number
-  /** Hours covered by one span (newest-first) at this zoom. Sub-hour ranges are
-   *  fractional — 0.5 is the 30-minute range, 0.25 is 15 minutes. */
-  readonly spanHours: number
-}
-
-export const ZOOM_LEVELS: readonly ZoomLevelSpec[] = [
-  { rowMinutes: 30, spanHours: 12 }, // 0 — widest range
-  { rowMinutes: 15, spanHours: 6 },
-  { rowMinutes: 5, spanHours: 3 },
-  { rowMinutes: 2, spanHours: 1 },
-  { rowMinutes: 1, spanHours: 0.5 }, // 4 — default open (30m)
-  { rowMinutes: 1, spanHours: 0.25 }, // 5 — tightest (15m); Auto floor
-]
-
-/**
- * Default zoom index — the **30m** range (1-minute rows).
- *
- * Was 3 (1h) and before that 2 (3h / legacy 5-minute rows). Opening on a wider
- * span buries the thing that just happened; half an hour is what the operator
- * asked to land on. The 15m rung is index 5 — Auto may reach it; the default
- * open does not.
- */
-export const DEFAULT_ZOOM_INDEX = 4
-
-/** Clamp an arbitrary integer into a valid zoom index. */
-export function clampZoomIndex(index: number): number {
-  if (index < 0) return 0
-  if (index > ZOOM_LEVELS.length - 1) return ZOOM_LEVELS.length - 1
-  return Math.floor(index)
-}
-
-/** A zoom level's RANGE as the control says it: a number and its unit. Kept
- *  structured rather than a formatted string so the "30m"/"12h" rendering stays
- *  in i18n and this module stays pure. */
-export interface ZoomSpanLabel {
-  readonly value: number
-  readonly unit: 'minutes' | 'hours'
-}
-
-/**
- * The range a zoom level shows, as the button reports it.
- *
- * The active value must be legible WITHOUT opening the selector — that is the
- * whole reason the two stepper buttons became one. Sub-hour ranges read in
- * minutes so the ladder is `15m · 30m · 1h · 3h · 6h · 12h` rather than
- * `0.25h` / `0.5h`.
- */
-export function zoomSpanLabel(zoomIndex: number): ZoomSpanLabel {
-  const { spanHours } = ZOOM_LEVELS[clampZoomIndex(zoomIndex)]
-  return spanHours < 1
-    ? { value: Math.round(spanHours * MINUTES_PER_HOUR), unit: 'minutes' }
-    : { value: spanHours, unit: 'hours' }
-}
-
-/**
- * Zoom indices ordered by RANGE, shortest → longest — the order the selector
- * lists them in.
- *
- * Derived by sorting on `spanHours` rather than by reversing the array: the
- * ladder's coarsest-first order is an implementation detail of the geometry
- * helpers, and a selector that silently inherits it would flip the moment a
- * level is inserted out of order.
- */
-export function zoomIndicesByRange(): readonly number[] {
-  return ZOOM_LEVELS.map((_, index) => index).sort(
-    (a, b) => ZOOM_LEVELS[a].spanHours - ZOOM_LEVELS[b].spanHours,
-  )
-}
 
 /** Representative bins with notable activity (index → motion/audio). */
 const SEEDED_BINS: Readonly<Record<number, { motion: number; audio: number }>> = {
@@ -350,11 +250,6 @@ export function buildTimelineRows(nowMs: number): readonly TimelineRow[] {
 
 // ─── Filtering (pure) ───────────────────────────────────────────────
 
-/** True when the filter shows everything (empty set or all kinds selected). */
-export function isFilterAll(filter: ActivityFilter): boolean {
-  return filter.size === 0 || filter.size >= ALL_BAR_KINDS.length
-}
-
 /**
  * Drop timeline bars whose `kind` is not in `filter`. Returns the same array
  * reference when nothing is filtered, and new immutable rows otherwise.
@@ -389,6 +284,3 @@ export function filterHeatmapBins(
     audio: showAudio ? bin.audio : 0,
   }))
 }
-
-/** Fixed pixel height of one vertical timeline row. */
-export const TIMELINE_ROW_HEIGHT = 34

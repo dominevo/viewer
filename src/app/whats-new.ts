@@ -31,6 +31,60 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.254',
+    date: '2026-12-29',
+    notes: {
+      en: [
+        'Trial, off by default: the Dominevo live protocol, in Cameras > Settings, on this device.',
+        'With Dominevo, pick a fixed quality: Automatic still uses WebRTC.',
+      ],
+      it: [
+        'In prova, spento: protocollo live Dominevo, in Cameras > Impostazioni, su questo dispositivo.',
+        'Con Dominevo scegli una qualità fissa: Automatica usa ancora WebRTC.',
+      ],
+    },
+  },
+  {
+    version: '0.1.253',
+    date: '2026-12-29',
+    notes: {
+      en: [
+        'The 15m zoom of the camera timeline shows twice the detail.',
+        'While you drag the timeline, a clock shows the exact second.',
+      ],
+      it: [
+        'Lo zoom 15m della timeline della telecamera mostra il doppio del dettaglio.',
+        'Mentre trascini la timeline, un orologio mostra il secondo esatto.',
+      ],
+    },
+  },
+  {
+    version: '0.1.252',
+    date: '2026-12-29',
+    notes: {
+      en: [
+        'In the browser, drag the camera timeline with the mouse.',
+        'In the browser, the wheel and the arrow keys move the timeline by single seconds.',
+      ],
+      it: [
+        'Nel browser puoi trascinare la timeline della telecamera con il mouse.',
+        'Nel browser la rotella e le frecce spostano la timeline di un secondo alla volta.',
+      ],
+    },
+  },
+  {
+    version: '0.1.251',
+    date: '2026-12-29',
+    notes: {
+      en: [
+        'The app connects sooner when one of the addresses of your hub does not answer.',
+      ],
+      it: [
+        "L'app si collega prima quando uno degli indirizzi del tuo hub non risponde.",
+      ],
+    },
+  },
+  {
     version: '0.1.250',
     date: '2026-12-28',
     notes: {

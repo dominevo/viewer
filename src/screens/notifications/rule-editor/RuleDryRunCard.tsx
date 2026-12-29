@@ -24,7 +24,7 @@ import { isRuleFormValid, type NcRuleFormState } from '../../../components/notif
 import { RuleErrorBanner } from '../../../components/notifications/RuleFormFields.js'
 import { targetsReadState } from '../../../components/notifications/save-gate.js'
 import { targetSaveContext } from '../../../components/notifications/target-ownership.js'
-import { useNcErrorText } from '../../../components/notifications/use-nc-error-text.js'
+import { useNcErrorText } from '../../../data/use-nc-error-text.js'
 import { dryRunRecordLine, dryRunSummaryLine } from '../../../components/notifications/rule-test-result.js'
 import { ruleDryRunInput } from './rule-draft-source.js'
 import { RuleTestCard } from './RuleTestCard.js'

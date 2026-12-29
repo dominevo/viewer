@@ -11,7 +11,7 @@ import { GRID_HIGHLIGHT_DEFAULTS } from '../grid-store.js'
 import {
   AUDIO_LEVEL_THRESHOLDS_DBFS,
   dbfsForAudioUi,
-} from '../../components/camera/audio-level.js'
+} from '../../lib/audio-level.js'
 
 describe('the reel starts with motion AND audio on', () => {
   it('motion is on', () => {

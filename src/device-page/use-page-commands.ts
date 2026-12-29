@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { HeroAction, HeroCall, HeroModel } from '@dominevo/types'
 
-import { fireControlHaptic } from '../components/camera/accessory-controls/control-atoms.js'
+import { fireControlHaptic } from '../components/accessory-controls/control-atoms.js'
 import { useConfirm, useNotice, type ConfirmOptions } from '../components/ui/confirm.js'
 import type { CommandOutcome } from '../data/use-accessory-controls.js'
 import { heroLocale, heroText } from '../hero/hero-view.js'

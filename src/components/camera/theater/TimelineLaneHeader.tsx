@@ -25,7 +25,7 @@ import {
   LANES_WIDTH_PX,
   laneSlotLeft,
   type LaneKey,
-} from './timeline-lanes-layout.js'
+} from '../../../timeline/timeline-lanes-layout.js'
 
 export const LANE_HEADER_TEST_ID = 'timeline-lane-header'
 export const LANE_HEADER_HEIGHT_PX = 24

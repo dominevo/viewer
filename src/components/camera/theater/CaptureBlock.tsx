@@ -12,7 +12,7 @@ import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { ARMED_SEGMENT, BAR_BUTTON } from './playback-bar-fit.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
-import { hitSlopFor } from './timeline-scale-tokens.js'
+import { hitSlopFor } from '../../../timeline/timeline-scale-tokens.js'
 
 /** The block's frame: one outlined pill holding the segments side by side. */
 export function CaptureBlock({ children }: { readonly children: React.ReactNode }): React.JSX.Element {

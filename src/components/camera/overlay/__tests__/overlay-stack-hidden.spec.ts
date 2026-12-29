@@ -9,7 +9,7 @@ import { describe, it, expect, afterEach } from 'vitest'
 import React from 'react'
 import { render, cleanup, fireEvent } from '@testing-library/react'
 import { OverlayStack, type OverlayStackEntry } from '../OverlayStack.js'
-import { OVERLAY_DEFAULTS } from '../overlay-config.js'
+import { OVERLAY_DEFAULTS } from '../../../../lib/overlay-config.js'
 
 const mounts = { n: 0 }
 

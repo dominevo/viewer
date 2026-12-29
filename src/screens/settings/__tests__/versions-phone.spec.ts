@@ -174,6 +174,21 @@ describe('the ready live view switch', () => {
   })
 })
 
+describe('the live protocol choice', () => {
+  afterEach(() => useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol: 'webrtc' } })))
+  it.each(['ios', 'web'] as const)('is one row of the Cameras settings on %s, on WebRTC until the other is chosen', async (platform) => {
+    setTestPlatform(platform)
+    mountScreen(React.createElement(ViewingSegment), { hub: {} })
+    const row = screen.getByText('Live protocol')
+    expect(within(row.parentElement!).getByText('WebRTC')).toBeTruthy()
+    // What Dominevo does not have is said next to the choice.
+    expect(screen.getByText(/automatic quality and anything else Dominevo does not have yet use WebRTC/)).toBeTruthy()
+    fireEvent.click(row)
+    fireEvent.click(await screen.findByText('Dominevo'))
+    expect(useDeviceSettingsStore.getState().settings.liveProtocol).toBe('hub')
+  })
+})
+
 describe('App loading in Diagnostics', () => {
   it('shows the last values of each app, and nothing before one was opened', () => {
     useAppLoadMeasures.setState({ last: {} })

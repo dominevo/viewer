@@ -5,7 +5,7 @@
  * browser embed (which reads the `<video>` element itself) believe the same
  * range: a decoder reporting 1x900 is a glitch, not a camera.
  */
-import { DEFAULT_VIDEO_ASPECT } from '../components/camera/overlay/overlay-size.js'
+import { DEFAULT_VIDEO_ASPECT } from '../lib/overlay-size.js'
 
 /** Narrowest / widest aspect believed. */
 export const MIN_ASPECT = 0.5

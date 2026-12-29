@@ -14,7 +14,7 @@ import {
   type ObjectEvent,
   type PositionedCluster,
 } from '../event-cluster.js'
-import { epochToOffset } from '../timeline-geometry.js'
+import { epochToOffset } from '../../../../timeline/timeline-geometry.js'
 
 export interface PlacementInput extends ClusterByZoomInput {
   /** `true` folds near neighbours into one card; `false` keeps one card per entry. */

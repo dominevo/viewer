@@ -44,8 +44,8 @@ import { useViewportSize } from '../../../hooks/use-viewport-size.js'
 import type { LayoutChangeEvent } from 'react-native'
 import { useBattery } from '../../../data/use-battery.js'
 import { useIsAdmin } from '../../../data/use-me.js'
-import type { LaneSelection } from './activity-view-types.js'
-import { lanesActiveAt } from './timeline-lanes-layout.js'
+import type { LaneSelection } from '../../../timeline/activity-view-types.js'
+import { lanesActiveAt } from '../../../timeline/timeline-lanes-layout.js'
 import { useNetworkLink } from '../../../data/use-network-link.js'
 import { useTranslation } from 'react-i18next'
 import { compactBottomInset, compactCardHeight, compactTopInset } from './compact-timeline.js'
@@ -78,8 +78,8 @@ import {
   type TimelineSingleCameraBindings,
 } from './TimelineBodyPanel.js'
 import { useTimelinePanels } from './use-timeline-panels.js'
-import { clampZoomIndex } from './mock-data.js'
-import { layoutAnchorMs } from './timeline-geometry.js'
+import { clampZoomIndex } from '../../../timeline/zoom-levels.js'
+import { layoutAnchorMs } from '../../../timeline/timeline-geometry.js'
 import { useTimelineZoom } from './core/use-timeline-zoom.js'
 import { useTimelineHeatmap } from './core/use-timeline-heatmap.js'
 import { useTimelineCursorScroll } from './core/use-timeline-cursor-scroll.js'
@@ -107,8 +107,8 @@ import {
   resolveDetent,
   type DetentState,
 } from '../../../lib/scrub-detent.js'
-import { initTimelineScope } from './timeline-scope.js'
-import { idsFromScopeKey, scopeIdsKey } from './timeline-scope-read.js'
+import { initTimelineScope } from '../../../timeline/timeline-scope.js'
+import { idsFromScopeKey, scopeIdsKey } from '../../../timeline/timeline-scope-read.js'
 import { unionUnknownIds, type ScopeNoticeInput } from './timeline-scope-notice.js'
 import type { TimeRange } from '../../../timeline/coverage.js'
 import { recordingKnownAt } from '../../../recording/recording-availability.js'
@@ -230,6 +230,8 @@ export interface TimelineStreamFaultBinding {
   readonly fetching: boolean
   /** The reason the player gave, when it gave one. */
   readonly reason: string | null
+  /** The live picture has been missing for long (`PlayerStatus`). */
+  readonly offersProtocol?: boolean
   /** Retry NOW. The auto-retry loop runs with or without this; the button only
    *  makes the next attempt sooner. */
   readonly onRetry: () => void
@@ -1517,11 +1519,17 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     failed: streamFailed,
     fetching: streamFetching,
     reason: streamReason,
+    offersProtocol: streamOffersProtocol = false,
     onRetry: onRetryStream,
   } = props.streamFault
   const faultSignals: TimelineFaultSignals = useMemo(
     () => ({
-      stream: { failed: streamFailed, fetching: streamFetching, reason: streamReason },
+      stream: {
+        failed: streamFailed,
+        fetching: streamFetching,
+        reason: streamReason,
+        offersProtocol: streamOffersProtocol,
+      },
       // BOTH availability reads. `timeline-faults.ts` says in its own words
       // that a clips-mode failure is already reported "as `recordings`" — it
       // was not: this signal only ever carried the day-window coverage query,
@@ -1542,7 +1550,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
       },
     }),
     [
-      streamFailed, streamFetching, streamReason,
+      streamFailed, streamFetching, streamReason, streamOffersProtocol,
       coverageQuery.isError, coverageQuery.isFetching,
       activityQuery.failed, activityQuery.fetching,
       tracksQuery.isError, tracksQuery.discardedFailed, tracksQuery.isFetching,
@@ -1756,6 +1764,10 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     onScrollOffset: setScrollOffsetY,
     onExtendLookback: extendLookback,
     epochMap,
+    positionMs: props.activeEpoch,
+    seeking: props.mode === 'seeking',
+    onSeek: props.onSeek,
+    hidden: chromeHidden,
   })
 
   const scrollListTo = scrub.scrollListTo
@@ -2506,6 +2518,8 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             onScrollEndDrag: scrub.onScrollEndDrag,
             onMomentumScrollBegin: scrub.onMomentumScrollBegin,
             onMomentumScrollEnd: scrub.onMomentumScrollEnd,
+            onGlideAbandoned: scrub.onGlideAbandoned,
+            onListGone: scrub.onListGone,
             onClusterPress: onClusterTrackSeek,
             onClusterOpenDetail: clipsMode ? undefined : openClusterDetail,
             expansion: expansionByCluster,
@@ -2552,7 +2566,14 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             measured: viewportHeight > 0,
             cursor: timelineCursor,
             laneHits,
+            dragClock: scrub.dragClock,
           }}
+          // A list of clips has no second to step to: the surface says so, as for the drag.
+          steps={
+            clipsSurface.scrub && epochMap === null
+              ? { stepBy: scrub.stepBy, endHeldStep: scrub.endHeldStep, spoken: scrub.spoken, speakPosition: scrub.speakPosition, oldestMs: timelineFromMs }
+              : undefined
+          }
           tools={{
             zoomIndex,
             zoomMode,

@@ -22,7 +22,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native'
 
 import { useTimelineScrub, type TimelineScrub } from '../use-timeline-scrub.js'
-import { offsetToEpoch } from '../timeline-geometry.js'
+import { offsetToEpoch } from '../../../../timeline/timeline-geometry.js'
 import { timelineHand, type TimelineHand } from '../../../../live/timeline-hand.js'
 
 declare global {

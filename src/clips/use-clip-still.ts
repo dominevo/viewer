@@ -46,7 +46,7 @@ import {
   planClipStillRetry,
   readClipStillAnswer,
   type ClipStillOutcome,
-} from './clip-still.js'
+} from '../lib/clip-still.js'
 
 /** The `fetch` this module uses — injected so the contract is testable. */
 export type StillFetcher = (url: string, init: RequestInit) => Promise<Response>

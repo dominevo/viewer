@@ -13,7 +13,7 @@
  * the semantic-search thumbnail-resolution rule. Unit-tested in
  * `__tests__/track-events.spec.ts`.
  */
-import { notificationTextFields, type NotificationText } from '../components/camera/theater/thumb-text.js'
+import { notificationTextFields, type NotificationText } from '../lib/notification-text.js'
 import { parseDiscard, type DiscardView } from '../../shared/events/events-discard.js'
 import { parseTrackPlacement, type TrackPlacement } from './track-placement.js'
 

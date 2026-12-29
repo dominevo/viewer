@@ -9,9 +9,8 @@
  * answered" and never dims or dots anything.
  */
 import type { TimeRange } from '../../timeline/coverage.js'
-import { dayAtSameTime } from '../../recording/day-nav.js'
 import { friendlyDateLabel, shortWeekday, WEEKDAY_WINDOW_DAYS, type FriendlyDateLabels } from '../../lib/friendly-date.js'
-import { localDayOffset, startOfLocalDay } from '../../lib/local-day.js'
+import { dayAtSameTime, localDayOffset, startOfLocalDay } from '../../lib/local-day.js'
 import { buildHourGrid } from './calendar-grid.js'
 
 /** How far back the month strip reaches by default. */

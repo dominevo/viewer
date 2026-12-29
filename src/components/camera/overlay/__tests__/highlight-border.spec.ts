@@ -9,7 +9,7 @@ import {
   resolveTriggers,
   settleMasterOff,
 } from '../highlight-border.js'
-import { OVERLAY_DEFAULTS, parseOverlayConfig } from '../overlay-config.js'
+import { OVERLAY_DEFAULTS, parseOverlayConfig } from '../../../../lib/overlay-config.js'
 
 describe('the border is derived from its triggers (planning#749)', () => {
   const off = { ...GRID_HIGHLIGHT_DEFAULTS, ...ALL_TRIGGERS_OFF }

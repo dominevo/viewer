@@ -9,7 +9,7 @@
  * the two never overlap. Pure — the measuring is the component's.
  */
 import { STACK_GAP } from './overlay-stack.js'
-import type { OverlayAnchor } from './overlay-position.js'
+import type { OverlayAnchor } from '../../../lib/overlay-position.js'
 import type { ReservedSlotsEmbed } from '../../../live/overlay-bridge.js'
 
 /** One measured chrome group and the anchor its stack sits at. */

@@ -20,7 +20,11 @@ import {
   DEFAULT_OVERLAY_SIZE,
   parseOverlaySize,
   type OverlaySize,
-} from '../components/camera/overlay/overlay-size.js'
+} from '../lib/overlay-size.js'
+
+/** How the live picture reaches this device: the hub's own media connection, or WebRTC. */
+export type LiveProtocol = 'hub' | 'webrtc'
+export const LIVE_PROTOCOLS: readonly LiveProtocol[] = ['hub', 'webrtc']
 
 export interface DeviceSettings {
   /** Debug mode: raise log verbosity (capture `debug`-level logs across live /
@@ -34,6 +38,8 @@ export interface DeviceSettings {
   readonly updatesTrackOverride: UpdateTrack | null
   /** On trial: keep one live view loaded between cameras (`live/ready-view/`). Off by default; the app only. */
   readonly readyLiveView: boolean
+  /** Chosen for every camera. What the hub's connection does not have yet uses WebRTC all the same (`live/page-ticket.ts`). */
+  readonly liveProtocol: LiveProtocol
   /** A proof (planning#909): offer the camera page run as a bundle. Off by default; nothing of it loads while off. */
   readonly cameraProof: boolean
 }
@@ -43,6 +49,7 @@ export const DEVICE_SETTINGS_DEFAULTS: DeviceSettings = Object.freeze({
   overlaySize: DEFAULT_OVERLAY_SIZE,
   updatesTrackOverride: null,
   readyLiveView: false,
+  liveProtocol: 'webrtc',
   cameraProof: false,
 })
 
@@ -52,11 +59,16 @@ export const DEVICE_SETTINGS_LEVELS: Readonly<Record<keyof DeviceSettings, 'devi
   overlaySize: 'device',
   updatesTrackOverride: 'device',
   readyLiveView: 'device',
+  liveProtocol: 'device',
   cameraProof: 'device',
 }
 
 /** AsyncStorage key for the persisted document. */
 export const DEVICE_SETTINGS_STORAGE_KEY = '@dominevo/v2/device-settings'
+
+function parseLiveProtocol(raw: unknown): LiveProtocol {
+  return LIVE_PROTOCOLS.find((known) => known === raw) ?? DEVICE_SETTINGS_DEFAULTS.liveProtocol
+}
 
 /** Parse persisted JSON field by field. Never throws. */
 export function parseDeviceSettings(raw: string | null): DeviceSettings {
@@ -70,6 +82,7 @@ export function parseDeviceSettings(raw: string | null): DeviceSettings {
       overlaySize: parseOverlaySize('overlaySize' in data ? data.overlaySize : undefined),
       updatesTrackOverride: parseUpdateTrack('updatesTrackOverride' in data ? data.updatesTrackOverride : undefined),
       readyLiveView: 'readyLiveView' in data && data.readyLiveView === true,
+      liveProtocol: parseLiveProtocol('liveProtocol' in data ? data.liveProtocol : undefined),
       cameraProof: 'cameraProof' in data && data.cameraProof === true,
     }
   } catch {
@@ -85,6 +98,7 @@ interface DeviceSettingsState {
   setOverlaySize: (size: OverlaySize) => void
   setUpdatesTrackOverride: (track: UpdateTrack | null) => void
   setReadyLiveView: (on: boolean) => void
+  setLiveProtocol: (protocol: LiveProtocol) => void
   setCameraProof: (on: boolean) => void
 }
 
@@ -95,6 +109,7 @@ function persist(settings: DeviceSettings): void {
     overlaySize: settings.overlaySize,
     updatesTrackOverride: settings.updatesTrackOverride,
     readyLiveView: settings.readyLiveView,
+    liveProtocol: settings.liveProtocol,
     cameraProof: settings.cameraProof,
   }
   void AsyncStorage.setItem(DEVICE_SETTINGS_STORAGE_KEY, JSON.stringify(doc)).catch((e: unknown) => {
@@ -140,6 +155,12 @@ export const useDeviceSettingsStore = create<DeviceSettingsState>((set, get) => 
 
   setReadyLiveView: (on) => {
     const settings: DeviceSettings = { ...get().settings, readyLiveView: on }
+    set({ settings })
+    persist(settings)
+  },
+
+  setLiveProtocol: (protocol) => {
+    const settings: DeviceSettings = { ...get().settings, liveProtocol: protocol }
     set({ settings })
     persist(settings)
   },

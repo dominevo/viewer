@@ -7,6 +7,8 @@
  */
 import ts from 'typescript'
 
+import { parseSource } from '../lib/value-imports.mjs'
+
 const STORE_MAKERS = new Set(['create', 'createStore'])
 const WRITES = new Set(['set', 'add', 'delete', 'clear', 'push', 'splice', 'pop', 'shift', 'unshift', 'sort', 'reverse', 'fill'])
 const COLLECTIONS = new Set(['Map', 'Set', 'WeakMap', 'WeakSet', 'Array'])
@@ -100,7 +102,7 @@ function madeBy(expression, context) {
 
 /** Every reason this module holds state; empty for one that may be copied. */
 export function moduleState(source, fileName) {
-  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, fileName.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
+  const file = parseSource(fileName, source)
   const context = { zod: importedFrom(file, 'zod'), zustand: importedFrom(file, 'zustand') }
   const { reassigned, mutated } = writtenNames(file)
   const reasons = []

@@ -11,14 +11,14 @@
  *
  * So the value has to be readable without opening anything, which makes its
  * rendering load-bearing enough to live in its own pure module rather than
- * inside the bar. Separate from `mock-data.ts` because that module is
+ * inside the bar. Separate from `zoom-levels.ts` because that module is
  * React-free AND i18n-free; separate from `TimelineFooterBar.tsx` because the
  * structural guard in `docked-timeline-chrome.spec.ts` requires that exactly
  * one file import the bar, so nothing else — a test included — may reach into
  * it for a formatter.
  */
 
-import type { ZoomSpanLabel } from './mock-data.js'
+import type { ZoomSpanLabel } from '../../../timeline/zoom-levels.js'
 
 /**
  * The pluralisation argument the two span patterns take.

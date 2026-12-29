@@ -144,6 +144,59 @@ describe('hydrate — the last real frame survives an app kill', () => {
   })
 })
 
+describe('forget — a camera the person may not see', () => {
+  const OTHER = '102_w320_102-1000-w320.jpg'
+
+  it('takes every width of it from memory and disk, and leaves the other cameras', async () => {
+    const port = fakePort(['101_w320_101-1000-w320.jpg', '101_w960_101-1500-w960.jpg', OTHER])
+    const store = new SnapshotFileStore(port, () => 5000)
+    const heard = vi.fn()
+    store.subscribe(heard)
+    // Before anything was painted in this process: the files are there all the same.
+    await store.forget(101)
+    expect([...port.files]).toEqual([OTHER])
+    expect([store.get(101, 'w320').uri, store.get(101, 'w960').uri]).toEqual([null, null])
+    expect(store.get(102, 'w320').uri).toBe(`${DIR}${OTHER}`)
+    expect(heard).toHaveBeenCalled()
+  })
+
+  it('drops a download that was on its way, and asks again for the same frame later', async () => {
+    const port = fakePort([])
+    const store = new SnapshotFileStore(port, () => 5000)
+    port.respond({ status: 200, etag: '"101-2000-w320"' })
+    const landed = Promise.withResolvers<void>()
+    const { download } = port
+    port.download = async (...asked) => {
+      await landed.promise
+      return download(...asked)
+    }
+    const asking = ask(store)
+    await store.hydrate()
+    await store.forget(101)
+    landed.resolve()
+    await asking
+    expect([...port.files]).toEqual([])
+    expect(store.get(101, 'w320')).toMatchObject({ uri: null, fetching: false })
+    // The hub gives a picture again: the poster is back.
+    await ask(store)
+    expect(store.get(101, 'w320').uri).toBe(`${DIR}101_w320_101-2000-w320.jpg`)
+  })
+
+  it('also one that was just being kept', async () => {
+    const port = fakePort([])
+    const store = new SnapshotFileStore(port, () => 5000)
+    port.respond({ status: 200, etag: '"101-2000-w320"' })
+    const { move } = port
+    port.move = async (...names) => {
+      await store.forget(101)
+      return move(...names)
+    }
+    await ask(store)
+    expect([...port.files]).toEqual([])
+    expect(store.get(101, 'w320').uri).toBeNull()
+  })
+})
+
 describe('fetch — the frame is promoted only once it has fully landed', () => {
   it('downloads to a temp name and renames on 200', async () => {
     const port = fakePort([])

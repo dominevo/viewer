@@ -1,0 +1,33 @@
+{
+  "shellToCameras": [
+    "app/(app)/_layout.tsx -> src/components/camera/OnDemandPlayerHost.tsx",
+    "src/components/camera/theater/TimelineScroller.tsx -> src/components/camera/theater/ClusterCard.tsx",
+    "src/components/media/MediaGallery.tsx -> src/live/use-video-audio-claim.ts",
+    "src/components/media/MediaViewerModal.tsx -> src/live/use-video-audio-claim.ts",
+    "src/gallery/entries/player.tsx -> src/components/camera/StreamOverlayControls.tsx",
+    "src/gallery/entries/player.tsx -> src/components/camera/theater/TimelinePlaybackBar.tsx",
+    "src/gallery/entries/sheets.tsx -> src/components/notifications/DevicePickerSheet.tsx",
+    "src/intercom/WalkieAudioClaim.tsx -> src/live/use-audio-claim.ts",
+    "src/intercom/use-intercom.ts -> src/live/use-audio-claim.ts",
+    "src/lib/step-trace.ts -> src/live/live-control-map.ts",
+    "src/live/pip-return-clock.ts -> src/live/pip-foreground.ts",
+    "src/live/ready-view/ready-view.ts -> src/live/page-camera.ts",
+    "src/live/ready-view/ready-view.ts -> src/live/pip-foreground.ts",
+    "src/live/ready-view/ready-view.ts -> src/live/pip-request.ts",
+    "src/live/use-native-embed-source.ts -> src/live/embed-source-uri.ts",
+    "src/media/MediaPlayerScreen.tsx -> src/live/use-video-audio-claim.ts",
+    "src/plugins/kit-showroom/KitShowroomScreen.tsx -> src/components/camera/theater/core/Timeline.tsx",
+    "src/plugins/kit-speech.ts -> src/live/audio-session.ts",
+    "src/plugins/marking-video.tsx -> src/live/use-video-audio-claim.ts",
+    "src/plugins/viewer-kit.ts -> src/components/camera/theater/core/Timeline.tsx",
+    "src/screens/CallScreen.tsx -> src/live/LiveView.tsx",
+    "src/screens/CallScreen.tsx -> src/live/LiveView.web.tsx",
+    "src/screens/CallScreen.tsx -> src/live/talk-toggle.ts",
+    "src/screens/CallScreen.tsx -> src/live/use-audio-claim.ts",
+    "src/screens/CallScreen.tsx -> src/live/use-intercom.ts",
+    "src/screens/CallScreen.tsx -> src/live/use-intercom.web.ts",
+    "src/store/ondemand-player-store.ts -> src/live/ondemand-geometry.ts",
+    "src/store/ondemand-player-store.ts -> src/live/ondemand-player.ts",
+    "src/store/settings-store.ts -> src/live/audio-on-open.ts"
+  ]
+}

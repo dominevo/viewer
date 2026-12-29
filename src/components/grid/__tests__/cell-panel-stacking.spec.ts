@@ -14,7 +14,7 @@
 import { describe, expect, it } from 'vitest'
 import { CELL_PANEL_OVERLAY_Z } from '../GridCellPanelOverlay.js'
 import { STREAM_SLOT_Z } from '../../camera/theater/stream-slot.js'
-import { DRAWER_OVERLAY_Z } from '../../camera/theater/landscape-drawer-geometry.js'
+import { DRAWER_OVERLAY_Z } from '../../../timeline/landscape-drawer-geometry.js'
 
 describe('GridCellPanelOverlay stacking', () => {
   it('paints above the stream slot', () => {

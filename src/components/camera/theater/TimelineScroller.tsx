@@ -40,8 +40,8 @@ import {
   epochToOffset,
   timelineLayoutOriginPx,
   type TimelineEpochMap,
-} from './timeline-geometry.js'
-import { timelineContentHeightPx } from './timeline-content-height.js'
+} from '../../../timeline/timeline-geometry.js'
+import { timelineContentHeightPx } from '../../../timeline/timeline-content-height.js'
 import {
   bandEpochRange,
   bandsEqual,
@@ -51,25 +51,25 @@ import {
   spansInBand,
   ticksInBand,
   type MountBand,
-} from './timeline-window.js'
+} from '../../../timeline/timeline-window.js'
 
 import { ClusterCard, type ClusterCardProps } from './ClusterCard.js'
 import type { ClipRowPlayback } from '../../../clips/clip-row-playback.js'
-import { ActivityLanes } from './ActivityLanes.js'
-import type { LaneSelection } from './activity-view-types.js'
+import { ActivityLanes } from '../../../timeline/ActivityLanes.js'
+import type { LaneSelection } from '../../../timeline/activity-view-types.js'
 import {
   CURSOR_LINE_START_PX,
   CURSOR_ORIGIN_DOT_PX,
   LANES_WIDTH_PX,
   LANE_RIGHT_INSET_PX,
   TICK_LABEL_WIDTH,
-} from './timeline-lanes-layout.js'
-import { classPaintColor } from './event-highlights.js'
+} from '../../../timeline/timeline-lanes-layout.js'
+import { classPaintColor } from '../../../timeline/lane-paint.js'
 import { paintKind, usePaletteView } from '../../../../shared/palette.js'
 import type { ClusterExpansionMap } from './cluster-proximity.js'
 import type { ObjectEvent, PositionedCluster } from './event-cluster.js'
-import type { ActivityModel } from './activity-view-types.js'
-import { resolveClusterBand } from './cluster-band.js'
+import type { ActivityModel } from '../../../timeline/activity-view-types.js'
+import { resolveClusterBand } from '../../../timeline/cluster-band.js'
 // Press feedback for the CARD-LEVEL cluster handlers (tap-to-seek, lens) lives
 // HERE, not in ClusterCard: this file owns those handlers and is their only
 // consumer, so one pulse per press — instrumenting both ends would fire twice
@@ -77,7 +77,9 @@ import { resolveClusterBand } from './cluster-band.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { currentDateLocale } from '../../../lib/date-locale.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
-import { formatGapLabel, GAP_ELLIPSIS } from '../../../clips/clip-timeline.js'
+import { useMouseDragScroll, type ScrollReport } from '../../../hooks/use-mouse-drag-scroll.js'
+import { isUnderDragClock, useDragClock, type DragClock } from '../../../timeline/timeline-drag-clock.js'
+import { formatGapLabel, GAP_ELLIPSIS } from '../../../timeline/gap-label.js'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -97,7 +99,10 @@ const NO_GAPS: readonly { readonly topPx: number; readonly heightPx: number; rea
 
 /** FlashList-compatible imperative handle so the parent can drive either engine. */
 export interface TimelineScrollHandle {
-  scrollToOffset(opts: { offset: number; animated?: boolean }): void
+  /** `samePlace`: the time under the playhead stays and only its offset changed, so a mouse glide goes on. */
+  scrollToOffset(opts: { offset: number; animated?: boolean; samePlace?: boolean }): void
+  /** Browser: ends the glide of a mouse drag, if one runs, through `onGlideAbandoned`. */
+  abandonGlide(): void
 }
 
 /**
@@ -164,11 +169,24 @@ export interface TimelineScrollerProps {
   readonly onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void
   /** Gesture lifecycle (touch): the parent commits the scrub at the TRUE release
    *  (drag end with no momentum, or momentum settle) instead of a mid-drag
-   *  stationary debounce. No-ops on web wheel (which has no drag lifecycle). */
-  readonly onScrollBeginDrag?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void
-  readonly onScrollEndDrag?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void
-  readonly onMomentumScrollBegin?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void
-  readonly onMomentumScrollEnd?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void
+   *  stationary debounce. In a browser the mouse drag calls them (`use-mouse-drag-scroll.ts`);
+   *  a finger there and a trackpad have no drag lifecycle. */
+  readonly onScrollBeginDrag?: (e: ScrollReport) => void
+  readonly onScrollEndDrag?: (e: ScrollReport) => void
+  readonly onMomentumScrollBegin?: (e: ScrollReport) => void
+  readonly onMomentumScrollEnd?: (e: ScrollReport) => void
+  /** Browser: a turn of the wheel. The host takes it with `preventDefault`, or the list scrolls natively. */
+  readonly onWheel?: (event: WheelEvent) => void
+  /** Browser: the left button drags the list as a finger does. Off, a mouse selects text there. */
+  readonly mouseDrag?: boolean
+  /** Browser: something else took the list during a mouse drag or its glide. No drag end and no glide end follow. */
+  readonly onGlideAbandoned?: (e: ScrollReport) => void
+  /** Browser: the left button came up after a press on the list. */
+  readonly onMousePressEnd?: () => void
+  /** The list is being unmounted, also under a finger: another shape of the screen mounts a new one. Must be stable. */
+  readonly onListGone?: () => void
+  /** The clock drawn on the playhead during a drag: the hour label under it is hidden meanwhile. */
+  readonly dragClock?: DragClock
   /** Tap on a cluster card — the visible page AND the card it came from.
    *  The card is not decoration: in clips mode the caller resolves it to the
    *  CLIP the card draws, which is what the advance sequencer keys off. */
@@ -252,6 +270,8 @@ export interface TimelineScrollerProps {
 
 /** Entries kept before the label cache starts over (a day of 1-minute rows). */
 const TICK_LABEL_CACHE_MAX = 1_440
+/** A longer label says the half of the day too. */
+const HH_MM_LENGTH = 'HH:MM'.length
 const tickLabelCache = new Map<number, string>()
 /** The locale the cached labels were formatted in; a language switch drops them. */
 let tickLabelCacheLocale = ''
@@ -308,6 +328,12 @@ export const TimelineScroller = memo(
       onScrollEndDrag,
       onMomentumScrollBegin,
       onMomentumScrollEnd,
+      onWheel,
+      mouseDrag = false,
+      onGlideAbandoned,
+      onMousePressEnd,
+      onListGone,
+      dragClock,
       onClusterPress,
       onClusterOpenDetail,
       expansion,
@@ -359,13 +385,28 @@ export const TimelineScroller = memo(
     // whether the card fills its band; see `cluster-band.ts`.
     const ui = useTimelineScale()
 
+    useEffect(() => () => onListGone?.(), [onListGone])
+    const mouse = useMouseDragScroll({
+      enabled: mouseDrag,
+      scrollViewRef,
+      onDragBegin: onScrollBeginDrag,
+      onDragEnd: onScrollEndDrag,
+      onGlideBegin: onMomentumScrollBegin,
+      onGlideEnd: onMomentumScrollEnd,
+      onWheel,
+      onAbandon: onGlideAbandoned,
+      onPressEnd: onMousePressEnd,
+    })
     useImperativeHandle(
       ref,
       () => ({
-        scrollToOffset: ({ offset, animated }) =>
-          scrollViewRef.current?.scrollTo({ y: offset, animated: animated ?? false }),
+        scrollToOffset: ({ offset, animated, samePlace }) => {
+          mouse.listMoved(offset, samePlace ?? false)
+          scrollViewRef.current?.scrollTo({ y: offset, animated: animated ?? false })
+        },
+        abandonGlide: mouse.abandonGlide,
       }),
-      [],
+      [mouse],
     )
 
     // Day span in pixels (live edge → midnight), at least one viewport tall.
@@ -570,6 +611,8 @@ export const TimelineScroller = memo(
               key={tickMs}
               tickMs={tickMs}
               top={top}
+              playheadPx={indicatorOffsetPx}
+              dragClock={dragClock}
               labelColor={colors.foregroundSubtle}
               lineColor={colors.borderSubtle}
             />
@@ -779,17 +822,26 @@ const ClusterSlot = memo(function ClusterSlot({
 const TickRow = memo(function TickRow({
   tickMs,
   top,
+  playheadPx,
+  dragClock,
   labelColor,
   lineColor,
 }: {
   readonly tickMs: number
   readonly top: number
+  /** The playhead, from the top of the viewport. */
+  readonly playheadPx: number
+  readonly dragClock: DragClock | undefined
   readonly labelColor: string
   readonly lineColor: string
 }): React.ReactElement {
+  const label = formatHHMM(tickMs)
+  const covered = useDragClock(dragClock, (reading) => reading !== null && isUnderDragClock(top - reading.offsetPx - playheadPx))
   return (
     <View pointerEvents="none" style={[styles.tickRow, { top }]}>
-      <Text style={[styles.tickLabel, { color: labelColor }]}>{formatHHMM(tickMs)}</Text>
+      <Text style={[styles.tickLabel, label.length > HH_MM_LENGTH ? styles.tickLabelWithHalf : null, { color: labelColor }, covered ? styles.tickLabelCovered : null]} numberOfLines={1} adjustsFontSizeToFit>
+        {label}
+      </Text>
       <View style={[styles.tickLine, { backgroundColor: lineColor }]} />
     </View>
   )
@@ -851,8 +903,17 @@ const styles = StyleSheet.create({
   tickLabel: {
     fontSize: 9,
     fontVariant: ['tabular-nums'],
-    width: TICK_LABEL_WIDTH,
+    // One line: AM and PM take the gap before the cards, and a larger system text is fitted to that.
+    minWidth: TICK_LABEL_WIDTH,
+    maxWidth: TICK_LABEL_WIDTH + SPACING.sm,
     flexShrink: 0,
+  },
+  tickLabelWithHalf: {
+    letterSpacing: -0.3,
+  },
+  // Still laid out, so its grid line stays where it is.
+  tickLabelCovered: {
+    opacity: 0,
   },
   // Live-edge marker (playback only): a subtle full-width hairline with a small
   // right-docked "● LIVE" cap, both centered on the live-edge row.

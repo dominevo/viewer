@@ -17,7 +17,7 @@ import { recordBinding } from '../../../../testing/record-binding.js'
 import { ThemeProvider } from '../../../../theme/theme-provider.js'
 import '../../../../app/i18n.js'
 import { TimelineScaleProvider } from '../TimelineScaleProvider.js'
-import { hitSlopFor } from '../timeline-scale-tokens.js'
+import { hitSlopFor } from '../../../../timeline/timeline-scale-tokens.js'
 import {
   EXPORT_MORE_TEST_ID,
   RECORD_TEST_ID,

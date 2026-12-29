@@ -5,7 +5,7 @@ import {
   drawerWidth,
   drawerPanelBox,
   DRAWER_OVERLAY_Z,
-} from '../landscape-drawer-geometry.js'
+} from '../../../../timeline/landscape-drawer-geometry.js'
 
 describe('landscape timeline drawer geometry', () => {
   it('leaves most of a landscape screen to the video', () => {
@@ -74,7 +74,7 @@ describe('the history trigger lives in the overlay group', () => {
 
   it('the placement helper is gone — a second origin is the defect', () => {
     const geometry = readFileSync(
-      join(process.cwd(), 'src', 'components', 'camera', 'theater', 'landscape-drawer-geometry.ts'),
+      join(process.cwd(), 'src', 'timeline', 'landscape-drawer-geometry.ts'),
       'utf8',
     )
     expect(geometry).not.toContain('overlayTogglePlacement')

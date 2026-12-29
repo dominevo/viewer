@@ -32,6 +32,7 @@ import { DeviceCardSheetHost } from '../../src/device-embed/DeviceCardSheetHost'
 import { AppHost } from '../../src/apps/AppHost';
 import { AssistantConsentHost } from '../../src/assistant/AssistantConsentHost';
 import { ShellLayout } from '../../src/apps/ShellLayout';
+import { useLivePlaneQuestion } from '../../src/connection/live-plane/use-live-plane-question';
 import { LiveLogShipping } from '../../src/app/LiveLogShipping';
 import { DeviceEnrollmentProvider } from '../../src/device-cert/DeviceEnrollmentProvider';
 import { PushHubClientBridge } from "../../src/notifications/registration/PushHubClientBridge";
@@ -65,6 +66,12 @@ function ActivityHostBridge(): null {
 /** The Apple Watch's favourites and the phone's are one list; mounted once (planning#1242 S2). */
 function WatchFavouritesBridge(): null {
   useWatchFavouritesSync()
+  return null
+}
+
+/** Whether this hub offers the live connection of its own, asked before the first view (planning#1368). */
+function LivePlaneBridge(): null {
+  useLivePlaneQuestion()
   return null
 }
 
@@ -188,6 +195,7 @@ export default function AppLayout() {
       <ActivityHostBridge />
       <WatchFavouritesBridge />
       <WatchPairingBridge />
+      <LivePlaneBridge />
       <PushHubClientBridge />
       <PersonalDeviceBridge />
       <ShareIntakeBridge />

@@ -17,7 +17,7 @@
 import { describe, expect, it } from 'vitest'
 import { clusterByZoom, type ObjectEvent } from '../event-cluster.js'
 import { CLUSTER_PANEL_HEIGHT } from '../cluster-frame-box.js'
-import { epochToOffset } from '../timeline-geometry.js'
+import { epochToOffset } from '../../../../timeline/timeline-geometry.js'
 
 const ZOOM = 4 // 30 m range, 34 px per minute
 const SIZE = CLUSTER_PANEL_HEIGHT

@@ -16,7 +16,7 @@ import { useMemo } from 'react'
 import {
   isActuatingControlKind,
   pickAccessoryControl,
-} from '../components/camera/accessory-controls/control-registry.js'
+} from '../components/accessory-controls/control-registry.js'
 import { stripParentName } from '../components/camera/strip-parent-name.js'
 import { hasTimedRun } from '../data/timed-run.js'
 import { useCameras } from '../data/use-cameras.js'

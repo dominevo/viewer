@@ -39,7 +39,7 @@ const NO_HOST: Readonly<Record<string, string>> = {
   // (`dialog-presentation.spec.ts`).
   'src/components/ui/AnchoredMenu.tsx': 'menu, closes with the choice',
   'src/components/camera/theater/PlaybackBarPopover.tsx': 'popover, closes with the choice',
-  'src/components/camera/accessory-controls/control-atoms.tsx': 'option menu, closes with the choice',
+  'src/components/accessory-controls/control-atoms.tsx': 'option menu, closes with the choice',
 }
 
 const SCANNED_ROOTS = ['src', 'app', 'embed/src'] as const

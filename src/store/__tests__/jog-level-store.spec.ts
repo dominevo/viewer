@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { JOG_LEVEL_STORAGE_KEY, useJogLevelStore } from '../jog-level-store.js'
 import { STORAGE_KEY_LEVELS } from '../storage-levels.js'
-import { DEFAULT_JOG_LEVEL_MS } from '../../recording/jog-level.js'
+import { DEFAULT_JOG_LEVEL_MS } from '../../lib/jog-level.js'
 
 beforeEach(async () => {
   await AsyncStorage.clear()

@@ -24,10 +24,7 @@ import {
   type CellSpan,
   type WorkspaceState,
 } from './workspace.js'
-import {
-  NO_WALL_OPTIONS,
-  type WorkspaceWallOptions,
-} from '../screens/camera-detail/workspace-wall-options.js'
+import { NO_WALL_OPTIONS, type WorkspaceWallOptions } from './workspace-options.js'
 
 export interface WorkspaceStore {
   readonly workspace: WorkspaceState

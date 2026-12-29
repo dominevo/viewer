@@ -20,7 +20,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useStreamZoom, type StreamZoom } from '../use-stream-zoom.js'
-import { DOUBLE_TAP_MAX_DELAY_MS } from '../zoom-touch-sequence.js'
+import { DOUBLE_TAP_MAX_DELAY_MS } from '../../lib/zoom-touch-sequence.js'
 import type { StubGesture } from '../../testing/native-stubs/gesture-handler.js'
 
 const fixedBox = (): number => 242

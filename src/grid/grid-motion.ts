@@ -9,7 +9,7 @@
  *
  * Pure — no React, no store.
  */
-import type { OverlayLayer } from '../components/camera/overlay/overlay-config.js'
+import type { OverlayLayer } from '../lib/overlay-config.js'
 
 /** Is the wall's motion layer on? Absent from the set = off. */
 export function wallMotionOn(layers: readonly OverlayLayer[]): boolean {

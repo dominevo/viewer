@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { zoomIndicesByRange } from '../mock-data.js'
+import { zoomIndicesByRange } from '../../../../timeline/zoom-levels.js'
 import { stepZoomIndex } from '../timeline-zoom-step.js'
 
 describe('stepZoomIndex walks the range presets, shortest first', () => {

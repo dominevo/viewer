@@ -74,3 +74,16 @@ export function dayStartForOffset(dayOffset: number, nowMs: number): number {
   const today = new Date(startOfLocalDay(nowMs))
   return new Date(today.getFullYear(), today.getMonth(), today.getDate() - Math.max(0, dayOffset), 0, 0, 0, 0).getTime()
 }
+
+/**
+ * The instant on `targetDayMidnightEpoch`'s day at the SAME time-of-day as
+ * `currentEpoch`. Clamped to `nowMs` when that would land in the future (e.g.
+ * picking "today" at a time-of-day not yet reached).
+ */
+export function dayAtSameTime(currentEpoch: number, targetDayMidnightEpoch: number, nowMs: number): number {
+  const cur = new Date(currentEpoch)
+  const target = new Date(targetDayMidnightEpoch)
+  target.setHours(cur.getHours(), cur.getMinutes(), cur.getSeconds(), cur.getMilliseconds())
+  const t = target.getTime()
+  return t > nowMs ? nowMs : t
+}

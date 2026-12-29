@@ -10,7 +10,7 @@
  * Pure: no store, no render.
  */
 import type { GridCellSpan } from '../../grid-embed/embed-messages.js'
-import type { TileSpan } from '../../grid/wall-spans.js'
+import type { TileSpan } from '../../lib/wall-spans.js'
 
 export type WorkspaceSpanDraft = Readonly<Record<string, GridCellSpan>>
 

@@ -12,8 +12,8 @@ import {
   REFERENCE_WIDTH,
   scaleForWidth,
   timelineTokens,
-} from '../timeline-scale-tokens.js'
-import { drawerWidth } from '../landscape-drawer-geometry.js'
+} from '../../../../timeline/timeline-scale-tokens.js'
+import { drawerWidth } from '../../../../timeline/landscape-drawer-geometry.js'
 
 describe('scaleForWidth', () => {
   it('is exactly 1 at the reference width — the tokens must not change portrait', () => {

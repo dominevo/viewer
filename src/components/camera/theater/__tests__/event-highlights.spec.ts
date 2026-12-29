@@ -10,7 +10,8 @@ import {
   objectEventsToHeatmapBins,
   type DetectionLike,
 } from '../event-highlights.js'
-import { ALL_BAR_KINDS, HEATMAP_BINS, type HeatmapBin } from '../mock-data.js'
+import { ALL_BAR_KINDS } from '../../../../timeline/activity-filter.js'
+import { HEATMAP_BINS, type HeatmapBin } from '../mock-data.js'
 
 /** Ordinary local day (not a DST boundary): 2026-06-17 @ 12:00. */
 function refNoon(): number {

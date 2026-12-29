@@ -13,7 +13,7 @@ import {
   LAYER_LABEL_KEY,
   OVERLAY_LAYERS,
   type OverlayLayer,
-} from '../../components/camera/overlay/overlay-config.js'
+} from '../../lib/overlay-config.js'
 
 /**
  * The four layers are ONE control and, since planning#745, ONE owner on the
@@ -83,7 +83,7 @@ describe('a layer the normaliser accepts but no panel offers is unreachable', ()
 
   it('the retired tri-state vocabulary is gone from the app', () => {
     for (const file of [
-      ['src', 'components', 'camera', 'overlay', 'overlay-config.ts'],
+      ['src', 'lib', 'overlay-config.ts'],
       ['src', 'store', 'grid-store.ts'],
       ['src', 'screens', 'GridViewScreen.tsx'],
       ['src', 'screens', 'CameraDetailScreen.tsx'],

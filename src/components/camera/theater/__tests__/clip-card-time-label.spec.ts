@@ -27,7 +27,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { clusterByZoom, type ObjectEvent } from '../event-cluster.js'
-import { ZOOM_LEVELS } from '../mock-data.js'
+import { ZOOM_LEVELS } from '../../../../timeline/zoom-levels.js'
 import {
   cardIdForClip,
   clipEndByCardId,
@@ -76,11 +76,9 @@ const recording: readonly FootageRange[] = SEGMENTS_1438.map(([s, d]) => ({
   endMs: s + d,
 }))
 
-/** The finest scale the ladder offers — where this fixture's 10:39 subjects
- *  land in one card and the divergence is visible. Named rather than written
- *  as a literal: the ladder gained a level when the stepper pair became the
- *  range selector, and a hardcoded `3` silently became "second finest". */
-const FINEST_ZOOM_INDEX = ZOOM_LEVELS.length - 1
+/** The closest scale at which this fixture's 10:39 subjects still land in one
+ *  card, so that the divergence is visible: 15m draws them apart. */
+const MERGING_ZOOM_INDEX = ZOOM_LEVELS.findIndex((level) => level.spanHours === 0.5)
 
 /** Every zoom the ladder offers. */
 const ALL_ZOOM_INDICES: readonly number[] = ZOOM_LEVELS.map((_, index) => index)
@@ -97,7 +95,7 @@ function derivedFor(zoomIndex: number) {
 
 describe('the 10:39 card on camera 1438', () => {
   it('labels the card with the moment the tap plays, not the newest subject', () => {
-    const { clusters, derived } = derivedFor(FINEST_ZOOM_INDEX)
+    const { clusters, derived } = derivedFor(MERGING_ZOOM_INDEX)
     const starts = clipStartByCardId(derived)
 
     // The card the operator tapped: the one holding the 10:39 subjects. Its
@@ -118,7 +116,7 @@ describe('the 10:39 card on camera 1438', () => {
   })
 
   it('the 10:35 card diverges too — its clip starts before the label', () => {
-    const { clusters, derived } = derivedFor(FINEST_ZOOM_INDEX)
+    const { clusters, derived } = derivedFor(MERGING_ZOOM_INDEX)
     const starts = clipStartByCardId(derived)
     // The 10:35 track is a card of its own (the 10:37:05 subject sits in the gap
     // under the NEWER card, so it is drawn at its own time). The footage under

@@ -29,7 +29,7 @@ import { act, renderHook } from '@testing-library/react'
 import { setLogVerbose, useLogStore } from '../../lib/logger.js'
 import { useStreamZoom, type StreamZoom } from '../use-stream-zoom.js'
 import { streamPanExtent } from '../stream-zoom-clamp.js'
-import { focalPan } from '../zoom-steps.js'
+import { focalPan } from '../../lib/zoom-steps.js'
 import { foldGrowth } from '../zoom-render.js'
 import type { StubGesture } from '../../testing/native-stubs/gesture-handler.js'
 

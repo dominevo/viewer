@@ -150,7 +150,7 @@ import { entrySeekStep, type EntrySeek } from '../recording/entry-seek.js'
 import { evaluateDivergence } from '../recording/position-divergence.js'
 import { log } from '../lib/logger.js'
 import { noteStepCommand, stepLog, stepTracer, type StepKind } from '../lib/step-trace.js'
-import { createJogSeekScope, jogTargetBy } from '../recording/jog-level.js'
+import { createJogSeekScope, jogTargetBy } from '../lib/jog-level.js'
 import { useJogLevelStore } from '../store/jog-level-store.js'
 import { inPipReturnWindow } from '../live/pip-return-clock.js'
 import { useSystemPip } from '../live/use-system-pip.js'
@@ -186,11 +186,11 @@ import {
 } from '../live/reassert-recorded-on-reconnect.js'
 import type { PipStartResult } from '../live/pip-request.js'
 import { captureFileExtension } from '../live/live-capture-protocol.js'
-import { formatSelectionDuration } from '../recording/export-selection.js'
+import { formatSelectionDuration } from '../lib/selection-duration.js'
 import type { LiveCaptureFlow } from '../recording/record-control.js'
 import { useStreamZoom } from '../live/use-stream-zoom.js'
 import { dropLiveOpen, noteLiveOpen } from '../live/live-open-intent.js'
-import { DOUBLE_TAP_MAX_DELAY_MS, DOUBLE_TAP_MAX_DISTANCE } from '../live/zoom-touch-sequence.js'
+import { DOUBLE_TAP_MAX_DELAY_MS, DOUBLE_TAP_MAX_DISTANCE } from '../lib/zoom-touch-sequence.js'
 import { zoomBoxHeight, type ZoomBoxParams } from './camera-detail/zoom-box.js'
 import { useDeviceCapNames } from '../data/use-device-cap-names.js'
 import { useExportSelection } from '../recording/use-export-selection.js'
@@ -198,7 +198,7 @@ import { useIntercom } from '../live/use-intercom.js'
 import { StreamOverlayControls } from '../components/camera/StreamOverlayControls.js'
 import { DriveOverlay } from '../components/camera/navigation/DriveOverlay.js'
 import { PtzOverlay } from '../components/camera/ptz/PtzOverlay.js'
-import { drawerWidth } from '../components/camera/theater/landscape-drawer-geometry.js'
+import { drawerWidth } from '../timeline/landscape-drawer-geometry.js'
 import { OverlayDiscGroup, type OverlayDisc } from '../components/camera/OverlayDiscGroup.js'
 import {
   resolveLivePaused,
@@ -229,7 +229,7 @@ import type { ZoneShape } from '../components/camera/theater/zone-filter.js'
 import { computeWideDetailSizes } from './camera-detail/wide-detail-sizes.js'
 import { BelowStreamArea } from './camera-detail/BelowStreamArea.js'
 import { resolveReelInstant } from '../live/ondemand-player.js'
-import { carriedAtParam, viewedInstant } from '../recording/viewed-instant.js'
+import { carriedAtParam, viewedInstant } from '../lib/viewed-instant.js'
 import { focusOnDemandCamera, openOnDemandPlayer } from '../store/ondemand-player-store.js'
 import { WorkspaceStage } from './camera-detail/WorkspaceStage.js'
 import { gateLiveHighlight, WALL_DEFAULT_QUALITY, type WorkspaceWallPrimary } from './camera-detail/workspace-wall-options.js'
@@ -290,21 +290,21 @@ import {
   sideTimelineWidth,
   timelineShown,
   type TimelineDock,
-} from '../components/camera/theater/timeline-dock.js'
+} from '../timeline/timeline-dock.js'
 import { timelineDockDisc } from '../components/camera/stream-control-items.js'
 import { CameraStatusDot } from '../components/camera/CameraStatusDot.js'
 import { useRunOnKeyChange } from '../hooks/use-run-on-key-change.js'
 import { useDetections } from '../data/use-detections.js'
 import { useAudioActive } from '../data/use-audio.js'
-import { AUDIO_HIGHLIGHT_HOLD_SEC } from '../components/camera/audio-level.js'
+import { AUDIO_HIGHLIGHT_HOLD_SEC } from '../lib/audio-level.js'
 import { useHeld } from '../data/use-held.js'
 import { useCameraLocalStore } from '../store/camera-local-store.js'
 import { useDeviceSettingsStore } from '../store/device-settings-store.js'
 import { opensMuted } from '../live/audio-on-open.js'
 import { buildTileLabels } from '../grid-embed/tile-labels.js'
-import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
+import type { OverlayPosition } from '../lib/overlay-position.js'
 import { AudioMeterPicker } from '../components/camera/AudioMeterPicker.js'
-import { placeOverlay } from '../components/camera/overlay/overlay-config.js'
+import { placeOverlay } from '../lib/overlay-config.js'
 import { useCameraViewOptions } from '../hooks/use-camera-view-options.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
 import { buildHighlightEmbedConfig, type GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
@@ -520,12 +520,16 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   // without a second path. An explicit High / Mid / Low is never clamped. The
   // chip keeps the PREFERENCE and says "(remote)" while the clamp applies.
   const routeChannel = useRouteChannel()
+  // How often the person chose: the same quality again asks for it again.
+  const [choices, setChoices] = useState(0)
+  const targetChoice = `${quality}:${choices}`
   const liveTarget = useMemo(
     () => qualityToTargetForRoute(quality, routeChannel),
-    [quality, routeChannel],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new choice is a new object, which tells the player
+    [quality, routeChannel, choices],
   )
   const onQualityChange = useCallback(
-    (q: StreamQuality) => { setQuality(q); setCameraQuality(deviceId, q) },
+    (q: StreamQuality) => { setQuality(q); setChoices((n) => n + 1); setCameraQuality(deviceId, q) },
     [deviceId, setCameraQuality],
   )
 
@@ -1596,7 +1600,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
    * deve rimanere allo stesso istante sulla nuova camera». So the gesture means
    * "camera B at the moment I am looking at" — exactly the verb the reel's
    * on-demand entry point carries, and both read the same computation
-   * (`recording/viewed-instant.ts`).
+   * (`lib/viewed-instant.ts`).
    *
    * Live carries NOTHING, which is the half that would break silently: an
    * `?at=<now>` would open camera B in RECORDED playback a fraction of a second
@@ -2958,6 +2962,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   const streamFailed = playerStatus.state === 'error' || playback.state.mode === 'error'
   const playerReason = playerStatus.reason
   const playerState = playerStatus.state
+  const offersProtocol = playerState === 'error' && playerStatus.offersProtocol === true
   const streamFaultBinding: TimelineStreamFaultBinding = useMemo(
     () => (wallShowing ? NO_PICTURE_FAULT : {
       failed: streamFailed,
@@ -2966,9 +2971,10 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
       // to its generic string — an error with no text reads as a UI glitch
       // rather than as a stream that is down, so SOMETHING is always said.
       reason: playerState === 'error' ? (playerReason ?? null) : null,
+      offersProtocol,
       onRetry: onRetryStream,
     }),
-    [wallShowing, streamFailed, playerState, playerReason, onRetryStream],
+    [wallShowing, streamFailed, playerState, playerReason, offersProtocol, onRetryStream],
   )
   // The jog (the device's chosen level, 10 s by default) routes THROUGH the machine (re-arms the seek anchor so the reconcile
   // holds the new position) rather than a raw imperative seek. The jog BASE is
@@ -3110,6 +3116,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
                 power={cameraPower}
                 muted={muted}
                 target={liveTarget}
+                targetChoice={targetChoice}
                 highlight={activeEmbedHighlight}
                 overlayBridge={overlayBridge}
                 onOverlayPress={onOverlayPress}

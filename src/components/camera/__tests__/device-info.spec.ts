@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { DEFAULTS, parseDeviceInfoPosition, parseSettings } from '../../../store/settings-store.js'
-import { isOverlayPosition } from '../overlay/overlay-position.js'
+import { isOverlayPosition } from '../../../lib/overlay-position.js'
 import {
   GRID_ROW_OFFERED,
   isRowVisible,

@@ -75,6 +75,8 @@ export type PlaybackCommand =
        * `adaptive`). Pass the host's current live target on every swap.
        */
       target?: SetDeviceTarget
+      /** Whether the new camera may use the hub's media connection. ABSENT ⇒ as the page was loaded. */
+      media?: boolean
     }
 
 /** The embed's adaptive/profile target — mirrors `embedTargetSchema`. */
@@ -91,6 +93,7 @@ export type SetDeviceValue = {
   readonly muted?: boolean
   readonly stats?: boolean
   readonly target?: SetDeviceTarget
+  readonly media?: boolean
 }
 
 export function setDeviceValue(
@@ -105,6 +108,7 @@ export function setDeviceValue(
     ...(cmd.muted !== undefined ? { muted: cmd.muted } : {}),
     ...(cmd.stats !== undefined ? { stats: cmd.stats } : {}),
     ...(cmd.target !== undefined ? { target: cmd.target } : {}),
+    ...(cmd.media !== undefined ? { media: cmd.media } : {}),
   }
 }
 

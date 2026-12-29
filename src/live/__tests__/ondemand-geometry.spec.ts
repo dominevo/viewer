@@ -32,7 +32,7 @@ import {
 } from '../ondemand-geometry.js'
 import { estimateRowWidth, playbackBarFit, playbackBarRoom } from '../../components/camera/theater/playback-bar-fit.js'
 import { STREAM_SLOT_Z } from '../../components/camera/theater/stream-slot.js'
-import { DRAWER_OVERLAY_Z } from '../../components/camera/theater/landscape-drawer-geometry.js'
+import { DRAWER_OVERLAY_Z } from '../../timeline/landscape-drawer-geometry.js'
 
 /** A wide web window. */
 const WIDE = { width: 1400, height: 900 }

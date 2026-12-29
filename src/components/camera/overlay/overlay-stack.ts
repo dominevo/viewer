@@ -30,8 +30,8 @@
 import {
   type OverlayConfig,
   type OverlayItemId,
-} from './overlay-config.js'
-import { OVERLAY_ANCHORS, type OverlayAnchor, type OverlayPosition } from './overlay-position.js'
+} from '../../../lib/overlay-config.js'
+import { OVERLAY_ANCHORS, type OverlayAnchor, type OverlayPosition } from '../../../lib/overlay-position.js'
 
 /** One overlay that is drawn, and the anchor it is drawn at. */
 export interface StackItem {

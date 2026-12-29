@@ -612,6 +612,7 @@ export function OnDemandPlayer({
             deviceId={request.deviceId}
             power={camera === null ? undefined : camera.features.includes(FEATURE.battery) ? 'battery' : 'mains'}
             target={liveTarget}
+            targetChoice="auto"
             muted={muted}
             initialSeekMs={seedSeekMs}
             onPlaybackState={(embed) => {
