@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { playbackCommandToMessage, playbackCommandToScript } from '../live-control-map.js'
-import { stepDeviceFields } from '../../lib/step-trace.js'
+import { stepDeviceFields } from '../step-trace.js'
 
 describe('a jog seek carries its press id to the page, as stepFrame does', () => {
   it('on the injected-script transport (native)', () => {

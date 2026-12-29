@@ -33,7 +33,7 @@ import {
  * place that decides what a per-camera bar contains.
  *
  * `playback` opens the D483 overlay at the instant the operator is ALREADY
- * looking at (`live/ondemand-player.ts`, `resolveReelInstant`) — "camera B at
+ * looking at (`lib/ondemand-player.ts`, `resolveReelInstant`) — "camera B at
  * this moment", never "camera B live". Live is what `addToView` already does,
  * and two controls that reach the same picture is the fork this module exists
  * to prevent.

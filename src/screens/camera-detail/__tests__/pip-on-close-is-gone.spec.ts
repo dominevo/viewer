@@ -123,7 +123,7 @@ describe('the user-initiated PiP disc STAYS', () => {
 
   it('the player still exposes startPip, and the page still answers it', () => {
     expect(read('src/live/live-view-types.ts')).toContain('startPip()')
-    expect(read('src/live/pip-request.ts')).toContain('PIP_REQUEST_SCRIPT')
+    expect(read('src/lib/pip-request.ts')).toContain('PIP_REQUEST_SCRIPT')
   })
 
   it('and the reason it is the only shape left is written down', () => {

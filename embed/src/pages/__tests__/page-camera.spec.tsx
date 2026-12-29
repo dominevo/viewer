@@ -3,8 +3,8 @@
  */
 import { act } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { parsePageCameraReport, PAGE_CAP_WAITING, WAITING_PAGE_CONFIG } from '../../../../src/live/page-camera'
-import { PIP_MODE_WATCH_SCRIPT } from '../../../../src/live/pip-request'
+import { parsePageCameraReport, PAGE_CAP_WAITING, WAITING_PAGE_CONFIG } from '../../../../src/lib/page-camera'
+import { PIP_MODE_WATCH_SCRIPT } from '../../../../src/lib/pip-request'
 import { RETIRED_HUB_LINGER_MS } from '../../embed/use-page-camera'
 import { StepWatch } from '../../playback/step-watch'
 import { answers, hubs } from './fake-hub'

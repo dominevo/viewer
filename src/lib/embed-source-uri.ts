@@ -26,7 +26,7 @@
  * fast path is untouched and the slow path exists so a WebView that cannot read
  * a local file still shows video.
  */
-import type { NativeEmbedMode } from './use-native-embed-source.js'
+import type { NativeEmbedMode } from '../live/use-native-embed-source.js'
 
 /** Where the hub serves the same embed. Query is fine over http(s). */
 export function buildRemoteEmbedUri(serverUrl: string, mode: NativeEmbedMode): string {

@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { log } from '../../../lib/logger.js'
-import { PIP_WINDOW_SCRIPT } from '../../pip-request.js'
+import { PIP_WINDOW_SCRIPT } from '../../../lib/pip-request.js'
 import type { EmbedConfig } from '../../embed-player-config.js'
 import { buildPlayerEmbedConfig } from '../../embed-player-config.js'
 import {

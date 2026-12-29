@@ -3,7 +3,7 @@
  * what the root touch probe last logged, and when the last PiP return happened.
  * Pure state plus the pure decisions in `pip-foreground.ts`; no logging here.
  */
-import { shouldLogRootTouch, withinPipReturnWindow } from './pip-foreground.js'
+import { shouldLogRootTouch, withinPipReturnWindow } from '../lib/pip-foreground.js'
 
 let lastActiveAt: number | null = null
 let firstTouchPending = true

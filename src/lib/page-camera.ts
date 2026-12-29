@@ -28,7 +28,7 @@
  * {@link WAITING_PAGE_CONFIG}, it answers with `pageCamera` and no request; an older one reports a configuration error,
  * without the capability. The commands do nothing on an older page and get no answer.
  */
-import type { EmbedConfig } from './embed-player-config.js'
+import type { EmbedConfig } from '../live/embed-player-config.js'
 
 /** The page capability: it can be loaded without a camera, take one and give it back. */
 export const PAGE_CAP_WAITING = 'waiting'

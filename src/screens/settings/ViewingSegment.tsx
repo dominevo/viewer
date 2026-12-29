@@ -26,7 +26,7 @@ import { ToggleRow } from '../../components/ui/ToggleRow.js'
 import { SelectRow, type SelectOption } from '../../components/ui/SelectRow.js'
 import { SegmentedControl } from '../../components/ui/SegmentedControl.js'
 import { ColorPickerRow } from '../../components/ui/ColorPickerRow.js'
-import { AUDIO_ON_OPEN_MODES, type AudioOnOpenMode } from '../../live/audio-on-open.js'
+import { AUDIO_ON_OPEN_MODES, type AudioOnOpenMode } from '../../lib/audio-on-open.js'
 import {
   TOOLBAR_DENSITY_FACTOR,
   type ToolbarDensity,

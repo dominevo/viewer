@@ -1,7 +1,7 @@
 /**
  * use-page-camera — which camera the player page is on, and the commands of its host that change it (planning#1368):
  * `takeCamera`, `giveBackCamera`, the in-place `setDevice` and the renewed token. The messages and their order are
- * described in `src/live/page-camera.ts`.
+ * described in `src/lib/page-camera.ts`.
  */
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -12,7 +12,7 @@ import {
   PAGE_CAMERA_MESSAGE,
   PAGE_CAP_WAITING,
   type PageCameraReport,
-} from '../../../src/live/page-camera'
+} from '../../../src/lib/page-camera'
 import {
   emitHost,
   onEmbeddingHostCommand,

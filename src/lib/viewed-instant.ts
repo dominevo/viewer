@@ -26,7 +26,7 @@
  * live), on the reasoning that "the embed's own live path takes over". It does
  * not: the overlay opened from a live card did not start until pause → play or
  * several seconds later (operator report, viewer 1.0.588). It now says
- * `'live'` (`live/ondemand-player.ts`, `OnDemandInstant`), and the swap says it
+ * `'live'` (`lib/ondemand-player.ts`, `OnDemandInstant`), and the swap says it
  * with the absence of `?at=` ({@link atParam}).
  *
  * Pure, and deliberately NOT a hook: the machine's `selectActiveEpoch` is the

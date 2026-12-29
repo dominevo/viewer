@@ -74,8 +74,8 @@ import { selectRailExpanded, useShellRailStore } from '../../store/shell-rail-st
 import { onDemandInsets } from '../../live/ondemand-insets.js'
 import { useCameras } from '../../data/use-cameras.js'
 import { useViewportSize } from '../../hooks/use-viewport-size.js'
-import { resolveOnDemandOpen } from '../../live/ondemand-player.js'
-import { ONDEMAND_OVERLAY_Z } from '../../live/ondemand-geometry.js'
+import { resolveOnDemandOpen } from '../../lib/ondemand-player.js'
+import { ONDEMAND_OVERLAY_Z } from '../../lib/ondemand-geometry.js'
 import {
   resolveOnDemandSize,
   useOnDemandPlayerStore,

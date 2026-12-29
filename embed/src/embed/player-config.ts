@@ -41,7 +41,7 @@ export const embedConfigSchema = z.object({
 
 export type EmbedConfig = z.infer<typeof embedConfigSchema>
 
-/** Loaded before a camera is chosen (`src/live/page-camera.ts`). */
+/** Loaded before a camera is chosen (`src/lib/page-camera.ts`). */
 const waitingConfigSchema = z.object({ waiting: z.literal(true) })
 
 export type PlayerPageConfig = EmbedConfig | z.infer<typeof waitingConfigSchema>

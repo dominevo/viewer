@@ -184,7 +184,7 @@ import {
   resolveRecordedProfileForReconnect,
   shouldReassertRecordedOnReconnect,
 } from '../live/reassert-recorded-on-reconnect.js'
-import type { PipStartResult } from '../live/pip-request.js'
+import type { PipStartResult } from '../lib/pip-request.js'
 import { captureFileExtension } from '../live/live-capture-protocol.js'
 import { formatSelectionDuration } from '../lib/selection-duration.js'
 import type { LiveCaptureFlow } from '../recording/record-control.js'
@@ -228,7 +228,7 @@ import {
 import type { ZoneShape } from '../components/camera/theater/zone-filter.js'
 import { computeWideDetailSizes } from './camera-detail/wide-detail-sizes.js'
 import { BelowStreamArea } from './camera-detail/BelowStreamArea.js'
-import { resolveReelInstant } from '../live/ondemand-player.js'
+import { resolveReelInstant } from '../lib/ondemand-player.js'
 import { carriedAtParam, viewedInstant } from '../lib/viewed-instant.js'
 import { focusOnDemandCamera, openOnDemandPlayer } from '../store/ondemand-player-store.js'
 import { WorkspaceStage } from './camera-detail/WorkspaceStage.js'
@@ -300,7 +300,7 @@ import { AUDIO_HIGHLIGHT_HOLD_SEC } from '../lib/audio-level.js'
 import { useHeld } from '../data/use-held.js'
 import { useCameraLocalStore } from '../store/camera-local-store.js'
 import { useDeviceSettingsStore } from '../store/device-settings-store.js'
-import { opensMuted } from '../live/audio-on-open.js'
+import { opensMuted } from '../lib/audio-on-open.js'
 import { buildTileLabels } from '../grid-embed/tile-labels.js'
 import type { OverlayPosition } from '../lib/overlay-position.js'
 import { AudioMeterPicker } from '../components/camera/AudioMeterPicker.js'
@@ -1879,7 +1879,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
    * The overlay survives navigation on purpose, so opening camera X full-screen
    * while the overlay shows X left two pictures of one camera on one screen,
    * each paying for its own media session. The decision is
-   * `resolveOnDemandOnFocus` and it lives in `live/ondemand-player.ts`; this is
+   * `resolveOnDemandOnFocus` and it lives in `lib/ondemand-player.ts`; this is
    * only the arrival that feeds it.
    *
    * Keyed on the camera and NOT on every render, which is the half that matters:

@@ -3,7 +3,7 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { parsePlayerPageConfig, parseTakeCamera, requestOf } from '../../../embed/src/embed/player-config.js'
-import { buildPlayerEmbedConfig } from '../embed-player-config.js'
+import { buildPlayerEmbedConfig } from '../../live/embed-player-config.js'
 import {
   coercePageCameraReport,
   pageCameraScript,

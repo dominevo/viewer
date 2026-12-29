@@ -38,8 +38,8 @@
  */
 import { shouldUseWideDetail, type ViewportInput } from '../hooks/sidebar-rules.js'
 import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
-import type { PlayerConnectionState } from './live-view-types.js'
-import { viewedInstant } from '../lib/viewed-instant.js'
+import type { PlayerConnectionState } from '../live/live-view-types.js'
+import { viewedInstant } from './viewed-instant.js'
 
 /**
  * The instant an overlay opens at: an epoch, or the LIVE edge, said in so many

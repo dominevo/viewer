@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { atParam, carriedAtParam, viewedInstant } from '../viewed-instant.js'
-import { onDemandSeedSeekMs, resolveReelInstant } from '../../live/ondemand-player.js'
+import { onDemandSeedSeekMs, resolveReelInstant } from '../ondemand-player.js'
 
 const NOW = 1_700_000_000_000
 const T = 1_699_999_000_000

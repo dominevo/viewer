@@ -43,7 +43,7 @@ import {
   AUDIO_ON_OPEN_DEFAULT,
   parseAudioOnOpen,
   type AudioOnOpenMode,
-} from '../live/audio-on-open.js'
+} from '../lib/audio-on-open.js'
 import {
   DEFAULT_TIMELINE_DOCK,
   isTimelineDock,

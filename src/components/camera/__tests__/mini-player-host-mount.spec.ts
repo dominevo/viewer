@@ -31,7 +31,7 @@ import {
   onDemandArea,
   resolveOnDemandBox,
   type OnDemandCorner,
-} from '../../../live/ondemand-geometry.js'
+} from '../../../lib/ondemand-geometry.js'
 import { onDemandInsets } from '../../../live/ondemand-insets.js'
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>

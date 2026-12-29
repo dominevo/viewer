@@ -5,7 +5,7 @@ import {
   parseSnapshotPayload,
   parseSnapshotMessage,
 } from '../frame-snapshot-protocol.js'
-import { playbackCommandToMessage, playbackCommandToScript } from '../live-control-map.js'
+import { playbackCommandToMessage, playbackCommandToScript } from '../../lib/live-control-map.js'
 import { LIVE_VIEW_HANDLE_METHODS } from '../live-view-types.js'
 
 afterEach(() => vi.useRealTimers())

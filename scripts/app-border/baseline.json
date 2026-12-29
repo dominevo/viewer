@@ -1,19 +1,10 @@
 {
   "shellToCameras": [
     "app/(app)/_layout.tsx -> src/components/camera/OnDemandPlayerHost.tsx",
-    "src/lib/step-trace.ts -> src/live/live-control-map.ts",
-    "src/live/pip-return-clock.ts -> src/live/pip-foreground.ts",
-    "src/live/ready-view/ready-view.ts -> src/live/page-camera.ts",
-    "src/live/ready-view/ready-view.ts -> src/live/pip-foreground.ts",
-    "src/live/ready-view/ready-view.ts -> src/live/pip-request.ts",
-    "src/live/use-native-embed-source.ts -> src/live/embed-source-uri.ts",
     "src/screens/CallScreen.tsx -> src/live/LiveView.tsx",
     "src/screens/CallScreen.tsx -> src/live/LiveView.web.tsx",
     "src/screens/CallScreen.tsx -> src/live/talk-toggle.ts",
     "src/screens/CallScreen.tsx -> src/live/use-intercom.ts",
-    "src/screens/CallScreen.tsx -> src/live/use-intercom.web.ts",
-    "src/store/ondemand-player-store.ts -> src/live/ondemand-geometry.ts",
-    "src/store/ondemand-player-store.ts -> src/live/ondemand-player.ts",
-    "src/store/settings-store.ts -> src/live/audio-on-open.ts"
+    "src/screens/CallScreen.tsx -> src/live/use-intercom.web.ts"
   ]
 }

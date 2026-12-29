@@ -18,7 +18,7 @@ import {
   playbackCommandToScript,
   setDeviceValue,
   type PlaybackCommand,
-} from '../live-control-map.js'
+} from '../../lib/live-control-map.js'
 import { parseSetDeviceCommand } from '../../../embed/src/embed/set-device-command.js'
 
 const T = 1_700_000_000_000

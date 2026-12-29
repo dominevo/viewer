@@ -63,7 +63,7 @@ import {
 } from './live-view-types.js'
 import { useHostAutoRetry } from './use-host-auto-retry.js'
 import { buildPlayerEmbedConfig, clipConfigOf, type EmbedConfig } from './embed-player-config.js'
-import { playbackCommandToScript, type PlaybackCommand } from './live-control-map.js'
+import { playbackCommandToScript, type PlaybackCommand } from '../lib/live-control-map.js'
 import {
   PIP_REQUEST_SCRIPT,
   PIP_MODE_WATCH_SCRIPT,
@@ -73,7 +73,7 @@ import {
   parsePipModeReport,
   type PipConfirmation,
   type PipStartResult,
-} from './pip-request.js'
+} from '../lib/pip-request.js'
 import { parseRecordingHostMessage } from '../recording/recording-messages.js'
 import { LiveCaptureAssembler, parseLiveCapturePayload } from './live-capture-protocol.js'
 import { createLiveCaptureWait, type LiveCaptureWait } from './live-capture-wait.js'
@@ -85,7 +85,7 @@ import { useSnapshotLink } from '../data/SnapshotOverviewProvider.js'
 import { resolveSnapshotUri } from '../data/snapshot-media-url.js'
 import { log } from '../lib/logger.js'
 import { noteStepCommand, noteStepPlayerCommand } from '../lib/step-trace.js'
-import { PIP_EXIT_SCRIPT } from './pip-foreground.js'
+import { PIP_EXIT_SCRIPT } from '../lib/pip-foreground.js'
 import { usePipForeground, type PipForegroundHandle } from './use-pip-foreground.js'
 import { markBoot } from '../connection/boot-timeline.js'
 import { useNativeEmbedSource } from './use-native-embed-source.js'

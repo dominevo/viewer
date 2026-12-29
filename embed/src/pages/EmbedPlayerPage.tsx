@@ -18,7 +18,7 @@
  *   IN  (once mounted):     window.__dominevoEmbed = { setMuted(b), setTarget(t), …, setMic(on) }
  *
  * The page may also be loaded WITHOUT a camera, take one later and give it back (planning#1368): the messages are in
- * `src/live/page-camera.ts`, what must not outlive a camera in `embed/player-attachment.ts`.
+ * `src/lib/page-camera.ts`, what must not outlive a camera in `embed/player-attachment.ts`.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createClipOfferIntent, opensInRecorded } from './clip-offer-intent'

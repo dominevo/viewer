@@ -76,7 +76,7 @@
  * The ports are injected so the sequence is asserted by value in node — the
  * screen supplies the effects, this file owns the order.
  */
-import type { PipStartResult } from '../../live/pip-request.js'
+import type { PipStartResult } from '../../lib/pip-request.js'
 import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 import { shouldGoLiveBeforePip } from './pip-live.js'
 
