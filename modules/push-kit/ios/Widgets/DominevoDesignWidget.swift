@@ -152,12 +152,15 @@ struct DesignEntry: TimelineEntry {
   let calendarTarget: String?
   /// What a system widget draws from; nil for every other design.
   let system: DesignSystemState?
+  /// When the events the lock screen lists next start or end today.
+  let boundaries: [Date]
 
   init(
     date: Date, design: WidgetDesign?, data: WidgetData = WidgetData(), sizeClass: WidgetSizeClass = .small,
     tap: WidgetTapPlan = .open, offsetKey: String = "", asksToCreate: Bool = false, calendarTarget: String? = nil,
-    system: DesignSystemState? = nil
+    system: DesignSystemState? = nil, boundaries: [Date] = []
   ) {
+    self.boundaries = boundaries
     self.system = system
     self.calendarTarget = calendarTarget
     self.asksToCreate = asksToCreate
@@ -293,6 +296,8 @@ struct DesignProvider: AppIntentTimelineProvider {
 enum DesignTimeline {
   /// How often the values are read again. The system decides the real cadence; this is the earliest it is asked for.
   static let refreshInterval: TimeInterval = 15 * 60
+  /// The starts and ends of today's events the lock screen follows by itself.
+  static let maxBoundaries = 8
 
   static func empty(_ sizeClass: WidgetSizeClass, asksToCreate: Bool = false) -> Timeline<DesignEntry> {
     let now = Date()
@@ -326,6 +331,12 @@ enum DesignTimeline {
     // The widget snaps back to the current period by itself when the offset lapses.
     if let expiry {
       entries.append(entry(design, loaded: loaded, sizeClass: sizeClass, offset: 0, now: expiry, tap: tap, offsetKey: offsetKey))
+    }
+    // The lock screen says "now" and drops what ended without waiting for the next read.
+    if DesignCalendar.isLockScreen(sizeClass) {
+      entries += entries[0].boundaries.map {
+        entry(design, loaded: loaded, sizeClass: sizeClass, offset: 0, now: $0, tap: tap, offsetKey: offsetKey)
+      }
     }
     var next = now.addingTimeInterval(refreshInterval)
     if let options = calendars.first?.calendar {
@@ -400,6 +411,7 @@ enum DesignTimeline {
   ) -> DesignEntry {
     var data = loaded.data
     var calendarTarget: String?
+    var boundaries: [Date] = []
     let locale = Locale.current
     let lock = DesignCalendar.isLockScreen(sizeClass)
     for source in design.sources where source.kind == .calendar {
@@ -416,9 +428,12 @@ enum DesignTimeline {
         ? CalendarSnapshot.lockScreen(config: config, now: now, calendar: calendar, locale: locale, load: load, phone: phone, phoneRead: phoneRead)
         : CalendarSnapshot.make(config: config, size: size, offset: offset, now: now, calendar: calendar, locale: locale, load: load, phone: phone, phoneRead: phoneRead)
       data = data.with(calendar: source.key, snapshot: snapshot, options: options, now: now, calendar: calendar, locale: locale)
+      if lock, boundaries.isEmpty {
+        boundaries = CalendarLayout.boundaries(snapshot.events, now: now, calendar: calendar, limit: maxBoundaries)
+      }
       if calendarTarget == nil { calendarTarget = landingTarget(snapshot, lock: lock, now: now, calendar: calendar) }
     }
-    return DesignEntry(date: now, design: design, data: data, sizeClass: sizeClass, tap: tap, offsetKey: offsetKey, calendarTarget: calendarTarget)
+    return DesignEntry(date: now, design: design, data: data, sizeClass: sizeClass, tap: tap, offsetKey: offsetKey, calendarTarget: calendarTarget, boundaries: boundaries)
   }
 
   /// What a calendar tap opens: on the lock screen the next event of the hub (the one the widget lists first), else the

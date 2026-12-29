@@ -446,6 +446,8 @@ struct WidgetDrawView: View {
         TimelineLeaf(
           items: items, ticks: ticks, from: from, to: to, now: now, labelSize: WidgetScale.text(size), palette: palette,
           inkOf: { color($0) }))
+    case .schedule(let schedule):
+      return AnyView(ScheduleLeaf(schedule: schedule, ink: color(.foreground), rule: color(.foreground).opacity(0.33)))
     case .notice(let text):
       return AnyView(Text(text).font(.footnote).foregroundStyle(color(.muted)))
     }

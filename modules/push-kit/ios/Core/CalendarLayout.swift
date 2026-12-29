@@ -169,4 +169,12 @@ public enum CalendarLayout {
     }
     return Array(rows.prefix(limit))
   }
+
+  /// The first `limit` moments of today after `now` when a timed event starts or ends: what a list of the next events shows
+  /// changes then, without another read.
+  public static func boundaries(_ events: [CalendarEventItem], now: Date, calendar: Calendar, limit: Int) -> [Date] {
+    let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+    let moments = Set(events.filter { !$0.allDay }.flatMap { [$0.start, $0.end] }.filter { $0 > now && $0 < tomorrow })
+    return Array(moments.sorted().prefix(limit))
+  }
 }

@@ -135,8 +135,11 @@ struct WidgetCalendarPresetTests {
   @Test("the lock screen: the next events, the day of the month, and the inline line")
   func lockScreen() {
     let events = [event("1", "Standup", hour: 12, hours: 1), event("2", "Dentist", hour: 15, hours: 1)]
-    let rectangular = words(draw(.agenda, .accessoryRectangular, events: events).0)
-    #expect(rectangular.contains("Standup") && rectangular.contains { $0.hasSuffix("Dentist") })
+    guard case .schedule(let rectangular) = draw(.agenda, .accessoryRectangular, events: events).0 else {
+      Issue.record("no schedule")
+      return
+    }
+    #expect(rectangular.rows.map(\.title) == ["Standup", "Dentist"])
     let circular = words(draw(.agenda, .accessoryCircular, events: events).0)
     #expect(circular.contains("Thu") && circular.contains(String(utc().component(.day, from: now))))
     let inline = words(draw(.agenda, .accessoryInline, events: events).0)

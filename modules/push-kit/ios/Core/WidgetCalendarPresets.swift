@@ -218,18 +218,9 @@ public enum WidgetCalendarPresets {
 
   // MARK: The lock screen
 
-  /// The next event big (its title, then its span and when it starts), the one after it on a single line, and how many of
-  /// today's events are left out. `cal.first` and `cal.second` hold one item each so the two can be styled apart.
+  /// The next four appointments, their times in one column, and today's all-day events beside them (planning#1729).
   private static let rectangular = """
-    {"kind":"column","space":"none","grow":true,"stretch":true,"children":[
-     {"kind":"list","of":"cal.first","axis":"column","space":"none","limit":1,
-      "item":{"kind":"column","space":"none","children":[
-        \(text("$.title", size: "m", weight: "semibold", extra: #","shrink":true"#)),
-        \(text("$.detail", size: "s", ink: "muted", extra: #","shrink":true"#))]},
-      "empty":\(text("cal.emptyText", size: "xs", ink: "muted"))},
-     {"kind":"list","of":"cal.second","axis":"column","space":"none","limit":1,
-      "item":\(text("$.compact", size: "s", extra: #","shrink":true"#))},
-     {"kind":"column","space":"none","showIf":"cal.moreToday","children":[\(text("cal.moreTodayText", size: "xs", ink: "muted"))]}]}
+    {"kind":"schedule","of":"cal.agenda","side":"cal.todayAllDay","empty":\(text("cal.scheduleEmpty", size: "xs", ink: "muted", extra: #","lines":3"#))}
     """
 
   /// The day of the month under its weekday.

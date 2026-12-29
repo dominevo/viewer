@@ -15,6 +15,8 @@ public struct CalendarSnapshot: Equatable, Sendable {
   public let offCurrent: Bool
   /// The next events from `now`, for the lock screen.
   public let upcoming: [CalendarEventItem]
+  /// The hub never answered for this period and there is no saved answer: an empty list is not "nothing scheduled".
+  public var hubUnread = false
 
   /// - Parameters:
   ///   - load: what the sources answered. Not paired and no phone read is the "open Dominevo" state.
@@ -48,10 +50,12 @@ public struct CalendarSnapshot: Equatable, Sendable {
     let hidden = Set(load.calendars.filter { !$0.visible }.map(\.id))
     let events = CalendarLayout.withoutHubCopies(config.filter(merged.events.filter { $0.source != .hub || !hidden.contains($0.calendarId) }))
     let hub: CalendarHubFreshness = load.paired ? merged.hub : .unknown
-    return CalendarSnapshot(
+    var snapshot = CalendarSnapshot(
       configKey: config.key, view: view, period: period, title: CalendarPeriods.title(period, calendar: calendar, locale: locale),
       events: events, byDay: CalendarLayout.byDay(events, period: period),
       banner: CalendarBanner.resolve(paired: load.paired, phoneRead: phoneRead, hub: hub, nothingSelected: config.selectsNothing),
       offCurrent: period.offset != 0, upcoming: CalendarLayout.upcoming(events, now: now, limit: 2, calendar: calendar))
+    snapshot.hubUnread = load.paired && hub == .unknown && !config.hubCalendarIds.isEmpty
+    return snapshot
   }
 }

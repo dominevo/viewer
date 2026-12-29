@@ -15,6 +15,10 @@ import Foundation
 //           `cal.first`, `cal.second`  the first and the second of those, one item each, so a tree can style them apart;
 //                           every event item also carries range ("10:00–11:00"), detail ("10:00–11:00 · Tomorrow 10:00") and compact ("15:30 Dentist")
 //   record  `cal.moreToday` (flag: events of today are left out of the two shown), `cal.moreTodayText` ("+3 more today")
+//           `cal.agenda`     up to four timed events from now (a `schedule` node reads them): time ("16:15", or "now" while it
+//                           runs), title (the weekday first on another day), now, later
+//           `cal.todayAllDay`  the all-day events of today: title
+//   record  `cal.scheduleEmpty`  what stands where there is none: why nothing could be read, else "nothing scheduled"
 //   day view only (a `timeline` node reads them; the axis is minutes of the day):
 //           `cal.timeline`  the timed events: title, start, end, color
 //           `cal.allDay`    the all-day events: title, color, when
@@ -67,6 +71,27 @@ public enum WidgetCalendarSource {
     return CalendarLayout.upcoming(events, now: now, limit: .max, calendar: calendar).filter { $0.start < tomorrow }.count
   }
 
+  /// The appointments a `schedule` writes: the timed events from now, day by day.
+  static func agenda(_ events: [CalendarEventItem], now: Date, calendar: Calendar, locale: Locale, languages: [String]) -> [WidgetItem] {
+    let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+    let timed = events.filter { !$0.allDay }
+    return CalendarLayout.upcoming(timed, now: now, limit: DrawSchedule.maxRows, calendar: calendar).map { event in
+      let running = event.start <= now
+      let later = event.start >= tomorrow
+      return [
+        "time": .text(running ? CalendarText.now(preferredLanguages: languages) : CalendarText.time(event.start, calendar: calendar, locale: locale)),
+        "title": .text(later ? "\(CalendarText.weekdayWord(event.start, calendar: calendar, locale: locale)) \u{00B7} \(event.title)" : event.title),
+        "now": .flag(running), "later": .flag(later),
+      ]
+    }
+  }
+
+  static func todayAllDay(_ events: [CalendarEventItem], now: Date, calendar: Calendar) -> [WidgetItem] {
+    let today = calendar.startOfDay(for: now)
+    let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? now
+    return events.filter { $0.allDay && CalendarLayout.touches($0, dayStart: today, nextDay: tomorrow) }.map { ["title": .text($0.title)] }
+  }
+
   public static func data(
     key: String, snapshot: CalendarSnapshot, options: WidgetCalendarOptions, now: Date, calendar: Calendar,
     locale: Locale, languages: [String] = Locale.preferredLanguages
@@ -106,11 +131,13 @@ public enum WidgetCalendarSource {
     }
     let day = daySource(snapshot: snapshot, now: now, calendar: calendar)
     let banner = CalendarText.banner(snapshot.banner, calendar: calendar, locale: locale, preferredLanguages: languages)
+    // A list nobody could read is not an empty one.
+    let nothing = snapshot.hubUnread ? CalendarText.unread(preferredLanguages: languages) : CalendarText.empty(preferredLanguages: languages)
     var head: WidgetItem = [
       "title": .text(snapshot.title), "offCurrent": .flag(snapshot.offCurrent), "banner": .text(banner ?? ""),
       "todayLabel": .text(CalendarText.today(preferredLanguages: languages)),
       "todayPillInk": .ink(snapshot.offCurrent ? options.accent.ink : .muted),
-      "emptyText": .text(CalendarText.empty(preferredLanguages: languages)),
+      "emptyText": .text(nothing), "scheduleEmpty": .text(banner ?? nothing),
       "dayNumber": .text(String(calendar.component(.day, from: now))),
       "weekdayName": .text(CalendarText.weekdaySymbol(now, calendar: calendar, locale: locale, short: false)),
     ]
@@ -129,6 +156,8 @@ public enum WidgetCalendarSource {
       "\(key).days": days, "\(key).weeks": weeks, "\(key).upcoming": snapshot.upcoming.map { event($0) },
       "\(key).first": snapshot.upcoming.prefix(1).map { event($0) }, "\(key).second": snapshot.upcoming.dropFirst().prefix(1).map { event($0) },
     ]
+    collections["\(key).agenda"] = agenda(snapshot.events, now: now, calendar: calendar, locale: locale, languages: languages)
+    collections["\(key).todayAllDay"] = todayAllDay(snapshot.events, now: now, calendar: calendar)
     for (name, items) in glance.collections { collections["\(key).\(name)"] = items }
     return ([key: head], collections)
   }

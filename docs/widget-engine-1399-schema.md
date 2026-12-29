@@ -81,6 +81,7 @@ The ROOT of a size tree may also carry `background: 'surface' | 'accent' | 'pict
 | `image` | `bind` (a picture), `fit` (`fill`) |
 | `device-tile` | `bind` (an item of device tiles): the common hero tile (icon, name, state, tone, running detail) |
 | `timeline` | `of` (a collection of items `{start, end, title, color}`), `from`, `to` (the axis, required numbers), `ticks?` (a collection `{at, label}`), `now?` (a number), `size` |
+| `schedule` | `of` (a collection of appointments `{time, title, now, later}`), `side?` (a collection `{title}`), `empty?` (a node). Widgets only: a notification content refuses it |
 | `button` | `action` (`calendar.previous | calendar.next | calendar.today | device.run | device.open`), `bind?`, `child`. A `device.*` action REQUIRES `bind` (an item path to a command field, e.g. `$.primary`; without it the node is a notice); a `calendar.*` action takes none (ignored). |
 | `controls` | `bind` (an item path to a controls field), `size?` (`s` default): the item's control strip (buttons, stepper, chips) |
 
@@ -96,6 +97,15 @@ numbers are opaque to the leaf (the source decides the unit, the calendar day vi
 and `to` are required; without them the node is a notice. Items that overlap share the axis on separate lanes (greedy:
 each item takes the first lane whose last end is at or before its start); items outside `from..to` are clipped; at most 24
 items are drawn. `ticks` are the gridline labels, `now` draws a marker line, `size` is the label size token.
+
+### The `schedule` leaf
+
+Up to four appointments with their times in one column, so every title starts at the same place, and beside them the titles
+that have no time (`side`), in a column as wide as they need, at most 35% of the width. The sizes follow the rows of the
+longer column (4 rows: time 11, title 8; 3: 12.5 and 9.5; 2 or fewer: 15 and 12, or 13.5 and 10 with a second column). A
+title is at most 30 characters on two lines, cut with an ellipsis. `now` is semibold, `later` dimmed. When every appointment is
+`later` and there are `side` titles, they become one column: the titles, then the next appointment. `empty` is drawn when
+both are empty. `DrawSchedule` decides all of it; the host only places texts.
 
 ## 3. Sources
 
@@ -113,7 +123,8 @@ items are drawn. `ticks` are the gridline labels, `now` draws a marker line, `si
 
 Calendar fields the presets bind: record `title`, `offCurrent`, `banner`, `todayLabel`, `emptyText`, `dayNumber`,
 `weekdayName` (3 letters); collections `rows`, `weekdays`, `days` (`label`, `weekday`, `weekNumber`, `today`, `todayInk`,
-`inPeriod`, `events`, `count`), `weeks`, `upcoming`. The day view (`view: day`) adds `timeline` (`title`, `start`, `end`,
+`inPeriod`, `events`, `count`), `weeks`, `upcoming`. The lock screen's `schedule` reads `agenda` (`time`, `title`, `now`, `later`), `todayAllDay`
+(`title`) and the record `scheduleEmpty` (why nothing could be read, else "nothing scheduled"). The day view (`view: day`) adds `timeline` (`title`, `start`, `end`,
 `color`; minutes of the day), `allDay`, `ticks` (`at`, `label`) and the axis records `axisFrom`, `axisTo`, `axisNow` (the last
 only while the day shown is today). The day axis starts at the earlier of 08:00 and the first event hour, ends one hour past
 the last event (at least four hours long), and the empty day is 08:00 to 18:00.

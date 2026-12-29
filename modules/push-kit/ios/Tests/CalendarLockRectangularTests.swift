@@ -3,8 +3,8 @@ import Testing
 
 @testable import PushKitCore
 
-// The lock screen's rectangular calendar: the next event big, its span and relative start, the one after it on one line,
-// and "+N more today". Neutral events only.
+// The fields the lock screen's calendar offers a design: the next event, its span and relative start, the one after it on
+// one line, and "+N more today". What the preset draws is in `WidgetScheduleTests`. Neutral events only.
 
 private func utc() -> Calendar {
   var calendar = Calendar(identifier: .gregorian)
@@ -110,21 +110,19 @@ struct CalendarLockRectangularTests {
     #expect(italian.records["cal"]?["moreTodayText"] == .text("+3 altri oggi"))
   }
 
-  @Test("the tree binds the next event, the one after it and the count to their fields")
-  func tree() throws {
+  @Test("the first, the second and the count stay for the designs that bind them; the preset draws the schedule")
+  func fields() throws {
     let five = [
       event("Meeting", hour: 10), event("Dentist", hour: 15.5), event("Room 2", hour: 16), event("Room 2", hour: 17), event("Room 2", hour: 18),
     ]
     let (draw, data) = lock(five)
     #expect(data.collections["cal.first"]?.count == 1 && data.collections["cal.second"]?.count == 1)
-    let shown = words(draw)
-    #expect(shown == ["Meeting", "10:00\u{2013}11:00", "15:30 Dentist", "+3 more today"])
-    // the count is hidden when nothing is left out
-    #expect(!words(lock(Array(five.prefix(2))).0).contains { $0.contains("more today") })
-    // the empty state is unchanged
+    guard case .schedule(let schedule) = draw else {
+      Issue.record("no schedule")
+      return
+    }
+    #expect(schedule.rows.map(\.time) == ["10:00", "15:30", "16:00", "17:00"])
     #expect(words(lock([]).0) == [CalendarText.empty(preferredLanguages: ["en"])])
-    // a single event leaves the second line out
-    #expect(words(lock([event("Meeting", hour: 10)]).0) == ["Meeting", "10:00\u{2013}11:00"])
   }
 
   @Test("the preset document stays inside the engine's bounds")

@@ -7638,7 +7638,8 @@
       "freeUntil": "Free until {{time}}",
       "busyUntil": "Busy until {{time}}",
       "free": "Free",
-      "accessUsage": "Dominevo shows your iPhone calendars in its calendar widget. They are read on this phone only and never sent to the hub."
+      "accessUsage": "Dominevo shows your iPhone calendars in its calendar widget. They are read on this phone only and never sent to the hub.",
+      "unread": "Events could not be read"
     },
     "live": {
       "started": "Started {{time}}",

@@ -353,6 +353,9 @@ public indirect enum WidgetNode: Equatable, Sendable {
   /// seconds of a run), laid out in lanes where they overlap, with gridline `ticks` (`at`, `label`) and a `now` marker.
   /// Every name is a bind path; nothing in it knows what the axis measures.
   case timeline(of: String, ticks: String?, from: String, to: String, now: String?, size: WidgetSize)
+  /// Appointments with their times in one column (`of`: `time`, `title`, `now`, `later`) and titles without a time beside them
+  /// (`side`: `title`). The sizes follow the number of rows (`DrawSchedule`); `empty` is drawn when there are neither.
+  case schedule(of: String, side: String?, empty: WidgetNode?)
   /// A node with its level meta (priority / keep / slot). Never nested, never costs a node of the budget or a level of depth:
   /// it is the same node, with a note on how to drop it. Only a level interpreter reads the note.
   case tagged(WidgetNodeMeta, WidgetNode)
@@ -363,7 +366,7 @@ public indirect enum WidgetNode: Equatable, Sendable {
     case kind, children, space, align, cols, of, axis, limit, item, overflow, empty, text, bind, key, size, weight, ink, inkBind
     case lines, shrink, unit, style, center, action, child, pad, fill, fillBind, soft, outline, shape, grow, dimUnless
     case ticks, from, to, now, stretch, fillIf, width, even, showIf, marker, scale, priority, keep, slot, linkBind, dimWhileBusy
-    case divided, paged
+    case divided, paged, side
   }
 }
 
@@ -507,6 +510,12 @@ extension WidgetNode: Decodable {
       self = .timeline(
         of: of, ticks: container.optionalToken(.ticks), from: from, to: to, now: container.optionalToken(.now),
         size: container.token(.size, WidgetSize.xs))
+    case "schedule":
+      guard let of: String = container.optionalToken(.of) else {
+        self = .unsupported(kind)
+        return
+      }
+      self = .schedule(of: of, side: container.optionalToken(.side), empty: node(.empty))
     default: self = .unsupported(kind)
     }
   }
@@ -593,6 +602,8 @@ extension WidgetNode {
         return nil
       }
       return .button(action: action, bind: bind, child: child)
+    case .schedule(let of, let side, let empty):
+      return .schedule(of: of, side: side, empty: empty?.clamp(depth: depth + 1, budget: &budget, report: &report))
     default: return self
     }
   }
@@ -606,6 +617,7 @@ extension WidgetNode {
       return 1 + item.count + (overflow?.count ?? 0) + (empty?.count ?? 0)
     case .gauge(_, _, _, _, let center, _, _): return 1 + (center?.count ?? 0)
     case .button(_, _, let child): return 1 + child.count
+    case .schedule(_, _, let empty): return 1 + (empty?.count ?? 0)
     default: return 1
     }
   }
@@ -739,6 +751,11 @@ extension WidgetNode: Encodable {
       try container.encode(to, forKey: .to)
       try container.encodeIfPresent(now, forKey: .now)
       try container.encode(size, forKey: .size)
+    case .schedule(let of, let side, let empty):
+      try container.encode("schedule", forKey: .kind)
+      try container.encode(of, forKey: .of)
+      try container.encodeIfPresent(side, forKey: .side)
+      try container.encodeIfPresent(empty, forKey: .empty)
     case .unsupported(let kind): try container.encode(kind, forKey: .kind)
     }
   }

@@ -519,6 +519,8 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   case pages(DrawPages)
   /// Items on an axis, already laid out: see `WidgetNode.timeline`.
   case timeline(items: [DrawTimelineItem], ticks: [DrawTick], from: Double, to: Double, now: Double?, size: WidgetSize)
+  /// Appointments in a time column with a second column beside them: see `WidgetNode.schedule`.
+  case schedule(DrawSchedule)
   /// A node kind this build does not know, or a tree beyond the bounds.
   case notice(String)
 }
@@ -965,6 +967,7 @@ public struct WidgetInterpreter {
     case .swatch(let tint, let size): return .swatch(ink: ink(tint, item: item), size: size)
     case .timeline(let of, let ticks, let from, let to, let now, let size):
       return timeline(of, ticks, from, to, now, size, item: item)
+    case .schedule(let of, let side, let empty): return schedule(of, side: side, empty: empty, item: item)
     case .unsupported: return .notice(WidgetText.unsupported(preferredLanguages: languages))
     }
   }

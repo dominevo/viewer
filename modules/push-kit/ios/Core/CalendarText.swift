@@ -25,6 +25,11 @@ public enum CalendarText {
     NativeText.text("calendar.empty", [:], preferredLanguages: preferredLanguages)
   }
 
+  /// The hub never answered for this period: nothing is claimed about the events.
+  public static func unread(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.unread", [:], preferredLanguages: preferredLanguages)
+  }
+
   public static func notPaired(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("calendar.notPaired", [:], preferredLanguages: preferredLanguages)
   }
@@ -203,6 +208,16 @@ public enum CalendarText {
     formatter.timeZone = calendar.timeZone
     formatter.dateStyle = .none
     formatter.timeStyle = .short
+    return formatter.string(from: date)
+  }
+
+  /// The abbreviated weekday as the locale writes it inside a line ("mer", "Wed").
+  public static func weekdayWord(_ date: Date, calendar: Calendar, locale: Locale) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = locale
+    formatter.calendar = calendar
+    formatter.timeZone = calendar.timeZone
+    formatter.setLocalizedDateFormatFromTemplate("EEE")
     return formatter.string(from: date)
   }
 

@@ -5,19 +5,20 @@ import Testing
 @testable import PushKitCore
 @testable import WidgetViews
 
-// The lock screen's rectangular calendar drawn with the real SwiftUI host at the accessory's size, in dark: the full
-// tree, the tree with nothing left out for the count, and the empty state. Neutral events. Skipped unless
-// `WIDGET_RENDER_OUT` names a directory.
+// The lock screen's rectangular calendar drawn with the real SwiftUI host: from two rows to four, one column and two, only
+// all-day events, long titles, nothing and nothing read; at the size of a current phone and of the smallest one. Neutral
+// events. Skipped unless `WIDGET_RENDER_OUT` names a directory.
 
 private struct LockFrame: View {
   let draw: WidgetDraw
+  let size: CGSize
 
   var body: some View {
     WidgetDrawView(draw: draw)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-      .frame(width: 160, height: 72)
-      .background(Color.black)
-      .foregroundStyle(.white)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .frame(width: size.width, height: size.height)
+      .padding(8)
+      .background(Color.gray)
       .environment(\.colorScheme, .dark)
   }
 }
@@ -31,21 +32,35 @@ struct WidgetRenderCalendarLockTests {
     let directory = URL(fileURLWithPath: path, isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let design = WidgetCalendarPresets.design(id: "cal", options: WidgetCalendarOptions(view: .agenda))
-    func data(_ detail: String, _ compact: String, empty: String, more: String) -> WidgetData {
-      let first: WidgetItem = ["title": .text("Meeting"), "detail": .text(detail), "color": .color("#336699")]
-      let second: WidgetItem = ["compact": .text(compact), "color": .color("#336699")]
-      return WidgetData(
-        records: ["cal": ["moreToday": .flag(!more.isEmpty), "moreTodayText": .text(more), "emptyText": .text(empty)]],
-        collections: ["cal.first": [first], "cal.second": [second]])
+    func timed(_ time: String, _ title: String, now: Bool = false, later: Bool = false) -> WidgetItem {
+      ["time": .text(time), "title": .text(title), "now": .flag(now), "later": .flag(later)]
     }
+    func data(_ rows: [WidgetItem], _ allDay: [String] = [], empty: String = "Niente in programma") -> WidgetData {
+      WidgetData(
+        records: ["cal": ["scheduleEmpty": .text(empty)]],
+        collections: ["cal.agenda": rows, "cal.todayAllDay": allDay.map { ["title": .text($0)] }])
+    }
+    let shift = timed("ora", "Turno mattina", now: true), wednesday = timed("06:00", "mer \u{00B7} Turno mattina", later: true)
+    let long = timed("ora", "Riunione con la scuola di musica", now: true), delivery = timed("16:15", "Consegna della spesa")
     let cases: [(String, WidgetData)] = [
-      ("full", data("10:00\u{2013}11:00 \u{00B7} in 20 min", "15:30 Dentist", empty: "Nothing scheduled", more: "+3 more today")),
-      ("tomorrow", data("Tomorrow 10:00\u{2013}11:00", "Tue 15:30 Dentist", empty: "Nothing scheduled", more: "")),
-      ("it", data("10:00\u{2013}11:00 \u{00B7} tra 20 min", "15:30 Dentista", empty: "Niente in programma", more: "+3 altri oggi")),
+      ("4-two", data([shift, delivery, timed("18:30", "Dentista"), wednesday], ["Vacanze scuola", "Raccolta carta e cartone"])),
+      ("3-two", data([long, delivery, timed("18:30", "Visita dal dentista")], ["Vacanze scuola", "Organico"])),
+      ("2-two", data([shift, timed("16:15", "Consegna spesa")], ["Vacanze scuola", "Organico"])),
+      ("4-one", data([long, timed("16:15", "Consegna della spesa a domicilio"), timed("18:30", "Visita dal dentista"), wednesday])),
+      ("2-one", data([timed("ora", "Riunione con la scuola", now: true), delivery])),
+      ("1-one", data([delivery])),
+      ("1-two", data([delivery], ["Organico"])),
+      ("all-day", data([wednesday], ["Vacanze scuola", "Organico"])),
+      ("12-hour", data([timed("now", "Morning shift", now: true), timed("12:15 PM", "Delivery"), timed("6:30 PM", "Dentist")], ["Holiday"])),
+      ("empty", data([])),
+      ("unread", data([], empty: "Non è stato possibile leggere gli eventi")),
     ]
     for (name, data) in cases {
-      let interpreter = WidgetInterpreter(design: design, data: data, locale: Locale(identifier: "en_GB"), languages: ["en"])
-      try writePNG(LockFrame(draw: interpreter.draw(.accessoryRectangular)), to: directory.appendingPathComponent("lockcal-\(name).png"))
+      let interpreter = WidgetInterpreter(design: design, data: data, locale: Locale(identifier: "it_IT"), languages: ["it"])
+      for (label, size) in [("172x76", CGSize(width: 172, height: 76)), ("160x72", CGSize(width: 160, height: 72))] {
+        try writePNG(
+          LockFrame(draw: interpreter.draw(.accessoryRectangular), size: size), to: directory.appendingPathComponent("lock-\(name)-\(label).png"))
+      }
     }
   }
 }
