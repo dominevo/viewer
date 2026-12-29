@@ -20,7 +20,7 @@ import {
 } from '../data/use-accessory-controls.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
 import { hapticAction, hapticTap } from '../lib/haptics.js'
-import type { AccessoryControlKind } from '../components/camera/accessory-controls/control-registry.js'
+import type { AccessoryControlKind } from '../components/accessory-controls/control-registry.js'
 import type { DeviceTone } from './device-tone.js'
 import { controlView, heroLocale, type ControlView } from './hero-view.js'
 import { HeroSceneTile } from './HeroSceneTile.js'

@@ -15,7 +15,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { AccessoryRow } from '../components/camera/accessory-panel/AccessoryRow.js'
+import { AccessoryRow } from '../components/accessory-controls/AccessoryRow.js'
 import { DataListRow } from '../components/ui/DataListRow.js'
 import { SkeletonBox } from '../components/ui/SkeletonBox.js'
 import { useConnection } from '../connection/ConnectionProvider.js'

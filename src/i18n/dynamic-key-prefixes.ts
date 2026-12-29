@@ -38,7 +38,7 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.accessories.alarmState.*", values: ["arming","pending","triggered"] },
   { pattern: "v2.accessories.armAnywayRejected.*", values: ["expired","unknown-refusal","stale","used"] },
   { pattern: "v2.accessories.armMode.*", values: {"file":"src/data/use-accessory-controls.ts","symbol":"AlarmArmMode"} },
-  { pattern: "v2.accessories.climateModes.*", values: {"file":"src/components/camera/accessory-controls/climate-logic.ts","symbol":"HvacMode"} },
+  { pattern: "v2.accessories.climateModes.*", values: {"file":"src/components/accessory-controls/climate-logic.ts","symbol":"HvacMode"} },
   { pattern: "v2.accessories.mediaState.*", values: {"file":"src/data/use-accessory-controls-ext.ts","symbol":"MediaPlayerState"} },
   { pattern: "v2.accessories.timedRun.unit.*", values: {"file":"src/data/timed-run.ts","symbol":"TimedRunUnit"} },
   { pattern: "v2.accessoryPanel.iconCategories.*", values: ["home","accessibility","account","animals","arrows","brands","buildings","charts","communication","connectivity","cursors","design","development","devices","emoji","files","finance","food-beverage","gaming","layout","mail","math","medical","multimedia","nature","navigation","notifications","people","photography","science","seasons","security","shapes","shopping","social","sports","sustainability","text","time","tools","transportation","travel","weather"] },

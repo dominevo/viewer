@@ -15,7 +15,7 @@
  *
  * A read-only session never gets an action (`canActuate`).
  */
-import type { AccessoryControlKind } from '../components/camera/accessory-controls/control-registry.js'
+import type { AccessoryControlKind } from '../components/accessory-controls/control-registry.js'
 import type { DeviceTone } from './device-tone.js'
 
 export type TileQuickKind = 'switch' | 'cover' | 'lock' | 'hero-power' | 'none'
