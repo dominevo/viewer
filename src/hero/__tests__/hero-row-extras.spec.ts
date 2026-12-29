@@ -9,7 +9,7 @@ import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import React from 'react'
 import type { HeroAction, HeroControl, HeroRowModel } from '@dominevo/types'
 import { mountScreen } from '../../testing/mount.js'
-import type { AccessoryControlKind } from '../../components/camera/accessory-controls/control-registry.js'
+import type { AccessoryControlKind } from '../../components/accessory-controls/control-registry.js'
 import { HeroRowBody, rowControls } from '../HeroRowBody.js'
 import { routerCalls } from '../../testing/native-stubs/expo-router.js'
 

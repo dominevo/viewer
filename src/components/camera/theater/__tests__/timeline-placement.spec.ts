@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { placeCards, placeUnmerged } from '../core/timeline-placement.js'
 import { clusterByZoom, type ObjectEvent } from '../event-cluster.js'
-import { epochToOffset } from '../timeline-geometry.js'
+import { epochToOffset } from '../../../../timeline/timeline-geometry.js'
 
 const TOP_MS = new Date(2026, 5, 17, 12, 0, 0, 0).getTime()
 const ZOOM = 2

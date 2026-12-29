@@ -27,7 +27,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { clusterByZoom, type ObjectEvent } from '../event-cluster.js'
-import { ZOOM_LEVELS } from '../mock-data.js'
+import { ZOOM_LEVELS } from '../../../../timeline/zoom-levels.js'
 import {
   cardIdForClip,
   clipEndByCardId,

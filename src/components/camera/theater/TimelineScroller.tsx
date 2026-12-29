@@ -40,8 +40,8 @@ import {
   epochToOffset,
   timelineLayoutOriginPx,
   type TimelineEpochMap,
-} from './timeline-geometry.js'
-import { timelineContentHeightPx } from './timeline-content-height.js'
+} from '../../../timeline/timeline-geometry.js'
+import { timelineContentHeightPx } from '../../../timeline/timeline-content-height.js'
 import {
   bandEpochRange,
   bandsEqual,
@@ -51,25 +51,25 @@ import {
   spansInBand,
   ticksInBand,
   type MountBand,
-} from './timeline-window.js'
+} from '../../../timeline/timeline-window.js'
 
 import { ClusterCard, type ClusterCardProps } from './ClusterCard.js'
 import type { ClipRowPlayback } from '../../../clips/clip-row-playback.js'
-import { ActivityLanes } from './ActivityLanes.js'
-import type { LaneSelection } from './activity-view-types.js'
+import { ActivityLanes } from '../../../timeline/ActivityLanes.js'
+import type { LaneSelection } from '../../../timeline/activity-view-types.js'
 import {
   CURSOR_LINE_START_PX,
   CURSOR_ORIGIN_DOT_PX,
   LANES_WIDTH_PX,
   LANE_RIGHT_INSET_PX,
   TICK_LABEL_WIDTH,
-} from './timeline-lanes-layout.js'
-import { classPaintColor } from './event-highlights.js'
+} from '../../../timeline/timeline-lanes-layout.js'
+import { classPaintColor } from '../../../timeline/lane-paint.js'
 import { paintKind, usePaletteView } from '../../../../shared/palette.js'
 import type { ClusterExpansionMap } from './cluster-proximity.js'
 import type { ObjectEvent, PositionedCluster } from './event-cluster.js'
-import type { ActivityModel } from './activity-view-types.js'
-import { resolveClusterBand } from './cluster-band.js'
+import type { ActivityModel } from '../../../timeline/activity-view-types.js'
+import { resolveClusterBand } from '../../../timeline/cluster-band.js'
 // Press feedback for the CARD-LEVEL cluster handlers (tap-to-seek, lens) lives
 // HERE, not in ClusterCard: this file owns those handlers and is their only
 // consumer, so one pulse per press — instrumenting both ends would fire twice
@@ -78,7 +78,7 @@ import { hapticTap } from '../../../lib/haptics.js'
 import { currentDateLocale } from '../../../lib/date-locale.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
 import { useMouseDragScroll, type ScrollReport } from '../../../hooks/use-mouse-drag-scroll.js'
-import { formatGapLabel, GAP_ELLIPSIS } from '../../../clips/clip-timeline.js'
+import { formatGapLabel, GAP_ELLIPSIS } from '../../../timeline/gap-label.js'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 

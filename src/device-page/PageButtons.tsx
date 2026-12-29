@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import type { HeroAction } from '@dominevo/types'
 
 import { CatalogIcon } from '../components/CatalogIcon.js'
-import { useTimedRunController } from '../components/camera/accessory-controls/TimedRunControl.js'
+import { useTimedRunController } from '../components/accessory-controls/TimedRunControl.js'
 import { ActionSheet } from '../components/ui/ActionSheet.js'
 import { Button } from '../components/ui/Button.js'
 import { formatRemaining, remainingSeconds } from '../data/timed-run.js'

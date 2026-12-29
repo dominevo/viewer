@@ -26,7 +26,7 @@ import {
   LIVE_INDICATOR_POSITION_PCT,
   PLAYBACK_INDICATOR_POSITION_PCT,
 } from '../timeline-indicator.js'
-import { timelineContentHeightPx } from '../timeline-content-height.js'
+import { timelineContentHeightPx } from '../../../../timeline/timeline-content-height.js'
 
 const VIEWPORT = 700
 const LIVE_PX = indicatorOffsetPx(VIEWPORT, LIVE_INDICATOR_POSITION_PCT)

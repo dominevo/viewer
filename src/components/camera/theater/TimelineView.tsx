@@ -53,7 +53,7 @@ import {
   TimelineCursorLine,
 } from './TimelineCursorLayers.js'
 import { TimelineLaneHeader } from './TimelineLaneHeader.js'
-import { LANES_RESERVE_PX, TICK_LABEL_WIDTH, type LaneKey } from './timeline-lanes-layout.js'
+import { LANES_RESERVE_PX, TICK_LABEL_WIDTH, type LaneKey } from '../../../timeline/timeline-lanes-layout.js'
 import type { TimelineCursor } from './timeline-cursor.js'
 
 const NO_HITS: readonly LaneKey[] = []

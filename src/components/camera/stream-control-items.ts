@@ -28,7 +28,7 @@ import {
   nextTimelineDock,
   timelineDockLabelKey,
   type TimelineDock,
-} from './theater/timeline-dock.js'
+} from '../../timeline/timeline-dock.js'
 import type { OverlayDisc, OverlayDiscCluster } from './OverlayDiscGroup.js'
 import type { ClipAudioNotice } from '../../clips/clip-audio-notice.js'
 import { formatRateLabel } from './recorded-transport.js'

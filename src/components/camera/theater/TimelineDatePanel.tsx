@@ -22,7 +22,7 @@ import { useDaysWithRecordings, useRecordingAvailability } from '../../../data/u
 import { startOfLocalDay, startOfNextLocalDay } from '../../../lib/local-day.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING } from '../../../theme/tokens.js'
-import type { TimelineScope } from './timeline-scope-read.js'
+import type { TimelineScope } from '../../../timeline/timeline-scope-read.js'
 import { DateTimePicker } from '../../ui/DateTimePicker.js'
 import { resolveRecordingDaysStatus } from './recording-days-status.js'
 import { TimelinePanelHost } from './TimelinePanelHost.js'

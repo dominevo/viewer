@@ -43,7 +43,7 @@ import {
   observeLookbackDays,
   type LookbackWalkState,
 } from '../lookback-walk.js'
-import { timelineMaxScrollOffsetPx } from '../timeline-content-height.js'
+import { timelineMaxScrollOffsetPx } from '../../../../timeline/timeline-content-height.js'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -199,7 +199,7 @@ describe('there is ONE authority on the maximum scroll offset', () => {
       join(process.cwd(), 'src', 'components', 'camera', 'theater', 'use-timeline-scrub.ts'),
       'utf8',
     )
-    expect(src).toContain("from './timeline-content-height.js'")
+    expect(src).toContain("from '../../../timeline/timeline-content-height.js'")
     expect(src).toContain('const maxScroll = timelineMaxScrollOffsetPx({')
     // The stale expression itself, in the shape it had.
     expect(src).not.toMatch(/indicatorPxLatest\s*\+\s*Math\.max\(/)

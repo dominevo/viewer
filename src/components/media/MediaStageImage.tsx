@@ -8,7 +8,7 @@ import React, { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Image } from 'expo-image'
 import type { GestureType } from 'react-native-gesture-handler'
-import { ZoomableImage } from '../camera/theater/detail/ZoomableImage.js'
+import { ZoomableImage } from './ZoomableImage.js'
 
 /** Where the decoded picture may be kept: in memory only, or also as a file on the device. */
 export type MediaImageCache = 'memory' | 'memory-disk'

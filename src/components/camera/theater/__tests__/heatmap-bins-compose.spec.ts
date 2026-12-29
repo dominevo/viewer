@@ -16,7 +16,7 @@
 import { describe, it, expect } from 'vitest'
 import { composeHeatmapBins } from '../event-highlights.js'
 import { HEATMAP_BINS } from '../mock-data.js'
-import type { Bucket } from '../activity-bars.js'
+import type { Bucket } from '../../../../timeline/activity-bars.js'
 import type { DetectionLike } from '../event-highlights.js'
 
 const DAY_START = new Date(2026, 8, 13, 0, 0, 0, 0).getTime()

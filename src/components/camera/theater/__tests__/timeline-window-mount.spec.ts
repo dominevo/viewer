@@ -24,11 +24,11 @@ import { mountScreen } from '../../../../testing/mount.js'
 import { resetTestRenderTally, testRenderTally } from '../../../../testing/render-tally.js'
 import { EXPO_IMAGE_TESTID_PREFIX } from '../../../../testing/native-stubs/expo-image.js'
 import { TimelineScroller, type TimelineScrollerProps } from '../TimelineScroller.js'
-import { MOUNT_MARGIN_PX } from '../timeline-window.js'
-import { timelineContentHeightPx } from '../timeline-content-height.js'
-import { epochToOffset } from '../timeline-geometry.js'
+import { MOUNT_MARGIN_PX } from '../../../../timeline/timeline-window.js'
+import { timelineContentHeightPx } from '../../../../timeline/timeline-content-height.js'
+import { epochToOffset } from '../../../../timeline/timeline-geometry.js'
 import type { ObjectEvent, PositionedCluster } from '../event-cluster.js'
-import type { ActivityModel } from '../activity-view-types.js'
+import type { ActivityModel } from '../../../../timeline/activity-view-types.js'
 
 vi.mock('../../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../../testing/connection-stub.js')).connectionStubModule(),

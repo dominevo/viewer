@@ -24,7 +24,12 @@ import type { EventKindDescriptor } from '../../../data/event-kinds.js'
 import { ToggleRow } from '../../ui/ToggleRow.js'
 import { TimelinePanelHost } from './TimelinePanelHost.js'
 import { EventKindTreeSection } from '../../events/EventKindTree.js'
-import { ALL_BAR_KINDS, isFilterAll, type ActivityFilter, type TimelineBarKind } from './mock-data.js'
+import {
+  ALL_BAR_KINDS,
+  isFilterAll,
+  type ActivityFilter,
+  type TimelineBarKind,
+} from '../../../timeline/activity-filter.js'
 
 export interface TimelineFilterPanelProps {
   readonly filter: ActivityFilter

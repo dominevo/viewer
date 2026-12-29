@@ -14,7 +14,7 @@ import i18n from '../../../../app/i18n.js'
 import enLocale from '../../../../../locales/en.json'
 import itLocale from '../../../../../locales/it.json'
 import { ThemeProvider } from '../../../../theme/theme-provider.js'
-import { zoomIndicesByRange } from '../mock-data.js'
+import { zoomIndicesByRange } from '../../../../timeline/zoom-levels.js'
 import { TimelineScaleProvider } from '../TimelineScaleProvider.js'
 import {
   TimelineCompactBar,

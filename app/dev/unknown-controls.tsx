@@ -3,7 +3,7 @@
 // EXPO_PUBLIC_DESIGN_GALLERY=1); any other build redirects. It reaches no hub.
 import { Redirect } from "expo-router";
 import { galleryOpenWithoutSignIn } from "../../src/gallery/gallery-exposure";
-import { UnknownControlsShotScreen } from "../../src/components/camera/accessory-controls/fixtures/UnknownControlsShotScreen";
+import { UnknownControlsShotScreen } from "../../src/components/accessory-controls/fixtures/UnknownControlsShotScreen";
 
 export default function UnknownControlsShotRoute() {
   const open = galleryOpenWithoutSignIn({

@@ -25,7 +25,7 @@ import { RADIUS, SPACING } from '../../../../theme/tokens.js'
 import { mediaFileUri, mediaImageSource } from '../../../../data/track-media-uri.js'
 import { DetailFrameView } from './DetailFrameView.js'
 import { CropTile } from './CropTile.js'
-import { ZoomableImage } from './ZoomableImage.js'
+import { ZoomableImage } from '../../../media/ZoomableImage.js'
 import type { GalleryItem } from './track-media.js'
 import type { DetailFrame } from './cluster-detail.js'
 

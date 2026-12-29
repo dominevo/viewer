@@ -11,8 +11,8 @@ import { cancelAnimation, useSharedValue, withTiming, type SharedValue } from 'r
 
 import { beginAutoZoom, type AutoZoomState } from '../../../../utils/auto-zoom-map.js'
 import { useReducedMotion } from '../../../../theme/motion.js'
-import { clampZoomIndex, DEFAULT_ZOOM_INDEX } from '../mock-data.js'
-import { pxPerHour } from '../timeline-geometry.js'
+import { clampZoomIndex, DEFAULT_ZOOM_INDEX } from '../../../../timeline/zoom-levels.js'
+import { pxPerHour } from '../../../../timeline/timeline-geometry.js'
 import {
   ZOOM_SHIFT_MS,
   zoomShiftEase,

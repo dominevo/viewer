@@ -29,7 +29,7 @@ import { TILE_LABEL_MODES, isTileLabelMode, type TileLabelMode } from '../../sha
 import {
   TOOLBAR_DENSITY_FACTOR,
   type ToolbarDensity,
-} from '../components/camera/theater/timeline-scale-tokens.js'
+} from '../timeline/timeline-scale-tokens.js'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { HAPTICS_DEFAULTS, type HapticsConfig } from '../lib/event-haptics.js'
 // Pure vocabulary module (no React) — the nine-value overlay position space.
@@ -48,7 +48,7 @@ import {
   DEFAULT_TIMELINE_DOCK,
   isTimelineDock,
   type TimelineDock,
-} from '../components/camera/theater/timeline-dock.js'
+} from '../timeline/timeline-dock.js'
 import { migrateDeviceLocalOnce } from './device-local-migration.js'
 import { joinSettingsLevels, pickSettingsLevel } from './settings-levels.js'
 import { onServerScopeChange, scopedStorageKey, whenServerScoped } from './server-scope.js'

@@ -56,7 +56,7 @@ import {
 } from '../../../lib/icons.js'
 
 import { useTimelineScale } from './TimelineScaleProvider.js'
-import { hitSlopFor } from './timeline-scale-tokens.js'
+import { hitSlopFor } from '../../../timeline/timeline-scale-tokens.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { useKindPaint } from '../../../../shared/palette.js'
