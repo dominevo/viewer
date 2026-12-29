@@ -3927,7 +3927,9 @@
       "resize": "Ridimensiona il player",
       "move": "Sposta il player",
       "openCamera": "Apri la schermata della camera",
-      "goLive": "Diretta"
+      "goLive": "Diretta",
+      "notAvailableTitle": "Il player non è disponibile",
+      "notAvailable": "La parte dell'app che riproduce le camere non si è caricata."
     },
     "reelHighlight": {
       "title": "Highlight del reel",

@@ -68,6 +68,22 @@ describe('Cameras, contributing to the Shell', () => {
     expect(screens).toBe(1)
   })
 
+  it('registers the on-demand player and loads it when it is drawn, not before', async () => {
+    let players = 0
+    vi.doMock('../../components/camera/OnDemandPlayerHost.js', () => {
+      players += 1
+      return { OnDemandPlayerHost: () => React.createElement('div', { 'data-sample': 'player' }) }
+    })
+    await register()
+    const { contributed } = await import('../../shell/contributions.js')
+    const Player = contributed('onDemandPlayer')
+    expect(players).toBe(0)
+    if (Player === null) throw new Error('nobody filled the on-demand player')
+    const view = render(React.createElement(React.Suspense, { fallback: null }, React.createElement(Player)))
+    await vi.waitFor(() => expect(view.container.querySelector('[data-sample="player"]')).not.toBeNull())
+    expect(players).toBe(1)
+  })
+
   it('the gallery loads and draws them', async () => {
     await register()
     const { view, warn } = await openGallery()

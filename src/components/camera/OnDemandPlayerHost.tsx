@@ -1,5 +1,5 @@
 /**
- * OnDemandPlayerHost — the one mount point for the on-demand player (D483).
+ * OnDemandPlayerHost — draws the on-demand player (D483), in the place the Shell keeps for it.
  *
  * ## Why this is a sibling of the navigator and not of a screen
  *
@@ -11,7 +11,8 @@
  * unmount ENDS the media session and reopening pays a full renegotiation.
  * Surviving navigation is what protects the session.
  *
- * So this mounts in `app/(app)/_layout.tsx`, beside the `<Stack>`, in the
+ * So its place (`shell/OnDemandPlayerPlace.tsx`, which draws this while a player
+ * is asked for) mounts in `app/(app)/_layout.tsx`, beside the `<Stack>`, in the
  * company that file already keeps for app-lifetime machinery (`AppPhaseTracer`,
  * `LiveInvalidationBridge`, `ResumeReconcileBridge`, the two
  * `LastCameraBridge` halves). It is the first of those that draws pixels, which
@@ -88,7 +89,6 @@ export function OnDemandPlayerHost(): React.JSX.Element | null {
   // whole-store subscription would re-render it on every unrelated write.
   const request = useOnDemandPlayerStore((s) => s.request)
   const prefs = useOnDemandPlayerStore((s) => s.prefs)
-  const hydrate = useOnDemandPlayerStore((s) => s.hydrate)
   const close = useOnDemandPlayerStore((s) => s.close)
   const setSize = useOnDemandPlayerStore((s) => s.setSize)
   const setCorner = useOnDemandPlayerStore((s) => s.setCorner)
@@ -109,10 +109,6 @@ export function OnDemandPlayerHost(): React.JSX.Element | null {
   // `includeHidden` matches what the layout's own snapshot bridge asks for, so
   // this shares that cache entry rather than starting a second camera list.
   const { data: cameras } = useCameras({ includeHidden: true })
-
-  useEffect(() => {
-    void hydrate()
-  }, [hydrate])
 
   // UNDEFINED while the list is in flight — never `?? []`. A cold cache must
   // not read as "the camera is gone" and tear down a live session (D315).

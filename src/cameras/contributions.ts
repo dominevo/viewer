@@ -11,7 +11,8 @@ import { contribute } from '../shell/contributions.js'
 import { PLAYER_ENTRIES } from './player-sample-entries.js'
 
 const CallScreen = lazy(async () => ({ default: (await import('../screens/CallScreen.js')).CallScreen }))
+const OnDemandPlayer = lazy(async () => ({ default: (await import('../components/camera/OnDemandPlayerHost.js')).OnDemandPlayerHost }))
 
 export function registerCameraContributions(): void {
-  contribute({ callScreen: CallScreen, playerSamples: PLAYER_ENTRIES })
+  contribute({ callScreen: CallScreen, onDemandPlayer: OnDemandPlayer, playerSamples: PLAYER_ENTRIES })
 }

@@ -3927,7 +3927,9 @@
       "resize": "Resize player",
       "move": "Move player",
       "openCamera": "Open the camera screen",
-      "goLive": "Live"
+      "goLive": "Live",
+      "notAvailableTitle": "The player is not available",
+      "notAvailable": "The part of the app that plays cameras has not loaded."
     },
     "reelHighlight": {
       "title": "Reel highlights",

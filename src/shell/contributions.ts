@@ -17,13 +17,15 @@ export interface CallScreenProps {
 export interface ShellContributions {
   /** The screen of an answered doorbell call: the picture and the talk (`call/CallPlace.tsx`). */
   readonly callScreen: ComponentType<CallScreenProps>
+  /** The on-demand player, drawn while one is asked for (`shell/OnDemandPlayerPlace.tsx`). */
+  readonly onDemandPlayer: ComponentType
   /** The blocks of the design gallery that show the player's controls. */
   readonly playerSamples: readonly GalleryEntry[]
 }
 
 type Held = { readonly [Place in keyof ShellContributions]: ShellContributions[Place] | null }
 
-let held: Held = { callScreen: null, playerSamples: null }
+let held: Held = { callScreen: null, onDemandPlayer: null, playerSamples: null }
 const listeners = new Set<() => void>()
 
 /** Fill places; a place filled before takes the new value. */

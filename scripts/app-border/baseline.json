@@ -1,5 +1,3 @@
 {
-  "shellToCameras": [
-    "app/(app)/_layout.tsx -> src/components/camera/OnDemandPlayerHost.tsx"
-  ]
+  "shellToCameras": []
 }

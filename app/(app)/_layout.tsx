@@ -27,7 +27,7 @@ import {
   LastCameraWatcher,
   ReopenLastCameraBridge,
 } from '../../src/navigation/LastCameraBridge';
-import { OnDemandPlayerHost } from '../../src/components/camera/OnDemandPlayerHost';
+import { OnDemandPlayerPlace } from '../../src/shell/OnDemandPlayerPlace';
 import { DeviceCardSheetHost } from '../../src/device-embed/DeviceCardSheetHost';
 import { AppHost } from '../../src/apps/AppHost';
 import { AssistantConsentHost } from '../../src/assistant/AssistantConsentHost';
@@ -224,7 +224,7 @@ export default function AppLayout() {
             <>
           {/* AFTER the frame, so paint order puts it over every route —
               including the stacked ones, which are presented over the tabs.
-              `OnDemandPlayerHost` is `pointerEvents="box-none"`, so the routes
+              What fills it is `pointerEvents="box-none"`, so the routes
               underneath keep receiving every touch the panel does not take.
 
               Unaffected by `freezeOnBlur` above: that option governs SCREENS,
@@ -232,7 +232,7 @@ export default function AppLayout() {
               screen lifecycle reaches it and it cannot be frozen behind a
               stacked route. That is the same property that makes it survive
               navigation at all. */}
-          <OnDemandPlayerHost />
+          <OnDemandPlayerPlace />
           {/* The device sheet, same reason as the player above it: the card
               is a document, and the route popping must not throw it away.
               Paint order puts it over routes; the connection note stays
