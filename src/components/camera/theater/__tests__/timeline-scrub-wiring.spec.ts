@@ -92,6 +92,17 @@ describe('scrub wiring survives the component boundary', () => {
     expect(read('TheaterTimeline.tsx')).toContain('scrollerRef={scrub.scrollerRef}')
   })
 
+  it('the browser steps reach the wheel and the keys, and only where there is a second to step to', () => {
+    // `timeline-mouse.spec.ts` drives the scroller and the hook; this is the trip between them (planning#1722).
+    const theater = read('TheaterTimeline.tsx')
+    expect(theater).toMatch(/steps=\{\s*clipsSurface\.scrub && epochMap === null\s*\? \{ stepBy: scrub\.stepBy, endHeldStep: scrub\.endHeldStep/)
+    expect(theater).toContain("positionMs: props.activeEpoch,\n    seeking: props.mode === 'seeking',\n    onSeek: props.onSeek,\n    hidden: chromeHidden,\n  })")
+    expect(theater).toContain('onGlideAbandoned: scrub.onGlideAbandoned')
+    const view = read('TimelineView.tsx')
+    expect(view).toContain('mouseDrag={keySteps !== undefined} onWheel={onWheel} onMousePressEnd={focusKeys}')
+    expect(view).toContain('<TimelineKeyControl ref={keyControlRef} steps={keySteps} />')
+  })
+
   it('TimelineView forwards the scroller props and the ref onward', () => {
     const src = read('TimelineView.tsx')
     expect(src).toContain('ref={scrollerRef}')

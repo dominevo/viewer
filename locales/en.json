@@ -2868,6 +2868,7 @@
       "prevDay": "Previous day",
       "nextDay": "Next day",
       "selectDate": "Pick a date",
+      "timelineSlider": "Position in the recording",
       "live": "LIVE",
       "now": "NOW",
       "auto": "Auto",
