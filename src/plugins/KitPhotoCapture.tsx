@@ -12,6 +12,7 @@ import { Modal, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
 
+import { DialogWindow } from '../components/ui/DialogHost.js'
 import { GlassButton } from '../components/ui/GlassButton.js'
 import { MODAL_ORIENTATIONS } from '../components/ui/modal-orientations.js'
 import { Camera, RefreshCw, X } from '../lib/icons.js'
@@ -82,25 +83,27 @@ export function KitPhotoCapture({ onDone }: KitPhotoCaptureProps): React.JSX.Ele
   const close = (): void => onDone({ state: 'closed' })
   return (
     <Modal visible animationType="slide" supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={close}>
-      <View testID="kit-photo-capture" style={[styles.fill, { backgroundColor: colors.background }]}>
-        <camera.CameraView ref={view} style={StyleSheet.absoluteFill} facing={facing} mode="picture" onCameraReady={() => setReady(true)} onMountError={() => onDone({ state: 'failed' })} />
-        <View style={[styles.top, { top: insets.top + SPACING.md, left: insets.left + SPACING.lg }]}>
-          <GlassButton icon={X} label={t('v2.kitPhoto.close')} onPress={close} dense testID="kit-photo-close" />
+      <DialogWindow>
+        <View testID="kit-photo-capture" style={[styles.fill, { backgroundColor: colors.background }]}>
+          <camera.CameraView ref={view} style={StyleSheet.absoluteFill} facing={facing} mode="picture" onCameraReady={() => setReady(true)} onMountError={() => onDone({ state: 'failed' })} />
+          <View style={[styles.top, { top: insets.top + SPACING.md, left: insets.left + SPACING.lg }]}>
+            <GlassButton icon={X} label={t('v2.kitPhoto.close')} onPress={close} dense testID="kit-photo-close" />
+          </View>
+          <View style={[styles.bottom, { bottom: insets.bottom + SPACING.xl }]} pointerEvents="box-none">
+            <GlassButton icon={Camera} label={t('v2.kitPhoto.take')} size={SHUTTER_SIZE} disabled={!ready || taking} onPress={() => void take()} dense testID="kit-photo-take" />
+          </View>
+          <View style={[styles.side, { bottom: insets.bottom + SPACING.xl + (SHUTTER_SIZE - SPACING.xl * 2) / 2, right: insets.right + SPACING.xl }]}>
+            <GlassButton
+              icon={RefreshCw}
+              label={t('v2.kitPhoto.flip')}
+              disabled={taking}
+              onPress={() => setFacing((now) => (now === 'back' ? 'front' : 'back'))}
+              dense
+              testID="kit-photo-flip"
+            />
+          </View>
         </View>
-        <View style={[styles.bottom, { bottom: insets.bottom + SPACING.xl }]} pointerEvents="box-none">
-          <GlassButton icon={Camera} label={t('v2.kitPhoto.take')} size={SHUTTER_SIZE} disabled={!ready || taking} onPress={() => void take()} dense testID="kit-photo-take" />
-        </View>
-        <View style={[styles.side, { bottom: insets.bottom + SPACING.xl + (SHUTTER_SIZE - SPACING.xl * 2) / 2, right: insets.right + SPACING.xl }]}>
-          <GlassButton
-            icon={RefreshCw}
-            label={t('v2.kitPhoto.flip')}
-            disabled={taking}
-            onPress={() => setFacing((now) => (now === 'back' ? 'front' : 'back'))}
-            dense
-            testID="kit-photo-flip"
-          />
-        </View>
-      </View>
+      </DialogWindow>
     </Modal>
   )
 }

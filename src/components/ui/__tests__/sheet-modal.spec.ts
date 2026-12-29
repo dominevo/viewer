@@ -237,6 +237,7 @@ describe('no bottom sheet bypasses the frame', () => {
   const FULL_SCREEN_SLIDES = [
     'src/components/camera/clips/ClipStageView.tsx',
     'src/components/media/MediaViewerModal.tsx',
+    'src/plugins/KitPhotoCapture.tsx',
   ]
 
   it('every hand-written sliding Modal is a full-screen surface', () => {
