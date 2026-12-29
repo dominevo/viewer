@@ -27,6 +27,7 @@ export type PlayerCommand =
   | { readonly kind: 'setOverlay'; readonly value: TileOverlayEmbedConfig | null }
   | { readonly kind: 'setReservedSlots'; readonly value: ReservedSlotsEmbed }
   | { readonly kind: 'setControlsVisible'; readonly value: boolean }
+  | { readonly kind: 'setPictureOnly'; readonly value: boolean }
   | { readonly kind: 'setDeviceInfo'; readonly value: DeviceInfoEmbed | null }
   | { readonly kind: 'setSnapshot'; readonly value: string }
   | { readonly kind: 'setMic'; readonly value: boolean }

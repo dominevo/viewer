@@ -331,6 +331,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     postCommand({ kind: 'setOverlay', value: overlayBridge.overlay })
     postCommand({ kind: 'setReservedSlots', value: overlayBridge.reservedSlots })
     postCommand({ kind: 'setControlsVisible', value: overlayBridge.controlsVisible })
+    postCommand({ kind: 'setPictureOnly', value: overlayBridge.pictureOnly })
     postCommand({ kind: 'setInsets', value: overlayBridge.insets })
     postCommand({ kind: 'setLivePaused', value: overlayBridge.livePaused })
     postCommand({ kind: 'setDeviceInfo', value: overlayBridge.deviceInfo })

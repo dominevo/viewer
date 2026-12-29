@@ -133,6 +133,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import * as FileSystem from 'expo-file-system/legacy'
 import * as Sharing from 'expo-sharing'
+import { usePictureZoomed } from '../live/use-picture-zoomed.js'
 import { useSnapshotCapture } from '../hooks/use-snapshot-capture.js'
 import { useStreamFullscreen } from '../hooks/use-stream-fullscreen.js'
 import { useTheaterOrientation } from '../hooks/use-theater-orientation.js'
@@ -2857,6 +2858,11 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   const hostLocale = useDateLocale()
   const tileLabels = useMemo(() => buildTileLabels(t), [t])
   const kindLabels = useEventKindLabels()
+  // Zoomed in, the person looks at a detail: nothing is drawn over the picture
+  // (planning#1734). `controlsVisible` itself is untouched, so at 1x the page
+  // is as it was before the pinch.
+  const pictureZoomed = usePictureZoomed(zoom.scale)
+  const chromeVisible = controlsVisible && !pictureZoomed
   const overlayBridge = useMemo<OverlayBridge>(
     () => ({
       overlay: singleViewOverlayFor(overlay, deviceId, overlaySize, deviceInfoPosition, {
@@ -2866,6 +2872,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
       }),
       reservedSlots,
       controlsVisible,
+      pictureOnly: pictureZoomed,
       // The safe area the app's own chrome keeps clear: what the stack's
       // `edgePad` was, handed to the page that now draws the stack.
       insets: fill
@@ -2875,7 +2882,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
       livePaused: status.isLive && paused,
       deviceInfo: deviceInfoPosition === 'off' ? null : deviceInfoEmbedFor(hostLocale, hostBattery, hostNetwork),
     }),
-    [overlay, deviceId, name, tileLabels, kindLabels, overlaySize, deviceInfoPosition, reservedSlots, controlsVisible, fill, insets.left, insets.right, insets.bottom, timelineBeside, status.isLive, paused, hostLocale, hostBattery, hostNetwork],
+    [overlay, deviceId, name, tileLabels, kindLabels, overlaySize, deviceInfoPosition, reservedSlots, controlsVisible, pictureZoomed, fill, insets.left, insets.right, insets.bottom, timelineBeside, status.isLive, paused, hostLocale, hostBattery, hostNetwork],
   )
   const activeEmbedHighlight = useMemo<GridHighlightEmbedConfig>(
     () => gateLiveHighlight(embedHighlight, liveOverlaysVisible),
@@ -3170,11 +3177,11 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
               (live AND playback) while the filter applies. Non-interactive;
               same un-transformed box coordinates as the drawing overlay.
               Hidden while drawing mode shows its own (editable) rect. */}
-          {timelineZone !== null && !zoneDrawing ? (
+          {timelineZone !== null && !zoneDrawing && !pictureZoomed ? (
             <ZoneActiveOverlay zone={timelineZone} />
           ) : null}
           {/* The camera's CONFIGURED zones (outline + name), off by default. */}
-          {overlay.zones ? <ConfiguredZonesOverlay deviceId={deviceId} transform={zoom.renderTransform} /> : null}
+          {overlay.zones && !pictureZoomed ? <ConfiguredZonesOverlay deviceId={deviceId} transform={zoom.renderTransform} /> : null}
 
           {/* No-recording placeholder — shown when the navigated time has no
               footage (the server feeder reports a gap). Non-interactive so the
@@ -3192,7 +3199,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
               embed (iOS) draws its OWN on the live edge, so there this one draws
               only over RECORDED playback, where the embed's highlight is gated
               off. Color/thickness from the global highlight appearance settings. */}
-          {highlightType && playbackOverlaysVisible && gates.border && highlightBorderEnabled(cameraHighlight) && triggerDrawsBorder(cameraHighlight, highlightType) ? (
+          {highlightType && !pictureZoomed && playbackOverlaysVisible && gates.border && highlightBorderEnabled(cameraHighlight) && triggerDrawsBorder(cameraHighlight, highlightType) ? (
             <View
               pointerEvents="none"
               style={[
@@ -3225,7 +3232,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
               (operator call, 2026-08-15). `batteryHold` still gates the stream
               mount itself; only the extra overlay is gone. */}
 
-          {audioPickerOpen ? (
+          {audioPickerOpen && !pictureZoomed ? (
             <AudioMeterPicker position={overlay.audioMeter} onPick={onSetAudioPosition} onClose={onCloseAudioPicker} />
           ) : null}
 
@@ -3239,7 +3246,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
           <StreamOverlayControls
             frame={{ fit: fill || isWideDetail ? 'contain' : 'cover', aspect: streamAspect }}
             layer={{ config: overlay, onReserve: setReservedSlots }}
-            visible={controlsVisible}
+            visible={chromeVisible}
             onRequestHide={onHideControls}
             paused={effectivePaused}
             onTogglePause={onToggleEffectivePause}
@@ -3270,7 +3277,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
           {fullscreenPtz && ptzOverlayOpen ? (
             <PtzOverlay
               deviceId={deviceId}
-              visible={controlsVisible}
+              visible={chromeVisible}
               edgePad={{ left: insets.left, right: timelineBeside ? 0 : insets.right, bottom: insets.bottom }}
               onInteract={onChromeActivity}
             />
@@ -3284,7 +3291,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
           {fill && hasNavigation && drivePlaying ? (
             <DriveOverlay
               deviceId={deviceId}
-              visible={controlsVisible}
+              visible={chromeVisible}
               edgePad={{ left: insets.left, right: insets.right, bottom: insets.bottom }}
               onOpenControls={onOpenDriveControls}
               drawer={{ open: timelineDock === 'overlay', width: drawerWidth(winWidth) }}

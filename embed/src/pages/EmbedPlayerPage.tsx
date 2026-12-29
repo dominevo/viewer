@@ -139,6 +139,7 @@ declare global {
       setOverlay: (overlay: TileOverlayConfig | null | undefined) => void
       setReservedSlots: (slots: ReservedSlots) => void
       setControlsVisible: (visible: boolean) => void
+      setPictureOnly: (on: boolean) => void
       setInsets: (insets: unknown) => void
       setLivePaused: (paused: boolean) => void
       setDeviceInfo: (info: unknown) => void
@@ -388,6 +389,7 @@ function EmbedPlayer({
   const [overlayConfig, setOverlayConfig] = useState<TileOverlayConfig | undefined>(initialOverlay)
   const [reservedSlots, setReservedSlots] = useState<ReservedSlots>({})
   const [controlsVisible, setControlsVisible] = useState(true)
+  const [pictureOnly, setPictureOnly] = useState(false)
   const [insets, setInsets] = useState<Insets>(NO_INSETS)
   const [livePaused, setLivePaused] = useState(false)
   const [deviceInfo, setDeviceInfo] = useState<DeviceInfo | undefined>(undefined)
@@ -863,6 +865,7 @@ function EmbedPlayer({
       setOverlay: (next) => setOverlayConfig(next ?? undefined),
       setReservedSlots: (next) => setReservedSlots(next),
       setControlsVisible: (next) => setControlsVisible(next !== false),
+      setPictureOnly: (next) => setPictureOnly(next === true),
       setInsets: (next) => setInsets(parseInsets(next)),
       setLivePaused: (next) => setLivePaused(next === true),
       setDeviceInfo: (next) => setDeviceInfo(parseDeviceInfo(next)),
@@ -1098,6 +1101,9 @@ function EmbedPlayer({
             break
           case 'setControlsVisible':
             api.setControlsVisible(command.value === true)
+            break
+          case 'setPictureOnly':
+            api.setPictureOnly(command.value === true)
             break
           case 'setInsets':
             api.setInsets(command.value)
@@ -1560,48 +1566,52 @@ function EmbedPlayer({
         />
       )}
 
-      {/* The picture layers (boxes, motion regions, parked objects, discarded
-          ghosts): the SAME component a wall tile mounts. The client names
-          which are on (`layers`); the page reads the hub, live or stored. */}
-      <TileBoxLayers
-        system={system}
-        deviceId={deviceId}
-        overlay={overlayConfig}
-        playback={overlayPlayback.frame}
-        livePaused={livePaused}
-        aspect={videoAspect}
-        labels={overlayWords}
-      />
-
-      {/* The indicators: the SAME component a wall tile mounts, over the whole
-          picture frame, laid out by the shared stacking. The client's native
-          chrome is reserved per anchor (`setReservedSlots`). */}
-      <div
-        ref={overlayFrameRef}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          ...scaleVarStyle(overlayScale(box.w, overlayConfig?.size ?? DEFAULT_OVERLAY_SIZE)),
-        }}
-      >
-        <TileOverlayStacks
+      {/* Everything over the picture. Hidden, not unmounted, while the client
+          shows the picture only (zoomed in): it comes back with its values. */}
+      <div data-testid="over-picture" style={{ display: 'contents', visibility: pictureOnly ? 'hidden' : 'visible' }}>
+        {/* The picture layers (boxes, motion regions, parked objects, discarded
+            ghosts): the SAME component a wall tile mounts. The client names
+            which are on (`layers`); the page reads the hub, live or stored. */}
+        <TileBoxLayers
           system={system}
           deviceId={deviceId}
           overlay={overlayConfig}
-          reserved={reservedSlots}
           playback={overlayPlayback.frame}
-          controlsVisible={controlsVisible}
-          insets={insets}
           livePaused={livePaused}
-          scale={overlayScale(box.w, overlayConfig?.size ?? DEFAULT_OVERLAY_SIZE)}
-          onPressAudioMeter={() => emitHost({ type: 'overlayPress', id: 'audioMeter' })}
-          deviceInfo={deviceInfo}
-          containerRef={surfaceRef}
+          aspect={videoAspect}
+          labels={overlayWords}
         />
-      </div>
 
-      <TileHighlightBorder type={highlightType} highlight={highlight} />
+        {/* The indicators: the SAME component a wall tile mounts, over the whole
+            picture frame, laid out by the shared stacking. The client's native
+            chrome is reserved per anchor (`setReservedSlots`). */}
+        <div
+          ref={overlayFrameRef}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            ...scaleVarStyle(overlayScale(box.w, overlayConfig?.size ?? DEFAULT_OVERLAY_SIZE)),
+          }}
+        >
+          <TileOverlayStacks
+            system={system}
+            deviceId={deviceId}
+            overlay={overlayConfig}
+            reserved={reservedSlots}
+            playback={overlayPlayback.frame}
+            controlsVisible={controlsVisible}
+            insets={insets}
+            livePaused={livePaused}
+            scale={overlayScale(box.w, overlayConfig?.size ?? DEFAULT_OVERLAY_SIZE)}
+            onPressAudioMeter={() => emitHost({ type: 'overlayPress', id: 'audioMeter' })}
+            deviceInfo={deviceInfo}
+            containerRef={surfaceRef}
+          />
+        </div>
+
+        <TileHighlightBorder type={highlightType} highlight={highlight} />
+      </div>
     </div>
   )
 }

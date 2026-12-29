@@ -150,7 +150,7 @@ const leave = (): void => act(() => show(null))
 const overlay: NonNullable<LiveViewProps['overlayBridge']> = {
   overlay: null,
   reservedSlots: {},
-  controlsVisible: true,
+  controlsVisible: true, pictureOnly: false,
   insets: { top: 0, right: 0, bottom: 0, left: 0 },
   livePaused: false,
   deviceInfo: null,
