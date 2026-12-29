@@ -2,18 +2,46 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { z } from 'zod'
 
+const VECTORS = '@dominevo/types/hub-proof-vectors.json'
+
+export interface VectorSources {
+  /** `HUB_PROOF_VECTORS`: a file to run instead, before a release has it. */
+  readonly named: string | undefined
+  /** Path of a file of an installed package, or `null`. */
+  readonly installed: (id: string) => string | null
+  /** Does the installed `@dominevo/types` declare the proof? */
+  readonly typesKnowProof: () => boolean
+}
+
 /**
- * The vectors both sides run. They come with `@dominevo/types`; until the installed one has them, name the file in
- * `HUB_PROOF_VECTORS`, or these are reported as skipped.
+ * The vectors both sides run come with `@dominevo/types`. Only a version older than the proof may be without them: from
+ * the first one that declares it, a missing file fails the specs instead of skipping them.
  */
-function vectorsPath(): string | null {
-  const named = process.env.HUB_PROOF_VECTORS
-  if (named !== undefined && existsSync(named)) return named
-  try {
-    return createRequire(import.meta.url).resolve('@dominevo/types/hub-proof-vectors.json')
-  } catch {
-    return null
+export function vectorsPath({ named, installed, typesKnowProof }: VectorSources): string | null {
+  if (named !== undefined) {
+    if (!existsSync(named)) throw new Error('HUB_PROOF_VECTORS names no file')
+    return named
   }
+  const file = installed(VECTORS)
+  if (file === null && typesKnowProof()) throw new Error(`The installed types declare the proof of a hub, without ${VECTORS}`)
+  return file
+}
+
+const load = createRequire(import.meta.url)
+
+const systemSources: VectorSources = {
+  named: process.env.HUB_PROOF_VECTORS,
+  installed: (id) => {
+    try {
+      return load.resolve(id)
+    } catch {
+      return null
+    }
+  },
+  typesKnowProof: () => {
+    const client: unknown = load('@dominevo/types/client')
+    return typeof client === 'object' && client !== null && 'HUB_PROOF_PATH' in client
+  },
 }
 
 const VectorsSchema = z.object({
@@ -31,8 +59,8 @@ const VectorsSchema = z.object({
   origins: z.object({ accepted: z.array(z.string()).min(1), refused: z.array(z.string()).min(1) }),
 })
 
-/** `null` when there is no file. */
+/** `null` only when the installed types are older than the proof. */
 export function readHubProofVectors(): z.infer<typeof VectorsSchema> | null {
-  const file = vectorsPath()
+  const file = vectorsPath(systemSources)
   return file === null ? null : VectorsSchema.parse(JSON.parse(readFileSync(file, 'utf8')))
 }
