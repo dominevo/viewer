@@ -345,6 +345,10 @@ final class NotificationService: UNNotificationServiceExtension {
     } else if payload.attachments.contains(where: { $0.mediaType == LiveGrant.mediaType }) {
       log.warning("live grant refused: not a live/<dlv> path")
     }
+    if let choice = OpensOn.userInfoValue(for: payload) {
+      content.userInfo[PushKitUserInfo.opensOn] = choice
+      log.info("opening choice handed over", ["opensOn": choice])
+    }
     // The controls reference travels the same way: handed over, never requested here, never a media download.
     if let controls = ControlsHandOver.userInfoValue(for: payload) {
       content.userInfo[PushKitUserInfo.controlsGrantPath] = controls

@@ -188,8 +188,8 @@ private final class TileView: UIControl {
     case .idle, .loading, .ready: errorLabel.text = nil
     }
     errorLabel.isHidden = errorLabel.text == nil
-    // On a named tile the text takes the symbol's place: there is no room for one over the other.
-    picture.alpha = errorLabel.isHidden ? 1 : tile.name == nil ? 0.3 : 0
+    // On a live tile the text takes the symbol's place: one over the other cannot be read.
+    picture.alpha = errorLabel.isHidden ? 1 : tile.kind == .live ? 0 : 0.3
     accessibilityValue = errorLabel.text
   }
 

@@ -86,6 +86,8 @@ public struct PushPayload: Equatable {
   /// The names of the `live` list: entry i belongs to the i-th LIVE_GRANT of `attachments` (`liveCameras`). An entry with no
   /// usable name keeps its place as nil.
   public let liveNames: [String?]
+  /// What the opened notification shows first (planning#1715); nil when nothing was chosen or the value is not known.
+  public let opensOn: OpensOn?
 
   /// `decrypt` receives the sealed string and returns the plaintext JSON bytes.
   /// A payload with a sealed part that cannot be opened throws: the caller
@@ -141,7 +143,7 @@ public struct PushPayload: Equatable {
       deviceId: deviceId(sensitive["deviceId"]), openIcon: OpenAppButton.icon(inPayload: sensitive["open"]),
       openDestination: OpenAppButton.destination(inPayload: sensitive["open"]), reviewValue: string(sensitive, "review") ?? string(sensitive, "reviewCount"),
       contentValue: string(sensitive, "content"), bodyRepeatsContent: (sensitive["rep"] as? NSNumber) == 1,
-      liveNames: LiveCameras.names(sensitive["live"]))
+      liveNames: LiveCameras.names(sensitive["live"]), opensOn: OpensOn.of(sensitive["opensOn"]))
   }
 
   /// A whole number above zero, else nil: a string, a boolean, a fraction or 0 and below is "no device".
@@ -254,7 +256,7 @@ extension PushPayload {
       contentValue: contentValue ?? other.contentValue,
       bodyRepeatsContent: contentValue == nil ? other.bodyRepeatsContent : bodyRepeatsContent,
       // A name belongs to a place in the attachments of its own payload, so it is never taken from the other one.
-      liveNames: liveNames)
+      liveNames: liveNames, opensOn: opensOn ?? other.opensOn)
   }
 
   /// nil means "deliver as a plain notification": the sender asked to skip the

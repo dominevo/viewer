@@ -186,6 +186,20 @@ public struct MediaTileModel: Equatable {
     return usual.first { $0.kind == .still }?.id ?? usual.first { $0.kind != .live }?.id ?? usual.first?.id
   }
 
+  /// The tile a choice of the hub names (planning#1715), nil when the push has nothing of that kind.
+  func tileID(opening choice: OpensOn) -> String? {
+    let kinds: [MediaTileKind]
+    switch choice {
+    case .live: kinds = [.live]
+    case .clip: kinds = [.clip, .gif]
+    case .debug: kinds = [.review]
+    }
+    return kinds.lazy.compactMap { kind in tiles.first { $0.kind == kind }?.id }.first
+  }
+
+  /// `defaultID`, past a review that has nothing to put in the pane.
+  func openingID(review: ReviewPhase) -> String? { review.canBeSelected ? defaultID : usualFirstID }
+
   /// The tiles fetched when the notification opens: the stills only. A GIF, a clip or audio is fetched when its tile is
   /// selected (planning#1432), so opening a notification never costs more than the pictures.
   public var fetchedAtOpen: [MediaTile] {

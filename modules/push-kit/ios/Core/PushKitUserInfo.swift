@@ -15,6 +15,8 @@ public enum PushKitUserInfo {
   /// `[[String: String]]`, only when the push has two live cameras (planning#1249): `{"path": "live/<dlv>[/2]", "name"?}`, the
   /// primary (the one in `liveGrantPath`) first.
   public static let liveCameras = "pushKitLiveCameras"
+  /// `String`, what the notification opens on (`OpensOn`); absent when it opens as it always did.
+  public static let opensOn = "pushKitOpensOn"
   /// The hub path (`controls/<dlv>`) of a CONTROLS_GRANT reference: the linked-device list and run.
   public static let controlsGrantPath = "pushKitControlsGrantPath"
   /// The hub path (`review/<dlv>`) of the sealed `review` reference: the notification's review set, read by the content extension.

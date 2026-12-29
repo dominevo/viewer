@@ -91,6 +91,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var grantGate = LiveGrantGate()
   private var session: MediaSession?
   private var liveURL: URL?
+  /// What the pane starts on, and the way back when a chosen tile cannot be shown (planning#1715).
+  private var opening = NotificationOpening(nil, in: MediaTileModel(tiles: []))
   /// The live cameras of the push, the primary first (two at most, planning#1249), with what each tile knows on its own:
   /// `live/<dlv>`, asked with the device credential when that camera's pane is shown; its HLS decisions (planning#1359); how
   /// it ended. A new one per notification shown.
@@ -179,6 +181,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       if line.warning { self.log.warning(line.message, metadata) } else { self.log.info(line.message, metadata) }
     }
     strip.onRetry = { [weak self] id in
+      self?.opening.tapped()
       switch self?.session?.model.tile(id: id)?.kind {
       case .live?: self?.retryLive(id)
       case .review?: self?.review?.retry()
@@ -618,7 +621,13 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     if reviewPhase == .loading { strip.setState(.loading, for: MediaTileModel.reviewTileID) }
     for id in preloaded.keys { stateChanged(id) }
     session.start()
-    if let first = model.defaultID {
+    opening = NotificationOpening(OpensOn(userInfo: content.userInfo), in: model)
+    if let chosen = opening.onTrial {
+      log.info("opened on the chosen tile", ["tile": chosen])
+      // The person chose to open on live, so a sleeping camera is woken as by a tap.
+      if model.tile(id: chosen)?.kind == .live { _ = cameras.withUse(of: chosen) { $0.tapped() } }
+    }
+    if let first = opening.first {
       choose(first)
     } else if let legacy = legacyStill {
       mediaView.show(fileURL: legacy.url, kind: legacy.kind)
@@ -720,9 +729,19 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     strip.setPicture(picture, for: MediaTileModel.reviewTileID)
   }
 
+  /// The chosen tile could not be shown: the pane goes to the tile it opens on without a choice, and the failed one says so
+  /// in the strip. False when there is nowhere to go, or when `id` is not the tile the notification opened on.
+  private func leaveChosen(_ id: String) -> Bool {
+    guard let session, let target = opening.failed(id, in: session.model, review: review?.phase ?? .absent) else { return false }
+    log.info("the chosen tile could not be shown", ["tile": id, "to": target])
+    choose(target)
+    return true
+  }
+
   private func choose(_ id: String, userTapped: Bool = false) {
     guard let session, let tile = session.model.tile(id: id) else { return }
     if tile.kind == .review, review?.phase.canBeSelected != true { return }
+    if userTapped { opening.tapped() }
     // Audio plays only when the viewer picked it: it is never started by the notification opening.
     autoplayID = userTapped && tile.kind == .audio ? id : nil
     // The other camera's open ends here, before this one's tap is timed; `display` releases its player before asking.
@@ -771,6 +790,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         standInForReview()
       }
     }
+    if state == .failed || state == .gone, leaveChosen(id) { return refreshSize() }
     // The pane follows its selected tile, and a poster arriving redraws what waits on it.
     if let selected = session.selectedID, selected == id || session.model.tile(id: selected)?.posterID == id {
       display(selected)
@@ -1000,6 +1020,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     case .denied: strip.setState(.denied, for: tile)
     case .failed: strip.setState(.failed, for: tile)
     }
+    if leaveChosen(tile) { return }
     if MediaTileModel.liveAnswerIsShown(of: tile, selected: session?.selectedID) { showLiveEnd(end, of: tile) }
   }
 
@@ -1015,9 +1036,17 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     refreshSize()
   }
 
+  /// Whether an end of this camera's live view is written on its tile: with two cameras, and when the notification was to open
+  /// on it and has another picture to go to. Any other live view ends as it always did.
+  private func tileTakesEnd(_ tile: String) -> Bool {
+    guard !cameras.isPair, let session else { return cameras.isPair }
+    var trial = opening
+    return trial.failed(tile, in: session.model, review: review?.phase ?? .absent) != nil
+  }
+
   /// The live page on screen did not load. True when this controller drew what takes its place.
   private func livePageFailed() -> Bool {
-    guard cameras.isPair, let tile = session?.selectedID, cameras.path(of: tile) != nil else { return false }
+    guard let tile = session?.selectedID, tileTakesEnd(tile) else { return false }
     liveEnded(.failed, of: tile)
     return true
   }
@@ -1066,7 +1095,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
           guard MediaTileModel.liveAnswerIsShown(of: tile, selected: selected), !self.openAttached else { return }
           self.showLive(tile, live, poster: self.livePoster(tile), outcome: outcome)
           self.refreshSize()
-        } else if announceFailure, self.cameras.isPair, let end = LiveEnd(outcome) {
+        } else if announceFailure, self.tileTakesEnd(tile), let end = LiveEnd(outcome) {
           self.liveEnded(end, of: tile)
         } else if let failure = outcome.failure, announceFailure, MediaTileModel.liveAnswerIsShown(of: tile, selected: selected) {
           // A failure of a live view the pane no longer shows is not written over what took its place.
