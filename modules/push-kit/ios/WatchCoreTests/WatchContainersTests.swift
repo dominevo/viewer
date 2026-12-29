@@ -96,15 +96,33 @@ final class WatchContainersTests: XCTestCase {
     XCTAssertEqual(WatchRoute.opening(100, containers: [ac], focus: .setpoint), .container(100))
   }
 
-  func testTheHeroOfAContainerThatIsItsOwnPrimaryOpensTheDeviceNotItsOwnPage() {
-    // The hub named no primary child: the hero IS the container, and its name must leave the container page.
+  func testAContainerThatIsItsOwnPrimaryHasOnePage() {
+    // The container's page draws its own detail (planning#1735): no route leads to a second page with the same content.
     let alone = WatchContainer(id: 100, primaryChildId: nil, childIds: [10])
     XCTAssertEqual(WatchContainers.topId(alone), 100)
-    XCTAssertEqual(WatchRoute.opening(100, containers: [alone], from: .container(100)), .device(100))
+    XCTAssertEqual(WatchRoute.opening(100, containers: [alone]), .container(100))
+    XCTAssertEqual(WatchRoute.opening(100, containers: [alone], focus: .setpoint), .container(100))
+  }
+
+  private func standIn(child: Int, for container: Int) -> WatchTile {
+    WatchTile(
+      ref: .device(child), authority: child, kind: "climate", name: "AC", stateText: "Heating", value: nil, tone: .warning,
+      guarded: false, primary: nil, primaryGated: false, secondary: [], choiceFrom: container)
+  }
+
+  func testThePageReadsTheDetailOfTheDeviceItsTopTileIs() throws {
     XCTAssertEqual(
-      WatchRoute.opening(100, containers: [alone], focus: .setpoint, from: .container(100)), .deviceFocused(100, focus: .setpoint))
-    // From a list the same tap still opens the container.
-    XCTAssertEqual(WatchRoute.opening(100, containers: [alone], from: .section(.devices)), .container(100))
+      WatchContainers.detailTarget(of: try tile(100)), WatchDetailTarget(deviceId: 100, choiceFrom: nil))
+    // A tile that stands in for the container: the child's detail, with the container's choice handed back.
+    XCTAssertEqual(
+      WatchContainers.detailTarget(of: standIn(child: 11, for: 100)), WatchDetailTarget(deviceId: 11, choiceFrom: 100))
+  }
+
+  func testTheChildTheTopStandsInForIsNotListedAgain() throws {
+    var pool = try pool([100, 10, 11])
+    pool.apply(ids: [100], answer: .tiles([standIn(child: 11, for: 100)], revision: nil))
+    let page = WatchContainers.page(WatchContainer(id: 100, primaryChildId: nil, childIds: [10, 11]), pool: pool)
+    XCTAssertEqual(page.others.map(\.name), ["Dev 10"])
   }
 
   func testTheContainerHeroKeepsTheExtrasOfARow() {
@@ -116,7 +134,7 @@ final class WatchContainersTests: XCTestCase {
         .modes(current: "heat", options: [WatchTileModeOption(value: "heat", label: "Heat"), WatchTileModeOption(value: "cool", label: "Cool")]),
         .setpoint(value: 21, unit: "°C", min: 16, max: 30, step: 0.5),
       ])
-    // On a container page a detail page exists to open: a mode and the setpoint opener are offered, as on a list row.
+    // A container page holds the detail itself: a mode and the setpoint opener (it scrolls there) are offered, as on a list row.
     XCTAssertEqual(climate.extras(canOpenDetail: true).map(\.id), ["setMode:cool", "openDetail:setpoint"])
     // The detail page's own hero opens nothing further.
     XCTAssertEqual(climate.extras(canOpenDetail: false).map(\.id), ["setMode:cool"])

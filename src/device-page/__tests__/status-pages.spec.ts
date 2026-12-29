@@ -47,6 +47,12 @@ describe('a weather station', () => {
     expect(lines(shown)).toMatchObject({ windGust: null })
     expect(shown.groups.map((g) => g.key)).not.toContain('sun')
   })
+  it('draws the readings only some stations have when they are reported, and no dash for the others', () => {
+    const shown = view('weather-station', answer({ 'weather-station': { ...stationStatus(NOW), illuminance: 53214, windChill: 16.2, rainTotal: null } }))
+    expect(lines(shown)).toMatchObject({ illuminance: '53,214 lx', windChill: '16.2°C' })
+    expect(lines(shown)).not.toHaveProperty('rainTotal')
+    expect(lines(view('weather-station', read))).not.toHaveProperty('illuminance')
+  })
   it('says that its readings could not be read, and claims none', () => {
     const shown = view('weather-station', answer({ 'weather-station': null }))
     expect(shown.groups).toEqual([])

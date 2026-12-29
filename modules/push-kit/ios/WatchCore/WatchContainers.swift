@@ -5,7 +5,8 @@ import Foundation
 #endif
 
 /// Containers on the watch (planning#1361): a device that groups other devices (an air conditioner with a climate and a
-/// switch child) is ONE row in the lists; a tap opens a page with its primary child on top, then the other children. The
+/// switch child) is ONE row in the lists; a tap opens a page with its primary child on top (its hero and its whole detail,
+/// planning#1735), then the other children. The
 /// hub lists the container id in place of its children; the rules below also keep a child out of a list defensively.
 
 /// One container as `deviceTiles.listSections` sends it.
@@ -28,6 +29,17 @@ public struct WatchContainerPage: Equatable {
   public let others: [WatchTile]
 
   public var isEmpty: Bool { primary == nil && others.isEmpty }
+}
+
+/// The device whose detail a container's page reads, and the container's choice handed back with every read and run.
+public struct WatchDetailTarget: Hashable {
+  public let deviceId: Int
+  public let choiceFrom: Int?
+
+  public init(deviceId: Int, choiceFrom: Int?) {
+    self.deviceId = deviceId
+    self.choiceFrom = choiceFrom
+  }
 }
 
 public enum WatchContainers {
@@ -54,11 +66,19 @@ public enum WatchContainers {
     container.primaryChildId ?? container.id
   }
 
+  /// The device the page's top tile is: the container itself, its primary child, or the child a tile stands in for the
+  /// container with. nil for a tile that is no device.
+  public static func detailTarget(of top: WatchTile) -> WatchDetailTarget? {
+    guard case .device(let id) = top.ref else { return nil }
+    return WatchDetailTarget(deviceId: id, choiceFrom: top.choiceFrom)
+  }
+
   /// The page's composition: the top tile first (see `topId`; absent while its tile is not in the pool), then every
-  /// other child whose tile is in the pool, in the hub's order; a repeated child is drawn once.
+  /// other child whose tile is in the pool, in the hub's order; a repeated child, or the one the top already is, is
+  /// drawn once.
   public static func page(_ container: WatchContainer, pool: WatchTilePool) -> WatchContainerPage {
     let primary = pool.tile(topId(container))
-    var seen = Set<Int>()
+    var seen = Set([primary.flatMap(detailTarget)?.deviceId].compactMap { $0 })
     let others = container.childIds.compactMap { id -> WatchTile? in
       guard id != container.primaryChildId, seen.insert(id).inserted else { return nil }
       return pool.tile(id)
@@ -98,17 +118,12 @@ public enum WatchRoute: Hashable {
   case notifiedDevice(Int, hub: WatchHubTarget)
 
   /// Where a tap on a row's body goes: a container's page when the id is a listed container, else the device's page.
-  /// A `focus` (a secondary's swipe button) lands on the device's page, scrolled to that control; a container has no
-  /// such control, so it still opens its own page.
-  ///
-  /// `current`: the page the tap came from. The hero of a container page can be the container itself (the hub named no
-  /// primary child), and its name must then open the DEVICE's page, not the container page it is already on
-  /// (planning#1382).
+  /// A `focus` (a secondary's swipe button) lands on the device's page, scrolled to that control; a container opens its
+  /// own page. That page draws the container's whole detail, so nothing on it opens a second one (planning#1735).
   public static func opening(
-    _ deviceId: Int, containers: [WatchContainer], focus: WatchSecondaryKind? = nil, from current: WatchRoute? = nil,
-    choiceFrom: Int? = nil
+    _ deviceId: Int, containers: [WatchContainer], focus: WatchSecondaryKind? = nil, choiceFrom: Int? = nil
   ) -> WatchRoute {
-    if current != .container(deviceId), WatchContainers.container(deviceId, in: containers) != nil {
+    if WatchContainers.container(deviceId, in: containers) != nil {
       return .container(deviceId)
     }
     if let choiceFrom { return .deviceChosen(deviceId, from: choiceFrom, focus: focus) }

@@ -57,7 +57,7 @@
     }
   }
 
-  /// A container page: the primary child as the hero, then the others as rows.
+  /// A container page: the primary child as the hero, then the others as rows and the star, over the fixture (no detail read).
   private struct GalleryContainer: View {
     @ObservedObject var controller: WatchRowController
     let favourites: WatchFavouritesModel
@@ -70,13 +70,13 @@
       List {
         if let primary = page?.primary {
           TileRow(controller: controller, tile: primary, favourites: favourites, hero: true)
-          if case .device(let id) = primary.ref { FavouriteToggle(deviceId: id, favourites: favourites) }
         }
         if let others = page?.others, !others.isEmpty {
           Section(WatchHomeText.text(.containerChildren)) {
             ForEach(others) { TileRow(controller: controller, tile: $0, favourites: favourites) }
           }
         }
+        if case .device(let id) = page?.primary?.ref { FavouriteToggle(deviceId: id, favourites: favourites) }
       }
       .navigationTitle(RowFixtures.tile(containerId).name)
     }

@@ -27,10 +27,10 @@ interface GroupFields {
   readonly more: readonly StationField[]
 }
 export const STATION_GROUPS: readonly GroupFields[] = [
-  { key: 'climate', always: ['humidity', 'dewPoint'], more: ['feelsLike', 'vpd'] },
+  { key: 'climate', always: ['humidity', 'dewPoint'], more: ['feelsLike', 'windChill', 'heatIndex', 'vpd', 'blackGlobe', 'wbgt'] },
   { key: 'wind', always: ['windSpeed', 'windGust', 'windBearing'], more: ['windGustMax', 'windBearingAvg'] },
-  { key: 'rain', always: ['rainRate', 'rainDaily', 'rainEvent'], more: ['rain24h', 'rainWeekly', 'rainMonthly', 'rainYearly'] },
-  { key: 'sun', always: ['solarRadiation', 'uv'], more: [] },
+  { key: 'rain', always: ['rainRate', 'rainDaily', 'rainEvent'], more: ['rainHourly', 'rain24h', 'rainWeekly', 'rainMonthly', 'rainYearly', 'rainTotal'] },
+  { key: 'sun', always: ['solarRadiation', 'uv'], more: ['illuminance'] },
   { key: 'pressure', always: ['pressure'], more: [] },
 ]
 

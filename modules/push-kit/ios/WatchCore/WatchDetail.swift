@@ -104,13 +104,23 @@ public struct WatchDetail: Equatable {
   /// There is nothing under the hero: the page says so rather than drawing a bare header.
   public var isEmpty: Bool { facts.isEmpty && badges.isEmpty && rows.isEmpty }
 
-  /// The id of the first continuous control (a slider or a number) of the same kind as a secondary: its id ends in the
-  /// kind's role (`climate.target`, `fan.speed`). nil when no control matches, so the page opens at the top.
-  public func continuousControlId(for kind: WatchSecondaryKind) -> String? {
-    rows.flatMap(\.controls).first { control in
-      switch control {
-      case .slider, .number: return control.id.split(separator: ".").last.map(String.init) == kind.controlRole
-      case .action, .toggle, .picker, .text: return false
+  /// The badges the page draws: the hub sends what a badge says (the battery) as a fact with the same id too, and the
+  /// page draws both lists, so a badge a fact already says is left out.
+  public var badgesToDraw: [WatchDetailBadge] {
+    let said = Set(facts.map(\.id))
+    return badges.filter { !said.contains($0.id) }
+  }
+
+  /// The id of the row that holds the first continuous control (a slider or a number) of the same kind as a secondary: that
+  /// control's id ends in the kind's role (`climate.target`, `fan.speed`). A list scrolls to its rows only, never to a view
+  /// inside one. nil when no control matches, so the page opens at the top.
+  public func rowId(for kind: WatchSecondaryKind) -> String? {
+    rows.first { row in
+      row.controls.contains { control in
+        switch control {
+        case .slider, .number: return control.id.split(separator: ".").last.map(String.init) == kind.controlRole
+        case .action, .toggle, .picker, .text: return false
+        }
       }
     }?.id
   }

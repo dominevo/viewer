@@ -45,19 +45,55 @@ final class WatchDetailTests: XCTestCase {
     #"{"kind":"slider","id":"\#(id)","label":\#(t(id)),"value":1,"min":0,"max":9,"step":1,"unit":""}"#
   }
 
-  func testAFocusFindsTheControlOfItsKindPastOtherSliders() throws {
-    let row = #"{"id":"r","icon":"fan","label":null,"status":null,"pills":[],"controls":[\#(slider("cover.tilt")),\#(slider("volume.gain")),\#(slider("climate.target")),\#(slider("fan.speed"))]}"#
-    let page = try detail(bodyJSON(rows: "[\(row)]"))
-    XCTAssertEqual(page.continuousControlId(for: .setpoint), "climate.target")
-    XCTAssertEqual(page.continuousControlId(for: .speed), "fan.speed")
+  func testAFocusFindsTheRowOfItsControlPastOtherSliders() throws {
+    func row(_ id: String, _ controls: String...) -> String {
+      #"{"id":"\#(id)","icon":"fan","label":null,"status":null,"pills":[],"controls":[\#(controls.joined(separator: ","))]}"#
+    }
+    let rows = [row("cover", slider("cover.tilt"), slider("volume.gain")), row("climate", slider("climate.target")), row("fan", slider("fan.speed"))]
+    let page = try detail(bodyJSON(rows: "[\(rows.joined(separator: ","))]"))
+    XCTAssertEqual(page.rowId(for: .setpoint), "climate")
+    XCTAssertEqual(page.rowId(for: .speed), "fan")
   }
 
   func testAFocusWithNoMatchingControlOpensAtTheTop() throws {
     let toggle = #"{"kind":"toggle","id":"fan.level","label":\#(t("x")),"on":true}"#
     let row = #"{"id":"r","icon":"fan","label":null,"status":null,"pills":[],"controls":[\#(slider("cover.tilt")),\#(toggle)]}"#
     let page = try detail(bodyJSON(rows: "[\(row)]"))
-    XCTAssertNil(page.continuousControlId(for: .level))
-    XCTAssertNil(page.continuousControlId(for: .position))
+    XCTAssertNil(page.rowId(for: .level))
+    XCTAssertNil(page.rowId(for: .position))
+  }
+
+  // MARK: badges beside facts
+
+  private func badge(_ id: String, _ label: String, value: String) -> String {
+    #"{"id":"\#(id)","icon":"\#(id)","tone":"muted","value":\#(value),"label":\#(t(label))}"#
+  }
+
+  private func fact(_ id: String, _ text: String) -> String {
+    #"{"id":"\#(id)","icon":"\#(id)","text":\#(t(text)),"tone":"muted"}"#
+  }
+
+  func testABatteryThatIsAFactIsNotDrawnAgainAsABadge() throws {
+    let page = try detail(bodyJSON(facts: "[\(fact("battery", "80%"))]", badges: "[\(badge("battery", "80%", value: "80"))]"))
+    XCTAssertEqual(page.facts.map(\.id), ["battery"])
+    XCTAssertEqual(page.badgesToDraw, [])
+    XCTAssertFalse(page.isEmpty)
+  }
+
+  func testABadgeNoFactSaysIsDrawn() throws {
+    // The link quality has no fact beside the battery's: only the battery is said twice.
+    let both = "[\(badge("battery", "80%", value: "80")),\(badge("network-link", "Link", value: "62"))]"
+    let page = try detail(bodyJSON(facts: "[\(fact("battery", "80%"))]", badges: both))
+    XCTAssertEqual(page.badgesToDraw.map(\.id), ["network-link"])
+    XCTAssertEqual(page.badgesToDraw.first?.value, 62)
+    let bare = try detail(bodyJSON(badges: both))
+    XCTAssertEqual(bare.badgesToDraw.map(\.id), ["battery", "network-link"])
+  }
+
+  func testALinkQualityThatIsAFactIsNotDrawnAgainAsABadge() throws {
+    let page = try detail(
+      bodyJSON(facts: "[\(fact("network-link", "62%"))]", badges: "[\(badge("network-link", "Link", value: "62"))]"))
+    XCTAssertEqual(page.badgesToDraw, [])
   }
 
   // MARK: decode
