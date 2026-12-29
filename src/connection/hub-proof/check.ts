@@ -1,16 +1,19 @@
 /**
  * Is this answer the proof of the hub whose key the app keeps, for the address the app dialled and the nonce it sent?
  *
- * The answer repeats neither the origin nor the nonce: the signed text is made from what WE sent.
+ * One half of `prove-hub.ts`, for that file only. The answer repeats neither the origin nor the nonce: the signed text is made from what WE sent.
  */
 import { base64UrlToBytes } from './base64url-decode.js'
-import type { Es256Verifier, P256PublicKey } from './es256.js'
+import type { Es256Input, Es256Verdict, Es256Verifier, P256PublicKey } from './es256.js'
 import { hubOrigin } from './origin.js'
+import { withTimeLimit } from './time-limit.js'
 import { wayInFits } from './way-in.js'
 import { HubProofSchema, hubProofText, type HubProofVia } from './wire.js'
 
 /** Characters. A proof has about 200. */
 export const MAX_PROOF_LENGTH = 2_048
+/** For the signature alone: a phone needs a few milliseconds. */
+export const CHECK_TIME_LIMIT_MS = 3_000
 
 /** What the app sent. */
 export interface HubProofAsked {
@@ -39,8 +42,9 @@ export type HubProofVerdict =
   | { readonly ok: false; readonly reason: 'nonce' | 'origin' | 'format' | 'signature' }
   /** The hub signed it, but was not reached the way this address is reached. */
   | { readonly ok: false; readonly reason: 'way-in'; readonly via: HubProofVia; readonly clockAheadMs: number }
-  /** The library failed: this says nothing about the hub, and is no proof. */
-  | { readonly ok: false; readonly reason: 'verifier'; readonly error: string }
+  /** The next two say nothing about the hub, and are no proof. */
+  | { readonly ok: false; readonly reason: 'unusable-key' }
+  | { readonly ok: false; readonly reason: 'cannot-check'; readonly why: 'failed' | 'timeout' }
 
 function parseJson(text: string): unknown {
   try {
@@ -58,6 +62,14 @@ function isCanonical(origin: string): boolean {
   return result.ok && result.origin === origin
 }
 
+async function judge(verify: Es256Verifier, input: Es256Input): Promise<Es256Verdict | 'failed' | 'timeout'> {
+  try {
+    return await withTimeLimit<Es256Verdict | 'timeout'>(CHECK_TIME_LIMIT_MS, 'timeout', () => verify(input))
+  } catch {
+    return 'failed'
+  }
+}
+
 export async function checkHubProof(input: HubProofCheckInput, deps: HubProofCheckDeps): Promise<HubProofVerdict> {
   const { asked, key, body } = input
   // First of all, so that one nonce serves one answer, whatever that answer is.
@@ -68,11 +80,10 @@ export async function checkHubProof(input: HubProofCheckInput, deps: HubProofChe
   if (parsed?.success !== true || signature === null) return { ok: false, reason: 'format' }
   const { keyId, ts, via } = parsed.data
   const message = asciiBytes(hubProofText({ ...asked, keyId, ts, via }))
-  try {
-    if (!(await deps.verify({ publicKey: key, message, signature }))) return { ok: false, reason: 'signature' }
-  } catch (error: unknown) {
-    return { ok: false, reason: 'verifier', error: error instanceof Error ? error.message : String(error) }
-  }
+  const verdict = await judge(deps.verify, { publicKey: key, message, signature })
+  if (verdict === 'failed' || verdict === 'timeout') return { ok: false, reason: 'cannot-check', why: verdict }
+  if (verdict === 'unusable-key') return { ok: false, reason: 'unusable-key' }
+  if (verdict !== 'valid') return { ok: false, reason: 'signature' }
   const clockAheadMs = ts - deps.wallNow()
   if (!wayInFits(asked.origin, via)) return { ok: false, reason: 'way-in', via, clockAheadMs }
   return { ok: true, keyId, via, clockAheadMs }

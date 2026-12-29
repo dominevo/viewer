@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import { checkHubProof, MAX_PROOF_LENGTH, type HubProofVerdict } from '../check.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CHECK_TIME_LIMIT_MS, checkHubProof, MAX_PROOF_LENGTH, type HubProofVerdict } from '../check.js'
 import { parseP256PublicKey, type Es256Verifier, type P256PublicKey } from '../es256.js'
 import { hubOrigin } from '../origin.js'
 import type { HubProofVia } from '../wire.js'
@@ -84,6 +84,12 @@ describe('checkHubProof', () => {
     ['a time in a string', (p) => ({ ...p, ts: String(NOW) })],
     ['a time with a fraction', (p) => ({ ...p, ts: NOW + 0.5 })],
     ['a time before 1970', (p) => ({ ...p, ts: -1 })],
+    ['a time of zero', (p) => ({ ...p, ts: 0 })],
+    ['a time beyond the whole numbers a double holds', (p) => ({ ...p, ts: Number.MAX_SAFE_INTEGER + 1 })],
+    ['a huge time', (p) => ({ ...p, ts: 1e300 })],
+    ['no time', ({ ts: _dropped, ...p }) => p],
+    ['a time that is null', (p) => ({ ...p, ts: null })],
+    ['its own key id in upper case', (p) => ({ ...p, keyId: 'ABCDEF' + String(p.keyId).slice(6) })],
     ['no key id', ({ keyId: _dropped, ...p }) => p],
     ['a key id in upper case', (p) => ({ ...p, keyId: 'ABCDEF0123456789' })],
     ['a signature with padding', (p) => ({ ...p, sig: `${String(p.sig)}==` })],
@@ -105,11 +111,57 @@ describe('checkHubProof', () => {
     parse.mockRestore()
   })
 
-  it('tells a verifier that failed from a signature that is wrong', async () => {
+  it('takes the last of two fields with one name, for the signature and for what it says', async () => {
+    const proof = JSON.stringify(signed(hub))
+    const before = (field: string): string => proof.replace('{', `{${field},`)
+    const after = (field: string): string => proof.replace(/}$/, `,${field}}`)
+    const good = { ok: true, keyId: hub.keyId, via: 'lan', clockAheadMs: 0 }
+    for (const field of ['"keyId":"0123456789abcdef"', '"via":"vpn"', '"ts":1']) {
+      expect(await check(before(field)), field).toEqual(good)
+      expect(await check(after(field)), field).toEqual({ ok: false, reason: 'signature' })
+    }
+  })
+
+  it('reads no field it does not know, and hands none on', async () => {
+    const more = { ...signed(hub), origin: 'http://192.168.10.21:4480', nonce: 'other', ok: false, error: 'not-ready' }
+    expect(await check(JSON.stringify(more))).toEqual({ ok: true, keyId: hub.keyId, via: 'lan', clockAheadMs: 0 })
+  })
+
+  it('tells a verifier that failed, and a key it cannot use, from a signature that is wrong', async () => {
+    const failed = { ok: false, reason: 'cannot-check', why: 'failed' }
     const verify: Es256Verifier = () => Promise.reject(new Error('broken'))
-    expect(await check(JSON.stringify(signed(hub)), { verify })).toEqual({ ok: false, reason: 'verifier', error: 'broken' })
+    expect(await check(JSON.stringify(signed(hub)), { verify })).toEqual(failed)
     const throwing: Es256Verifier = () => { throw new Error('at once') }
-    expect(await check(JSON.stringify(signed(hub)), { verify: throwing })).toEqual({ ok: false, reason: 'verifier', error: 'at once' })
+    expect(await check(JSON.stringify(signed(hub)), { verify: throwing })).toEqual(failed)
+    const unusable: Es256Verifier = () => Promise.resolve('unusable-key')
+    expect(await check(JSON.stringify(signed(hub)), { verify: unusable })).toEqual({ ok: false, reason: 'unusable-key' })
+  })
+
+  describe('the time limit', () => {
+    afterEach(() => { vi.useRealTimers() })
+
+    it.each<[string, Es256Verifier]>([
+      ['never answers', () => new Promise(() => {})],
+      ['says valid too late', () => new Promise((resolve) => { setTimeout(() => { resolve('valid') }, CHECK_TIME_LIMIT_MS + 1) })],
+      ['says invalid too late', () => new Promise((resolve) => { setTimeout(() => { resolve('invalid') }, CHECK_TIME_LIMIT_MS + 1) })],
+      ['fails too late', () => new Promise((_resolve, reject) => { setTimeout(() => { reject(new Error('late')) }, CHECK_TIME_LIMIT_MS + 1) })],
+    ])('cannot check with a verifier that %s', async (_name, verify) => {
+      vi.useFakeTimers()
+      const settled = vi.fn()
+      const verdict = check(JSON.stringify(signed(hub)), { verify })
+      void verdict.then(settled)
+      await vi.advanceTimersByTimeAsync(CHECK_TIME_LIMIT_MS - 1)
+      expect(settled).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(2)
+      expect(settled.mock.calls).toEqual([[{ ok: false, reason: 'cannot-check', why: 'timeout' }]])
+    })
+
+    it('leaves no timer behind', async () => {
+      vi.useFakeTimers()
+      await check(JSON.stringify(signed(hub)))
+      await check(JSON.stringify(signed(hub)), { verify: () => Promise.reject(new Error('no')) })
+      expect(vi.getTimerCount()).toBe(0)
+    })
   })
 
   const HOME = ['lan']

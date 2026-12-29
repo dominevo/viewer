@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { base64UrlToBytes } from '../base64url-decode.js'
-import { parseP256PublicKey } from '../es256.js'
+import { parseP256PublicKey, type Es256Verdict } from '../es256.js'
 import { createTestHub, nodeEs256, spkiOf } from './node-es256.js'
 
 const text = (bytes: Buffer): string => bytes.toString('base64url')
@@ -58,7 +58,7 @@ describe('parseP256PublicKey', () => {
   it('leaves a point that is not on the curve to the verifier, which refuses it', async () => {
     const key = parseP256PublicKey(changed(90, (good[90] ?? 0) ^ 1))
     if (key === null) throw new Error('the frame of the key is right')
-    const verify = async (): Promise<boolean> =>
+    const verify = async (): Promise<Es256Verdict> =>
       nodeEs256({ publicKey: key, message: new Uint8Array(1), signature: new Uint8Array(64).fill(1) })
     await expect(verify()).rejects.toThrow()
   })

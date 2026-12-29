@@ -36,7 +36,7 @@ describe('the verifier of the native module', () => {
 
   it('hands over the key, the signature and the text, in this order', async () => {
     const verify = vi.fn((_spki: Uint8Array, _signature: Uint8Array, _message: Uint8Array) => Promise.resolve('valid'))
-    expect(await nativeEs256({ verify })?.(input)).toBe(true)
+    expect(await nativeEs256({ verify })?.(input)).toBe('valid')
     expect(verify.mock.calls).toEqual([[input.publicKey.spki, input.signature, input.message]])
   })
 
@@ -47,12 +47,12 @@ describe('the verifier of the native module', () => {
         return Promise.resolve(this.answer)
       },
     }
-    expect(await nativeEs256(module)?.(input)).toBe(true)
+    expect(await nativeEs256(module)?.(input)).toBe('valid')
   })
 
-  it('says false only for a signature that is wrong', async () => {
-    expect(await nativeEs256(answering('invalid'))?.(input)).toBe(false)
-    await expect(nativeEs256(answering('unusable-key'))?.(input)).rejects.toThrow('public key')
+  it('tells a wrong signature, a key it cannot use and a failure apart', async () => {
+    expect(await nativeEs256(answering('invalid'))?.(input)).toBe('invalid')
+    expect(await nativeEs256(answering('unusable-key'))?.(input)).toBe('unusable-key')
     await expect(nativeEs256(answering('Valid'))?.(input)).rejects.toThrow('unknown answer')
     await expect(nativeEs256({ verify: () => Promise.reject(new Error('broken')) })?.(input)).rejects.toThrow('broken')
   })
@@ -65,17 +65,22 @@ describe('the verifier of the browser', () => {
 
   it('accepts what the key signed, and nothing else', async () => {
     const verify = webCryptoEs256(crypto.subtle)
-    expect(await verify?.(input)).toBe(true)
-    expect(await verify?.({ ...input, message: new Uint8Array(6) })).toBe(false)
-    expect(await verify?.({ ...input, publicKey: keyOf(createTestHub().publicKeySpki) })).toBe(false)
+    expect(await verify?.(input)).toBe('valid')
+    expect(await verify?.({ ...input, message: new Uint8Array(6) })).toBe('invalid')
+    expect(await verify?.({ ...input, publicKey: keyOf(createTestHub().publicKeySpki) })).toBe('invalid')
     for (const length of [0, 63, 65]) {
-      expect(await verify?.({ ...input, signature: new Uint8Array(length) }), String(length)).toBe(false)
+      expect(await verify?.({ ...input, signature: new Uint8Array(length) }), String(length)).toBe('invalid')
     }
-    expect(await verify?.({ ...input, signature: new Uint8Array(64) })).toBe(false)
+    expect(await verify?.({ ...input, signature: new Uint8Array(64) })).toBe('invalid')
   })
 
-  it('throws for a point that is not on the curve', async () => {
-    await expect(webCryptoEs256(crypto.subtle)?.({ ...input, publicKey: besideTheCurve() })).rejects.toThrow()
+  it('cannot use a point that is not on the curve', async () => {
+    expect(await webCryptoEs256(crypto.subtle)?.({ ...input, publicKey: besideTheCurve() })).toBe('unusable-key')
+  })
+
+  it('throws when the library fails: that says nothing about the key', async () => {
+    const failing = (): Promise<never> => Promise.reject(new DOMException('no', 'OperationError'))
+    await expect(webCryptoEs256({ importKey: failing, verify: failing })?.(input)).rejects.toThrow('no')
   })
 })
 
@@ -90,7 +95,7 @@ describe('the verifier of the app', () => {
   })
 
   it('is WebCrypto on the web and on desktop, and is not there without it', async () => {
-    expect(await (await import('../app-es256.web.js')).appEs256?.(input)).toBe(true)
+    expect(await (await import('../app-es256.web.js')).appEs256?.(input)).toBe('valid')
     vi.resetModules()
     vi.stubGlobal('crypto', {})
     expect((await import('../app-es256.web.js')).appEs256).toBeNull()

@@ -3,15 +3,10 @@ import { createHash, createPublicKey, generateKeyPairSync, sign, verify, type Ke
 import type { Es256Verifier } from '../es256.js'
 import { hubProofText, type HubProofVia } from '../wire.js'
 
-export const nodeEs256: Es256Verifier = ({ publicKey, message, signature }) =>
-  Promise.resolve(
-    verify(
-      'sha256',
-      message,
-      { key: createPublicKey({ key: Buffer.from(publicKey.spki), format: 'der', type: 'spki' }), dsaEncoding: 'ieee-p1363' },
-      signature,
-    ),
-  )
+export const nodeEs256: Es256Verifier = ({ publicKey, message, signature }) => {
+  const key = createPublicKey({ key: Buffer.from(publicKey.spki), format: 'der', type: 'spki' })
+  return Promise.resolve(verify('sha256', message, { key, dsaEncoding: 'ieee-p1363' }, signature) ? 'valid' : 'invalid')
+}
 
 export interface SignedOver {
   readonly origin: string

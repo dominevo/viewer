@@ -19,6 +19,9 @@ const SAME_AS_URL: readonly string[] = [
   'https://hub.example.com:',
   'http://hub:65535',
   '  http://hub.local:4480  ',
+  '\t\r\n http://hub.local:4480 \n',
+  '\u0000\u001fhttp://hub.local:4480\u0000',
+  'http://hub.local:4480/\u00a0',
   'http://hub.local.:4480',
   'http://192.168.10.20.',
   'http://my_hub:4480',
@@ -93,6 +96,12 @@ const REFUSED: readonly (readonly [string, HubOriginRefusal])[] = [
   ['http://hub:80:80', 'port'],
   ['http://hub:-1', 'port'],
   ['http://hub: 80', 'port'],
+  ['\u00a0http://hub', 'not-an-address'],
+  ['\ufeffhttp://hub', 'not-an-address'],
+  ['\u2028http://hub', 'not-an-address'],
+  ['http://hub\u00a0', 'host'],
+  ['http://hub\ufeff', 'host'],
+  ['http://hub:80\u00a0', 'port'],
 ]
 
 describe('hubOrigin', () => {
@@ -102,6 +111,11 @@ describe('hubOrigin', () => {
 
   it.each(REFUSED)('refuses %j: %s', (address, reason) => {
     expect(hubOrigin(address)).toEqual({ ok: false, reason })
+  })
+
+  it.each(['\u00a0', '\ufeff', '\u2028'])('does not trim %j, as URL does not', (space) => {
+    expect(() => new URL(`${space}http://hub`)).toThrow()
+    expect(hubOrigin(`${space}http://hub`).ok).toBe(false)
   })
 
   it('leaves an origin as it is', () => {

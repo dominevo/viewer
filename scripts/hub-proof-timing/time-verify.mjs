@@ -71,8 +71,11 @@ const deps = {
   takeNonce: () => true,
   wallNow: () => 0,
   verify: async ({ publicKey, message, signature }) =>
-    p256.verify(signature, message, publicKey.point, { prehash: true, lowS: false }),
+    p256.verify(signature, message, publicKey.point, { prehash: true, lowS: false }) ? 'valid' : 'invalid',
 }
+// The bare engine has no timers. The check wants one for its time limit, which nothing here reaches.
+globalThis.setTimeout ??= () => 0
+globalThis.clearTimeout ??= () => undefined
 const runVectors = async () => {
   for (const { name, key, asked, answer, accept } of vectors?.proofs ?? []) {
     const kept = parseP256PublicKey(vectors.publicKeys[key].publicKeySpki)

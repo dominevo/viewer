@@ -28,6 +28,15 @@ const NUMERIC_LABEL = /^(\d+|0x[0-9a-f]*)$/
 const OCTET = /^(0|[1-9]\d{0,2})$/
 const GROUP = /^[0-9a-f]{1,4}$/
 
+/** What `URL` trims: the space and the control characters below it. `String.trim` takes others and leaves some of these. */
+function trimAsUrl(text: string): string {
+  let start = 0
+  let end = text.length
+  while (start < end && text.charCodeAt(start) <= 0x20) start += 1
+  while (end > start && text.charCodeAt(end - 1) <= 0x20) end -= 1
+  return text.slice(start, end)
+}
+
 const refused = (reason: HubOriginRefusal): HubOriginResult => ({ ok: false, reason })
 
 function ipv4Octets(text: string): readonly number[] | null {
@@ -108,7 +117,7 @@ function portSuffix(raw: string | undefined, scheme: string): string | null {
 }
 
 export function hubOrigin(address: string): HubOriginResult {
-  const [, rawScheme, authority] = ADDRESS.exec(address.trim()) ?? []
+  const [, rawScheme, authority] = ADDRESS.exec(trimAsUrl(address)) ?? []
   if (rawScheme === undefined || authority === undefined) return refused('not-an-address')
   const scheme = rawScheme.toLowerCase()
   if (!DEFAULT_PORTS.has(scheme)) return refused('scheme')

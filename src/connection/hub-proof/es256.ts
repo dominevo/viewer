@@ -18,15 +18,19 @@ export interface Es256Input {
   readonly signature: Uint8Array
 }
 
+/** `unusable-key`: the library does not take this key, so the signature was not looked at. */
+export type Es256Verdict = 'valid' | 'invalid' | 'unusable-key'
+
 /**
- * `true` only for a valid signature. It must:
+ * `valid` only for a valid signature. It must:
  *  - hash the message itself;
  *  - accept an `s` in the upper half of its range (some libraries refuse it unless told otherwise);
- *  - refuse, or throw for, a point that is not on the curve and an `r` or `s` out of range.
+ *  - never say `valid` for a point that is not on the curve or an `r` or `s` out of range;
+ *  - throw when the library fails.
  *
- * An app that cannot check a signature has no verifier, `null` (`app-es256.ts`): never one that answers `false`.
+ * An app that cannot check a signature has no verifier, `null` (`app-es256.ts`): never one that answers `invalid`.
  */
-export type Es256Verifier = (input: Es256Input) => Promise<boolean>
+export type Es256Verifier = (input: Es256Input) => Promise<Es256Verdict>
 
 /** `SEQUENCE { SEQUENCE { id-ecPublicKey, prime256v1 }, BIT STRING { 04 …` */
 const P256_SPKI_PREFIX: readonly number[] = [

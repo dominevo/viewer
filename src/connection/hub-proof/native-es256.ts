@@ -12,9 +12,7 @@ export function nativeEs256(native: NativeEs256 | null): Es256Verifier | null {
   if (typeof native?.verify !== 'function') return null
   return async ({ publicKey, message, signature }) => {
     const answer = await native.verify?.(publicKey.spki, signature, message)
-    if (answer === 'valid') return true
-    if (answer === 'invalid') return false
-    if (answer === 'unusable-key') throw new Error('The public key cannot be used')
+    if (answer === 'valid' || answer === 'invalid' || answer === 'unusable-key') return answer
     throw new Error('The native check gave an unknown answer')
   }
 }
