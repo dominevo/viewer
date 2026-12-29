@@ -56,13 +56,15 @@ export function deviceInfoEmbedFor(
   }
 }
 
-/** The four things the app pushes about the overlay, as one value so a host
+/** What the app pushes about the overlay, as one value so a host
  *  (native WebView, web iframe) has ONE list to forward. */
 export interface OverlayBridge {
   readonly overlay: TileOverlayEmbedConfig | null
   readonly reservedSlots: ReservedSlotsEmbed
   /** The auto-hiding controls are showing. */
   readonly controlsVisible: boolean
+  /** The picture is zoomed in: the page draws nothing over it, whatever `overlay` places. */
+  readonly pictureOnly: boolean
   /** The safe area the app's own chrome keeps clear (notch, home bar, a side
    *  timeline): the page adds it to its stack gutter, as the app's stack did. */
   readonly insets: InsetsEmbed

@@ -1041,6 +1041,7 @@ go();})(); true;`
     view.injectJavaScript(embedCallScript('setOverlay', overlayBridge.overlay))
     view.injectJavaScript(embedCallScript('setReservedSlots', overlayBridge.reservedSlots))
     view.injectJavaScript(embedCallScript('setControlsVisible', overlayBridge.controlsVisible))
+    view.injectJavaScript(embedCallScript('setPictureOnly', overlayBridge.pictureOnly))
     view.injectJavaScript(embedCallScript('setInsets', overlayBridge.insets))
     view.injectJavaScript(embedCallScript('setLivePaused', overlayBridge.livePaused))
     view.injectJavaScript(embedCallScript('setDeviceInfo', overlayBridge.deviceInfo))
