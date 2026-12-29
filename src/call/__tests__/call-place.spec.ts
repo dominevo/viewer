@@ -1,19 +1,21 @@
 /**
  * @vitest-environment jsdom
  *
- * The place of the answered call (planning#909): it draws the screen an app filled in, and with none, or one that does
- * not load, the call can still be hung up.
+ * The place of the answered call (planning#909): it draws the screen an app filled in, and with none, or one that cannot
+ * be drawn, it says so. Who ends the call, and what the hub is told, is `call-owner.spec.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React from 'react'
+import { Platform } from 'react-native'
 
+import { lazyBlock } from '../../lib/lazy-block.js'
 import { log } from '../../lib/logger.js'
 import { contribute, type CallScreenProps } from '../../shell/contributions.js'
 import { mountScreen } from '../../testing/mount.js'
 import { CallPlace } from '../CallPlace.js'
 
-const kit = vi.hoisted(() => ({ stopRingTalkService: vi.fn(() => Promise.resolve()), endRingCall: vi.fn(() => Promise.resolve()) }))
+const kit = vi.hoisted(() => ({ isRingAvailable: false, stopRingTalkService: vi.fn(() => Promise.resolve()), endRingCall: vi.fn(() => Promise.resolve()) }))
 vi.mock('dominevo-push-kit', () => kit)
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
@@ -39,18 +41,33 @@ describe('the place of the answered call', () => {
     expect(screen.getByText(NOT_AVAILABLE)).toBeTruthy()
     expect(warn).toHaveBeenCalledWith('shell', expect.any(String), { place: 'callScreen' })
     await hangsUp()
+    cleanup()
+    open()
     act(() => contribute({ callScreen: ({ deviceId, callId }: CallScreenProps) => React.createElement('div', { 'data-testid': 'filled' }, `${deviceId} ${callId}`) }))
     expect(screen.getByTestId('filled').textContent).toBe('7 call-1')
     expect(screen.queryByText(NOT_AVAILABLE)).toBeNull()
   })
 
-  it('with a screen that does not load it says so, and hangs the call up', async () => {
+  it('with a screen that does not load it says so, ends the call, and loads it again for the next call', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const warn = vi.spyOn(log, 'warn')
-    contribute({ callScreen: React.lazy<React.ComponentType<CallScreenProps>>(() => Promise.reject(new Error('the file is gone'))) })
+    const Loaded = (): React.JSX.Element => React.createElement('div', { 'data-testid': 'loaded' })
+    const load = vi.fn(async (): Promise<React.ComponentType<CallScreenProps>> => Loaded).mockRejectedValueOnce(new Error('the file is gone'))
+    contribute({ callScreen: lazyBlock(load) })
     open()
-    await waitFor(() => expect(screen.getByText(NOT_AVAILABLE)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/ended on this phone. Open the camera/)).toBeTruthy())
     expect(warn).toHaveBeenCalledWith('ring', expect.any(String), { tags: { deviceId: 7 }, error: 'the file is gone' })
-    await hangsUp()
+    await waitFor(() => expect(kit.endRingCall).toHaveBeenCalledWith('call-1'))
+    cleanup()
+    open()
+    await waitFor(() => expect(screen.getByTestId('loaded')).toBeTruthy())
+  })
+
+  it('on the web it says that reloading the page helps', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(Platform, 'OS', 'get').mockReturnValue('web')
+    contribute({ callScreen: lazyBlock<CallScreenProps>(() => Promise.reject(new Error('offline'))) })
+    open()
+    await waitFor(() => expect(screen.getByText(/Reload the page/)).toBeTruthy())
   })
 })

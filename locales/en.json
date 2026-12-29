@@ -578,7 +578,9 @@
       "hangUp": "Hang up",
       "notOpenedTitle": "Could not open the call",
       "notOpenedMessage": "The doorbell call could not be opened on the right server. Open the app to see who rang.",
-      "notAvailable": "The app that shows the camera has not loaded. Hang up, then open the app again."
+      "notAvailable": "The app that shows the camera has not loaded. Hang up, then open the app again.",
+      "notDrawn": "The call screen could not be shown, so the call was ended on this phone. Open the camera to see who rang.",
+      "notDrawnWeb": "The call screen could not be shown, so the call was ended on this phone. Reload the page, then open the camera to see who rang."
     },
     "cameraDetail": {
       "fallbackName": "Camera #{{id}}",
@@ -3929,7 +3931,8 @@
       "openCamera": "Open the camera screen",
       "goLive": "Live",
       "notAvailableTitle": "The player is not available",
-      "notAvailable": "The part of the app that plays cameras has not loaded."
+      "notAvailable": "The part of the app that plays cameras has not loaded.",
+      "notAvailableWeb": "The part of the app that plays cameras has not loaded. Try again; if it happens again, reload the page."
     },
     "reelHighlight": {
       "title": "Reel highlights",

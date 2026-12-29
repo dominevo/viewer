@@ -6,19 +6,25 @@
 import { useEffect, useSyncExternalStore, type ComponentType } from 'react'
 
 import type { GalleryEntry } from '../gallery/gallery-types.js'
+import type { LazyBlockControls } from '../lib/lazy-block.js'
 import { log } from '../lib/logger.js'
 
 export interface CallScreenProps {
   readonly deviceId: number
   /** The hub's event id of the press; absent when the screen was opened by hand. */
   readonly callId?: string
+  /** Ends the call and leaves the page. The Shell owns the call in the system (`call/use-system-call.ts`): the screen never ends it itself. */
+  readonly close: (cause: string) => void
 }
+
+/** What an app draws in a place. One that loads on first use is made with `lazyBlock`, which can load again after a failure. */
+export type ContributedBlock<Props extends object = object> = ComponentType<Props> & Partial<LazyBlockControls>
 
 export interface ShellContributions {
   /** The screen of an answered doorbell call: the picture and the talk (`call/CallPlace.tsx`). */
-  readonly callScreen: ComponentType<CallScreenProps>
+  readonly callScreen: ContributedBlock<CallScreenProps>
   /** The on-demand player, drawn while one is asked for (`shell/OnDemandPlayerPlace.tsx`). */
-  readonly onDemandPlayer: ComponentType
+  readonly onDemandPlayer: ContributedBlock
   /** The blocks of the design gallery that show the player's controls. */
   readonly playerSamples: readonly GalleryEntry[]
 }

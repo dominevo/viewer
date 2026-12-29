@@ -3,6 +3,7 @@ import React, { Suspense } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { RenderErrorBoundary } from '../components/ui/RenderErrorBoundary.js'
+import { useNewTry } from '../lib/lazy-block.js'
 import { log } from '../lib/logger.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
@@ -24,6 +25,7 @@ export function GalleryBlock({ entry }: { readonly entry: GalleryEntry }): React
   const { colors } = useTheme()
   const name = galleryName(entry.component, entry.variant, entry.state)
   const id = galleryId(name)
+  useNewTry(entry.renew)
   return (
     <View testID={id} nativeID={id} {...figmaProps(name)} style={[styles.block, { borderColor: colors.borderSubtle, backgroundColor: colors.backgroundElevated }]}>
       <Text selectable style={[styles.name, { color: colors.foregroundMuted }]}>{name}</Text>

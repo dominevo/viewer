@@ -1,16 +1,15 @@
 // i18n-ok-file: names of the design gallery's blocks (planning#1208); never shown to an operator
 /** The gallery's blocks of the player's controls: their names now, what draws them when a block is drawn. */
-import { lazy } from 'react'
-
 import type { GalleryEntry } from '../gallery/gallery-types.js'
+import { lazyBlock } from '../lib/lazy-block.js'
 
-const PlaybackBarSample = lazy(async () => ({ default: (await import('./player-samples.js')).PlaybackBarSample }))
-const StreamOverlaySample = lazy(async () => ({ default: (await import('./player-samples.js')).StreamOverlaySample }))
+const PlaybackBarSample = lazyBlock(async () => (await import('./player-samples.js')).PlaybackBarSample)
+const StreamOverlaySample = lazyBlock(async () => (await import('./player-samples.js')).StreamOverlaySample)
 
 const T = 'src/components/camera/theater/'
 const C = 'src/components/camera/'
 
-export const PLAYER_ENTRIES: readonly GalleryEntry[] = [
+const BLOCKS: readonly GalleryEntry[] = [
   { file: `${T}TimelinePlaybackBar.tsx`, component: 'PlaybackBar', variant: 'live', state: 'playing', render: () => <PlaybackBarSample mode="live" /> },
   { file: `${T}TimelinePlaybackBar.tsx`, component: 'PlaybackBar', variant: 'live', state: 'loading', render: () => <PlaybackBarSample mode="live" loading /> },
   { file: `${T}TimelinePlaybackBar.tsx`, component: 'PlaybackBar', variant: 'recorded', state: 'playing', render: () => <PlaybackBarSample mode="playback" /> },
@@ -29,3 +28,11 @@ export const PLAYER_ENTRIES: readonly GalleryEntry[] = [
   { file: `${C}StreamOverlayControls.tsx`, component: 'StreamOverlayControls', variant: 'no-two-way-audio', state: 'default', render: () => <StreamOverlaySample hasTwoWayAudio={false} /> },
   { file: `${C}StreamOverlayControls.tsx`, component: 'StreamOverlayControls', variant: 'live', state: 'hidden', render: () => <StreamOverlaySample visible={false} /> },
 ]
+
+/** The samples are in one file: a block that failed gives all of them another try. */
+const renew = (): void => {
+  PlaybackBarSample.renew()
+  StreamOverlaySample.renew()
+}
+
+export const PLAYER_ENTRIES: readonly GalleryEntry[] = BLOCKS.map((block) => ({ ...block, renew }))

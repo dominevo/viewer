@@ -578,7 +578,9 @@
       "hangUp": "Riaggancia",
       "notOpenedTitle": "Impossibile aprire la chiamata",
       "notOpenedMessage": "La chiamata del campanello non si è potuta aprire sul server giusto. Apri l'app per vedere chi ha suonato.",
-      "notAvailable": "L'app che mostra la camera non è stata caricata. Riaggancia, poi riapri l'app."
+      "notAvailable": "L'app che mostra la camera non è stata caricata. Riaggancia, poi riapri l'app.",
+      "notDrawn": "La schermata della chiamata non si è potuta mostrare, quindi la chiamata è stata chiusa su questo telefono. Apri la camera per vedere chi ha suonato.",
+      "notDrawnWeb": "La schermata della chiamata non si è potuta mostrare, quindi la chiamata è stata chiusa su questo telefono. Ricarica la pagina, poi apri la camera per vedere chi ha suonato."
     },
     "cameraDetail": {
       "fallbackName": "Telecamera #{{id}}",
@@ -3929,7 +3931,8 @@
       "openCamera": "Apri la schermata della camera",
       "goLive": "Diretta",
       "notAvailableTitle": "Il player non è disponibile",
-      "notAvailable": "La parte dell'app che riproduce le camere non si è caricata."
+      "notAvailable": "La parte dell'app che riproduce le camere non si è caricata.",
+      "notAvailableWeb": "La parte dell'app che riproduce le camere non si è caricata. Riprova; se succede ancora, ricarica la pagina."
     },
     "reelHighlight": {
       "title": "Highlight del reel",

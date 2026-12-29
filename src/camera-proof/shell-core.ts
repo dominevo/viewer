@@ -28,6 +28,7 @@ export const SHELL_MODULES: ShellModules = {
   'apps/place-memory': () => require('../apps/place-memory.js'),
   'auth/forbidden': () => require('../auth/forbidden.js'),
   'auth/unauthorized-signal': () => require('../auth/unauthorized-signal.js'),
+  'call/answered-ring': () => require('../call/answered-ring.js'),
   'camera-proof/camera-page-measures': () => require('./camera-page-measures.js'),
   'clips/clip-still-lane': () => require('../clips/clip-still-lane.js'),
   'clips/clip-still-memory': () => require('../clips/clip-still-memory.js'),

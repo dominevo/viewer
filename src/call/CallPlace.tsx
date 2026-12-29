@@ -1,54 +1,85 @@
 /**
  * The place of the answered doorbell call (planning#972, planning#909). The Shell owns the route and the system's side of
- * the call; the screen, with the camera's picture and the talk, is filled in by the app that has the cameras.
+ * the call (`use-system-call.ts`), also while the screen loads; the screen, with the camera's picture and the talk, is
+ * filled in by the app that has the cameras.
  *
- * Without that screen a call is still open in the system, so what stands in for it says so and hangs up.
+ * With no screen yet, the page says so and hangs up. A screen that cannot be drawn ends the call by itself: the phone
+ * may be locked, with nobody to press anything.
  */
-import { router } from 'expo-router'
-import React, { Suspense } from 'react'
+import React, { Suspense, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native'
 
-import { EmptyState } from '../components/ui/EmptyState.js'
+import { EmptyState, type EmptyStateProps } from '../components/ui/EmptyState.js'
 import { RenderErrorBoundary } from '../components/ui/RenderErrorBoundary.js'
+import { useNewTry } from '../lib/lazy-block.js'
 import { log } from '../lib/logger.js'
-import { useContribution, type CallScreenProps } from '../shell/contributions.js'
+import { useContribution } from '../shell/contributions.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { endCall } from './end-call.js'
+import { leaveCallPage, useSystemCall, type SystemCallInput } from './use-system-call.js'
 
-function CallNotAvailable({ deviceId, callId }: CallScreenProps): React.JSX.Element {
+function CallMessage({ body, action }: Pick<EmptyStateProps, 'body' | 'action'>): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const hangUp = (): void => {
-    log.info('ring', 'call closing: its screen is not available', { tags: { deviceId } })
-    void endCall({ deviceId, callId, endSystemCall: true })
-    if (router.canGoBack()) router.back()
-    else router.replace('/')
-  }
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
-      <EmptyState tone="danger" title={t('v2.call.notOpenedTitle')} body={t('v2.call.notAvailable')} action={{ label: t('v2.call.hangUp'), onPress: hangUp, testID: 'call-hangup' }} />
+      <EmptyState tone="danger" title={t('v2.call.notOpenedTitle')} body={body} action={action} />
     </View>
   )
 }
 
-export function CallPlace({ deviceId, callId }: CallScreenProps): React.JSX.Element {
+/** Beside the screen, so it mounts with it and not before its code is there. */
+function ScreenDrawn({ onDrawn }: { readonly onDrawn: () => void }): null {
+  useEffect(onDrawn, [onDrawn])
+  return null
+}
+
+function OneCall({ deviceId, callId }: SystemCallInput): React.JSX.Element {
+  const { t } = useTranslation()
   const { colors } = useTheme()
+  const call = useSystemCall({ deviceId, callId })
+  const [drawn, setDrawn] = useState(false)
+  const { served } = call
+  const onDrawn = useCallback(() => {
+    setDrawn(true)
+    served()
+  }, [served])
   const callScreen = useContribution('callScreen')
-  const notAvailable = <CallNotAvailable deviceId={deviceId} callId={callId} />
-  if (callScreen === null) return notAvailable
+  useNewTry(callScreen?.renew)
+  if (callScreen === null) {
+    return <CallMessage body={t('v2.call.notAvailable')} action={{ label: t('v2.call.hangUp'), onPress: () => call.close('hangup'), testID: 'call-hangup' }} />
+  }
   const loading = (
     <View style={[styles.root, styles.loading, { backgroundColor: colors.background }]}>
       <ActivityIndicator color={colors.primary} />
     </View>
   )
+  const failed = (
+    <CallMessage
+      body={t(Platform.OS === 'web' ? 'v2.call.notDrawnWeb' : 'v2.call.notDrawn')}
+      action={{ label: t('v2.common.close'), onPress: leaveCallPage, testID: 'call-close' }}
+    />
+  )
+  const onError = (error: Error): void => {
+    log.warn('ring', 'the call screen could not be drawn', { tags: { deviceId }, error: error.message })
+    call.end('not-drawn')
+  }
   return (
-    <RenderErrorBoundary fallback={notAvailable} onError={(error) => log.warn('ring', 'the call screen could not be drawn', { tags: { deviceId }, error: error.message })}>
+    <RenderErrorBoundary fallback={failed} onError={onError}>
       <Suspense fallback={loading}>
-        {React.createElement(callScreen, { deviceId, callId })}
+        {call.over && !drawn ? loading : (
+          <>
+            {React.createElement(callScreen, { deviceId, callId, close: call.close })}
+            <ScreenDrawn onDrawn={onDrawn} />
+          </>
+        )}
       </Suspense>
     </RenderErrorBoundary>
   )
+}
+
+export function CallPlace({ deviceId, callId }: SystemCallInput): React.JSX.Element {
+  return <OneCall key={`${deviceId}/${callId ?? ''}`} deviceId={deviceId} callId={callId} />
 }
 
 const styles = StyleSheet.create({
