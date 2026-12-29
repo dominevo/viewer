@@ -577,7 +577,8 @@
       "unmuteMic": "Attiva microfono",
       "hangUp": "Riaggancia",
       "notOpenedTitle": "Impossibile aprire la chiamata",
-      "notOpenedMessage": "La chiamata del campanello non si è potuta aprire sul server giusto. Apri l'app per vedere chi ha suonato."
+      "notOpenedMessage": "La chiamata del campanello non si è potuta aprire sul server giusto. Apri l'app per vedere chi ha suonato.",
+      "notAvailable": "L'app che mostra la camera non è stata caricata. Riaggancia, poi riapri l'app."
     },
     "cameraDetail": {
       "fallbackName": "Telecamera #{{id}}",

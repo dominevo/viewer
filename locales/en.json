@@ -577,7 +577,8 @@
       "unmuteMic": "Unmute microphone",
       "hangUp": "Hang up",
       "notOpenedTitle": "Could not open the call",
-      "notOpenedMessage": "The doorbell call could not be opened on the right server. Open the app to see who rang."
+      "notOpenedMessage": "The doorbell call could not be opened on the right server. Open the app to see who rang.",
+      "notAvailable": "The app that shows the camera has not loaded. Hang up, then open the app again."
     },
     "cameraDetail": {
       "fallbackName": "Camera #{{id}}",

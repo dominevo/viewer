@@ -5,9 +5,13 @@
  *
  * It runs at every start, so it stays light: what draws a contribution loads the first time it is drawn.
  */
+import { lazy } from 'react'
+
 import { contribute } from '../shell/contributions.js'
 import { PLAYER_ENTRIES } from './player-sample-entries.js'
 
+const CallScreen = lazy(async () => ({ default: (await import('../screens/CallScreen.js')).CallScreen }))
+
 export function registerCameraContributions(): void {
-  contribute({ playerSamples: PLAYER_ENTRIES })
+  contribute({ callScreen: CallScreen, playerSamples: PLAYER_ENTRIES })
 }

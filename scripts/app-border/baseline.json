@@ -1,10 +1,5 @@
 {
   "shellToCameras": [
-    "app/(app)/_layout.tsx -> src/components/camera/OnDemandPlayerHost.tsx",
-    "src/screens/CallScreen.tsx -> src/live/LiveView.tsx",
-    "src/screens/CallScreen.tsx -> src/live/LiveView.web.tsx",
-    "src/screens/CallScreen.tsx -> src/live/talk-toggle.ts",
-    "src/screens/CallScreen.tsx -> src/live/use-intercom.ts",
-    "src/screens/CallScreen.tsx -> src/live/use-intercom.web.ts"
+    "app/(app)/_layout.tsx -> src/components/camera/OnDemandPlayerHost.tsx"
   ]
 }

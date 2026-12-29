@@ -52,6 +52,22 @@ describe('Cameras, contributing to the Shell', () => {
     expect(loaded).toBe(0)
   })
 
+  it('registers the call screen and loads it when a call is drawn, not before', async () => {
+    let screens = 0
+    vi.doMock('../../screens/CallScreen.js', () => {
+      screens += 1
+      return { CallScreen: () => React.createElement('div', { 'data-sample': 'call' }) }
+    })
+    await register()
+    const { contributed } = await import('../../shell/contributions.js')
+    const CallScreen = contributed('callScreen')
+    expect(screens).toBe(0)
+    if (CallScreen === null) throw new Error('nobody filled the call screen')
+    const view = render(React.createElement(React.Suspense, { fallback: null }, React.createElement(CallScreen, { deviceId: 7 })))
+    await vi.waitFor(() => expect(view.container.querySelector('[data-sample="call"]')).not.toBeNull())
+    expect(screens).toBe(1)
+  })
+
   it('the gallery loads and draws them', async () => {
     await register()
     const { view, warn } = await openGallery()

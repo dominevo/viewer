@@ -3,19 +3,27 @@
  * it; an app fills its own with one call, when the viewer starts or whenever the app is loaded.
  * One instance: an app in a bundle of its own asks this module from the Shell.
  */
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore, type ComponentType } from 'react'
 
 import type { GalleryEntry } from '../gallery/gallery-types.js'
 import { log } from '../lib/logger.js'
 
+export interface CallScreenProps {
+  readonly deviceId: number
+  /** The hub's event id of the press; absent when the screen was opened by hand. */
+  readonly callId?: string
+}
+
 export interface ShellContributions {
+  /** The screen of an answered doorbell call: the picture and the talk (`call/CallPlace.tsx`). */
+  readonly callScreen: ComponentType<CallScreenProps>
   /** The blocks of the design gallery that show the player's controls. */
   readonly playerSamples: readonly GalleryEntry[]
 }
 
 type Held = { readonly [Place in keyof ShellContributions]: ShellContributions[Place] | null }
 
-let held: Held = { playerSamples: null }
+let held: Held = { callScreen: null, playerSamples: null }
 const listeners = new Set<() => void>()
 
 /** Fill places; a place filled before takes the new value. */

@@ -6,7 +6,7 @@
  * live picture listen only, the microphone off until the user turns it on — and the real one is co-designed with
  * the operator. Everything on it is an existing piece: `LiveView` (the same
  * WebRTC session as the camera screen), `useIntercom` (the talk session), the
- * shared `ScreenHeader` and the kit `Button`.
+ * shared `ScreenHeader` and the kit `Button`. The route draws it through `call/CallPlace.tsx`.
  */
 import { router } from 'expo-router'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
@@ -20,18 +20,14 @@ import { log } from '../lib/logger.js'
 import { LiveView } from '../live/LiveView.js'
 import { useIntercom } from '../live/use-intercom.js'
 import { useAudioClaim } from '../audio/use-audio-claim.js'
+import type { CallScreenProps } from '../shell/contributions.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING } from '../theme/tokens.js'
 import { answeredCallServer, isAnsweredCall } from '../call/answered-ring.js'
+import { endCall } from '../call/end-call.js'
 import { ringMuteToAssert, systemMuteNeedsToggle } from '../live/talk-toggle.js'
 import { ringReplyPorts } from '../call/ring-reply-ports.js'
 import { replyToRing } from '../call/ring-reply.js'
-
-export interface CallScreenProps {
-  readonly deviceId: number
-  /** The hub's event id of the press; absent when the screen was opened by hand. */
-  readonly callId?: string
-}
 
 export function CallScreen({ deviceId, callId }: CallScreenProps): React.JSX.Element {
   const { t } = useTranslation()
@@ -61,15 +57,7 @@ export function CallScreen({ deviceId, callId }: CallScreenProps): React.JSX.Ele
       closed.current = true
       setOver(true)
       log.info('ring', 'call screen closing', { deviceId, cause })
-      void (async () => {
-        try {
-          const kit = await import('dominevo-push-kit')
-          await kit.stopRingTalkService()
-          if (endSystemCall && callId !== undefined) await kit.endRingCall(callId)
-        } catch (e) {
-          log.warn('ring', 'call teardown failed', { deviceId, error: e instanceof Error ? e.message : String(e) })
-        }
-      })()
+      void endCall({ deviceId, callId, endSystemCall })
       if (router.canGoBack()) router.back()
       else router.replace('/')
     },

@@ -52,7 +52,7 @@ const CAMERA_FOLDERS = [
   'src/screens/scenes',
 ]
 
-const CAMERA_FILES = /^src\/(screens\/((CameraDetail|Cameras|CamerasManage|Events|GridBuilder|GridView|Library|Settings|Wall)Screen(\.web)?\.tsx|cameras-[\w-]+\.ts|library-sections\.ts)|screens\/settings\/ViewingSegment\.tsx|components\/CameraCard\w*\.tsx|camera-proof\/entry\.tsx)$/
+const CAMERA_FILES = /^src\/(screens\/((Call|CameraDetail|Cameras|CamerasManage|Events|GridBuilder|GridView|Library|Settings|Wall)Screen(\.web)?\.tsx|cameras-[\w-]+\.ts|library-sections\.ts)|screens\/settings\/ViewingSegment\.tsx|components\/CameraCard\w*\.tsx|camera-proof\/entry\.tsx)$/
 
 /** The file the app starts from, before any route. */
 export const APP_ENTRY = 'index.js'
