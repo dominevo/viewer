@@ -10,7 +10,7 @@
  *   without the oldest exchange (`kit-ai-chat.ts`).
  * - When leaving out the photos has left a text the person did not agree to send, nothing is sent and the answer is the
  *   question the hub would have asked (`consent-needed` for `text`, with the whole list): the shell asks it.
- * - A photo that cannot be read ends the run as `error`: an answer to a conversation without it would mislead.
+ * - A photo that cannot be read ends the run as `error`, with its id: an answer to a conversation without it would mislead.
  * - THE ANSWER ends with a line that says so. One that stops without it is a broken connection: the run is
  *   `unavailable: hub-unreachable`, the text shown so far stays with the app, and nothing is ever sent again.
  * - The hub writes something every ten seconds. After `AI_HUB_CHAT_SILENCE_MS` without a byte the connection counts
@@ -90,9 +90,10 @@ async function readPhotos(request: AiEngineChatRequest, offer: AiHubServing, sou
   const wanted = request.turns.flatMap((turn, place) => turn.images.map((id) => ({ turn: place, id })))
   if (wanted.length === 0) return []
   if (source === null || offer.images === null) return ERROR
-  const read = await Promise.all(wanted.map(async ({ turn, id }) => ({ turn, bytes: await source.bytes(id) })))
+  const read = await Promise.all(wanted.map(async ({ turn, id }) => ({ turn, id, bytes: await promised(() => source.bytes(id)).catch(() => null) })))
   const photos = read.flatMap(({ turn, bytes }) => (bytes === null || bytes.byteLength === 0 ? [] : [{ turn, bytes }]))
-  if (photos.length !== wanted.length) return ERROR
+  const unread = read.find(({ bytes }) => bytes === null || bytes.byteLength === 0)
+  if (unread !== undefined) return { status: 'error', photo: unread.id }
   const { ability, maxTotalBytes } = offer.images
   const total = photos.reduce((sum, { bytes }) => sum + bytes.byteLength, 0)
   const fits = total <= maxTotalBytes && photos.every(({ bytes }) => bytes.byteLength <= ability.maxBytes)

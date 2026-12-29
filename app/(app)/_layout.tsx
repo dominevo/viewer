@@ -31,6 +31,7 @@ import { OnDemandPlayerPlace } from '../../src/shell/OnDemandPlayerPlace';
 import { DeviceCardSheetHost } from '../../src/device-embed/DeviceCardSheetHost';
 import { AppHost } from '../../src/apps/AppHost';
 import { AssistantConsentHost } from '../../src/assistant/AssistantConsentHost';
+import { KitPhotoHost } from '../../src/plugins/KitPhotoHost';
 import { ShellLayout } from '../../src/apps/ShellLayout';
 import { useLivePlaneQuestion } from '../../src/connection/live-plane/use-live-plane-question';
 import { LiveLogShipping } from '../../src/app/LiveLogShipping';
@@ -245,6 +246,9 @@ export default function AppLayout() {
               remembers who is signed in (no engine loaded, no store read, no timer, no log line). Its unmount is
               what ends the shell's AI engines, when something had started them. */}
           <AssistantConsentHost />
+          {/* The camera's screen and the page that shrinks a photo, for every app that lets the person add one
+              (planning#1665). Draws nothing until one is added. */}
+          <KitPhotoHost />
           {/* THE hub-connection status, once for the whole app and over
               every route (after the player host in paint order). Screens
               keep their content and never render a connection state of their

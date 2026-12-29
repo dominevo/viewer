@@ -3,10 +3,10 @@ import { PDF_LIMITS } from '../../../../shared/pdf/pdf-limits.js'
 import type { PdfHostMessage } from '../../../../shared/pdf/pdf-messages.js'
 import { emitAppState, setTestAppState } from '../../../testing/app-state-control.js'
 import { handOver } from '../pdf-handover.js'
-import { isPdfPageAddress, PDF_FRAME_SANDBOX } from '../pdf-page-security.js'
+import { isLockedPageAddress, LOCKED_FRAME_SANDBOX } from '../../locked-page/locked-page-security.js'
 import { pdfByteLimit, readPdf } from '../pdf-source.js'
 import { mayRetry, nextPdfState, PDF_LOADING } from '../pdf-view-model.js'
-import { webAssetUri } from '../web-asset-uri.js'
+import { webAssetUri } from '../../locked-page/web-asset-uri.js'
 
 const MB = 1024 * 1024
 const read = (over: Partial<Parameters<typeof readPdf>[0]> = {}) =>
@@ -185,15 +185,15 @@ describe('states', () => {
 describe('where the page may be', () => {
   const page = 'file:///app/pdf-page.html'
   it('is its own file and nowhere else', () => {
-    expect(isPdfPageAddress(page, page)).toBe(true)
-    expect(isPdfPageAddress(`${page}#x`, page)).toBe(true)
+    expect(isLockedPageAddress(page, page)).toBe(true)
+    expect(isLockedPageAddress(`${page}#x`, page)).toBe(true)
     // The same file, as the system may spell it.
-    expect(isPdfPageAddress('file:///private/var/a%20b/@x/p.html', 'file:///var/a%20b/%40x/p.html')).toBe(true)
-    expect(isPdfPageAddress('file:///var/%', 'file:///var/%')).toBe(true)
-    for (const url of ['https://example.com/', 'file:///app/other.html', `${page}?x`, 'about:blank', 'javascript:1']) expect(isPdfPageAddress(url, page)).toBe(false)
+    expect(isLockedPageAddress('file:///private/var/a%20b/@x/p.html', 'file:///var/a%20b/%40x/p.html')).toBe(true)
+    expect(isLockedPageAddress('file:///var/%', 'file:///var/%')).toBe(true)
+    for (const url of ['https://example.com/', 'file:///app/other.html', `${page}?x`, 'about:blank', 'javascript:1']) expect(isLockedPageAddress(url, page)).toBe(false)
   })
   it('is an origin of its own on the web', () => {
-    expect(PDF_FRAME_SANDBOX.split(' ')).toEqual(['allow-scripts'])
+    expect(LOCKED_FRAME_SANDBOX.split(' ')).toEqual(['allow-scripts'])
   })
   it('is found by address in either shape a web build gives', () => {
     expect(webAssetUri('/viewer/assets/x.html')).toBe('/viewer/assets/x.html')

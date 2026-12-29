@@ -6234,6 +6234,11 @@
         "unknown": "Scartato prima della conferma"
       }
     },
+    "kitPhoto": {
+      "close": "Chiudi la fotocamera",
+      "take": "Scatta",
+      "flip": "Cambia fotocamera"
+    },
     "assistant": {
       "nounPhone": "telefono",
       "nounDevice": "dispositivo",

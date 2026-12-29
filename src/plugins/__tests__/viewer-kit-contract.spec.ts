@@ -15,6 +15,14 @@ describe('viewer-kit contract', () => {
     expect(doc).toContain('useHostBack(handler: () => boolean)')
   })
 
+  it('exports useKitImages, and the doc names its members and every problem', () => {
+    const doc = read('../../../docs/plugin-host-api.md')
+    const section = doc.slice(doc.indexOf('**Photos** (`useKitImages`'))
+    expect(read('../viewer-kit.ts')).toMatch(/export \{ useKitImages,[^}]*\} from '.\/kit-images.js'/)
+    const problems = ['permission-denied', 'type-not-supported', 'too-large', 'too-many', 'storage-full', 'failed']
+    for (const word of ["typeof kit.useKitImages === 'function'", 'sources', 'add(', 'find(', 'keep(', 'remove(', 'openSystemSettings', 'seeing', "'gone'", "'unread'", ...problems.map((word) => `\`${word}\``)]) expect(section, word).toContain(word)
+  })
+
   it('exports useNonRestorableRoute and the doc names it', () => {
     expect(read('../viewer-kit.ts')).toMatch(/export \{ useNonRestorableRoute \} from/)
     expect(read('../../../docs/plugin-host-api.md')).toContain('useNonRestorableRoute()')

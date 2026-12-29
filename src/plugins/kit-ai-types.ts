@@ -155,6 +155,16 @@ export type AiOwner = 'house' | 'mine'
 export interface AiAbilityChoices {
   readonly ability: AiAbility
   readonly choices: readonly AiChatChoice[]
+  /** Who looks at a photo when the hub answers with a model that cannot. `null`: nobody. */
+  readonly seeing: AiSeeing | null
+}
+
+/** The hub's own model for photos: nobody picks it. */
+export interface AiSeeing {
+  /** `null`: the hub did not say which model it is. */
+  readonly label: string | null
+  readonly reach: AiReach
+  readonly provider: string | null
 }
 
 /** One who may answer a conversation. */
@@ -262,6 +272,8 @@ export interface AiChatInput {
 export type AiPlainFailureStatus = 'cancelled' | 'busy' | 'error' | 'invalid-output'
 export interface AiPlainFailure {
   readonly status: AiPlainFailureStatus
+  /** With `error`: the image id of the first photo that could not be read, so that nothing was sent. */
+  readonly photo?: string
 }
 export interface AiRefused {
   readonly status: 'refused'

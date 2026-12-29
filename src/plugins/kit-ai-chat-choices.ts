@@ -9,11 +9,13 @@
  *   and a run never disagree. One that cannot be used stays, with its reason.
  * - The group is left out while nobody in it could answer a chat at all: an app then draws no setting. That is asked
  *   without the photos and the conversation of the moment, which may rule everybody out while the setting is what helps.
+ * - `seeing` is the hub's own model for photos. The hub names its place and not the model: it is known by its name when
+ *   exactly one of the listed models that look at photos is at that place.
  * - `label` is `null` for this device: the shell names it in the person's language.
  */
 import { AI_DEVICE_CHOICE } from './kit-ai-chat-pick.js'
 import type { AiDeviceEngineSnapshot, AiEngineSnapshot, AiHubEngineSnapshot } from './kit-ai-engine.js'
-import type { AiAbilityChoices, AiAvailability, AiChatChoice, AiChatRequirement } from './kit-ai-types.js'
+import type { AiAbilityChoices, AiAvailability, AiChatChoice, AiChatRequirement, AiSeeing } from './kit-ai-types.js'
 
 export interface AiChatChoiceFacts extends Omit<AiChatChoice, 'label'> {
   readonly label: string | null
@@ -62,6 +64,14 @@ function hubChoices({ status }: AiHubEngineSnapshot, judge: (id: string) => AiAv
   }))
 }
 
+function seeingOf({ status }: AiHubEngineSnapshot): AiSeeing | null {
+  const chat = status.state === 'ready' ? status.chat : null
+  if (chat === null || chat.images === null) return null
+  const { destinationId, reach, provider } = chat.images.destination
+  const there = chat.models.filter(({ images }) => images !== null && images.destination.destinationId === destinationId)
+  return { label: there.length === 1 ? (there[0]?.label ?? null) : null, reach, provider }
+}
+
 const usable = ({ state }: AiAvailability): boolean => state === 'available' || state === 'consent-needed'
 
 /** `availabilityOf` answers for a requirement by these same snapshots. */
@@ -75,5 +85,7 @@ export function aiChatChoices(engines: readonly AiEngineSnapshot[], requirement:
   }
   const { languages, reach } = requirement
   const plain: AiChatRequirement = { task: 'chat', languages, ...(reach === undefined ? {} : { reach }) }
-  return listed(plain).some((choice) => usable(choice.availability)) ? [{ ability: 'chat', choices: listed(requirement) }] : []
+  return listed(plain).some((choice) => usable(choice.availability))
+    ? [{ ability: 'chat', choices: listed(requirement), seeing: hub === undefined || reach === 'device-only' ? null : seeingOf(hub) }]
+    : []
 }

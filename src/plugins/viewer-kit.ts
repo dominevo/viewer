@@ -347,6 +347,7 @@ export function useKitWideDetailLayout(): boolean {
 
 // Host API 22: a file store for text, per app, hub and user (planning#1468).
 export { useKitFiles } from './kit-files.js'
+export { useKitImages, type KitImages, type KitImage, type KitImageFound, type KitImageProblem, type KitImagesAdded, type KitImageSource } from './kit-images.js'
 export {
   KIT_FILE_MAX_BYTES,
   KIT_FILES_MAX_TOTAL_BYTES,
