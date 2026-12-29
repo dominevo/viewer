@@ -23,4 +23,11 @@ export const STATION_READINGS = {
   rainWeekly: {"label":{"key":"caps:weather-station.state.rainWeekly.label","en":"Rain week"},"by":"system","decimals":1,"metric":{"unit":"mm","scale":1,"offset":0},"imperial":{"unit":"in","scale":0.03937007874,"offset":0}},
   rainMonthly: {"label":{"key":"caps:weather-station.state.rainMonthly.label","en":"Rain month"},"by":"system","decimals":1,"metric":{"unit":"mm","scale":1,"offset":0},"imperial":{"unit":"in","scale":0.03937007874,"offset":0}},
   rainYearly: {"label":{"key":"caps:weather-station.state.rainYearly.label","en":"Rain year"},"by":"system","decimals":1,"metric":{"unit":"mm","scale":1,"offset":0},"imperial":{"unit":"in","scale":0.03937007874,"offset":0}},
+  illuminance: {"label":{"key":"caps:weather-station.state.illuminance.label","en":"Light"},"by":"system","decimals":0,"metric":{"unit":"lx","scale":1,"offset":0},"imperial":{"unit":"lx","scale":1,"offset":0}},
+  windChill: {"label":{"key":"caps:weather-station.state.windChill.label","en":"Wind chill"},"by":"temperature","decimals":1,"metric":{"unit":"°C","scale":1,"offset":0},"imperial":{"unit":"°F","scale":1.8,"offset":32}},
+  heatIndex: {"label":{"key":"caps:weather-station.state.heatIndex.label","en":"Heat index"},"by":"temperature","decimals":1,"metric":{"unit":"°C","scale":1,"offset":0},"imperial":{"unit":"°F","scale":1.8,"offset":32}},
+  blackGlobe: {"label":{"key":"caps:weather-station.state.blackGlobe.label","en":"Black globe"},"by":"temperature","decimals":1,"metric":{"unit":"°C","scale":1,"offset":0},"imperial":{"unit":"°F","scale":1.8,"offset":32}},
+  wbgt: {"label":{"key":"caps:weather-station.state.wbgt.label","en":"WBGT"},"by":"temperature","decimals":1,"metric":{"unit":"°C","scale":1,"offset":0},"imperial":{"unit":"°F","scale":1.8,"offset":32}},
+  rainHourly: {"label":{"key":"caps:weather-station.state.rainHourly.label","en":"Rain hour"},"by":"system","decimals":1,"metric":{"unit":"mm","scale":1,"offset":0},"imperial":{"unit":"in","scale":0.03937007874,"offset":0}},
+  rainTotal: {"label":{"key":"caps:weather-station.state.rainTotal.label","en":"Rain total"},"by":"system","decimals":1,"metric":{"unit":"mm","scale":1,"offset":0},"imperial":{"unit":"in","scale":0.03937007874,"offset":0}},
 } as const satisfies Readonly<Record<string, StationReading>>
