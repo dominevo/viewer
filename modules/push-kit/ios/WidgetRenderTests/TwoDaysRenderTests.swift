@@ -80,22 +80,28 @@ struct TwoDaysRenderTests {
       condition: "partly-cloudy", temperature: 8, hours: hours, days: [("partly-cloudy", 9, 2), ("rain", 7, 3), ("clear", 8, 1)])
     // The first appointment still goes on, so the day is whole like the drawing.
     let morning = Self.date(15, 10)
-    let locale = Locale(identifier: "it_IT")
     let cases: [(String, [CalendarEventItem], WeatherForecast?, Date, Bool)] = [
       ("drawing", Self.drawn, sky, morning, true), ("no-events", [], sky, morning, true), ("one", [Self.drawn[2], Self.drawn[8]], sky, morning, true),
       ("busy", Self.busy, sky, morning, true), ("no-forecast", Self.drawn, nil, morning, true),
       ("old", Self.drawn, sky, Self.date(15, 18), true), ("unread", [], sky, morning, false),
+      ("phone-only", Self.drawn, sky, morning, false), ("phone-only-busy", Self.busy, sky, morning, false), ("12-hour", Self.drawn, sky, morning, true),
     ]
     for (name, events, weather, now, answered) in cases {
-      let config = CalendarWidgetConfig.picked(view: .day, hub: ["c"], phone: [], firstWeekday: .auto)
+      let locale = Locale(identifier: name == "12-hour" ? "en_US" : "it_IT")
+      // The same events, read from the iPhone while the hub does not answer.
+      let phone = answered ? [] : events.map {
+        CalendarEventItem(
+          id: $0.id, calendarId: "p", source: .phone, title: $0.title, start: $0.start, end: $0.end, allDay: $0.allDay, colorHex: $0.colorHex)
+      }
+      let config = CalendarWidgetConfig.picked(view: .day, hub: ["c"], phone: ["p"], firstWeekday: .auto)
       let snapshots = (0...1).map { offset -> CalendarSnapshot in
         let period = CalendarPeriods.period(kind: .day, now: now, offset: offset, calendar: Self.calendar)
         let load = CalendarLoad(
           calendars: [], reads: answered ? [period.rangeKey: .answered(events, truncated: false)] : [:], cached: [:], paired: true)
         return CalendarSnapshot.make(
-          config: config, size: .small, offset: offset, now: now, calendar: Self.calendar, locale: locale, load: load, phone: [], phoneRead: false)
+          config: config, size: .small, offset: offset, now: now, calendar: Self.calendar, locale: locale, load: load, phone: phone, phoneRead: !phone.isEmpty)
       }
-      let face = TwoDaysFace.make(snapshots: snapshots, weather: weather, now: now, calendar: Self.calendar, locale: locale, languages: ["it"])
+      let face = TwoDaysFace.make(snapshots: snapshots, weather: weather, now: now, calendar: Self.calendar, locale: locale, languages: [name == "12-hour" ? "en" : "it"])
       for scheme in [ColorScheme.light, .dark] {
         let palette = scheme == .dark ? Palette.dark : Palette.light
         for (size, label, points) in HomeFrame<EmptyView, Color>.sizes {

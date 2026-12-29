@@ -64,6 +64,9 @@ struct WidgetRenderCalendarMonthTests {
     + (8...12).map { event("Riunione di coordinamento", $0, at: 11, colour: Colour.green) }
     + [event("Trasferta lunga con tappe e rientro", 2, 11, colour: Colour.green), event("Ospiti", 10, 13, colour: Colour.pink)]
 
+  /// Eight a day in one week: more events than any row draws, up to its Sunday.
+  private static let crowdedWeek = drawn + (7...13).flatMap { day in (0..<8).map { event("Turno \($0 + 1)", day, at: 8 + $0, colour: Colour.blue) } }
+
   private static let august = [
     CalendarEventItem(
       id: "sea", calendarId: "c", source: .hub, title: "Mare", start: calendar.date(from: DateComponents(year: 2026, month: 8, day: 8))!,
@@ -85,6 +88,7 @@ struct WidgetRenderCalendarMonthTests {
     let cases: [(String, [CalendarEventItem], WeatherForecast?, Date, CalendarTint?)] = [
       ("drawing", Self.drawn, sky, now, nil), ("no-events", [], sky, now, nil), ("one", [Self.drawn[0]], sky, now, nil),
       ("busy", Self.busy, sky, now, nil), ("no-forecast", Self.drawn, nil, now, nil),
+      ("crowded-week", Self.crowdedWeek, sky, now, nil), ("unread", [], sky, now, nil),
       ("old-forecast", Self.drawn, sky, now.addingTimeInterval(8 * 3600), nil), ("tinted", Self.drawn, sky, now, .info),
       ("six-weeks", Self.august, nil, Self.calendar.date(from: DateComponents(year: 2026, month: 8, day: 12, hour: 11))!, nil),
     ]
@@ -92,7 +96,7 @@ struct WidgetRenderCalendarMonthTests {
     for (name, events, weather, now, tint) in cases {
       let options = WidgetCalendarOptions(view: .month, hub: ["c"], background: tint)
       let period = CalendarPeriods.period(kind: .month, now: now, offset: 0, calendar: Self.calendar)
-      let load = CalendarLoad(calendars: [], reads: [period.rangeKey: .answered(events, truncated: false)], cached: [:], paired: true)
+      let load = CalendarLoad(calendars: [], reads: [period.rangeKey: name == "unread" ? .unanswered : .answered(events, truncated: false)], cached: [:], paired: true)
       let snapshot = CalendarSnapshot.make(
         config: .options(options), size: .large, offset: 0, now: now, calendar: Self.calendar, locale: locale, load: load, phone: [], phoneRead: false)
       let data = WidgetData().with(
@@ -106,6 +110,32 @@ struct WidgetRenderCalendarMonthTests {
           try writePNG(MonthFrame(draw: interpreter.draw(.large), size: size, scheme: scheme, fill: fill), to: file)
         }
       }
+    }
+  }
+
+  @Test("a week nobody could read renders to PNGs", .enabled(if: ProcessInfo.processInfo.environment["WIDGET_RENDER_OUT"] != nil))
+  @MainActor
+  func renderUnreadWeek() throws {
+    guard let path = ProcessInfo.processInfo.environment["WIDGET_RENDER_OUT"] else { return }
+    let directory = URL(fileURLWithPath: path, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let options = WidgetCalendarOptions(view: .week, hub: ["c"])
+    let locale = Locale(identifier: "it_IT")
+    for (label, calendarSize, sizeClass, size) in [
+      ("medium", CalendarSize.medium, WidgetSizeClass.medium, CGSize(width: 338, height: 158)),
+      ("medium-se", .medium, .medium, CGSize(width: 292, height: 141)), ("large", .large, .large, CGSize(width: 338, height: 354)),
+    ] {
+      let load = CalendarLoad(calendars: [], reads: [:], cached: [:], paired: true)
+      let snapshot = CalendarSnapshot.make(
+        config: .options(options), size: calendarSize, offset: 0, now: RenderForecast.now, calendar: Self.calendar, locale: locale, load: load,
+        phone: [], phoneRead: false)
+      let data = WidgetData().with(
+        calendar: "cal", snapshot: snapshot, options: options, now: RenderForecast.now, calendar: Self.calendar, locale: locale, languages: ["it"])
+      let interpreter = WidgetInterpreter(
+        design: WidgetCalendarPresets.design(id: "cal", options: options), data: data, locale: locale, languages: ["it"])
+      try writePNG(
+        MonthFrame(draw: interpreter.draw(sizeClass), size: size, scheme: .light, fill: nil),
+        to: directory.appendingPathComponent("week-unread-\(label).png"))
     }
   }
 }

@@ -42,7 +42,14 @@ public struct DrawSchedule: Equatable, Sendable {
   /// The one width of the time column, so every title starts at the same place.
   public let timeWidth: Double
 
-  public static func make(timed: [DrawScheduleRow], allDay: [String]) -> DrawSchedule {
+  /// `note`: what the list cannot tell of itself, whole on a last row of its own; left out where an event would give way to it.
+  public static func make(timed: [DrawScheduleRow], allDay: [String], note: String? = nil) -> DrawSchedule {
+    let events = events(timed: timed, allDay: allDay)
+    guard let note, events.rows.count < maxRows else { return events }
+    return DrawSchedule(rows: events.rows + [DrawScheduleRow(time: nil, title: note)], side: events.side)
+  }
+
+  private static func events(timed: [DrawScheduleRow], allDay: [String]) -> DrawSchedule {
     let titles = allDay.map(cut)
     let appointments = timed.map { DrawScheduleRow(time: $0.time, title: cut($0.title), now: $0.now, later: $0.later) }
     // A day of all-day events only: they take the whole width, and the next appointment closes the list.
@@ -99,19 +106,22 @@ public struct DrawSchedule: Equatable, Sendable {
 }
 
 extension WidgetInterpreter {
-  /// The items of a schedule: `time`, `title`, `now` and `later` of each appointment, and the `title` of each side one.
+  /// The items of a schedule: `time`, `title`, `now` and `later` of each appointment, and the `title` of each side one. An item
+  /// with `note` is not an appointment: its title is said after them, and alone it leaves the list empty.
   func schedule(_ of: String, side: String?, empty: WidgetNode?, item: WidgetItem?) -> WidgetDraw {
     func word(_ row: WidgetItem, _ name: String) -> String {
       if case .text(let text)? = row[name] { return text }
       return ""
     }
     func flag(_ row: WidgetItem, _ name: String) -> Bool { row[name] == .flag(true) }
-    let timed = items(of, item: item).map {
+    let rows = items(of, item: item)
+    let note = rows.first { flag($0, "note") }.map { word($0, "title") }
+    let timed = rows.filter { !flag($0, "note") }.map {
       DrawScheduleRow(time: word($0, "time"), title: word($0, "title"), now: flag($0, "now"), later: flag($0, "later"))
     }
     let titles = side.map { items($0, item: item).map { word($0, "title") } } ?? []
     if timed.isEmpty, titles.isEmpty, let empty { return resolve(empty, item: item) }
-    return .schedule(DrawSchedule.make(timed: timed, allDay: titles))
+    return .schedule(DrawSchedule.make(timed: timed, allDay: titles, note: note))
   }
 
   /// The items a path names: a field of the bound item, or a collection of the sources.

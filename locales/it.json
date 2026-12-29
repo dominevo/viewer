@@ -7649,7 +7649,8 @@
       "busyUntil": "Occupato fino alle {{time}}",
       "free": "Libero",
       "accessUsage": "Dominevo mostra i calendari dell'iPhone nel widget del calendario. Vengono letti solo su questo telefono e mai inviati all'hub.",
-      "unread": "Non è stato possibile leggere gli eventi"
+      "unread": "Non è stato possibile leggere gli eventi",
+      "unreadShort": "Eventi dell'hub non letti"
     },
     "live": {
       "started": "Inizio {{time}}",

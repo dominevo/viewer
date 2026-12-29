@@ -34,12 +34,14 @@ private func event(_ title: String, day: Int) -> CalendarEventItem {
     colorHex: "#336699")
 }
 
-private func month(weekNumbers: Bool = true, events: [CalendarEventItem] = [], weather: WeatherForecast? = nil, now: Date = now) -> WidgetDraw {
+private func month(
+  weekNumbers: Bool = true, events: [CalendarEventItem] = [], weather: WeatherForecast? = nil, now: Date = now, read: CalendarHubRead? = nil
+) -> WidgetDraw {
   let calendar = utc()
   let options = WidgetCalendarOptions(view: .month, weekNumbers: weekNumbers)
   let design = WidgetCalendarPresets.design(id: "cal", options: options)
   let period = CalendarPeriods.period(kind: .month, now: now, offset: 0, calendar: calendar)
-  let load = CalendarLoad(calendars: [], reads: [period.rangeKey: .answered(events, truncated: false)], cached: [:], paired: true)
+  let load = CalendarLoad(calendars: [], reads: [period.rangeKey: read ?? .answered(events, truncated: false)], cached: [:], paired: true)
   let snapshot = CalendarSnapshot.make(
     config: CalendarFixture.picking(.month), size: .large, offset: 0, now: now, calendar: calendar, locale: locale, load: load,
     phone: [], phoneRead: false)
@@ -228,6 +230,33 @@ struct WidgetCalendarMonthLayoutTests {
     }
     // What is drawn stays bounded however many there are.
     #expect(packed.bars.count <= packed.lanes * 7)
+  }
+
+  @Test("a month nobody could read says so at its foot, and an empty one says nothing")
+  func unreadMonth() {
+    let unread = CalendarText.unread(preferredLanguages: en)
+    func foot(_ draw: WidgetDraw) -> String? {
+      guard children(draw).count == 4, case .text(let value, _, _, _, _, _, _)? = children(draw).last.map(children)?.first else { return nil }
+      return value
+    }
+    #expect(foot(month(read: .unanswered)) == unread)
+    #expect(foot(month()) == nil)
+    // The events' own word comes before the age of the forecast.
+    let later = WeatherFixture.now.addingTimeInterval(7 * 3600)
+    #expect(foot(month(weather: WeatherFixture.forecast(), now: later, read: .unanswered)) == unread)
+  }
+
+  @Test("the week grid says it too; the list says it in its own place, never twice", arguments: [CalendarViewKind.week, .month, .agenda])
+  func unreadBanner(_ view: CalendarViewKind) {
+    let load = CalendarLoad(calendars: [], reads: [:], cached: [:], paired: true)
+    let snapshot = CalendarSnapshot.make(
+      config: CalendarFixture.picking(view), size: view == .agenda ? .small : .large, offset: 0, now: now, calendar: utc(), locale: locale, load: load, phone: [], phoneRead: false)
+    let record = WidgetCalendarSource.data(
+      key: "cal", snapshot: snapshot, options: WidgetCalendarOptions(view: view), now: now, calendar: utc(), locale: locale, languages: en).records["cal"]
+    let unread = CalendarText.unread(preferredLanguages: en)
+    #expect(record?["banner"] == .text(view == .agenda ? "" : unread))
+    #expect(record?["hasBanner"] == .flag(view != .agenda))
+    #expect(record?["emptyText"] == .text(unread))
   }
 
   @Test("a day says its date, its sky and its events; the bars are not said again")

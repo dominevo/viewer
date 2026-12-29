@@ -27,18 +27,24 @@ private func event(_ title: String, day: Int = 0, hour: Double, hours: Double = 
     allDay: allDay, colorHex: "#336699")
 }
 
-private func lock(_ read: CalendarHubRead, language: String = "en", paired: Bool = true) -> WidgetDraw {
+private func lock(_ read: CalendarHubRead, language: String = "en", paired: Bool = true, phone: [CalendarEventItem] = []) -> WidgetDraw {
   let calendar = utc()
   let locale = Locale(identifier: language == "it" ? "it_IT" : "en_GB")
   let options = WidgetCalendarOptions(view: .agenda)
   let period = CalendarPeriods.period(kind: .agenda, now: now, offset: 0, calendar: calendar)
   let load = CalendarLoad(calendars: [], reads: [period.rangeKey: read], cached: [:], paired: paired)
   let snapshot = CalendarSnapshot.lockScreen(
-    config: CalendarFixture.picking(.agenda), now: now, calendar: calendar, locale: locale, load: load, phone: [], phoneRead: false)
+    config: CalendarFixture.picking(.agenda), now: now, calendar: calendar, locale: locale, load: load, phone: phone, phoneRead: !phone.isEmpty)
   let data = WidgetData().with(
     calendar: "cal", snapshot: snapshot, options: options, now: now, calendar: calendar, locale: locale, languages: [language])
   return WidgetInterpreter(design: WidgetCalendarPresets.design(id: "cal", options: options), data: data, locale: locale, languages: [language])
     .draw(.accessoryRectangular)
+}
+
+private func phoneEvent(_ event: CalendarEventItem) -> CalendarEventItem {
+  CalendarEventItem(
+    id: event.id, calendarId: "p1", source: .phone, title: event.title, start: event.start, end: event.end, allDay: event.allDay,
+    colorHex: event.colorHex)
 }
 
 private func schedule(_ events: [CalendarEventItem], language: String = "en") throws -> DrawSchedule {
@@ -104,6 +110,26 @@ struct WidgetScheduleTests {
   func timeColumn() {
     #expect(DrawSchedule.make(timed: today4, allDay: []).timeWidth == 11 * 2.72)
     #expect(DrawSchedule.make(timed: [row("4:15 PM", "x")], allDay: []).timeWidth > 15 * 3.5)
+  }
+
+  @Test("the iPhone's events alone say that the hub's could not be read, where no event gives way")
+  func unreadBesidePhone() throws {
+    let unread = CalendarText.unread(preferredLanguages: ["it"])
+    func rows(_ titles: [String], allDay: [String] = [], read: CalendarHubRead = .unanswered) throws -> [String] {
+      let phone = titles.enumerated().map { phoneEvent(event($0.element, hour: 10 + Double($0.offset))) }
+        + allDay.map { phoneEvent(event($0, hour: 0, hours: 24, allDay: true)) }
+      guard case .schedule(let drawn) = lock(read, language: "it", phone: phone) else { throw Missing() }
+      #expect(drawn.rows.filter { $0.title == unread }.allSatisfy { $0.time == nil && !$0.now })
+      return drawn.rows.map(\.title)
+    }
+    // Whole, longer than a title may be.
+    #expect(unread.count > DrawSchedule.maxTitle)
+    #expect(try rows(["A"]) == ["A", unread])
+    #expect(try rows(["A", "B", "C"]) == ["A", "B", "C", unread])
+    #expect(try rows(["A", "B", "C", "D"]) == ["A", "B", "C", "D"])
+    #expect(try rows([], allDay: ["1", "2"]) == ["1", "2", unread])
+    #expect(try rows([], allDay: ["1", "2", "3", "4"]) == ["1", "2", "3", "4"])
+    #expect(try rows(["A"], read: .answered([], truncated: false)) == ["A"])
   }
 
   @Test("the lock screen: now in the time column, the weekday before a later day's title, today's all-day events beside")

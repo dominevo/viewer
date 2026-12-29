@@ -44,7 +44,10 @@ struct WidgetRenderCalendarLockTests {
     }
     let shift = timed("ora", "Turno mattina", now: true), wednesday = timed("06:00", "mer \u{00B7} Turno mattina", later: true)
     let long = timed("ora", "Riunione con la scuola di musica", now: true), delivery = timed("16:15", "Consegna della spesa")
+    let unread: WidgetItem = ["title": .text("Non è stato possibile leggere gli eventi"), "note": .flag(true)]
     let cases: [(String, WidgetData)] = [
+      ("phone-1", data([delivery, unread])), ("phone-2-two", data([shift, delivery, unread], ["Organico"])),
+      ("phone-3", data([shift, delivery, timed("18:30", "Dentista"), unread])),
       ("4-two", data([shift, delivery, timed("18:30", "Dentista"), wednesday], ["Vacanze scuola", "Raccolta carta e cartone"])),
       ("3-two", data([long, delivery, timed("18:30", "Visita dal dentista")], ["Vacanze scuola", "Organico"])),
       ("2-two", data([shift, timed("16:15", "Consegna spesa")], ["Vacanze scuola", "Organico"])),

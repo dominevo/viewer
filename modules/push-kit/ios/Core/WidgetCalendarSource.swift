@@ -18,7 +18,8 @@ import Foundation
 //                           every event item also carries range ("10:00–11:00"), detail ("10:00–11:00 · Tomorrow 10:00") and compact ("15:30 Dentist")
 //   record  `cal.moreToday` (flag: events of today are left out of the two shown), `cal.moreTodayText` ("+3 more today")
 //           `cal.agenda`     up to four timed events from now (a `schedule` node reads them): time ("16:15", or "now" while it
-//                           runs), title (the weekday first on another day), now, later
+//                           runs), title (the weekday first on another day), now, later; then, when the hub's could not be
+//                           read, a row that says it: title, note
 //           `cal.todayAllDay`  the all-day events of today: title
 //   record  `cal.scheduleEmpty`  what stands where there is none: why nothing could be read, else "nothing scheduled"
 //   day view only (a `timeline` node reads them; the axis is minutes of the day):
@@ -143,14 +144,18 @@ public enum WidgetCalendarSource {
       ]
     }
     let day = daySource(snapshot: snapshot, now: now, calendar: calendar)
-    let banner = CalendarText.banner(snapshot.banner, calendar: calendar, locale: locale, preferredLanguages: languages)
+    // The grids have no line for an empty list: a period nobody could read says so at the foot.
+    let unread = snapshot.hubUnread ? CalendarText.unread(preferredLanguages: languages) : nil
+    let banner =
+      CalendarText.banner(snapshot.banner, calendar: calendar, locale: locale, preferredLanguages: languages)
+      ?? (snapshot.view == .month || snapshot.view == .week ? unread : nil)
     // The forecast's own age, where the events have nothing to say about theirs.
     let aged = weather.flatMap { old in
       old.isOld(at: now) && days.contains { $0["hasSky"] == .flag(true) }
         ? WeatherText.updatedAt(old.fetchedAt, now: now, calendar: calendar, locale: locale, preferredLanguages: languages) : nil
     }
     // A list nobody could read is not an empty one.
-    let nothing = snapshot.hubUnread ? CalendarText.unread(preferredLanguages: languages) : CalendarText.empty(preferredLanguages: languages)
+    let nothing = unread ?? CalendarText.empty(preferredLanguages: languages)
     var head: WidgetItem = [
       "title": .text(snapshot.title), "offCurrent": .flag(snapshot.offCurrent), "banner": .text(banner ?? aged ?? ""),
       "hasBanner": .flag(banner != nil || aged != nil),
@@ -175,7 +180,9 @@ public enum WidgetCalendarSource {
       "\(key).days": days, "\(key).weeks": weeks, "\(key).upcoming": snapshot.upcoming.map { event($0) },
       "\(key).first": snapshot.upcoming.prefix(1).map { event($0) }, "\(key).second": snapshot.upcoming.dropFirst().prefix(1).map { event($0) },
     ]
-    collections["\(key).agenda"] = agenda(snapshot.events, now: now, calendar: calendar, locale: locale, languages: languages)
+    collections["\(key).agenda"] =
+      agenda(snapshot.events, now: now, calendar: calendar, locale: locale, languages: languages)
+      + (unread.map { [["title": .text($0), "note": .flag(true)]] } ?? [])
     collections["\(key).todayAllDay"] = todayAllDay(snapshot.events, now: now, calendar: calendar)
     for (name, items) in glance.collections { collections["\(key).\(name)"] = items }
     return ([key: head], collections)

@@ -30,6 +30,11 @@ public enum CalendarText {
     NativeText.text("calendar.unread", [:], preferredLanguages: preferredLanguages)
   }
 
+  /// The same in a narrow box, beside the iPhone's own events.
+  public static func unreadShort(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.unreadShort", [:], preferredLanguages: preferredLanguages)
+  }
+
   public static func notPaired(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("calendar.notPaired", [:], preferredLanguages: preferredLanguages)
   }

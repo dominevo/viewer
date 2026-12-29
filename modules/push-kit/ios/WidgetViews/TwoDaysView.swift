@@ -191,11 +191,17 @@ private struct TwoDaysEvents: View {
   private static let small: CGFloat = 12.5
 
   private func rows(in height: CGFloat) -> Int { max(0, Int((height + scale.gap) / scale.pitch)) }
+  private func fitted(in height: CGFloat) -> TwoDaysDay.Fitted {
+    day.fitted(most: scale.most, lines: rows(in: height), counted: rows(in: height - Self.small))
+  }
 
   var body: some View {
     GeometryReader { proxy in
-      let height = proxy.size.height - (note == nil ? 0 : Self.small)
-      let fitted = day.fitted(most: scale.most, lines: rows(in: height), counted: rows(in: height - Self.small))
+      let whole = fitted(in: proxy.size.height)
+      let noted = fitted(in: proxy.size.height - Self.small)
+      // No event gives way to the word on the hub's.
+      let note = note ?? (noted.more == whole.more ? day.unread : nil)
+      let fitted = note == nil ? whole : noted
       VStack(alignment: .leading, spacing: 0) {
         if let empty = day.empty {
           Text(empty).font(.system(size: scale.row)).foregroundStyle(paint.muted).lineLimit(3).minimumScaleFactor(0.85)

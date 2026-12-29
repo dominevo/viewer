@@ -32,6 +32,8 @@ public struct TwoDaysDay: Equatable, Sendable {
   public let hours: [TwoDaysHour]
   /// Said in place of the events when there is none: nothing scheduled, or why nothing could be read.
   public let empty: String?
+  /// The events are the iPhone's alone: the hub's could not be read. nil when `empty` says it.
+  public let unread: String?
   /// The day in the Calendar app.
   public let link: String
   public let spoken: String
@@ -80,7 +82,8 @@ public struct TwoDaysFace: Equatable, Sendable {
       old.isOld(at: now) && days.contains { $0.icon != nil }
         ? WeatherText.updatedAt(old.fetchedAt, now: now, calendar: calendar, locale: locale, preferredLanguages: languages) : nil
     }
-    return TwoDaysFace(days: days, note: stale ?? aged)
+    // The events' own word comes before the forecast's.
+    return TwoDaysFace(days: days, note: stale ?? (days.first?.unread == nil ? aged : nil))
   }
 
   private static func day(
@@ -104,15 +107,16 @@ public struct TwoDaysFace: Equatable, Sendable {
       events.isEmpty
       ? unpaired(snapshot, calendar: calendar, locale: locale, languages: languages)
         ?? (snapshot.hubUnread ? CalendarText.unread(preferredLanguages: languages) : CalendarText.empty(preferredLanguages: languages)) : nil
+    let unread = snapshot.hubUnread && !events.isEmpty ? CalendarText.unreadShort(preferredLanguages: languages) : nil
     let sky = (reading?.condition ?? forecast?.condition).flatMap { $0 == .unknown ? nil : WeatherText.words($0, preferredLanguages: languages) }
     let current = reading?.temperature.map(WeatherText.degrees)
     let said =
-      [name, CalendarText.longDay(start, calendar: calendar, locale: locale), sky, current, range, empty].compactMap { $0 }
+      [name, CalendarText.longDay(start, calendar: calendar, locale: locale), sky, current, range, empty, unread].compactMap { $0 }
       + allDay.map(\.title) + timed.map { "\($0.time ?? "") \($0.title)" }
     return TwoDaysDay(
       isToday: isToday, name: "\(name) \u{00B7} \(CalendarText.weekdayWord(start, calendar: calendar, locale: locale))",
       number: String(calendar.component(.day, from: start)), icon: icon, now: current, range: range, allDay: allDay, timed: timed,
-      hours: weather.map { hours($0, from: isToday ? now : nil, start: start, end: end, now: now) } ?? [], empty: empty,
+      hours: weather.map { hours($0, from: isToday ? now : nil, start: start, end: end, locale: locale) } ?? [], empty: empty, unread: unread,
       link: WidgetDeepLink.dayTarget(start, calendar: calendar), spoken: said.joined(separator: ", "))
   }
 
@@ -125,7 +129,7 @@ public struct TwoDaysFace: Equatable, Sendable {
   }
 
   /// One hour in three on the place's clock: the next ones from `from` on (into the night), or the day's own from nine.
-  private static func hours(_ weather: WeatherForecast, from: Date?, start: Date, end: Date, now: Date) -> [TwoDaysHour] {
+  private static func hours(_ weather: WeatherForecast, from: Date?, start: Date, end: Date, locale: Locale) -> [TwoDaysHour] {
     let clock = weather.clock
     return weather.hours.filter { hour in
       let on = clock.component(.hour, from: hour.start)
@@ -134,7 +138,7 @@ public struct TwoDaysFace: Equatable, Sendable {
       return hour.start >= start && hour.start < end && on >= firstHourTomorrow
     }.prefix(hoursShown).map { hour in
       TwoDaysHour(
-        label: String(format: "%02d", clock.component(.hour, from: hour.start)), icon: hour.condition.icon(isDay: hour.isDay),
+        label: CalendarText.hour(hour.start, calendar: clock, locale: locale), icon: hour.condition.icon(isDay: hour.isDay),
         temperature: WeatherText.degrees(hour.temperature))
     }
   }

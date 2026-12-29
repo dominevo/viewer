@@ -25,17 +25,17 @@ struct TwoDaysTests {
 
   private func face(
     _ events: [CalendarEventItem], weather: WeatherForecast? = nil, now: Date? = nil, answered: Bool = true, paired: Bool = true,
-    cachedAt: Date? = nil, hub: [String] = ["c"]
+    cachedAt: Date? = nil, hub: [String] = ["c"], phone: [CalendarEventItem] = [], locale: Locale = Locale(identifier: "it_IT")
   ) -> TwoDaysFace {
     let now = now ?? self.now
-    let config = CalendarWidgetConfig.picked(view: .day, hub: hub, phone: [], firstWeekday: .auto)
+    let config = CalendarWidgetConfig.picked(view: .day, hub: hub, phone: phone.isEmpty ? [] : ["p"], firstWeekday: .auto)
     let snapshots = (0...1).map { offset -> CalendarSnapshot in
       let period = CalendarPeriods.period(kind: .day, now: now, offset: offset, calendar: Self.calendar)
       let cached = cachedAt.map { [period.rangeKey: CalendarCachedRange(events: events, updatedAt: $0)] } ?? [:]
       let load = CalendarLoad(
         calendars: [], reads: answered ? [period.rangeKey: .answered(events, truncated: false)] : [:], cached: cached, paired: paired)
       return CalendarSnapshot.make(
-        config: config, size: .small, offset: offset, now: now, calendar: Self.calendar, locale: locale, load: load, phone: [], phoneRead: false)
+        config: config, size: .small, offset: offset, now: now, calendar: Self.calendar, locale: locale, load: load, phone: phone, phoneRead: !phone.isEmpty)
     }
     return TwoDaysFace.make(
       snapshots: snapshots, weather: weather, now: now, calendar: Self.calendar, locale: locale, languages: ["it"])
@@ -76,6 +76,32 @@ struct TwoDaysTests {
     #expect(face([], answered: false).days.map(\.empty) == [unread, unread])
     #expect(face([], answered: false, paired: false).days[0].empty == CalendarText.notPaired(preferredLanguages: ["it"]))
     #expect(face([], hub: []).days[0].empty == CalendarText.chooseCalendars(preferredLanguages: ["it"]))
+  }
+
+  @Test("the iPhone's events alone say that the hub's could not be read")
+  func unreadBesidePhone() {
+    let unread = CalendarText.unread(preferredLanguages: ["it"])
+    let phone = [CalendarEventItem(
+      id: "p1", calendarId: "p", source: .phone, title: "Dentista", start: date(15, 14), end: date(15, 15), allDay: false, colorHex: "#336699")]
+    let days = face([], answered: false, phone: phone).days
+    #expect(days[0].timed.map(\.title) == ["Dentista"])
+    let short = CalendarText.unreadShort(preferredLanguages: ["it"])
+    #expect(days.map(\.unread) == [short, nil])
+    #expect(days[0].spoken.contains(short))
+    #expect(days[1].empty == unread && days[1].spoken.components(separatedBy: unread).count == 2, "an empty day says it once")
+    #expect(face([], phone: phone).days.map(\.unread) == [nil, nil])
+    // It comes before the age of the forecast, which says nothing of the events.
+    let later = face([], weather: WeatherFixture.forecast(), now: date(15, 20), answered: false, phone: phone + phone.map {
+      CalendarEventItem(id: "p2", calendarId: "p", source: .phone, title: "Cena", start: date(15, 21), end: date(15, 22), allDay: false, colorHex: $0.colorHex)
+    })
+    #expect(later.note == nil && later.days[0].unread == short)
+  }
+
+  @Test("the hours follow the phone's clock")
+  func twelveHours() {
+    let hourly: [WeatherFixture.Hour] = (0..<48).map { ($0, "cloudy", true, Double($0)) }
+    let days = face([], weather: WeatherFixture.forecast(hours: hourly), locale: Locale(identifier: "en_US")).days
+    #expect(days[0].hours.map { $0.label.replacingOccurrences(of: "\u{202F}", with: " ") } == ["12 PM", "3 PM", "6 PM", "9 PM"])
   }
 
   @Test("the last good events stay, with their age")
@@ -137,7 +163,7 @@ struct TwoDaysTests {
     TwoDaysDay(
       isToday: true, name: "", number: "", icon: nil, now: nil, range: nil,
       allDay: (0..<allDay).map { TwoDaysRow(time: nil, title: "a\($0)", colorHex: nil) },
-      timed: (0..<timed).map { TwoDaysRow(time: "09:00", title: "t\($0)", colorHex: nil) }, hours: [], empty: nil, link: "", spoken: "")
+      timed: (0..<timed).map { TwoDaysRow(time: "09:00", title: "t\($0)", colorHex: nil) }, hours: [], empty: nil, unread: nil, link: "", spoken: "")
   }
 
   @Test(
