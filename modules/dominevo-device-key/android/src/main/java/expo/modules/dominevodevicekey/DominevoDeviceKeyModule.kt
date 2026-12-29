@@ -69,6 +69,11 @@ class DominevoDeviceKeyModule : Module() {
       keyStore.deleteEntry(entry(alias))
       had
     }
+
+    // Not about the device key: the signature of someone else, under the public key the caller gives.
+    AsyncFunction("verify") { publicKeySpki: ByteArray, signature: ByteArray, message: ByteArray ->
+      Es256.verify(publicKeySpki, signature, message).word
+    }
   }
 
   private fun entry(alias: String) = "dominevo.device-key.$alias"
