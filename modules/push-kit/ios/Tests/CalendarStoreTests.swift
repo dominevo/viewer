@@ -3,6 +3,12 @@ import XCTest
 @testable import PushKitCore
 
 final class CalendarStoreTests: XCTestCase {
+  /// Pairing, signing out and a new hub reload these: a kind left out keeps drawing the old hub.
+  func testEveryKindThatDrawsTheHubsDaysIsReloaded() {
+    XCTAssertTrue(CalendarStore.widgetKinds.contains("DominevoTwoDays"))
+    XCTAssertTrue(CalendarStore.widgetKinds.contains("DominevoWeather"))
+  }
+
   func testASignedOutFileKeepsItsSlotSoAnotherHubIsNeverRead() {
     let file = CalendarCacheFile(
       slot: "hub-a", calendars: [CalendarInfo(id: "c", name: "C", colorHex: "#FF0000", source: .hub)],

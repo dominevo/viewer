@@ -95,10 +95,8 @@ struct WeatherEntryView: View {
 }
 
 struct DominevoWeatherWidget: Widget {
-  nonisolated static let kind = "DominevoWeather"
-
   var body: some WidgetConfiguration {
-    AppIntentConfiguration(kind: Self.kind, intent: WeatherWidgetIntent.self, provider: WeatherProvider()) {
+    AppIntentConfiguration(kind: CalendarStore.weatherKind, intent: WeatherWidgetIntent.self, provider: WeatherProvider()) {
       WeatherEntryView(entry: $0)
     }
     .contentMarginsDisabled()
