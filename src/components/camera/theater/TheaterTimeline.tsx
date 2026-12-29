@@ -231,6 +231,8 @@ export interface TimelineStreamFaultBinding {
   readonly fetching: boolean
   /** The reason the player gave, when it gave one. */
   readonly reason: string | null
+  /** The live picture has been missing for long (`PlayerStatus`). */
+  readonly offersProtocol?: boolean
   /** Retry NOW. The auto-retry loop runs with or without this; the button only
    *  makes the next attempt sooner. */
   readonly onRetry: () => void
@@ -1518,11 +1520,17 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     failed: streamFailed,
     fetching: streamFetching,
     reason: streamReason,
+    offersProtocol: streamOffersProtocol = false,
     onRetry: onRetryStream,
   } = props.streamFault
   const faultSignals: TimelineFaultSignals = useMemo(
     () => ({
-      stream: { failed: streamFailed, fetching: streamFetching, reason: streamReason },
+      stream: {
+        failed: streamFailed,
+        fetching: streamFetching,
+        reason: streamReason,
+        offersProtocol: streamOffersProtocol,
+      },
       // BOTH availability reads. `timeline-faults.ts` says in its own words
       // that a clips-mode failure is already reported "as `recordings`" — it
       // was not: this signal only ever carried the day-window coverage query,
@@ -1543,7 +1551,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
       },
     }),
     [
-      streamFailed, streamFetching, streamReason,
+      streamFailed, streamFetching, streamReason, streamOffersProtocol,
       coverageQuery.isError, coverageQuery.isFetching,
       activityQuery.failed, activityQuery.fetching,
       tracksQuery.isError, tracksQuery.discardedFailed, tracksQuery.isFetching,

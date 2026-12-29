@@ -189,6 +189,7 @@ const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
   'embed:adaptive',
   // The receiver's distress / served-profile-change lines of an `auto` session (rate-limited).
   'embed:receiver',
+  'embed:transport',
   // A highlight trigger rising and what became of its vibration / tone, rate-limited
   // in the page; the host's own `live:highlight` lines are listed below.
   'embed:highlight',

@@ -9,12 +9,11 @@
  *
  * Pure, so the grouping is read by a spec and not by a screen.
  */
-import { ruleKindOf, stepPullsAlarmTrigger } from '@dominevo/types/client'
+import { ruleGatedOnArmedState, ruleKindOf, stepPullsAlarmTrigger } from '@dominevo/types/client'
 
 import type { NcListedAction } from '../data/listed-actions.js'
 import type { NcConditions, NcViewerRule } from '../data/notification-center.js'
 import { actionsToForm, referencedActionIds, storedActionSteps } from '../components/notifications/rule-action-form.js'
-import { namesArmedState } from '../components/notifications/armed-state-rule.js'
 import { isSnoozeExempt } from '../components/notifications/rule-field-choices.js'
 import { sortRulesByName } from '../components/notifications/rule-row.js'
 import { knownNotSentToCaller, type CallerTargets } from '../components/notifications/target-ownership.js'
@@ -141,7 +140,7 @@ function systemCameras(conditions: NcConditions, scope: CameraScope): RuleCamera
 }
 
 export function alarmRelation(rule: Pick<NcViewerRule, 'conditions' | 'actions'>, actions: readonly NcListedAction[] | undefined): AlarmRelation {
-  if (namesArmedState(rule.conditions)) return 'triggers'
+  if (ruleGatedOnArmedState(rule)) return 'triggers'
   if (isSnoozeExempt(rule.conditions, [])) return 'about'
   const steps = storedActionSteps(rule.actions, actions ?? [])
   if (steps.some(stepPullsAlarmTrigger)) return 'triggers'

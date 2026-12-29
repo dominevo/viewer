@@ -40,6 +40,7 @@ import { useTranslation } from 'react-i18next'
 
 import { RefreshCw, TriangleAlert, X } from '../../../lib/icons.js'
 import { hapticTap } from '../../../lib/haptics.js'
+import { LiveProtocolLink } from '../../../live/LiveProtocolLink.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
 import type { FaultSource, TimelineFault } from './timeline-faults.js'
@@ -112,12 +113,15 @@ export function TimelineFaultNotice({
         ]}
       >
         <TriangleAlert size={ui.icon.sm} color={colors.danger} />
-        <Text
-          numberOfLines={1}
-          style={[styles.message, { color: colors.foreground, fontSize: ui.font.xs }]}
-        >
-          {message}
-        </Text>
+        <View style={styles.words}>
+          <Text
+            numberOfLines={1}
+            style={[styles.message, { color: colors.foreground, fontSize: ui.font.xs }]}
+          >
+            {message}
+          </Text>
+          {fault.offersProtocol === true ? <LiveProtocolLink fontSize={ui.font.xs} /> : null}
+        </View>
         <Pressable
           onPress={retry}
           // A second press while the first attempt runs would only cancel
@@ -171,8 +175,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   /** Shrinkable, so the retry is never squeezed out by a long reason. */
-  message: {
+  words: {
     flex: 1,
+    alignItems: 'flex-start',
+  },
+  message: {
     fontWeight: '600',
   },
   chip: {

@@ -27,9 +27,27 @@
  *
  * `meta_data_drawnMs` instead compares with lines older than `shownMs`; it flatters the ready page.
  *
+ * ## The media connection against WebRTC
+ *
+ * The same query `by (meta_data_transport, meta_data_codec, meta_data_warmConnection)`, with `meta_data_fallback=""` for
+ * the openings that WebRTC did not take over. `fallback` is what the media connection cannot do, never what went wrong:
+ * that is `lastFailure`, with `failures` the attempts lost before the picture. Both are timed at the same instants: the
+ * press, and the first picture the page's video presents. `waitedFor="waking"` is a battery camera that slept. `profileRequested` is `automatic-fixed` where "Automatic" climbs once, by the page
+ * (`embed:transport` has a line for it), and `auto` where the hub's ladder does it.
+ *
  * An opening the ready page lost on the way (`live:ready` warns) counts as `warmPage` false, with the time it cost.
  */
-import type { DrawnSignal, IcePath, LiveOpenReport, LiveProfile } from './live-open-report.js'
+import {
+  NOTHING_KNOWN,
+  type DrawnHow,
+  type DrawnSignal,
+  type IcePath,
+  type LiveFailure,
+  type LiveFallback,
+  type LiveOpenReport,
+  type LiveProfile,
+  type LiveTransportKind,
+} from './live-open-report.js'
 import type { LiveOpenIntent, LiveOpenOrigin } from './live-open-intent.js'
 import { closerPageStart } from './page-clock.js'
 
@@ -69,6 +87,13 @@ export interface LiveOpening {
   readonly drawnBy: DrawnSignal | 'state' | null
   readonly ice: IcePath
   readonly served: LiveProfile | null
+  /** What carries the picture. WebRTC unless the page says otherwise. */
+  readonly transport: LiveTransportKind
+  readonly fallback: LiveFallback | null
+  /** Attempts on the media connection that came to nothing. The page makes the next one itself. */
+  readonly failures: number
+  readonly lastFailure: LiveFailure | null
+  readonly how: DrawnHow
   readonly retries: number
   readonly failed: boolean
   /** The page said it reports the drawn picture. */
@@ -87,7 +112,7 @@ export interface LiveOpenContext {
 }
 
 /** The line. The device id is its only identity: no name, no address, no URL. */
-export interface LiveOpenLine {
+export interface LiveOpenLine extends DrawnHow {
   readonly deviceId: number
   readonly outcome: LiveOpenOutcome
   readonly origin: LiveOpenOrigin | 'unknown'
@@ -108,10 +133,14 @@ export interface LiveOpenLine {
   readonly iceLocal: IcePath['local']
   readonly iceRemote: IcePath['remote']
   readonly iceProtocol: IcePath['protocol']
-  readonly profileRequested: LiveOpenContext['requested']
+  readonly profileRequested: LiveOpenContext['requested'] | 'automatic-fixed'
   readonly profileServed: LiveProfile | null
   readonly power: CameraPower | null
   readonly retries: number
+  readonly transport: LiveTransportKind
+  readonly fallback: LiveFallback | null
+  readonly failures: number
+  readonly lastFailure: LiveFailure | null
 }
 
 export const NO_ICE: IcePath = { local: null, remote: null, protocol: null }
@@ -121,6 +150,11 @@ const NO_REPORT = {
   connectedMs: null,
   ice: NO_ICE,
   served: null,
+  transport: 'webrtc',
+  fallback: null,
+  failures: 0,
+  lastFailure: null,
+  how: NOTHING_KNOWN,
   pageStartMs: null,
 } as const
 
@@ -206,8 +240,19 @@ export function pageReported(opening: LiveOpening, report: LiveOpenReport, nowMs
       return { ...next, connectedMs: atMs }
     case 'path':
       return { ...next, ice: report.ice }
+    case 'transport':
+      // What the first one connected says nothing about the second.
+      return { ...next, transport: report.transport, fallback: report.fallback, connectedMs: null }
+    case 'trouble':
+      return { ...next, failures: next.failures + 1, lastFailure: report.failure }
     case 'drawn':
-      return { ...next, drawnMs: atMs, drawnBy: report.signal, served: report.served }
+      return {
+        ...next,
+        drawnMs: atMs,
+        drawnBy: report.signal,
+        served: report.served,
+        how: report.how ?? NOTHING_KNOWN,
+      }
   }
 }
 
@@ -252,9 +297,15 @@ export function liveOpenLine(
     iceLocal: opening.ice.local,
     iceRemote: opening.ice.remote,
     iceProtocol: opening.ice.protocol,
-    profileRequested: context.requested,
+    profileRequested:
+      opening.transport === 'media' && context.requested === 'auto' ? 'automatic-fixed' : context.requested,
     profileServed: opening.served,
     power: context.power,
     retries: opening.retries,
+    transport: opening.transport,
+    fallback: opening.fallback,
+    failures: opening.failures,
+    lastFailure: opening.lastFailure,
+    ...opening.how,
   }
 }
