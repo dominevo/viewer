@@ -40,6 +40,7 @@ export const SHELL_MODULES: ShellModules = {
   'components/ui/control-drag-lock': () => require('../components/ui/control-drag-lock.js'),
   'connection/ConnectionProvider': () => require('../connection/ConnectionProvider.js'),
   'connection/boot-timeline': () => require('../connection/boot-timeline.js'),
+  'connection/live-plane/live-plane': () => require('../connection/live-plane/live-plane.js'),
   'connection/trusted-origins': () => require('../connection/trusted-origins.js'),
   'connection/use-route-channel': () => require('../connection/use-route-channel.js'),
   'data/CameraBadgesProvider': () => require('../data/CameraBadgesProvider.js'),
