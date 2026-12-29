@@ -15,10 +15,11 @@ import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { KeyboardAwareScrollView } from '../components/ui/KeyboardInset.js'
 import { SectionLabel } from '../components/ui/SectionLabel.js'
 import { SegmentedControl } from '../components/ui/SegmentedControl.js'
-import { GalleryBlock, GalleryGroup } from './GalleryBlock.js'
+import { GalleryBlock, GalleryGroup, GalleryNotAvailable } from './GalleryBlock.js'
 import { groupByComponent } from './gallery-naming.js'
 import { GalleryOpenProvider } from './gallery-open.js'
-import { GALLERY_SECTIONS } from './gallery-registry.js'
+import { gallerySections } from './gallery-registry.js'
+import { useContribution } from '../shell/contributions.js'
 import { TokensBlocks } from './TokensBlocks.js'
 import type { TFunction } from 'i18next'
 
@@ -39,7 +40,8 @@ export function DesignGalleryScreen(): React.JSX.Element {
   const router = useRouter()
   const params = useLocalSearchParams<{ open?: string }>()
   const open = typeof params.open === 'string' ? params.open : null
-  const blocks = GALLERY_SECTIONS.reduce((n, s) => n + s.entries.length, 0)
+  const sections = gallerySections(useContribution('playerSamples'))
+  const blocks = sections.reduce((n, s) => n + s.entries.length, 0)
 
   return (
     <GalleryOpenProvider value={open}>
@@ -58,9 +60,10 @@ export function DesignGalleryScreen(): React.JSX.Element {
             onChange={setPreference}
           />
         </View>
-        {GALLERY_SECTIONS.map((section) => (
+        {sections.map((section) => (
           <View key={section.id} style={styles.section}>
             <SectionLabel>{sectionTitle(t, section.id)}</SectionLabel>
+            {section.incomplete === true ? <GalleryNotAvailable /> : null}
             {groupByComponent(section.entries).map((group) => (
               <GalleryGroup key={group.component} component={group.component}>
                 {group.entries.map((entry) => (

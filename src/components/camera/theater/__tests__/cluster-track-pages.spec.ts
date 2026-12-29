@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { dedupeFragmentItems, type ObjectEvent } from '../event-cluster.js'
+import { dedupeFragmentItems, type ObjectEvent } from '../../../../timeline/event-cluster.js'
 
 /**
  * The carousel shows one page per SUBJECT, and a track is the subject.

@@ -40,7 +40,7 @@ import {
   rememberClipStill,
   recallClipStill,
 } from '../clip-still-memory.js'
-import { useClipStill } from '../use-clip-still.js'
+import { useClipStill } from '../../data/use-clip-still.js'
 import type { ClipStillOutcome } from '../../lib/clip-still.js'
 
 const URL_A = 'https://hub/addon/provider-reolink/clip-thumb/592/687d6b38'

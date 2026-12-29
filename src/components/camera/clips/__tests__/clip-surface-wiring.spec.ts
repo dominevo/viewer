@@ -253,13 +253,13 @@ describe('a clips tap identifies the CLIP, not the event under the finger', () =
     // the normal timeline and cannot name a clip.
     // `ClusterSlot` is where the press is bound to its card (the slot exists so
     // the binding is not re-created on every render of the list).
-    expect(code(join(SRC, 'components', 'camera', 'theater', 'TimelineScroller.tsx')))
+    expect(code(join(SRC, 'timeline', 'TimelineScroller.tsx')))
       .toContain('onPress(event, cluster)')
   })
 
   it('a clips card does not page to a subject the tap will not honour', () => {
-    const scroller = code(join(SRC, 'components', 'camera', 'theater', 'TimelineScroller.tsx'))
-    const card = code(join(SRC, 'components', 'camera', 'theater', 'ClusterCard.tsx'))
+    const scroller = code(join(SRC, 'timeline', 'TimelineScroller.tsx'))
+    const card = code(join(SRC, 'timeline', 'ClusterCard.tsx'))
     expect(scroller).toContain('paging={enableClusterActions}')
     expect(card).toContain('const events: readonly ObjectEvent[] = !paging')
   })

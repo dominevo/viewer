@@ -18,7 +18,7 @@
 import { useMemo } from 'react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 
-import type { PickerArea, PickerAreasRead } from '../components/notifications/device-picker-model.js'
+import type { PickerArea, PickerAreasRead } from '../components/device-picker/device-picker-model.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capQuery } from './cap-query.js'
 import { RECONCILE_MS } from './reconcile.js'

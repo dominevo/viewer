@@ -9,12 +9,13 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import '../../../../app/i18n.js'
+import { CAMERA_CARD_PARTS } from '../camera-card-parts.js'
 import { ThemeProvider } from '../../../../theme/theme-provider.js'
 import { SPACING } from '../../../../theme/tokens.js'
 import { TICK_LABEL_WIDTH } from '../../../../timeline/timeline-lanes-layout.js'
 import { TimelineCursorLine, CURSOR_LINE_TEST_ID, CURSOR_ORIGIN_DOT_TEST_ID } from '../TimelineCursorLayers.js'
 import { TimelineDragClock, DRAG_CLOCK_TEST_ID } from '../TimelineDragClock.js'
-import { TimelineScroller } from '../TimelineScroller.js'
+import { TimelineScroller } from '../../../../timeline/TimelineScroller.js'
 import { EPOCH_CURSOR } from '../timeline-cursor.js'
 import { createDragClock, dragClockFormat, dragClockLabel, DRAG_CLOCK_LEFT_PX, DRAG_CLOCK_WIDTH_PX, type DragClock } from '../../../../timeline/timeline-drag-clock.js'
 
@@ -97,6 +98,7 @@ describe('the hour labels while the clock is up', () => {
     const onRender = vi.fn()
     const view = render(themed(createElement(Profiler, { id: 'list', onRender },
       createElement(TimelineScroller, {
+        ...CAMERA_CARD_PARTS,
         topMs: TOP_MS,
         zoomIndex: 5,
         dayWindow: { from: TOP_MS - 86_400_000, to: TOP_MS },

@@ -31,9 +31,11 @@ import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reani
 import type { LayoutChangeEvent } from 'react-native'
 
 import { SPACING } from '../../../theme/tokens.js'
+import { CAMERA_CARD_PARTS } from './camera-card-parts.js'
 import { HeatmapBar, type HeatmapBarProps } from './HeatmapBar.js'
 import { TimelineKeyControl, type TimelineKeyControlHandle, type TimelineStepsBinding } from './TimelineKeyControl.js'
-import { TimelineScroller, type TimelineScrollerProps, type TimelineScrollHandle } from './TimelineScroller.js'
+import type { ClusterCardParts } from '../../../timeline/ClusterCard.js'
+import { TimelineScroller, type TimelineScrollerProps, type TimelineScrollHandle } from '../../../timeline/TimelineScroller.js'
 import { STILL_WHEEL, turnWheelEvent, type WheelRoll } from './wheel-roll.js'
 import { TimelinePlaybackBar, type TimelinePlaybackBarProps } from './TimelinePlaybackBar.js'
 import { TimelineCompactBar, type TimelineCompactBarProps } from './TimelineCompactBar.js'
@@ -119,7 +121,8 @@ export interface TimelineHistoryBinding {
 export interface TimelineViewProps {
   readonly playback: TimelinePlaybackBarProps
   readonly heatmap: HeatmapBarProps
-  readonly scroller: TimelineScrollerProps
+  /** What Cameras draws in a card is not the host's to choose: `CAMERA_CARD_PARTS`. */
+  readonly scroller: Omit<TimelineScrollerProps, keyof ClusterCardParts>
   readonly scrollerRef: Ref<TimelineScrollHandle>
   readonly indicator: TimelineIndicatorBinding
   /**
@@ -329,7 +332,7 @@ export function TimelineView({
           </Animated.View>
         ) : null}
 
-        <TimelineScroller ref={scrollerRef} {...scroller} dragClock={playhead ? indicator.dragClock : undefined} mouseDrag={keySteps !== undefined} onWheel={onWheel} onMousePressEnd={focusKeys} />
+        <TimelineScroller ref={scrollerRef} {...CAMERA_CARD_PARTS} {...scroller} dragClock={playhead ? indicator.dragClock : undefined} mouseDrag={keySteps !== undefined} onWheel={onWheel} onMousePressEnd={focusKeys} />
 
         {/* Over the (empty) scroller, under the indicator: an empty clip day,
             an unread one and a dropped socket must not be the same picture. */}

@@ -105,7 +105,7 @@ describe('the docked bands do not float', () => {
     expect(tools).toContain("pointerEvents=\"box-none\"")
     expect(view).toContain('<TimelineFloatingTools')
     expect(host).toContain('contentTopInset: compact ? compactTopInset() : floatingToolsTopInset()')
-    expect(read(join(THEATER, 'TimelineScroller.tsx'))).toContain('contentTopInset')
+    expect(read(join(SRC, 'timeline', 'TimelineScroller.tsx'))).toContain('contentTopInset')
     expect(host).toContain('contentBottomInset: compact ? compactBottomInset() : floatingToolsBottomInset()')
     // At the BOTTOM, standard toolbar height; only the bar takes touches.
     expect(tools).toContain('styles.bar')
@@ -159,7 +159,7 @@ describe('the docked bands do not float', () => {
     // the styles it used to spell.
     const view = read(join(THEATER, 'TimelineView.tsx'))
     const line = view.indexOf('<TimelineCursorLine')
-    const scroller = view.indexOf('<TimelineScroller')
+    const scroller = view.indexOf('<TimelineScroller ref')
     const pill = view.indexOf('<TimelineCursorLaneDots')
     expect(line).toBeGreaterThan(-1)
     expect(scroller).toBeGreaterThan(-1)

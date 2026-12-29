@@ -4,8 +4,8 @@ import {
   memberSeekMs,
   MEMBER_SEEK_LEAD_MS,
 } from '../cluster-members.js'
-import { clusterByZoom, type ObjectEvent } from '../event-cluster.js'
-import { clusterCardHeight } from '../cluster-frame-box.js'
+import { clusterByZoom, type ObjectEvent } from '../../../../timeline/event-cluster.js'
+import { clusterCardHeight } from '../../../../timeline/cluster-frame-box.js'
 
 function ev(id: string, start: number, end?: number): ObjectEvent {
   return {

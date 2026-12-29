@@ -42,7 +42,7 @@ import {
   nearOldestEnd,
   observeLookbackDays,
   type LookbackWalkState,
-} from '../lookback-walk.js'
+} from '../../../../timeline/lookback-walk.js'
 import { timelineMaxScrollOffsetPx } from '../../../../timeline/timeline-content-height.js'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

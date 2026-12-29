@@ -72,7 +72,7 @@ import {
 import { clipChipClass, clipChipClasses } from '../../../clips/clip-chip-classes.js'
 import type { ClipAxis, ClipAxisClipSlot } from '../../../clips/clip-axis.js'
 import { stillMediaPath } from '../../../data/still-media-url.js'
-import type { ObjectEvent, PositionedCluster } from './event-cluster.js'
+import type { ObjectEvent, PositionedCluster } from '../../../timeline/event-cluster.js'
 
 // ─── Types ────────────────────────────────────────────────────────────
 

@@ -17,7 +17,7 @@ import { log } from '../lib/logger.js'
 import { RECONCILE_MS } from './reconcile.js'
 import { BULK_QUERY_DEADLINE_MS, capQuery } from './cap-query.js'
 import { isUnconfirmed } from '../../shared/events/events-discard.js'
-import type { ObjectEvent } from '../components/camera/theater/event-cluster.js'
+import type { ObjectEvent } from '../timeline/event-cluster.js'
 import { mapRawTrackRows, toServerTrackZone, type ServerTrackZone } from './use-device-tracks.js'
 import type { ZoneShape } from '../components/camera/theater/zone-filter.js'
 

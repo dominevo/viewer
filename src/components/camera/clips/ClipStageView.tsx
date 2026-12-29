@@ -60,7 +60,7 @@ import { clipSheetShows } from '../../../clips/clip-stage.js'
 import type { ClipPlaybackState } from '../../../clips/use-clip-playback.js'
 import { MODAL_ORIENTATIONS } from '../../ui/modal-orientations.js'
 import { DialogWindow } from '../../ui/DialogHost.js'
-import { hubRequestHeaders } from '../theater/hub-image-source.js'
+import { hubRequestHeaders } from '../../../lib/hub-image-source.js'
 
 export interface ClipStageViewProps {
   readonly stage: ClipStage

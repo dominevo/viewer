@@ -16,7 +16,7 @@ import { act, renderHook } from '@testing-library/react'
 import type { ClipStillOutcome } from '../../lib/clip-still.js'
 import { clipStillLaneKey } from '../clip-still-lane.js'
 import { forgetClipStills } from '../clip-still-memory.js'
-import { useClipStill } from '../use-clip-still.js'
+import { useClipStill } from '../../data/use-clip-still.js'
 
 const CAM_A_1 = 'https://hub/addon/provider-amcrest/clip-thumb/3836/1790224000-1790224100'
 const CAM_A_2 = 'https://hub/addon/provider-amcrest/clip-thumb/3836/1790224100-1790224200'

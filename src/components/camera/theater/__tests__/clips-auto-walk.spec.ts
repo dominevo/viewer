@@ -21,7 +21,7 @@ import {
   nextLookbackDaysAfterDayChange,
   walkReadiness,
   type WalkReadinessInput,
-} from '../lookback-walk.js'
+} from '../../../../timeline/lookback-walk.js'
 
 const TODAY = new Date(2026, 10, 17).getTime()
 const day = (n: number): number => shiftLocalDay(TODAY, -n)

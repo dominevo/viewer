@@ -5893,7 +5893,8 @@
       "tokensType": "Scala tipografica",
       "tokensControl": "Dimensioni di controlli e icone",
       "typeSample": "Ma la volpe col suo balzo",
-      "opensWith": "I fogli si aprono dal loro pulsante, o al caricamento con ?open=<id blocco>."
+      "opensWith": "I fogli si aprono dal loro pulsante, o al caricamento con ?open=<id blocco>.",
+      "notAvailable": "Non disponibile: l'app che disegna questi blocchi non è stata caricata."
     },
     "versions": {
       "hub": "Hub",

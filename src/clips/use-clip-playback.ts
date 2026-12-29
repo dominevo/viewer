@@ -20,7 +20,7 @@ import { useConnection } from '../connection/ConnectionProvider.js'
 import { capQuery, isRecord } from '../data/cap-query.js'
 import type { CapOutput } from '../data/cap-types.js'
 import { clipServedMismatch, type ClipProfile, type ClipServedMismatch } from './clip-quality.js'
-import { noteClipPlayback } from './clip-telemetry.js'
+import { noteClipPlayback } from '../lib/clip-telemetry.js'
 import { log } from '../lib/logger.js'
 
 /** A resolved clip file, ready for the app's file player. */

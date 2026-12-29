@@ -7,7 +7,7 @@ import { dirname, join, relative, sep } from 'node:path'
 
 import { resolveOwn } from '../camera-proof/viewer-resolve.mjs'
 import { valueImports } from '../lib/value-imports.mjs'
-import { APP_ENTRY, isCameraFile, isCameraRoute, isEntry } from './line.mjs'
+import { APP_ENTRY, CAMERA_CONTRIBUTIONS, isCameraFile, isCameraRoute, isEntry } from './line.mjs'
 
 const PLATFORMS = ['ios', 'android', 'web']
 const SOURCE = /\.tsx?$/
@@ -56,11 +56,13 @@ export function reachedFrom(graph, entries) {
 /**
  * The three sets, by the routes that reach a file, and the imports that cross the line, each `{ from, to }`.
  * A file nothing reaches is in none. A file only Cameras reaches is on its side whatever its folder, unless a module
- * of the Shell needs it.
+ * of the Shell needs it. `CAMERA_CONTRIBUTIONS` counts as one of Cameras' own entries: the app entry's import of it is
+ * no crossing, and what it reaches is not the Shell's.
  */
-export function appBorder(graph, shellModules) {
+export function appBorder(whole, shellModules) {
+  const graph = new Map([...whole].map(([file, targets]) => [file, file === APP_ENTRY ? targets.filter((target) => target !== CAMERA_CONTRIBUTIONS) : targets]))
   const entries = [...graph.keys()].filter(isEntry)
-  const byCameras = reachedFrom(graph, entries.filter(isCameraRoute))
+  const byCameras = reachedFrom(graph, [...entries.filter(isCameraRoute), ...(graph.has(CAMERA_CONTRIBUTIONS) ? [CAMERA_CONTRIBUTIONS] : [])])
   const byShell = reachedFrom(graph, entries.filter((file) => !isCameraRoute(file)))
   const neededByShell = new Set([...byShell, ...reachedFrom(graph, shellModules)])
   const isCameras = (file) => isCameraFile(file, shellModules) || !neededByShell.has(file)

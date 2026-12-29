@@ -21,7 +21,7 @@ import {
   EXPO_IMAGE_AUTHORIZED,
   EXPO_IMAGE_TESTID_PREFIX,
 } from '../../../../testing/native-stubs/expo-image.js'
-import type { ObjectEvent } from '../event-cluster.js'
+import type { ObjectEvent } from '../../../../timeline/event-cluster.js'
 import { forgetClipStills } from '../../../../clips/clip-still-memory.js'
 
 vi.mock('../../../../app/ServerProvider.js', () => ({

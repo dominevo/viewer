@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, renderHook, type RenderResult } from '@testing-library/react'
 
 import { EXPO_IMAGE_TESTID_PREFIX, failExpoImageWhen, resetExpoImageFailures } from '../../../../testing/native-stubs/expo-image.js'
-import type { ObjectEvent } from '../event-cluster.js'
+import type { ObjectEvent } from '../../../../timeline/event-cluster.js'
 
 const OLD = 'https://hub-old.test'
 const NEW = 'https://hub-new.test'

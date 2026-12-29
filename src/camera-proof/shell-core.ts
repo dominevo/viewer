@@ -34,7 +34,6 @@ export const SHELL_MODULES: ShellModules = {
   'components/camera/overlay/OverlayFrame': () => require('../components/camera/overlay/OverlayFrame.js'),
   'components/snapshot/snapshot-paint-log': () => require('../components/snapshot/snapshot-paint-log.js'),
   'components/camera/theater/TimelineScaleProvider': () => require('../components/camera/theater/TimelineScaleProvider.js'),
-  'components/camera/theater/TimelineScroller': () => require('../components/camera/theater/TimelineScroller.js'),
   'components/device-value-picker/recent-devices-store': () => require('../components/device-value-picker/recent-devices-store.js'),
   'components/ui/DialogHost': () => require('../components/ui/DialogHost.js'),
   'components/ui/IconButtonGroup': () => require('../components/ui/IconButtonGroup.js'),
@@ -65,6 +64,7 @@ export const SHELL_MODULES: ShellModules = {
   'hero/row-arm': () => require('../hero/row-arm.js'),
   'hooks/use-web-fullscreen': () => require('../hooks/use-web-fullscreen.js'),
   'intercom/use-intercom': () => require('../intercom/use-intercom.js'),
+  'lib/clip-telemetry': () => require('../lib/clip-telemetry.js'),
   'lib/command-error-text': () => require('../lib/command-error-text.js'),
   'lib/framework-catalogs': () => require('../lib/framework-catalogs.js'),
   'lib/haptics-driver': () => require('../lib/haptics-driver.js'),
@@ -94,6 +94,7 @@ export const SHELL_MODULES: ShellModules = {
   'store/device-settings-store': () => require('../store/device-settings-store.js'),
   'store/events-filter-store': () => require('../store/events-filter-store.js'),
   'store/face-suggestion-dismiss-store': () => require('../store/face-suggestion-dismiss-store.js'),
+  'shell/contributions': () => require('../shell/contributions.js'),
   'store/grid-store': () => require('../store/grid-store.js'),
   'store/jog-level-store': () => require('../store/jog-level-store.js'),
   'store/language-store': () => require('../store/language-store.js'),
@@ -109,6 +110,7 @@ export const SHELL_MODULES: ShellModules = {
   'store/track-flag-overlay-store': () => require('../store/track-flag-overlay-store.js'),
   'store/workspace-store': () => require('../store/workspace-store.js'),
   'theme/theme-provider': () => require('../theme/theme-provider.js'),
+  'timeline/TimelineScroller': () => require('../timeline/TimelineScroller.js'),
 }
 
 /** Native code a binary may lack, or state of its own: a missing one fails the proof bundle alone. */

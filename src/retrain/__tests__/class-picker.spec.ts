@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NcTaxonomy } from '../../data/notification-center.js'
 import { RETRAIN_OFFERED_MACROS } from '../../data/retrain-parse.js'
-import { pickSingle } from '../../components/notifications/single-pick.js'
+import { pickSingle } from '../../components/device-picker/single-pick.js'
 import {
   classLabelPickerItems,
   classLabelPickId,

@@ -42,7 +42,7 @@ import {
   type ClipProgress,
   type ClipSeekBinding,
 } from './clip-progress.js'
-import { noteClipOpenStep, noteTimelineInputIgnored } from './clip-telemetry.js'
+import { noteClipOpenStep, noteTimelineInputIgnored } from '../lib/clip-telemetry.js'
 import { reduceClipLoading, type ClipLoading } from './clip-transport.js'
 import { reduceClipLoop, type ClipLoopMemo } from './clip-loop.js'
 import {

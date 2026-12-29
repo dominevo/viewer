@@ -2,19 +2,21 @@ import { ACTION_ENTRIES } from './entries/actions.js'
 import { CALENDAR_KIT_ACTION_ENTRIES, CALENDAR_KIT_DATA_ENTRIES, CALENDAR_KIT_SHEET_ENTRIES } from './entries/calendar-kit.js'
 import { DATA_ENTRIES } from './entries/data.js'
 import { MEDIA_ENTRIES } from './entries/media.js'
-import { PLAYER_ENTRIES } from './entries/player.js'
 import { ROW_ENTRIES } from './entries/rows.js'
 import { SHEET_ENTRIES } from './entries/sheets.js'
 import { TILE_ENTRIES } from './entries/tiles.js'
-import type { GallerySection } from './gallery-types.js'
+import type { GalleryEntry, GallerySection } from './gallery-types.js'
 
-/** The shared-component sections, in page order. The tokens section is drawn by `TokensBlocks`. */
-export const GALLERY_SECTIONS: readonly GallerySection[] = [
+/**
+ * The shared-component sections, in page order. The tokens section is drawn by `TokensBlocks`.
+ * `playerSamples` are the blocks another app registered (`shell/contributions.ts`), `null` when none did.
+ */
+export const gallerySections = (playerSamples: readonly GalleryEntry[] | null): readonly GallerySection[] => [
   { id: 'actions', entries: [...ACTION_ENTRIES, ...CALENDAR_KIT_ACTION_ENTRIES] },
   { id: 'rows', entries: ROW_ENTRIES },
   { id: 'data', entries: [...DATA_ENTRIES, ...CALENDAR_KIT_DATA_ENTRIES] },
   { id: 'sheets', entries: [...SHEET_ENTRIES, ...CALENDAR_KIT_SHEET_ENTRIES] },
-  { id: 'player', entries: [...PLAYER_ENTRIES, ...MEDIA_ENTRIES] },
+  { id: 'player', entries: [...(playerSamples ?? []), ...MEDIA_ENTRIES], incomplete: playerSamples === null },
   { id: 'tiles', entries: TILE_ENTRIES },
 ]
 

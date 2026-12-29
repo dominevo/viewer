@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
 
 import { EXPO_IMAGE_TESTID_PREFIX } from '../../../../testing/native-stubs/expo-image.js'
-import type { ObjectEvent } from '../event-cluster.js'
+import type { ObjectEvent } from '../../../../timeline/event-cluster.js'
 
 // The tile is memoised: the stubbed connection is a store it subscribes to, as it does to the real context.
 const conn = vi.hoisted(() => {

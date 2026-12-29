@@ -44,7 +44,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { BULK_QUERY_DEADLINE_MS, capQuery } from './cap-query.js'
 import { parseClips } from '../clips/clip-mapping.js'
-import { noteClipList } from '../clips/clip-telemetry.js'
+import { noteClipList } from '../lib/clip-telemetry.js'
 import {
   parseClipSources,
   resolveClipProvider,

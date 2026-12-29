@@ -10,7 +10,7 @@ import {
   TRACKS_MAX_ROWS,
 } from '../use-device-tracks.js'
 import type { TrackSummary } from '../track-events.js'
-import type { ObjectEvent } from '../../components/camera/theater/event-cluster.js'
+import type { ObjectEvent } from '../../timeline/event-cluster.js'
 
 function track(partial: Partial<TrackSummary>): TrackSummary {
   return {

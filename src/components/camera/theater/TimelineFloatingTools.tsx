@@ -31,9 +31,9 @@ import { LANE_HEADER_HEIGHT_PX } from './TimelineLaneHeader.js'
 import { FLOATING_BAR_HEIGHT, TOUCH_FLOOR } from '../../../timeline/timeline-scale-tokens.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
 import { zoomSpanLabel } from '../../../timeline/zoom-levels.js'
-import { formatZoomSpan } from './zoom-range-label.js'
+import { formatZoomSpan } from '../../../timeline/zoom-range-label.js'
 import { applyZoomPick, zoomMenuOptions, zoomMenuValue, type ZoomMenuValue } from './zoom-menu.js'
-import { stepZoomIndex, type ZoomStepDirection } from './timeline-zoom-step.js'
+import { stepZoomIndex, type ZoomStepDirection } from '../../../timeline/timeline-zoom-step.js'
 import type { TimelineZoomMode } from './timeline-zoom-mode.js'
 
 export type { ZoomMenuValue }

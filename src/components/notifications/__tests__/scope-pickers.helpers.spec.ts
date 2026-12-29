@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { offListSelections } from '../device-selection'
+import { offListSelections } from '../../device-picker/device-selection'
 import { nodeScopeState, packageScopeState } from '../scope-pickers.helpers'
 
 describe('node picker state (D315 / D49)', () => {

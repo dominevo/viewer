@@ -5893,7 +5893,8 @@
       "tokensType": "Type scale",
       "tokensControl": "Control and icon sizes",
       "typeSample": "The quick brown fox",
-      "opensWith": "Sheets open from their button, or on load with ?open=<block id>."
+      "opensWith": "Sheets open from their button, or on load with ?open=<block id>.",
+      "notAvailable": "Not available: the app that draws these blocks has not loaded."
     },
     "versions": {
       "hub": "Hub",

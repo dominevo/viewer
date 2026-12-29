@@ -10,11 +10,12 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '../../../../app/i18n.js'
+import { CAMERA_CARD_PARTS } from '../camera-card-parts.js'
 import { setTestPlatform } from '../../../../testing/platform-control.js'
 import { ThemeProvider } from '../../../../theme/theme-provider.js'
 import { glideStep, releaseSpeed } from '../../../../lib/mouse-drag-scroll.js'
 import { TimelineKeyControl, TIMELINE_KEY_CONTROL_TEST_ID, type TimelineKeyControlHandle } from '../TimelineKeyControl.js'
-import { TimelineScroller } from '../TimelineScroller.js'
+import { TimelineScroller } from '../../../../timeline/TimelineScroller.js'
 import type { DragClock } from '../../../../timeline/timeline-drag-clock.js'
 import { msPerPixel } from '../../../../timeline/timeline-geometry.js'
 import { useTimelineScrub } from '../use-timeline-scrub.js'
@@ -142,6 +143,7 @@ function mount(startMs: number | null, options: MountOptions = {}): Mounted {
     const keysRef = useRef<TimelineKeyControlHandle>(null)
     return createElement('div', null,
       createElement(TimelineScroller, {
+        ...CAMERA_CARD_PARTS,
         ref: scrub.scrollerRef,
         topMs,
         zoomIndex,

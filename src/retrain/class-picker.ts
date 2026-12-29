@@ -7,7 +7,7 @@ import type { RetrainMacroClass } from '@dominevo/types'
 import type { NcTaxonomy } from '../data/notification-center.js'
 import { RETRAIN_OFFERED_MACROS } from '../data/retrain-parse.js'
 import { classPickerItems } from '../components/notifications/rule-scope-form.js'
-import type { PickerItem } from '../components/notifications/device-picker-model.js'
+import type { PickerItem } from '../components/device-picker/device-picker-model.js'
 import type { BoxDiff } from './live-review.js'
 
 /** The macros offered, named by the taxonomy when it lists them, else by `fallbackName`. */

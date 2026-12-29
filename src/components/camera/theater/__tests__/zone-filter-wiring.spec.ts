@@ -44,7 +44,7 @@ describe('the drawn zone reaches the timeline it filters', () => {
   })
 
   it('the timeline item type still carries both fields to the filter', () => {
-    const src = read('components', 'camera', 'theater', 'event-cluster.ts')
+    const src = read('timeline', 'event-cluster.ts')
     expect(src).toContain('positionBoxes?: readonly PixelRect[]')
     expect(src).toContain('normalizedEnvelope?: ZoneRect')
   })

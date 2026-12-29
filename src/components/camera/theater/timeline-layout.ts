@@ -40,7 +40,7 @@
  */
 
 import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
-import type { PositionedCluster } from './event-cluster.js'
+import type { PositionedCluster } from '../../../timeline/event-cluster.js'
 import { shouldShowStepControls } from '../recorded-transport.js'
 
 /**

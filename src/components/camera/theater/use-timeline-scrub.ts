@@ -58,9 +58,9 @@ import {
   markLookbackRequested,
   nearOldestEnd,
   type LookbackWalkState,
-} from './lookback-walk.js'
+} from '../../../timeline/lookback-walk.js'
 import type { SpokenPosition } from './TimelineKeyControl.js'
-import type { TimelineScrollHandle } from './TimelineScroller.js'
+import type { TimelineScrollHandle } from '../../../timeline/TimelineScroller.js'
 import type { ScrollReport } from '../../../hooks/use-mouse-drag-scroll.js'
 import { log } from '../../../lib/logger.js'
 import { withTimelineHand, type TimelineHand } from '../../../live/timeline-hand.js'

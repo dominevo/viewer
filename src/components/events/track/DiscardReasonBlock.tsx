@@ -14,7 +14,7 @@ import { hapticTap } from '../../../lib/haptics.js'
 import { useIsAdmin } from '../../../data/use-me.js'
 import { useLabelDiscarded } from '../../../data/use-label-discarded.js'
 import { SectionLabel } from '../../ui/SectionLabel.js'
-import { UnconfirmedBadge } from '../UnconfirmedMarks.js'
+import { UnconfirmedBadge } from '../../../timeline/UnconfirmedMarks.js'
 import {
   discardNumbers,
   discardReasonKey,

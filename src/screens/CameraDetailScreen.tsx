@@ -99,7 +99,7 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 
 import { useClipStage, type ClipStagePorts } from '../clips/use-clip-stage.js'
 import { clipStartOnFrame } from '../clips/clip-on-frame.js'
-import { noteClipOpenStep } from '../clips/clip-telemetry.js'
+import { noteClipOpenStep } from '../lib/clip-telemetry.js'
 import { clipStageStep } from '../clips/clip-stage.js'
 import { resolvePauseAuthority, shouldEndLiveCapture } from '../clips/clip-transport.js'
 import { adoptClipList } from '../clips/clip-list-identity.js'
