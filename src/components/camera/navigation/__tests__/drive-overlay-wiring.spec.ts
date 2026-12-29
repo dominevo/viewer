@@ -36,7 +36,9 @@ describe('DriveOverlay is mounted by the camera screen', () => {
   it('shares the discs` visibility and safe-area, as a SIBLING of the disc group (auto-hide exception lives in the overlay)', () => {
     const mount = SCREEN.slice(SCREEN.indexOf('<DriveOverlay'))
     const block = mount.slice(0, mount.indexOf('/>'))
-    expect(block).toContain('visible={controlsVisible}')
+    // The discs' own visibility, and nothing over a zoomed picture (planning#1734).
+    expect(block).toContain('visible={chromeVisible}')
+    expect(SCREEN).toContain('const chromeVisible = controlsVisible && !pictureZoomed')
     expect(block).toContain('edgePad={{ left: insets.left, right: insets.right, bottom: insets.bottom }}')
     expect(block).toContain('onOpenControls={onOpenDriveControls}')
     // The drawer covers the right of the picture while open: the overlay is told (2026-09-06, screenshot).

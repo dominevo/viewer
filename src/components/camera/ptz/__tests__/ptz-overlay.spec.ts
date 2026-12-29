@@ -174,7 +174,9 @@ describe('the camera screen mounts it', () => {
   it('shares the discs` visibility, and a press restarts their auto-hide', () => {
     const mount = SCREEN.slice(SCREEN.indexOf('<PtzOverlay'))
     const block = mount.slice(0, mount.indexOf('/>'))
-    expect(block).toContain('visible={controlsVisible}')
+    // The discs' own visibility, and nothing over a zoomed picture (planning#1734).
+    expect(block).toContain('visible={chromeVisible}')
+    expect(SCREEN).toContain('const chromeVisible = controlsVisible && !pictureZoomed')
     expect(block).toContain('onInteract={onChromeActivity}')
     expect(SCREEN).toContain('activity={chromeActivity}')
     const group = readFileSync(join(process.cwd(), 'src/components/camera/OverlayDiscGroup.tsx'), 'utf8')
