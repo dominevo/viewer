@@ -4,7 +4,7 @@
  * scrub hook on react-native-web's own ScrollView. jsdom lays nothing out, so the box's height is given and a written
  * `scrollTop` fires the `scroll` event a browser would.
  */
-import { createElement, type FunctionComponent, useRef } from 'react'
+import { createElement, type FunctionComponent, useEffect, useRef, useState } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -34,14 +34,40 @@ interface Mounted {
   readonly box: HTMLElement
   readonly slider: HTMLElement
   readonly calls: Calls
+  /** What the app does around the list, each as the theater does it. */
+  readonly app: AppActions
+  readonly setHidden: (hidden: boolean) => void
+  readonly unmount: () => void
+}
+
+interface AppActions {
+  /** A jog, another day, a card: the player seeks and the list follows. */
+  seek: (epochMs: number) => void
+  /** The player went live by itself: nobody scrolls the list. */
+  playerGoesLive: () => void
+  goLiveButton: () => void
+  /** The list is put somewhere by the app, whatever for. */
+  place: (offset: number) => void
+  zoom: (zoomIndex: number) => void
 }
 
 const NO_ACTIVITY = { recording: [], motion: [], audio: [] }
 
-function mount(positionMs: number | null, options: { readonly steps?: boolean; readonly zoomIndex?: number } = {}): Mounted {
+interface MountOptions {
+  readonly steps?: boolean
+  readonly mouseDrag?: boolean
+  readonly zoomIndex?: number
+}
+
+function mount(startMs: number | null, options: MountOptions = {}): Mounted {
   const calls: Calls = { commits: [], moves: [], live: 0 }
-  const zoomIndex = options.zoomIndex ?? CLOSEST
+  const nothing = (): void => undefined
+  const app: AppActions = { seek: nothing, playerGoesLive: nothing, goLiveButton: nothing, place: nothing, zoom: nothing }
+  const startZoom = options.zoomIndex ?? CLOSEST
   const Probe: FunctionComponent = () => {
+    // The machine: a preview, a seek and a go-live each move the position.
+    const [positionMs, setPositionMs] = useState(startMs)
+    const [zoomIndex, setZoomIndex] = useState(startZoom)
     const scrub = useTimelineScrub({
       deviceId: 1,
       topMs: TOP_MS,
@@ -55,12 +81,26 @@ function mount(positionMs: number | null, options: { readonly steps?: boolean; r
       maxLookbackDays: 30,
       positionMs,
       onScrubBegin: () => undefined,
-      onScrubMove: (epoch) => calls.moves.push(epoch),
-      onScrubCommit: (epoch) => calls.commits.push(epoch),
-      onGoLive: () => { calls.live += 1 },
+      onScrubMove: (epoch) => { calls.moves.push(epoch); setPositionMs(epoch) },
+      onScrubCommit: (epoch) => { calls.commits.push(epoch); setPositionMs(epoch) },
+      onGoLive: () => { calls.live += 1; setPositionMs(null) },
       onScrollOffset: () => undefined,
       onExtendLookback: () => undefined,
     })
+    const offsetAt = (epochMs: number, zoom: number): number => (TOP_MS - epochMs) / msPerPixel(zoom)
+    useEffect(() => {
+      app.seek = (epochMs) => { setPositionMs(epochMs); scrub.scrollListTo(offsetAt(epochMs, zoomIndex), false) }
+      app.playerGoesLive = () => setPositionMs(null)
+      app.goLiveButton = () => { scrub.scrollListTo(0, true); setPositionMs(null) }
+      app.place = (offset) => scrub.scrollListTo(offset, false)
+      app.zoom = (next) => setZoomIndex(next)
+    })
+    const zoomed = useRef(startZoom)
+    useEffect(() => {
+      if (zoomed.current === zoomIndex) return
+      zoomed.current = zoomIndex
+      scrub.scrollListTo(offsetAt(calls.moves.at(-1) ?? TOP_MS, zoomIndex), false)
+    }, [zoomIndex, scrub])
     const rollRef = useRef<WheelRoll>(STILL_WHEEL)
     return createElement('div', null,
       createElement(TimelineScroller, {
@@ -81,6 +121,8 @@ function mount(positionMs: number | null, options: { readonly steps?: boolean; r
         onScrollEndDrag: scrub.onScrollEndDrag,
         onMomentumScrollBegin: scrub.onMomentumScrollBegin,
         onMomentumScrollEnd: scrub.onMomentumScrollEnd,
+        onGlideAbandoned: scrub.onGlideAbandoned,
+        mouseDrag: options.mouseDrag ?? true,
         onWheel: options.steps === false ? undefined : (event: WheelEvent) => {
           const { roll, deltaMs } = turnWheelEvent(rollRef.current, event, zoomIndex)
           rollRef.current = roll
@@ -96,27 +138,37 @@ function mount(positionMs: number | null, options: { readonly steps?: boolean; r
     )
   }
   const view = render(createElement(ThemeProvider, null, createElement(Probe)))
-  const box = [...view.container.querySelectorAll('*')].find((el): el is HTMLElement => el instanceof HTMLElement && el.style.cursor === 'grab')
-  if (box === undefined) throw new Error('no scroll box took the mouse')
-  let top = positionMs === null ? 0 : Math.round((TOP_MS - positionMs) / msPerPixel(zoomIndex))
+  const box = scrollBoxOf(view.container)
+  let top = startMs === null ? 0 : Math.round((TOP_MS - startMs) / msPerPixel(startZoom))
+  let hidden = false
   Object.defineProperties(box, {
-    scrollHeight: { value: 60_000 },
-    clientHeight: { value: 600 },
+    scrollHeight: { get: () => (hidden ? 0 : 60_000) },
+    clientHeight: { get: () => (hidden ? 0 : 600) },
+    offsetHeight: { get: () => (hidden ? 0 : 600) },
     setPointerCapture: { value: () => undefined },
     releasePointerCapture: { value: () => undefined },
     hasPointerCapture: { value: () => false },
     scrollTop: {
-      get: () => top,
+      get: () => (hidden ? 0 : top),
       set: (next: number) => {
         const rounded = Math.round(next)
-        if (rounded === top) return
+        if (hidden || rounded === top) return
         top = rounded
         box.dispatchEvent(new Event('scroll'))
       },
     },
     scroll: { value: (to: ScrollToOptions) => { box.scrollTop = to.top ?? 0 } },
   })
-  return { box, slider: view.getByTestId(TIMELINE_KEY_CONTROL_TEST_ID), calls }
+  const setHidden = (next: boolean): void => { hidden = next }
+  return { box, slider: view.getByTestId(TIMELINE_KEY_CONTROL_TEST_ID), calls, app, setHidden, unmount: view.unmount }
+}
+
+/** react-native-web's scroll box: the one element that scrolls up and down. */
+function scrollBoxOf(container: Element): HTMLElement {
+  const box = [...container.querySelectorAll('*')].find((el): el is HTMLElement =>
+    el instanceof HTMLElement && getComputedStyle(el).overflowY === 'auto')
+  if (box === undefined) throw new Error('no scroll box')
+  return box
 }
 
 class MousePointer extends MouseEvent {
@@ -294,6 +346,157 @@ describe('dragging with the mouse', () => {
   })
 })
 
+/** A fast release: the list glides on for about two seconds. */
+const fling = (box: Element): void => {
+  press(box, 500)
+  drag(500, 200, 20)
+  release(200)
+  wait(200)
+}
+
+describe('a glide that something else takes over', () => {
+  it.each<[string, (app: AppActions) => void, number]>([
+    ['a jog or another day', (app) => app.seek(HOUR_AGO - 7 * 3_600_000), HOUR_AGO - 7 * 3_600_000],
+    ['the list being put elsewhere', (app) => app.place(9_000), TOP_MS - 9_000 * msPerPixel(CLOSEST)],
+  ])('ends at %s, and seeks nowhere', (_name, takeOver, expectedMs) => {
+    const { box, calls, app } = mount(HOUR_AGO)
+    fling(box)
+    act(() => takeOver(app))
+    wait(5_000)
+    expect(calls.commits).toEqual([])
+    expect(Math.abs(TOP_MS - box.scrollTop * msPerPixel(CLOSEST) - expectedMs)).toBeLessThan(2_000)
+  })
+
+  it('ends when the player goes live by itself, and does not pull it back', () => {
+    const { box, calls, app } = mount(HOUR_AGO)
+    fling(box)
+    act(() => app.playerGoesLive())
+    const at = box.scrollTop
+    wait(5_000)
+    expect(box.scrollTop).toBe(at)
+    expect(calls.commits).toEqual([])
+  })
+
+  it('Go live then an arrow key: the step starts at the live edge, not where the glide was', () => {
+    const { box, slider, calls, app } = mount(HOUR_AGO)
+    fling(box)
+    act(() => app.goLiveButton())
+    wait(1_000)
+    keyDown(slider, 'ArrowLeft')
+    keyUp(slider, 'ArrowLeft')
+    wait(2_000)
+    expect(calls.commits).toEqual([TOP_MS - 16_000])
+  })
+
+  it('an arrow key takes over from where the glide has got to', () => {
+    const { box, slider, calls } = mount(HOUR_AGO)
+    fling(box)
+    keyDown(slider, 'ArrowLeft')
+    const from = calls.moves.at(-2) ?? 0
+    keyUp(slider, 'ArrowLeft')
+    wait(5_000)
+    expect(calls.commits).toEqual([from - 1_000])
+  })
+
+  it('a wheel notch takes over with one seek of its own', () => {
+    const { box, calls } = mount(HOUR_AGO)
+    fling(box)
+    wheel(box, 100, -120)
+    wait(5_000)
+    expect(calls.commits).toEqual([calls.moves.at(-1)])
+  })
+
+  it('a list that is hidden ends it: no go-live from its offset 0 and no seek', () => {
+    const { box, calls, setHidden } = mount(HOUR_AGO)
+    fling(box)
+    setHidden(true)
+    act(() => { box.dispatchEvent(new Event('scroll')) })
+    wait(5_000)
+    setHidden(false)
+    wait(5_000)
+    expect(calls.live).toBe(0)
+    expect(calls.commits).toEqual([])
+  })
+
+  it('ends when the browser scrolls the list elsewhere, and does not pull it back', () => {
+    const { box, calls } = mount(HOUR_AGO)
+    fling(box)
+    act(() => { box.scrollTop = 9_000 })
+    wait(60)
+    expect(box.scrollTop).toBe(9_000)
+    const moves = calls.moves.length
+    wait(5_000)
+    expect(calls.moves).toHaveLength(moves)
+    expect(calls.commits).toEqual([])
+  })
+
+  it('a trackpad scroll reported after the list was hidden does not go live', () => {
+    const { box, calls, setHidden } = mount(HOUR_AGO)
+    act(() => { box.scrollTop += 200 })
+    setHidden(true)
+    wait(2_000)
+    expect(calls.live).toBe(0)
+  })
+
+  it('a list hidden under the hand ends the drag the same way', () => {
+    const { box, calls, setHidden } = mount(HOUR_AGO)
+    press(box, 500)
+    drag(500, 400, 10)
+    setHidden(true)
+    move(380)
+    release(380)
+    wait(5_000)
+    expect(calls.live).toBe(0)
+    expect(calls.commits).toEqual([])
+  })
+
+  it('goes on through a change of zoom at its own place, and still seeks once', () => {
+    const { box, calls, app } = mount(HOUR_AGO)
+    fling(box)
+    const before = calls.moves.length
+    act(() => app.zoom(3))
+    wait(5_000)
+    expect(calls.moves.length).toBeGreaterThan(before + 3)
+    expect(calls.commits).toHaveLength(1)
+  })
+
+  it('stops with the list, and leaves nothing listening', () => {
+    const { box, calls, unmount } = mount(HOUR_AGO)
+    fling(box)
+    unmount()
+    const at = box.scrollTop
+    const moves = calls.moves.length
+    wait(5_000)
+    press(box, 300)
+    move(200)
+    release(200)
+    wait(2_000)
+    expect(box.scrollTop).toBe(at)
+    expect(box.style.cursor).toBe('')
+    expect(calls.moves).toHaveLength(moves)
+    expect(calls.commits).toEqual([])
+  })
+})
+
+describe('where the mouse does not drag', () => {
+  it.each<[string, 'ios' | 'web', boolean]>([
+    ['on a phone', 'ios', true],
+    ['in a list of files or of a plugin', 'web', false],
+  ])('%s', (_name, platform, mouseDrag) => {
+    setTestPlatform(platform)
+    const { box, calls } = mount(HOUR_AGO, { mouseDrag })
+    const before = box.scrollTop
+    press(box, 500)
+    expect(document.dispatchEvent(new Event('selectstart', { cancelable: true }))).toBe(true)
+    drag(500, 200, 20)
+    release(200)
+    wait(2_000)
+    expect(box.style.cursor).toBe('')
+    expect(box.scrollTop).toBe(before)
+    expect(calls.moves).toEqual([])
+  })
+})
+
 describe('the wheel', () => {
   it('turned slowly moves one second a notch at the closest zoom, and a turn is one seek', () => {
     const { box, calls } = mount(HOUR_AGO)
@@ -352,6 +555,31 @@ describe('the arrow keys on the slider', () => {
     expect(recorded.getAttribute('role')).toBe('slider')
     expect(recorded.getAttribute('aria-valuenow')).toBe(String(HOUR_AGO / 1_000))
     expect(recorded.getAttribute('aria-valuetext')).toMatch(/:\d\d/)
+  })
+
+  it('a press on the list does not take the focus there', () => {
+    const { box, slider } = mount(HOUR_AGO)
+    press(box, 300)
+    release(300)
+    press(box, 300)
+    drag(300, 200, 2)
+    release(200)
+    wait(2_000)
+    expect(document.activeElement).not.toBe(slider)
+  })
+
+  it('say the time once a minute while the player runs, and at once for a step', () => {
+    const { slider, app } = mount(HOUR_AGO)
+    const said = (): number => Number(slider.getAttribute('aria-valuenow'))
+    const values = new Set<number>()
+    for (let second = 1; second <= 90; second++) {
+      wait(1_000)
+      act(() => app.seek(HOUR_AGO + second * 1_000))
+      values.add(said())
+    }
+    expect(values.size).toBe(2)
+    keyDown(slider, 'ArrowLeft')
+    expect(said()).toBe((HOUR_AGO + 89_000) / 1_000)
   })
 
   it('do nothing for another key', () => {

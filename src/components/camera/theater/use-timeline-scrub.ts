@@ -142,6 +142,8 @@ export interface TimelineScrub {
   readonly onScrollEndDrag: (e: ScrollReport) => void
   readonly onMomentumScrollBegin: () => void
   readonly onMomentumScrollEnd: (e: ScrollReport) => void
+  /** Browser: something else took the list during a mouse drag or its glide. Closes the gesture, commits nothing. */
+  readonly onGlideAbandoned: (e: ScrollReport) => void
   /** Browser: move the position by a time. `held`: a key is down, so nothing is settled before `endHeldStep`. */
   readonly stepBy: (deltaMs: number, held: boolean) => void
   readonly endHeldStep: () => void
@@ -155,6 +157,10 @@ interface DragCensus {
   readonly vels: number[]
   readonly anchorMs: number
 }
+
+/** The player reports a previewed place a few renders late; a scroll to one of the last is the gesture's own. */
+const OWN_PLACES = 16
+const OWN_PLACE_PX = 1
 
 const emptyDragCensus = (anchorMs: number): DragCensus => ({ fine: 0, coarse: 0, flips: 0, velMax: 0, vels: [], anchorMs })
 
@@ -203,6 +209,14 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
   /** Where the running steps have got to. `null`: no step since the last seek or the last hand on the list. */
   const stepTargetRef = useRef<number | null>(null)
   const positionMsRef = useRef<number | null>(positionMs)
+  /** Every time this gesture has previewed: any other position during a glide comes from somebody else. */
+  const ownEpochsRef = useRef<readonly number[]>([])
+
+  /** A mouse drag glides and its seek is still to come. Only a browser's glide can be ended from here. */
+  const glideIsOurs = useCallback(
+    (): boolean => Platform.OS === 'web' && momentumRef.current && scrubGestureRef.current.active,
+    [],
+  )
 
   // Mirrors read by the throttled handler, whose closure must stay stable.
   // Written in an effect, never during render: the handler reads them from a
@@ -213,6 +227,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
   const indicatorPxRef = useRef(indicatorPx)
   const viewportHeightRef = useRef(viewportHeight)
   const timelineFromMsRef = useRef(timelineFromMs)
+  const axisRef = useRef({ topMs, zoomIndex })
   const epochMapRef = useRef<TimelineEpochMap | null>(epochMap)
   /** The progressive back-scroll latch — see `lookback-walk.ts` for why it is a
    *  model and not a number. */
@@ -225,8 +240,15 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     timelineFromMsRef.current = timelineFromMs
     epochMapRef.current = epochMap
     positionMsRef.current = positionMs
+    axisRef.current = { topMs, zoomIndex }
     lookbackWalkRef.current = observeLookbackDays(lookbackWalkRef.current, lookbackDays)
-  }, [isLive, selectionArmed, indicatorPx, viewportHeight, timelineFromMs, lookbackDays, epochMap, positionMs])
+  }, [isLive, selectionArmed, indicatorPx, viewportHeight, timelineFromMs, lookbackDays, epochMap, positionMs, topMs, zoomIndex])
+
+  // A seek or a go-live that is not the glide's own ends it, also where nobody scrolls the list for it.
+  useEffect(() => {
+    if (!glideIsOurs() || (positionMs !== null && ownEpochsRef.current.includes(positionMs))) return
+    scrollerRef.current?.abandonGlide()
+  }, [positionMs, glideIsOurs])
 
   const programmaticRef = useRef(false)
   const programmaticTargetRef = useRef(0)
@@ -259,8 +281,12 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
       programmaticRef.current = false
       programmaticClearTimerRef.current = null
     }, PROGRAMMATIC_MAX_MS)
-    scrollerRef.current?.scrollToOffset({ offset, animated })
-  }, [])
+    const axis = axisRef.current
+    // Auto zoom and an armed selection place the list during a glide, where the glide itself has got to.
+    const samePlace = !animated && glideIsOurs() && ownEpochsRef.current.slice(-OWN_PLACES).some((epochMs) =>
+      Math.abs(mappedEpochToOffset(epochMs, axis.topMs, axis.zoomIndex, epochMapRef.current) - offset) <= OWN_PLACE_PX)
+    scrollerRef.current?.scrollToOffset({ offset, animated, samePlace })
+  }, [glideIsOurs])
 
   const clearIdleCommit = useCallback((): void => {
     if (idleCommitTimerRef.current) {
@@ -332,9 +358,11 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
         switch (cmd.kind) {
           case 'begin':
             lastMovedRef.current = null
+            ownEpochsRef.current = []
             onScrubBegin('timeline')
             break
           case 'move':
+            ownEpochsRef.current = [...ownEpochsRef.current, cmd.epoch]
             onScrubMove(cmd.epoch, 'timeline', cmd.hint)
             break
           case 'commit':
@@ -509,10 +537,26 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
         releaseCommittedRef.current = false
         return
       }
+      // A glide that reached its own end was abandoned by nobody: a list placed for a new zoom must not eat its seek.
+      if (Platform.OS === 'web') clearProgrammatic()
       handleGestureEnd(e.nativeEvent.contentOffset.y, { by: 'settle', atMs: Date.now() })
     },
-    [clearDragEndCommit, handleGestureEnd],
+    [clearDragEndCommit, clearProgrammatic, handleGestureEnd],
   )
+
+  const onGlideAbandoned = useCallback((e: ScrollReport): void => {
+    momentumRef.current = false
+    pointerDownRef.current = false
+    releaseCommittedRef.current = false
+    stepTargetRef.current = null
+    clearIdleCommit()
+    clearDragEndCommit()
+    resetDragMapping()
+    scrubGestureRef.current = idleScrubGesture
+    // The browser still reports where the list was left, twice: no hand is in it.
+    settledProgrammaticRef.current = { offset: e.nativeEvent.contentOffset.y, at: Date.now() }
+    log.info('theater:scrub', 'glide abandoned, nothing seeked', { deviceId })
+  }, [deviceId, clearIdleCommit, clearDragEndCommit, resetDragMapping])
 
   /** The steps stopped: the last place goes out if the throttle held it back, then the one commit. */
   const settleSteps = useCallback((atMs: number): void => {
@@ -533,8 +577,9 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
   }, [clearIdleCommit, settleSteps])
 
   const stepBy = useCallback((deltaMs: number, held: boolean): void => {
-    // The mouse button or a glide has the list.
-    if (deltaMs === 0 || pointerDownRef.current || momentumRef.current) return
+    // The mouse button has the list.
+    if (deltaMs === 0 || pointerDownRef.current) return
+    if (momentumRef.current) scrollerRef.current?.abandonGlide()
     const { active, lastEpoch } = scrubGestureRef.current
     const from = stepTargetRef.current ?? (active ? lastEpoch : null) ?? positionMsRef.current ?? topMs
     const target = timelineStepTarget({ fromMs: from, deltaMs, topMs, oldestMs: timelineFromMsRef.current, liveToleranceMs: LIVE_EDGE_TOLERANCE_MS })
@@ -580,6 +625,8 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
 
   const onScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>): void => {
+      // A hidden list reads 0, which is the live edge: a report still on its way must not go live.
+      if (Platform.OS === 'web' && e.nativeEvent.layoutMeasurement?.height === 0) return
       const offsetY = e.nativeEvent.contentOffset.y
 
       // Track scroll offset for the cluster/activity overlay.
@@ -759,6 +806,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     onScrollEndDrag,
     onMomentumScrollBegin,
     onMomentumScrollEnd,
+    onGlideAbandoned,
     stepBy,
     endHeldStep,
   }

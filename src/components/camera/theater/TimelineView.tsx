@@ -25,14 +25,14 @@
  * painted over the activity strip) were both a control guessing at a space it
  * did not own.
  */
-import React, { useCallback, useMemo, useRef, type Ref } from 'react'
+import React, { useMemo, useRef, type Ref } from 'react'
 import { Platform, View, StyleSheet } from 'react-native'
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated'
 import type { LayoutChangeEvent } from 'react-native'
 
 import { SPACING } from '../../../theme/tokens.js'
 import { HeatmapBar, type HeatmapBarProps } from './HeatmapBar.js'
-import { TimelineKeyControl, type TimelineKeyControlHandle, type TimelineStepsBinding } from './TimelineKeyControl.js'
+import { TimelineKeyControl, type TimelineStepsBinding } from './TimelineKeyControl.js'
 import { TimelineScroller, type TimelineScrollerProps, type TimelineScrollHandle } from './TimelineScroller.js'
 import { STILL_WHEEL, turnWheelEvent, type WheelRoll } from './wheel-roll.js'
 import { TimelinePlaybackBar, type TimelinePlaybackBarProps } from './TimelinePlaybackBar.js'
@@ -260,8 +260,6 @@ export function TimelineView({
       stepBy(deltaMs, false)
     }
   }, [stepBy, zoomIndex])
-  const keyControlRef = useRef<TimelineKeyControlHandle>(null)
-  const focusKeys = useCallback((): void => keyControlRef.current?.focus(), [])
   const indicatorShift = useAnimatedStyle(() => ({
     transform: [{ translateY: shiftPx ? shiftPx.get() : 0 }],
   }))
@@ -304,10 +302,10 @@ export function TimelineView({
 
       {dayStrip ? <HeatmapBar {...heatmap} compact={compact} /> : null}
 
-      {/* Vertical timeline. No touch/wheel gate: the ScrollView's onScroll is the
-          sole transport (wheel + drag + touch + momentum on ALL platforms), and
-          the programmatic-scroll ref — not a touch — tells a user scrub apart
-          from our own auto-follow. */}
+      {/* Vertical timeline. A finger, a trackpad and a mouse drag reach the scrub
+          through the ScrollView's onScroll, and the programmatic-scroll ref tells
+          them apart from our own auto-follow. In a browser a wheel notch and an
+          arrow key do not: they step the time (`stepBy`) and the list follows. */}
       <View style={styles.body} onLayout={onBodyLayout}>
         {/* The current-position LINE, rendered BEFORE the scroller on purpose:
             RN paints later siblings on top, so the line lies UNDER the cluster
@@ -325,7 +323,7 @@ export function TimelineView({
           </Animated.View>
         ) : null}
 
-        <TimelineScroller ref={scrollerRef} {...scroller} onWheel={onWheel} onMousePressEnd={focusKeys} />
+        <TimelineScroller ref={scrollerRef} {...scroller} mouseDrag={keySteps !== undefined} onWheel={onWheel} />
 
         {/* Over the (empty) scroller, under the indicator: an empty clip day,
             an unread one and a dropped socket must not be the same picture. */}
@@ -357,7 +355,7 @@ export function TimelineView({
           </Animated.View>
         ) : null}
 
-        {keySteps === undefined ? null : <TimelineKeyControl ref={keyControlRef} steps={keySteps} />}
+        {keySteps === undefined ? null : <TimelineKeyControl steps={keySteps} />}
 
         {/* The lanes' icons, over the top of the body: fixed, not scrolling. */}
         {lanesShown ? (

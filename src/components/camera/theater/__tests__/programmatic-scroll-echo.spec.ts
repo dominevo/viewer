@@ -88,7 +88,7 @@ function mountScrubOnWebScrollView(): Harness {
       // `TimelineScroller`'s handle is `ScrollView.scrollTo`, which in a browser
       // sets scrollTop and lets the engine fire `scroll` — jsdom lays nothing
       // out, so the engine's half is played by `browserScrollsTo`.
-      scrub.scrollerRef.current = { scrollToOffset: ({ offset }) => browserScrollsTo(offset) }
+      scrub.scrollerRef.current = { scrollToOffset: ({ offset }) => browserScrollsTo(offset), abandonGlide: () => undefined }
     }, [scrub.scrollerRef])
     return createElement(ScrollView, {
       ref: (r: unknown) => {

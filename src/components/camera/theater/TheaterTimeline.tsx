@@ -2507,6 +2507,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             onScrollEndDrag: scrub.onScrollEndDrag,
             onMomentumScrollBegin: scrub.onMomentumScrollBegin,
             onMomentumScrollEnd: scrub.onMomentumScrollEnd,
+            onGlideAbandoned: scrub.onGlideAbandoned,
             onClusterPress: onClusterTrackSeek,
             onClusterOpenDetail: clipsMode ? undefined : openClusterDetail,
             expansion: expansionByCluster,

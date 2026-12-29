@@ -98,7 +98,10 @@ const NO_GAPS: readonly { readonly topPx: number; readonly heightPx: number; rea
 
 /** FlashList-compatible imperative handle so the parent can drive either engine. */
 export interface TimelineScrollHandle {
-  scrollToOffset(opts: { offset: number; animated?: boolean }): void
+  /** `samePlace`: the time under the playhead stays and only its offset changed, so a mouse glide goes on. */
+  scrollToOffset(opts: { offset: number; animated?: boolean; samePlace?: boolean }): void
+  /** Browser: ends the glide of a mouse drag, if one runs, through `onGlideAbandoned`. */
+  abandonGlide(): void
 }
 
 /**
@@ -173,8 +176,10 @@ export interface TimelineScrollerProps {
   readonly onMomentumScrollEnd?: (e: ScrollReport) => void
   /** Browser: a turn of the wheel. The host takes it with `preventDefault`, or the list scrolls natively. */
   readonly onWheel?: (event: WheelEvent) => void
-  /** Browser: the mouse button came up after a press on the list. */
-  readonly onMousePressEnd?: () => void
+  /** Browser: the left button drags the list as a finger does. Off, a mouse selects text there. */
+  readonly mouseDrag?: boolean
+  /** Browser: something else took the list during a mouse drag or its glide. No drag end and no glide end follow. */
+  readonly onGlideAbandoned?: (e: ScrollReport) => void
   /** Tap on a cluster card — the visible page AND the card it came from.
    *  The card is not decoration: in clips mode the caller resolves it to the
    *  CLIP the card draws, which is what the advance sequencer keys off. */
@@ -315,7 +320,8 @@ export const TimelineScroller = memo(
       onMomentumScrollBegin,
       onMomentumScrollEnd,
       onWheel,
-      onMousePressEnd,
+      mouseDrag = false,
+      onGlideAbandoned,
       onClusterPress,
       onClusterOpenDetail,
       expansion,
@@ -367,24 +373,26 @@ export const TimelineScroller = memo(
     // whether the card fills its band; see `cluster-band.ts`.
     const ui = useTimelineScale()
 
-    const mouseListMoved = useMouseDragScroll({
+    const mouse = useMouseDragScroll({
+      enabled: mouseDrag,
       scrollViewRef,
       onDragBegin: onScrollBeginDrag,
       onDragEnd: onScrollEndDrag,
       onGlideBegin: onMomentumScrollBegin,
       onGlideEnd: onMomentumScrollEnd,
       onWheel,
-      onPressEnd: onMousePressEnd,
+      onAbandon: onGlideAbandoned,
     })
     useImperativeHandle(
       ref,
       () => ({
-        scrollToOffset: ({ offset, animated }) => {
-          mouseListMoved(offset, animated ?? false)
+        scrollToOffset: ({ offset, animated, samePlace }) => {
+          mouse.listMoved(offset, samePlace ?? false)
           scrollViewRef.current?.scrollTo({ y: offset, animated: animated ?? false })
         },
+        abandonGlide: mouse.abandonGlide,
       }),
-      [mouseListMoved],
+      [mouse],
     )
 
     // Day span in pixels (live edge → midnight), at least one viewport tall.
