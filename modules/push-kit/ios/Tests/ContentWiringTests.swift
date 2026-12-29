@@ -159,6 +159,15 @@ final class ContentWiringTests: XCTestCase {
     XCTAssertTrue(header.contains("bodyLabel.text = ([bodyIsOut ? \"\" : body] + notes)"), "a line of ours stays when the text goes")
   }
 
+  /// Two notifications with nothing but a live view draw the same signature: the second forgets the first's, or its player
+  /// would never start.
+  func testANewNotificationForgetsWhatThePaneDrew() throws {
+    let code = try self.code("ContentExtension/NotificationViewController.swift")
+    let start = try XCTUnwrap(code.range(of: "private func showMedia(of"))
+    let end = try XCTUnwrap(code.range(of: " func ", range: start.upperBound..<code.endIndex))
+    XCTAssertTrue(code[start.upperBound..<end.lowerBound].contains("displayedSignature = nil"))
+  }
+
   /// A still that lands late must not restart the player (planning#1249), and whoever opens a live view again must end the open
   /// first, or nothing would open.
   func testAShownLiveViewIsKeptAndEveryReopenEndsItFirst() throws {
@@ -170,7 +179,7 @@ final class ContentWiringTests: XCTestCase {
     XCTAssertLessThan(kept.lowerBound, signature.lowerBound)
     XCTAssertTrue(code.contains("if tile.kind == .live, let open = openTile, open != id { abandonOpen() }"), "from one camera to the other")
     let resets = code.components(separatedBy: "displayedSignature = nil").dropLast()
-    XCTAssertEqual(resets.count, 3, "the retry, the tap on a sleeping camera, the HLS reopen")
+    XCTAssertEqual(resets.count, 4, "a new notification, the retry, the tap on a sleeping camera, the HLS reopen")
     for before in resets { XCTAssertTrue(before.hasSuffix("abandonOpen() ") || before.hasSuffix("self.abandonOpen() self."), String(before.suffix(60))) }
   }
 

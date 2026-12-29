@@ -548,6 +548,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     session?.cancel()
     // A newer notification replaces the one on screen: its unfinished open ends here.
     abandonOpen()
+    // What the pane drew belonged to that notification: two live-only ones have the same signature, and the second must start.
+    displayedSignature = nil
     expandAt = Date()
     liveTapAt = nil
     notificationID = id
