@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.252',
+    date: '2026-12-29',
+    notes: {
+      en: [
+        'In the browser, drag the camera timeline with the mouse.',
+        'In the browser, the wheel and the arrow keys move the timeline by single seconds.',
+      ],
+      it: [
+        'Nel browser puoi trascinare la timeline della telecamera con il mouse.',
+        'Nel browser la rotella e le frecce spostano la timeline di un secondo alla volta.',
+      ],
+    },
+  },
+  {
     version: '0.1.251',
     date: '2026-12-29',
     notes: {
