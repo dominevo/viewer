@@ -106,6 +106,12 @@ describe('fieldSupportForSelection — what the rule-level editor shows', () => 
 })
 
 describe('the viewer mirror keeps the declaration the hub sends', () => {
+  it('reads a kind that takes a live view or controls: a media type this app does not know costs nothing', () => {
+    const attachments = { ...SPEAKER_CAPS.attachments, max: 4, mediaTypes: ['image', 'live-grant', 'controls-grant', 'later'] }
+    const parsed = TargetKindSchema.safeParse(kindOf('phone', { ...SPEAKER_CAPS, attachments }))
+    expect(parsed.success && deliverableFields(parsed.data.caps)).toContain('attachments')
+  })
+
   it('parses `caps.text` instead of stripping it', () => {
     const parsed = TargetKindSchema.parse(kindOf('house-voice', SPEAKER_CAPS))
     expect(parsed.caps.text).toEqual({ title: true, body: false })

@@ -1744,7 +1744,7 @@
             "debugLine": "Riquadri, zone e correzioni. Solo dove gli strumenti di debug sono accesi.",
             "reason": {
               "liveNone": "Questa regola non riguarda una telecamera.",
-              "clipOff": "Questa regola non manda né clip né GIF. Si accendono nella scheda Notifica.",
+              "clipOff": "Questa regola non manda né clip né GIF. Si accendono nella pagina Notifica.",
               "clipNever": "Queste notifiche non hanno né clip né GIF.",
               "debugRule": "Nessuna destinazione di questa regola ha gli strumenti di debug accesi.",
               "debugNothing": "Queste notifiche non hanno riquadri da rivedere."

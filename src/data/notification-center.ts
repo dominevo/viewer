@@ -1458,7 +1458,8 @@ export const TargetKindLevelSchema = z.object({
 export type TargetKindLevel = z.infer<typeof TargetKindLevelSchema>
 
 export const TargetKindAttachmentsCapsSchema = z.object({
-  mediaTypes: z.array(z.enum(['image', 'video', 'gif', 'audio', 'icon'])),
+  /** The hub's names, read as they are: one this app does not know must not cost the whole list of kinds. */
+  mediaTypes: z.array(z.string()),
   mode: z.enum(['url', 'bytes', 'both']),
   max: z.number().int().nonnegative(),
   maxBytes: z.number().int().positive().optional(),
