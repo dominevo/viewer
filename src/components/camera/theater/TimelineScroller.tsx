@@ -78,6 +78,7 @@ import { hapticTap } from '../../../lib/haptics.js'
 import { currentDateLocale } from '../../../lib/date-locale.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
 import { useMouseDragScroll, type ScrollReport } from '../../../hooks/use-mouse-drag-scroll.js'
+import { isUnderDragClock, useDragClock, type DragClock } from '../../../timeline/timeline-drag-clock.js'
 import { formatGapLabel, GAP_ELLIPSIS } from '../../../timeline/gap-label.js'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -182,6 +183,10 @@ export interface TimelineScrollerProps {
   readonly onGlideAbandoned?: (e: ScrollReport) => void
   /** Browser: the left button came up after a press on the list. */
   readonly onMousePressEnd?: () => void
+  /** The list is being unmounted, also under a finger: another shape of the screen mounts a new one. Must be stable. */
+  readonly onListGone?: () => void
+  /** The clock drawn on the playhead during a drag: the hour label under it is hidden meanwhile. */
+  readonly dragClock?: DragClock
   /** Tap on a cluster card — the visible page AND the card it came from.
    *  The card is not decoration: in clips mode the caller resolves it to the
    *  CLIP the card draws, which is what the advance sequencer keys off. */
@@ -265,6 +270,8 @@ export interface TimelineScrollerProps {
 
 /** Entries kept before the label cache starts over (a day of 1-minute rows). */
 const TICK_LABEL_CACHE_MAX = 1_440
+/** A longer label says the half of the day too. */
+const HH_MM_LENGTH = 'HH:MM'.length
 const tickLabelCache = new Map<number, string>()
 /** The locale the cached labels were formatted in; a language switch drops them. */
 let tickLabelCacheLocale = ''
@@ -325,6 +332,8 @@ export const TimelineScroller = memo(
       mouseDrag = false,
       onGlideAbandoned,
       onMousePressEnd,
+      onListGone,
+      dragClock,
       onClusterPress,
       onClusterOpenDetail,
       expansion,
@@ -376,6 +385,7 @@ export const TimelineScroller = memo(
     // whether the card fills its band; see `cluster-band.ts`.
     const ui = useTimelineScale()
 
+    useEffect(() => () => onListGone?.(), [onListGone])
     const mouse = useMouseDragScroll({
       enabled: mouseDrag,
       scrollViewRef,
@@ -601,6 +611,8 @@ export const TimelineScroller = memo(
               key={tickMs}
               tickMs={tickMs}
               top={top}
+              playheadPx={indicatorOffsetPx}
+              dragClock={dragClock}
               labelColor={colors.foregroundSubtle}
               lineColor={colors.borderSubtle}
             />
@@ -810,17 +822,26 @@ const ClusterSlot = memo(function ClusterSlot({
 const TickRow = memo(function TickRow({
   tickMs,
   top,
+  playheadPx,
+  dragClock,
   labelColor,
   lineColor,
 }: {
   readonly tickMs: number
   readonly top: number
+  /** The playhead, from the top of the viewport. */
+  readonly playheadPx: number
+  readonly dragClock: DragClock | undefined
   readonly labelColor: string
   readonly lineColor: string
 }): React.ReactElement {
+  const label = formatHHMM(tickMs)
+  const covered = useDragClock(dragClock, (reading) => reading !== null && isUnderDragClock(top - reading.offsetPx - playheadPx))
   return (
     <View pointerEvents="none" style={[styles.tickRow, { top }]}>
-      <Text style={[styles.tickLabel, { color: labelColor }]}>{formatHHMM(tickMs)}</Text>
+      <Text style={[styles.tickLabel, label.length > HH_MM_LENGTH ? styles.tickLabelWithHalf : null, { color: labelColor }, covered ? styles.tickLabelCovered : null]} numberOfLines={1} adjustsFontSizeToFit>
+        {label}
+      </Text>
       <View style={[styles.tickLine, { backgroundColor: lineColor }]} />
     </View>
   )
@@ -882,8 +903,17 @@ const styles = StyleSheet.create({
   tickLabel: {
     fontSize: 9,
     fontVariant: ['tabular-nums'],
-    width: TICK_LABEL_WIDTH,
+    // One line: AM and PM take the gap before the cards, and a larger system text is fitted to that.
+    minWidth: TICK_LABEL_WIDTH,
+    maxWidth: TICK_LABEL_WIDTH + SPACING.sm,
     flexShrink: 0,
+  },
+  tickLabelWithHalf: {
+    letterSpacing: -0.3,
+  },
+  // Still laid out, so its grid line stays where it is.
+  tickLabelCovered: {
+    opacity: 0,
   },
   // Live-edge marker (playback only): a subtle full-width hairline with a small
   // right-docked "● LIVE" cap, both centered on the live-edge row.

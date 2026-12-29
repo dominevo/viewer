@@ -27,15 +27,23 @@ export interface ZoomLevelSpec {
   /** Hours covered by one span (newest-first) at this zoom. Sub-hour ranges are
    *  fractional — 0.5 is the 30-minute range, 0.25 is 15 minutes. */
   readonly spanHours: number
+  /**
+   * Pixels one row is drawn over. The scale is this AND `rowMinutes`; the labels follow `rowMinutes` alone, so a level
+   * is opened up here: half-minute rows would print each HH:MM twice (planning#1722).
+   */
+  readonly rowHeightPx: number
 }
 
+/** Fixed pixel height of one vertical timeline row, on every level but the closest. */
+export const TIMELINE_ROW_HEIGHT = 34
+
 export const ZOOM_LEVELS: readonly ZoomLevelSpec[] = [
-  { rowMinutes: 30, spanHours: 12 }, // 0 — widest range
-  { rowMinutes: 15, spanHours: 6 },
-  { rowMinutes: 5, spanHours: 3 },
-  { rowMinutes: 2, spanHours: 1 },
-  { rowMinutes: 1, spanHours: 0.5 }, // 4 — default open (30m)
-  { rowMinutes: 1, spanHours: 0.25 }, // 5 — tightest (15m); Auto floor
+  { rowMinutes: 30, spanHours: 12, rowHeightPx: TIMELINE_ROW_HEIGHT }, // 0 — widest range
+  { rowMinutes: 15, spanHours: 6, rowHeightPx: TIMELINE_ROW_HEIGHT },
+  { rowMinutes: 5, spanHours: 3, rowHeightPx: TIMELINE_ROW_HEIGHT },
+  { rowMinutes: 2, spanHours: 1, rowHeightPx: TIMELINE_ROW_HEIGHT },
+  { rowMinutes: 1, spanHours: 0.5, rowHeightPx: TIMELINE_ROW_HEIGHT }, // 4 — default open (30m)
+  { rowMinutes: 1, spanHours: 0.25, rowHeightPx: 2 * TIMELINE_ROW_HEIGHT }, // 5 — tightest (15m); Auto floor
 ]
 
 /**
@@ -92,6 +100,3 @@ export function zoomIndicesByRange(): readonly number[] {
     (a, b) => ZOOM_LEVELS[a].spanHours - ZOOM_LEVELS[b].spanHours,
   )
 }
-
-/** Fixed pixel height of one vertical timeline row. */
-export const TIMELINE_ROW_HEIGHT = 34

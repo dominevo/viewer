@@ -98,6 +98,7 @@ describe('scrub wiring survives the component boundary', () => {
     expect(theater).toMatch(/steps=\{\s*clipsSurface\.scrub && epochMap === null\s*\? \{ stepBy: scrub\.stepBy, endHeldStep: scrub\.endHeldStep/)
     expect(theater).toContain("positionMs: props.activeEpoch,\n    seeking: props.mode === 'seeking',\n    onSeek: props.onSeek,\n    hidden: chromeHidden,\n  })")
     expect(theater).toContain('onGlideAbandoned: scrub.onGlideAbandoned')
+    expect(theater).toContain('onListGone: scrub.onListGone')
     const view = read('TimelineView.tsx')
     expect(view).toContain('mouseDrag={keySteps !== undefined} onWheel={onWheel} onMousePressEnd={focusKeys}')
     expect(view).toContain('<TimelineKeyControl ref={keyControlRef} steps={keySteps} />')

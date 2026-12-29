@@ -1,15 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import { pxPerHour, offsetToEpoch, epochToOffset } from '../timeline-geometry.js'
-import { ZOOM_LEVELS, TIMELINE_ROW_HEIGHT } from '../zoom-levels.js'
+import { ZOOM_LEVELS } from '../zoom-levels.js'
 
 const TOP = 1_700_000_000_000 // arbitrary epoch ms
 
 describe('pxPerHour', () => {
-  it('derives px/hour from row minutes and row height', () => {
-    for (let z = 0; z < ZOOM_LEVELS.length; z++) {
-      const expected = (60 / ZOOM_LEVELS[z].rowMinutes) * TIMELINE_ROW_HEIGHT
-      expect(pxPerHour(z)).toBe(expected)
-    }
+  it('draws every level at its own scale, the closest at twice the next one', () => {
+    // 12h, 6h, 3h, 1h, 30m, 15m. Literal on purpose: only the last may differ from 34 px a row.
+    expect(ZOOM_LEVELS.map((_, z) => pxPerHour(z))).toEqual([68, 136, 408, 1_020, 2_040, 4_080])
   })
   it('clamps out-of-range zoom indices', () => {
     expect(pxPerHour(-5)).toBe(pxPerHour(0))

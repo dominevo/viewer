@@ -2511,6 +2511,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             onMomentumScrollBegin: scrub.onMomentumScrollBegin,
             onMomentumScrollEnd: scrub.onMomentumScrollEnd,
             onGlideAbandoned: scrub.onGlideAbandoned,
+            onListGone: scrub.onListGone,
             onClusterPress: onClusterTrackSeek,
             onClusterOpenDetail: clipsMode ? undefined : openClusterDetail,
             expansion: expansionByCluster,
@@ -2557,6 +2558,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             measured: viewportHeight > 0,
             cursor: timelineCursor,
             laneHits,
+            dragClock: scrub.dragClock,
           }}
           // A list of clips has no second to step to: the surface says so, as for the drag.
           steps={

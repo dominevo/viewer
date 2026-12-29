@@ -1,8 +1,8 @@
 /**
  * timeline-steps — how far one wheel notch or one arrow key moves the timeline in a browser (planning#1722).
  *
- * A step is a TIME, not a number of pixels: at the closest zoom one pixel is 1.8 s, so a second cannot be reached by
- * scrolling. A trackpad is not stepped at all: its small continuous deltas keep scrolling the list natively.
+ * A step is a TIME, not a number of pixels: at the closest zoom one pixel is 0.9 s and at the next 1.8 s, so a
+ * chosen second cannot be reached by scrolling. A trackpad is not stepped at all: its small continuous deltas keep scrolling the list natively.
  *
  * Pure. `TimelineView` hands over the events, `use-timeline-scrub.ts` applies the target.
  */

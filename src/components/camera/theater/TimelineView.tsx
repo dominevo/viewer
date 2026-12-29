@@ -52,6 +52,8 @@ import {
   TimelineCursorLaneDots,
   TimelineCursorLine,
 } from './TimelineCursorLayers.js'
+import { TimelineDragClock } from './TimelineDragClock.js'
+import type { DragClock } from '../../../timeline/timeline-drag-clock.js'
 import { TimelineLaneHeader } from './TimelineLaneHeader.js'
 import { LANES_RESERVE_PX, TICK_LABEL_WIDTH, type LaneKey } from '../../../timeline/timeline-lanes-layout.js'
 import type { TimelineCursor } from './timeline-cursor.js'
@@ -82,6 +84,8 @@ export interface TimelineIndicatorBinding {
   readonly cursor: TimelineCursor
   /** Lanes with an active segment at the cursor's time — the only ones that get a crossing dot. */
   readonly laneHits?: readonly LaneKey[]
+  /** The time under the playhead while a hand drags the list. Drawn, and hiding an hour label, only with the playhead. */
+  readonly dragClock?: DragClock
 }
 
 /**
@@ -321,11 +325,11 @@ export function TimelineView({
             style={[styles.indicatorRow, { top: indicator.offsetPx }, indicatorShift]}
             pointerEvents="none"
           >
-            <TimelineCursorLine cursor={indicator.cursor} />
+            <TimelineCursorLine cursor={indicator.cursor} dragClock={indicator.dragClock} />
           </Animated.View>
         ) : null}
 
-        <TimelineScroller ref={scrollerRef} {...scroller} mouseDrag={keySteps !== undefined} onWheel={onWheel} onMousePressEnd={focusKeys} />
+        <TimelineScroller ref={scrollerRef} {...scroller} dragClock={playhead ? indicator.dragClock : undefined} mouseDrag={keySteps !== undefined} onWheel={onWheel} onMousePressEnd={focusKeys} />
 
         {/* Over the (empty) scroller, under the indicator: an empty clip day,
             an unread one and a dropped socket must not be the same picture. */}
@@ -347,6 +351,9 @@ export function TimelineView({
             style={[styles.indicatorRow, { top: indicator.offsetPx }, indicatorShift]}
             pointerEvents="none"
           >
+            {indicator.dragClock === undefined ? null : (
+              <TimelineDragClock cursor={indicator.cursor} clock={indicator.dragClock} />
+            )}
             {lanesShown ? (
               <TimelineCursorLaneDots
                 showAudio={scroller.showAudioLane}
