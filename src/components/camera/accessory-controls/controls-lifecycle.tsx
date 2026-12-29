@@ -18,7 +18,7 @@ import { Play, Pause, Square, SkipBack, SkipForward, House, MapPin, Utensils, Po
 import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { useRemoteDescription } from '../../../data/use-remote.js'
-import { RemoteSheet } from '../remote/RemoteSheet.js'
+import { RemoteSheet } from '../../remote/RemoteSheet.js'
 import {
   isPlaying, mediaPlayerFeatureFlags, powerOf, titleText, volumeLevelText, volumeViewOf,
 } from './media-player-model.js'

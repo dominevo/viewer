@@ -52,7 +52,7 @@ import type { AccessoryPanelRow } from '../../../accessories/accessory-panel-row
 import type { AccessoryCustomisation } from '../../../accessories/accessory-prefs.js'
 import { pickAccessoryControl } from '../accessory-controls/control-registry.js'
 import { useTimelineScale } from '../theater/TimelineScaleProvider.js'
-import { RemoteSheet } from '../remote/RemoteSheet.js'
+import { RemoteSheet } from '../../remote/RemoteSheet.js'
 import { AccessoryEditRow } from './AccessoryEditRow.js'
 import { AccessoryRow } from './AccessoryRow.js'
 import { openAccessory } from './open-accessory.js'

@@ -9,10 +9,10 @@
  * Pure: no React, no hub. The sheet (`RemoteSheet.tsx`) places what this returns.
  */
 
-import '../../../lib/framework-catalogs.js'
+import '../../lib/framework-catalogs.js'
 import { remoteRoleIcon, remoteRoleLabel, remoteRoleLegend, type VocabLocale } from '@dominevo/types/client'
 import { resolveAppBrand, type AppBrand } from './app-brand-icons.js'
-import { DEFAULT_APP_LOCALE, appLocaleOf } from '../../../../shared/app-locales.js'
+import { DEFAULT_APP_LOCALE, appLocaleOf } from '../../../shared/app-locales.js'
 
 export interface RemoteLayoutButton {
   readonly id: string

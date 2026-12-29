@@ -4,7 +4,7 @@ const CACHE = 'a cache of a pure read; a second one costs a second read'
 
 export const OWN_COPIES = new Map([
   ['src/accessories/accessory-icon-keys.ts', CONSTANT],
-  ['src/components/camera/remote/app-brand-icons.ts', CONSTANT],
+  ['src/components/remote/app-brand-icons.ts', CONSTANT],
   ['src/components/camera/theater/EventThumb.tsx', CONSTANT],
   ['src/components/camera/theater/HeatmapBar.tsx', CONSTANT],
   ['src/components/camera/theater/TimelinePlaybackBar.tsx', CONSTANT],

@@ -9,12 +9,12 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, View, type DimensionValue } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import Svg, { Path } from 'react-native-svg'
-import { Tv } from '../../../lib/icons.js'
-import { CatalogIcon } from '../../CatalogIcon.js'
-import { hapticTap } from '../../../lib/haptics.js'
+import { Tv } from '../../lib/icons.js'
+import { CatalogIcon } from '../CatalogIcon.js'
+import { hapticTap } from '../../lib/haptics.js'
 import { createHoldRepeater, isRepeatableRole } from './remote-hold-repeat.js'
-import { useTheme } from '../../../theme/theme-provider.js'
-import { RADIUS, SPACING, TYPOGRAPHY, withAlpha, type ColorTokens } from '../../../theme/tokens.js'
+import { useTheme } from '../../theme/theme-provider.js'
+import { RADIUS, SPACING, TYPOGRAPHY, withAlpha, type ColorTokens } from '../../theme/tokens.js'
 import {
   colourKeyOf,
   isBound,

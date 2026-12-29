@@ -6,8 +6,8 @@
 import React, { useMemo } from 'react'
 import type { SelectorGroup, SelectorOption } from '@dominevo/ui-library/headless'
 import { useTranslation } from 'react-i18next'
-import { hapticTap } from '../../../lib/haptics.js'
-import { Selector } from '../../ui/selector/index.js'
+import { hapticTap } from '../../lib/haptics.js'
+import { Selector } from '../ui/selector/index.js'
 import { sourceSections, type RemoteSource } from './remote-layout.js'
 
 export interface SourcePickerSheetProps {

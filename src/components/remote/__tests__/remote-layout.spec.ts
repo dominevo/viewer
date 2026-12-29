@@ -20,8 +20,8 @@ import {
   vocabLocale,
 } from '../remote-layout.js'
 import { REMOTE_CUSTOM_ROLE_ICON, REMOTE_ROLE_VOCABULARY } from '@dominevo/types/client'
-import { ICON_NODES } from '../../../../lib/icon-nodes.generated.js'
-import { iconNodeFor } from '../../../../lib/icon-node-for.js'
+import { ICON_NODES } from '../../../lib/icon-nodes.generated.js'
+import { iconNodeFor } from '../../../lib/icon-node-for.js'
 
 const button = (id: string, role: string, row: number, col: number) => ({
   id, role, row, col, rowSpan: 1, colSpan: 1,
