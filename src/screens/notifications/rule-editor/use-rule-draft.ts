@@ -52,7 +52,6 @@ import { targetSaveContext } from '../../../components/notifications/target-owne
 import { useNcErrorText } from '../../../data/use-nc-error-text.js'
 import { useNcRuleDraftStore, type NcRuleDraft } from '../../../store/nc-rule-draft-store.js'
 import { executeRuleSave, resolveDraftSource, ruleSaveRequest, type RuleDraftParams } from './rule-draft-source.js'
-import { NC_SUMMARY_NOT_KEPT_KEY } from '../../../data/nc-errors.js'
 
 export interface UseRuleDraft {
   readonly status: 'loading' | 'failed' | 'missing' | 'ready'
@@ -309,8 +308,8 @@ export function useRuleDraft(params: RuleDraftParams): UseRuleDraft {
       },
       // The draft moves under the created rule's key; the screen then REPLACES
       // itself with that rule's edit route (`RuleSummaryScreen`).
-      adopt: (created) =>
-        adoptRule(draftKeyValue, { ...created, readOnly: false }, NC_SUMMARY_NOT_KEPT_KEY, Date.now()),
+      adopt: (created, noticeKey) =>
+        adoptRule(draftKeyValue, { ...created, readOnly: false }, noticeKey, Date.now()),
     })
     discard()
   }, [draft, readOnly, saveBlock, valid, markSaveAttempted, rule, ownTargetIds, catalog, isAdmin, hubKeepsSummary, updateRule, createRule, ai, setRuleAi, adoptRule, discard])

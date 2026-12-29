@@ -1730,6 +1730,28 @@
           "throttleLabel": "Frequenza",
           "cooldownLabel": "Pausa (s)",
           "cooldownHint": "Dopo un avviso, la stessa regola tace per questi secondi. 0 = nessuna pausa.",
+          "opensOn": {
+            "section": "Notifica aperta",
+            "label": "Si apre su",
+            "help": "Quello che vedi per primo quando apri una notifica tenendola premuta. Se manca, si apre sul primo allegato.",
+            "first": "Primo allegato",
+            "firstLine": "La foto, la GIF o la clip che arriva per prima.",
+            "live": "Dal vivo",
+            "liveLine": "Si collega quando apri la notifica, non prima. Una telecamera a batteria si sveglia solo in quel momento.",
+            "clip": "Clip o GIF",
+            "clipLine": "Il video dell'evento.",
+            "debug": "Strumenti di debug",
+            "debugLine": "Riquadri, zone e correzioni. Solo dove gli strumenti di debug sono accesi.",
+            "reason": {
+              "liveNone": "Questa regola non riguarda una telecamera.",
+              "clipOff": "Questa regola non manda né clip né GIF. Si accendono nella scheda Notifica.",
+              "clipNever": "Queste notifiche non hanno né clip né GIF.",
+              "debugRule": "Nessuna destinazione di questa regola ha gli strumenti di debug accesi.",
+              "debugNothing": "Queste notifiche non hanno riquadri da rivedere."
+            },
+            "warning": "{{reason}} Finché è così si apre sul primo allegato.",
+            "notKept": "Questo hub non supporta ancora “Si apre su”, quindi la regola è stata salvata senza. Aggiorna il server e salva di nuovo, oppure scegli Primo allegato."
+          },
           "snoozeButtonsLabel": "Pulsanti silenzia",
           "snoozeDefaultsHint": "Non impostati — l'avviso offre i predefiniti dell'hub ({{defaults}}).",
           "snoozeNoneHint": "Nessun pulsante silenzia: l'avviso non si può silenziare dalla schermata di blocco.",

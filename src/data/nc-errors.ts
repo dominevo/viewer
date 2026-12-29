@@ -9,7 +9,9 @@
  * therefore carries the i18n key the screen shows instead.
  */
 import { z } from 'zod'
+import type { TimelapseRule } from '@dominevo/types'
 import type {
+  NcOpensOn,
   NcRule,
   NcRuleClearableKey,
   NcSummaryRuleClearableKey,
@@ -122,25 +124,32 @@ export function ncReadErrorKey(error: unknown): string | undefined {
 export const NC_SUMMARY_NOT_KEPT_KEY = 'v2.nc.rules.editor.summaryNotKept'
 
 /**
+ * The hub STORED the rule and dropped a part of it, being too old to know that part. On a create
+ * the rule now exists: the editor must switch to editing it, or the next Save creates a second one.
+ */
+export abstract class NcRuleNotKeptError extends NcLocalizedError {
+  readonly rule: NcRule
+
+  constructor(i18nKey: string, message: string, rule: NcRule) {
+    super(i18nKey, message)
+    this.rule = rule
+  }
+}
+
+/**
  * The hub answered a save that asked for a STATE SUMMARY (D647) with a rule
  * that has none: a hub older than D647 strips the key it does not know and
  * stores the rule as it was — instant, a notification per event. Said, never
  * reported as a saved summary the next read would contradict.
  */
-export class NcSummaryNotKeptError extends NcLocalizedError {
-  /**
-   * The rule the hub STORED — as instant. On a create it now exists: the
-   * editor must switch to editing it, or the next Save creates a second one.
-   */
-  readonly rule: NcRule
-
+export class NcSummaryNotKeptError extends NcRuleNotKeptError {
   constructor(rule: NcRule) {
     super(
       NC_SUMMARY_NOT_KEPT_KEY,
       `hub did not keep systemEventDelivery: summary on rule ${rule.id} (the hub is too old to keep a summary)`,
+      rule,
     )
     this.name = 'NcSummaryNotKeptError'
-    this.rule = rule
   }
 }
 
@@ -163,4 +172,45 @@ export function assertSummaryDeliveryLanded(sent: NcSummaryDeliveryView, saved: 
   if (sentSummary && !savedSummary) {
     throw new NcSummaryNotKeptError(saved)
   }
+}
+
+/** What the editors say when a hub older than `opensOn` (planning#1715) saved a rule without it. */
+const NC_OPENS_ON_NOT_KEPT_KEY = 'v2.nc.rules.editor.opensOn.notKept'
+
+const opensOnNotKept = (ruleId: string): string => `hub did not keep opensOn on rule ${ruleId} (the hub is too old)`
+
+/** An event rule was stored without the "Opens on" it was sent with. */
+export class NcOpensOnNotKeptError extends NcRuleNotKeptError {
+  constructor(rule: NcRule) {
+    super(NC_OPENS_ON_NOT_KEPT_KEY, opensOnNotKept(rule.id), rule)
+    this.name = 'NcOpensOnNotKeptError'
+  }
+}
+
+/** The same for a timelapse rule. */
+export class NcTimelapseOpensOnNotKeptError extends NcLocalizedError {
+  readonly rule: TimelapseRule
+
+  constructor(rule: TimelapseRule) {
+    super(NC_OPENS_ON_NOT_KEPT_KEY, opensOnNotKept(rule.id))
+    this.name = 'NcTimelapseOpensOnNotKeptError'
+    this.rule = rule
+  }
+}
+
+interface NcOpensOnView {
+  readonly opensOn?: NcOpensOn | undefined
+}
+
+function opensOnLanded(sent: NcOpensOnView, saved: NcOpensOnView): boolean {
+  return sent.opensOn === undefined || saved.opensOn === sent.opensOn
+}
+
+/** Throw when a choice was sent and the rule the hub RETURNED does not hold it. */
+export function assertOpensOnLanded(sent: NcOpensOnView, saved: NcRule): void {
+  if (!opensOnLanded(sent, saved)) throw new NcOpensOnNotKeptError(saved)
+}
+
+export function assertTimelapseOpensOnLanded(sent: NcOpensOnView, saved: TimelapseRule): void {
+  if (!opensOnLanded(sent, saved)) throw new NcTimelapseOpensOnNotKeptError(saved)
 }

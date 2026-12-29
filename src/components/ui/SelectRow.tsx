@@ -10,6 +10,8 @@ export interface SelectOption<T extends string | number> {
   readonly value: T
   readonly label: string
   readonly detail?: string
+  /** Listed but not to be picked: dimmed and inert, `detail` says why. */
+  readonly disabled?: boolean
 }
 
 /** The least width of a select's card: a short list is not a sliver under a wide control. */
@@ -91,6 +93,7 @@ export function SelectRow<T extends string | number>({
           id: String(option.value),
           label: option.label,
           description: option.detail,
+          disabled: option.disabled,
           selected: option.value === value,
           onPress: () => onChange(option.value),
         }))}

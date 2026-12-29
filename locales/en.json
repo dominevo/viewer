@@ -1730,6 +1730,28 @@
           "throttleLabel": "Frequency",
           "cooldownLabel": "Cooldown (s)",
           "cooldownHint": "After a notification, the same rule stays quiet for this many seconds. 0 = no pause.",
+          "opensOn": {
+            "section": "Opened notification",
+            "label": "Opens on",
+            "help": "What you see first when you open a notification by holding it. If it is missing, it opens on the first attachment.",
+            "first": "First attachment",
+            "firstLine": "The photo, GIF or clip that comes first.",
+            "live": "Live",
+            "liveLine": "It connects when you open the notification, not before. A battery camera wakes up only at that moment.",
+            "clip": "Clip or GIF",
+            "clipLine": "The video of the event.",
+            "debug": "Debug tools",
+            "debugLine": "Boxes, zones and corrections. Only where debug tools are on.",
+            "reason": {
+              "liveNone": "This rule is not about a camera.",
+              "clipOff": "This rule sends neither a clip nor a GIF. Turn them on in the Notification tab.",
+              "clipNever": "These notifications have neither a clip nor a GIF.",
+              "debugRule": "No destination of this rule has debug tools on.",
+              "debugNothing": "These notifications have no boxes to review."
+            },
+            "warning": "{{reason}} Until that changes it opens on the first attachment.",
+            "notKept": "This hub does not keep “Opens on” yet, so the rule was saved without it. Update the server and save again, or choose First attachment."
+          },
           "snoozeButtonsLabel": "Snooze buttons",
           "snoozeDefaultsHint": "Not set — the notification offers the hub defaults ({{defaults}}).",
           "snoozeNoneHint": "No snooze buttons: the notification cannot be silenced from the lock screen.",

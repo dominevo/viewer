@@ -42,6 +42,7 @@ import {
   type UpsertTimelapseInput,
 } from '../../../data/use-notification-center.js'
 import type { NcViewerTimelapseRule } from '../../../data/notification-center.js'
+import { NcTimelapseOpensOnNotKeptError } from '../../../data/nc-errors.js'
 import { targetSaveContext, unlistedTargetNote } from '../../../components/notifications/target-ownership.js'
 import { useAdminVerdict } from '../../../data/use-me.js'
 import { EditorNotice } from './EditorNotice.js'
@@ -109,7 +110,7 @@ interface TimelapseEditorFormProps {
   readonly onLeave: () => void
 }
 
-function TimelapseEditorForm({ rule, readOnly, seed, onLeave }: TimelapseEditorFormProps) {
+function TimelapseEditorForm({ rule: listed, readOnly, seed, onLeave }: TimelapseEditorFormProps) {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const confirm = useConfirm()
@@ -119,6 +120,11 @@ function TimelapseEditorForm({ rule, readOnly, seed, onLeave }: TimelapseEditorF
   // Who is saving decides which stored targets survive (`target-ownership.ts`);
   // while that is unknown, Save waits rather than guessing either way.
   const verdict = useAdminVerdict()
+
+  // A hub too old for a part of a NEW rule has stored it without that part: this form edits that
+  // rule from then on, so the next Save is never a second create.
+  const [adopted, setAdopted] = useState<NcViewerTimelapseRule | null>(null)
+  const rule = listed ?? adopted
 
   const [form, setForm] = useState<TimelapseFormState>(seed)
   const [showInvalid, setShowInvalid] = useState(false)
@@ -174,7 +180,12 @@ function TimelapseEditorForm({ rule, readOnly, seed, onLeave }: TimelapseEditorF
       leave()
       return
     }
-    upsert.mutate(upsertInputFor(request), { onSuccess: leave })
+    upsert.mutate(upsertInputFor(request), {
+      onSuccess: leave,
+      onError: (error) => {
+        if (error instanceof NcTimelapseOpensOnNotKeptError) setAdopted({ ...error.rule, readOnly: false })
+      },
+    })
   }
 
   return (

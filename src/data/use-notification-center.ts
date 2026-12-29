@@ -57,7 +57,9 @@ import { hubKeepsSummaryDelivery, restoreHeldBackKinds, restoreHeldBackVars } fr
 import { useAdminVerdict } from './use-me.js'
 import {
   assertClearsLanded,
+  assertOpensOnLanded,
   assertSummaryDeliveryLanded,
+  assertTimelapseOpensOnLanded,
   NcRuleEnableNotAppliedError,
   ncNotConnectedError,
 } from './nc-errors.js'
@@ -509,6 +511,7 @@ export function useNcCreateRule() {
       const { rule: created } = await ncClientForTrpc(system.trpcClient).createRule(rule)
       // A hub older than D647 stores a summary rule as INSTANT and says success.
       assertSummaryDeliveryLanded(rule, created)
+      assertOpensOnLanded(rule, created)
       return created
     },
     // SETTLED: a summary the hub did not keep is raised AFTER it stored the rule.
@@ -530,6 +533,7 @@ export function useNcUpdateRule() {
       // A hub that ignored `clear` answers success with the field still set.
       assertClearsLanded(rule, clear)
       assertSummaryDeliveryLanded(patch, rule)
+      assertOpensOnLanded(patch, rule)
       return rule
     },
     // SETTLED, not success: a refused clear (`NcHubTooOldToClearError`) is raised AFTER
@@ -706,12 +710,15 @@ export function useNcUpsertTimelapseRule() {
       const client = ncClientForTrpc(system.trpcClient)
       if (ruleId === undefined) {
         if (rule === undefined) throw new Error('a new timelapse rule needs its fields')
-        return (await client.createTimelapseRule(rule)).rule
+        const { rule: created } = await client.createTimelapseRule(rule)
+        assertTimelapseOpensOnLanded(rule, created)
+        return created
       }
       if (patch === undefined) throw new Error('editing a timelapse rule needs a patch')
       const { rule: saved } = await client.updateTimelapseRule(ruleId, patch, clear)
       // An addon older than `clear` strips it and answers success (I4).
       assertClearsLanded(saved, clear)
+      assertTimelapseOpensOnLanded(patch, saved)
       return saved
     },
     // SETTLED, not success: a refused clear (`NcHubTooOldToClearError`) is raised AFTER

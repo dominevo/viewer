@@ -70,6 +70,7 @@ import {
   NC_KEEP_ONLY_CONDITION_KEYS,
   NcConditionsSchema,
   type NcCamProfile,
+  type NcOpensOn,
   type NcConditionDescriptor,
   type NcConditions,
   type NcConfirmExpect,
@@ -167,6 +168,8 @@ export interface NcRuleFormState {
   readonly groupWithinSec: number | undefined
   /** The AI confirm gate. */
   readonly confirm: NcConfirmFormState
+  /** What the opened notification shows first; `undefined` = the first attachment. */
+  readonly opensOn: NcOpensOn | undefined
   /** Device actions + notification buttons. ADMIN-ONLY, like `targetUsers`. */
   readonly actions: NcActionsFormState
 }
@@ -203,6 +206,7 @@ export function emptyRuleForm(): NcRuleFormState {
     groupingSec: undefined,
     groupWithinSec: undefined,
     confirm: NC_CONFIRM_FORM_DEFAULT,
+    opensOn: undefined,
     actions: NC_ACTIONS_EMPTY_FORM,
   }
 }
@@ -235,6 +239,7 @@ export function inputToForm(rule: NcRule): NcRuleFormState {
     groupingSec: rule.groupingSec,
     groupWithinSec: rule.groupWithinSec,
     confirm: confirmToForm(rule.confirm),
+    opensOn: rule.opensOn,
     actions: actionsToForm(rule.actions),
   }
 }
@@ -734,6 +739,7 @@ export function formToInput(form: NcRuleFormState, options: FormToInputOptions =
     ...(groupingIsSent(form) && form.groupingSec !== undefined ? { groupingSec: form.groupingSec } : {}),
     ...(form.groupWithinSec !== undefined ? { groupWithinSec: form.groupWithinSec } : {}),
     ...(confirm !== undefined ? { confirm } : {}),
+    ...(form.opensOn !== undefined ? { opensOn: form.opensOn } : {}),
     ...adminOnlyFields(form, options.isAdmin === true),
   }
 }
@@ -774,6 +780,7 @@ const RULE_CLEARS_AUTHORED_KEYS = [
   'snoozeAllowGlobal',
   'groupingSec',
   'confirm',
+  'opensOn',
 ] as const satisfies readonly NcRuleClearableKey[]
 /** Authored — and so cleared — only by an admin (the hub refuses the rest). */
 const RULE_CLEARS_ADMIN_KEYS = ['targetUsers', 'actions'] as const satisfies readonly NcRuleClearableKey[]
@@ -825,6 +832,8 @@ function storedValueIsMeaningful(key: NcRuleClearsAuthoredKey, stored: Partial<N
       return stored.snoozeAllowGlobal === true
     case 'groupingSec':
       return stored.groupingSec !== undefined
+    case 'opensOn':
+      return stored.opensOn !== undefined
     case 'confirm':
       return stored.confirm !== undefined && formToConfirm(confirmToForm(stored.confirm)) !== undefined
     case 'targetUsers':

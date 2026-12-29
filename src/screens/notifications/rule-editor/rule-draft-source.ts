@@ -14,7 +14,7 @@ import {
   type NcRuleClearableKey,
   type NcViewerRule,
 } from '../../../data/notification-center.js'
-import { NcSummaryNotKeptError } from '../../../data/nc-errors.js'
+import { NcRuleNotKeptError } from '../../../data/nc-errors.js'
 import { ruleKindOf, ruleKindSpec } from '@dominevo/types/client'
 import type { NcRuleKind } from '@dominevo/types'
 import { splitRuleScopes } from '../../../components/notifications/rule-scope-form.js'
@@ -206,18 +206,18 @@ export interface RuleSaveEffects {
   /** Write the draft's AI section onto this STORED rule (a no-op when unchanged). */
   readonly applyAi: (ruleId: string) => Promise<void>
   /** A create the hub stored although the save failed: the draft edits it from now on. */
-  readonly adopt: (rule: NcRule) => void
+  readonly adopt: (rule: NcRule, noticeKey: string) => void
 }
 
 /**
  * Rule first, then its AI section (which needs the id a create returns).
  *
- * One failure happens AFTER the rule exists: a hub older than D647 stores a
- * summary rule as instant and says success (`NcSummaryNotKeptError`, raised by
- * the mutation). The rule is then real, so a create ADOPTS it — the next Save
+ * One failure happens AFTER the rule exists: a hub too old for a part of the
+ * rule (a summary, the "Opens on" choice) stores it without that part and says
+ * success (`NcRuleNotKeptError`, raised by the mutation). The rule is then real, so a create ADOPTS it — the next Save
  * is an update of that rule, never a second create — and the AI section is
  * still written onto it. The error is re-thrown: the draft stays open and the
- * screen says the rule was kept as Instant.
+ * screen says what the hub did not keep.
  */
 export async function executeRuleSave(request: RuleSaveRequest, effects: RuleSaveEffects): Promise<NcRule> {
   let saved: NcRule
@@ -227,8 +227,8 @@ export async function executeRuleSave(request: RuleSaveRequest, effects: RuleSav
         ? await effects.update({ ruleId: request.ruleId, patch: request.patch, clear: request.clear })
         : await effects.create(request.input)
   } catch (error) {
-    if (error instanceof NcSummaryNotKeptError) {
-      if (request.mode === 'create') effects.adopt(error.rule)
+    if (error instanceof NcRuleNotKeptError) {
+      if (request.mode === 'create') effects.adopt(error.rule, error.i18nKey)
       await effects.applyAi(error.rule.id)
     }
     throw error
@@ -239,11 +239,11 @@ export async function executeRuleSave(request: RuleSaveRequest, effects: RuleSav
 
 /**
  * Where a NEW rule's editor goes when its save failed AFTER the hub stored the
- * rule (`NcSummaryNotKeptError`): that rule's own edit route, replacing the
+ * rule (`NcRuleNotKeptError`): that rule's own edit route, replacing the
  * "new" one — a second `new` route of the same kind must open clean, and this
  * screen's next Save must update the stored rule. `null` for anything else.
  */
 export function adoptedRuleRoute(routeId: string, error: unknown): RuleHref | null {
-  if (routeId !== NEW_RULE_ID || !(error instanceof NcSummaryNotKeptError)) return null
+  if (routeId !== NEW_RULE_ID || !(error instanceof NcRuleNotKeptError)) return null
   return ruleHref(error.rule.id)
 }

@@ -973,6 +973,13 @@ export const NcRuleTemplateSchema = z.object({
 })
 export type NcRuleTemplate = z.infer<typeof NcRuleTemplateSchema>
 
+/**
+ * What an opened notification shows first (planning#1715): mirror of the hub's
+ * `NotificationOpensOnSchema`, which is not on the `/client` entry. ABSENT is the first attachment.
+ */
+export const NcOpensOnSchema = z.enum(['live', 'clip', 'debug'])
+export type NcOpensOn = z.infer<typeof NcOpensOnSchema>
+
 /** Which picture kind one target receives (#487). */
 export const NcTargetAttachmentSchema = z.enum(['none', 'image', 'clip', 'gif'])
 export type NcTargetAttachment = z.infer<typeof NcTargetAttachmentSchema>
@@ -991,12 +998,20 @@ export const NcTargetOverrideSchema = z.object({
   actions: z.boolean().optional(),
   /** Mirror of the hub's `debugTools` (planning#1499): the correction tools, for this target. Unmirrored, a phone save would drop it. */
   debugTools: z.boolean().optional(),
+  /** Mirror of the hub's `opensOn` for this target (planning#1715); `null` = the first attachment although the rule says otherwise. */
+  opensOn: NcOpensOnSchema.nullable().optional(),
 })
 export type NcTargetOverride = z.infer<typeof NcTargetOverrideSchema>
 
 /** Per-target settings keyed by target id (#487). */
 export const NcTargetOverridesSchema = z.record(z.string(), NcTargetOverrideSchema)
 export type NcTargetOverrides = z.infer<typeof NcTargetOverridesSchema>
+
+/** The same map as a STORED rule is read: an `opensOn` this build does not know is no choice, and costs nothing else. */
+const StoredNcTargetOverridesMirrorSchema = z.record(
+  z.string(),
+  NcTargetOverrideSchema.extend({ opensOn: NcOpensOnSchema.nullable().optional().catch(undefined) }),
+)
 
 /** Mirror of the hub's `NcReplacesSchema` (planning#1481): the rules this one covers. Carried through an edit; the app does not author it yet. */
 export const NcReplacesSchema = z.object({
@@ -1050,6 +1065,8 @@ export const NcRuleInputSchema = z.object({
   replaces: NcReplacesSchema.optional(),
   /** Mirror of the hub's `keepInFrontMin` (planning#1636), read only: a save leaves it out and the hub keeps it. */
   keepInFrontMin: KeepInFrontMirrorSchema,
+  /** What the opened notification shows first (planning#1715). Absent = the first attachment. */
+  opensOn: NcOpensOnSchema.optional(),
   media: NcMediaPolicySchema.default({}),
   throttle: NcThrottleSchema.default({ cooldownSec: 60, scope: 'rule-device' }),
   template: NcRuleTemplateSchema.optional(),
@@ -1151,6 +1168,8 @@ export const NcRulePatchSchema = z.object({
   replaces: NcReplacesSchema.optional(),
   /** Mirror of the hub's `keepInFrontMin` (planning#1636), read only: a save leaves it out and the hub keeps it. */
   keepInFrontMin: KeepInFrontMirrorSchema,
+  /** What the opened notification shows first (planning#1715). Absent = the first attachment. */
+  opensOn: NcOpensOnSchema.optional(),
   media: NcMediaPolicySchema.optional(),
   throttle: NcThrottleSchema.optional(),
   template: NcRuleTemplateSchema.optional(),
@@ -1191,6 +1210,7 @@ export const NcRuleClearableKeySchema = z.enum([
   'groupIdleSec',
   'groupingSec',
   'replaces',
+  'opensOn',
 ])
 export type NcRuleClearableKey = z.infer<typeof NcRuleClearableKeySchema>
 
@@ -1202,6 +1222,9 @@ export const NcRuleSchema = NcRuleInputSchema.extend({
   updatedAt: z.number(),
   /** A1: per-target opt-out set (only a target's OWNER may edit it). */
   disabledTargetIds: z.array(z.string()).default([]),
+  /** Read as the hub reads its own store: a value a newer hub wrote costs only itself, never the rule. */
+  opensOn: NcOpensOnSchema.optional().catch(undefined),
+  targetOverrides: StoredNcTargetOverridesMirrorSchema.optional(),
 })
 export type NcRule = z.infer<typeof NcRuleSchema>
 
@@ -1773,6 +1796,7 @@ export const NcTimelapseRuleClearableKeySchema = z.enum([
   'reportClasses',
   'denseCadenceSec',
   'minDwellSec',
+  'opensOn',
 ])
 export type NcTimelapseRuleClearableKey = z.infer<typeof NcTimelapseRuleClearableKeySchema>
 

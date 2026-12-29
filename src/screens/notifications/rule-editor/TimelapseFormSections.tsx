@@ -67,6 +67,8 @@ import type {
   NcTemplateVarContext,
   NcTemplateVarDescriptor,
 } from '../../../data/notification-center.js'
+import { TIMELAPSE_OPENS_ON_BLOCKS } from '../../../components/notifications/opens-on-model.js'
+import { OpensOnFields } from './OpensOnFields.js'
 import { LabeledControl, Problem } from './FamilyFormBits.js'
 import { DEFAULT_TIMELAPSE_PREVIEW_TEXT } from '@dominevo/types/client'
 import type { TimelapsePreviewMode } from '@dominevo/types'
@@ -306,6 +308,11 @@ export function TimelapseFormSections({
           options={previewOptions}
           value={form.previewMode}
           onChange={(next) => update({ previewMode: next })}
+        />
+        <OpensOnFields
+          value={form.opensOn}
+          blocks={TIMELAPSE_OPENS_ON_BLOCKS}
+          onChange={(next) => update({ opensOn: next })}
         />
       </View>
 

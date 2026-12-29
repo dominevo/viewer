@@ -45,7 +45,7 @@ import type {
   TimelapseRulePatch,
   TimelapseTemplate,
 } from '@dominevo/types'
-import type { NcTimelapseRuleClearableKey } from '../../data/notification-center.js'
+import type { NcOpensOn, NcTimelapseRuleClearableKey } from '../../data/notification-center.js'
 import {
   ownershipSafeTargets,
   savedTargetIds,
@@ -118,6 +118,8 @@ export interface TimelapseFormState {
   readonly previewText: string
   /** Classes the notification counts; empty = every class the window had. */
   readonly reportClasses: readonly string[]
+  /** What the opened notification shows first; `undefined` = the first attachment. */
+  readonly opensOn: NcOpensOn | undefined
 }
 
 /** The template as two text boxes — a blank one is simply not sent. */
@@ -158,6 +160,7 @@ export function emptyTimelapseForm(): TimelapseFormState {
     template: { title: '', body: '' },
     previewText: '',
     reportClasses: [],
+    opensOn: undefined,
   }
 }
 
@@ -178,6 +181,7 @@ export function timelapseRuleToForm(rule: TimelapseRule): TimelapseFormState {
     template: { title: rule.template?.title ?? '', body: rule.template?.body ?? '' },
     previewText: rule.previewText ?? '',
     reportClasses: [...(rule.reportClasses ?? [])],
+    opensOn: rule.opensOn,
   }
 }
 
@@ -320,6 +324,7 @@ export function timelapseFormToPatch(
     template?: TimelapseTemplate
     previewText?: string
     reportClasses?: string[]
+    opensOn?: NcOpensOn
   } = {}
 
   // Compared TRIMMED on both sides: whitespace the desktop stored is not an
@@ -355,6 +360,7 @@ export function timelapseFormToPatch(
   if (next.reportClasses !== undefined && !sameJson(next.reportClasses, rule.reportClasses ?? [])) {
     patch.reportClasses = next.reportClasses
   }
+  if (next.opensOn !== undefined && next.opensOn !== rule.opensOn) patch.opensOn = next.opensOn
 
   return patch
 }
@@ -384,6 +390,7 @@ export function timelapseClearsFor(
     clears.push('denseCadenceSec')
   }
   if (next.minDwellSec === undefined && rule.minDwellSec !== undefined) clears.push('minDwellSec')
+  if (next.opensOn === undefined && rule.opensOn !== undefined) clears.push('opensOn')
   return clears
 }
 
@@ -396,6 +403,7 @@ interface TimelapseOptionalFields {
   readonly template?: TimelapseTemplate
   readonly previewText?: string
   readonly reportClasses?: string[]
+  readonly opensOn?: NcOpensOn
 }
 
 function formOptionalFields(form: TimelapseFormState): TimelapseOptionalFields {
@@ -407,6 +415,7 @@ function formOptionalFields(form: TimelapseFormState): TimelapseOptionalFields {
     ...(template !== undefined ? { template } : {}),
     ...(previewText.length > 0 ? { previewText } : {}),
     ...(form.reportClasses.length > 0 ? { reportClasses: [...form.reportClasses] } : {}),
+    ...(form.opensOn !== undefined ? { opensOn: form.opensOn } : {}),
   }
 }
 

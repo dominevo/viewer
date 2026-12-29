@@ -5,6 +5,7 @@
  *  - the detection source and the zone-crossing direction, where the kind
  *    uses them ({@link AdvancedConditionFields}, operator 2026-10-01);
  *  - the cooldown (`throttle.cooldownSec`; scope and granularity ride along);
+ *  - what the opened notification shows first (`opensOn`, planning#1715);
  *  - the snooze BUTTONS the notification carries, and whether anyone may
  *    snooze the rule for everyone;
  *  - the AI confirm gate (`confirm`) — offered where the rule carries a picture
@@ -31,6 +32,14 @@ import { formActionSteps } from '../../../../components/notifications/rule-actio
 import { useAdminVerdict } from '../../../../data/use-me.js'
 import { useActionsList } from '../../../../data/use-actions-list.js'
 import { SPACING } from '../../../../theme/tokens.js'
+import { useDevicesByIds } from '../../../../data/use-devices-by-ids.js'
+import { useNcTargetKinds, useNcTargets } from '../../../../data/use-notification-center.js'
+import {
+  anyDebugTools,
+  eventRuleOpensOnBlocks,
+  opensOnDeviceIds,
+} from '../../../../components/notifications/opens-on-model.js'
+import { OpensOnFields } from '../OpensOnFields.js'
 import { ConfirmGateFields } from './ConfirmGateFields.js'
 import { Hint } from './SectionHint.js'
 import { SnoozeButtonsFields } from './SnoozeButtonsFields.js'
@@ -39,13 +48,19 @@ import type { RuleSectionProps } from './section-props.js'
 const EDITOR = 'v2.nc.rules.editor'
 
 export function AdvancedSection(props: RuleSectionProps) {
-  const { draft, patch, kind } = props
+  const { draft, patch, kind, rule } = props
   const { t } = useTranslation()
   const form = draft.form
   const offersConfirm = ruleKindSpec(kind).carriesMedia || form.confirm.enabled
   // Action ids resolve through `actions.list` (admin-only). Without that list
   // a step cannot prove it actuates the panel, as on the admin's list.
   const listedActions = useActionsList(useAdminVerdict() === 'admin').data ?? []
+
+  // `data` stays undefined until each query answered: what is not known yet is not called impossible.
+  const devices = useDevicesByIds(opensOnDeviceIds(form)).data
+  const targets = useNcTargets().data ?? []
+  const kinds = useNcTargetKinds().data
+  const debugOn = anyDebugTools(form.targetIds, rule?.targetOverrides, targets, kinds)
 
   return (
     <View style={{ gap: SPACING.xl }}>
@@ -62,6 +77,13 @@ export function AdvancedSection(props: RuleSectionProps) {
         />
         <Hint text={t(`${EDITOR}.cooldownHint`)} last />
       </Section>
+
+      <OpensOnFields
+        title={t(`${EDITOR}.opensOn.section`)}
+        value={form.opensOn}
+        blocks={eventRuleOpensOnBlocks(form, devices, debugOn)}
+        onChange={(next) => patch({ opensOn: next })}
+      />
 
       <SnoozeButtonsFields
         snoozeOptions={form.snoozeOptions}
