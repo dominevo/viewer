@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.255',
+    date: '2026-12-29',
+    notes: {
+      en: [
+        'Zooming into a live picture hides everything drawn over it.',
+        'An answered doorbell call ends by itself if its screen cannot open.',
+        'Cameras is now fully separate from the rest of the app.',
+      ],
+      it: [
+        'Con lo zoom sul live, tutto quello che sta sopra l’immagine si nasconde.',
+        'Una chiamata del campanello si chiude da sola se la schermata non si apre.',
+        'Cameras ora è del tutto separata dal resto dell’app.',
+      ],
+    },
+  },
+  {
     version: '0.1.254',
     date: '2026-12-29',
     notes: {
