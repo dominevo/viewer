@@ -19,7 +19,7 @@ import {
   HEADER_PADDING_BOTTOM,
   HEADER_PADDING_TOP,
 } from '../components/screen-header-metrics.js'
-import type { OnDemandInsets } from '../lib/ondemand-geometry.js'
+import type { OnDemandInsets } from './ondemand-geometry.js'
 
 export interface OnDemandInsetsInput {
   readonly pathname: string

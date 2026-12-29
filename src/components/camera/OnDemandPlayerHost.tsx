@@ -65,16 +65,10 @@
  * a surface that cannot show it, so this one really does unmount — the one
  * place in this design where a session is spent to keep a promise smaller.
  */
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { usePathname } from 'expo-router'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useShellRailShown } from '../../apps/use-shell.js'
-import { shellRailFootprint } from '../../apps/shell-rail-metrics.js'
-import { selectRailExpanded, useShellRailStore } from '../../store/shell-rail-store.js'
-import { onDemandInsets } from '../../live/ondemand-insets.js'
 import { useCameras } from '../../data/use-cameras.js'
-import { useViewportSize } from '../../hooks/use-viewport-size.js'
+import { useOnDemandArea } from '../../hooks/use-ondemand-area.js'
 import { resolveOnDemandOpen } from '../../lib/ondemand-player.js'
 import { ONDEMAND_OVERLAY_Z } from '../../lib/ondemand-geometry.js'
 import {
@@ -93,19 +87,7 @@ export function OnDemandPlayerHost(): React.JSX.Element | null {
   const setSize = useOnDemandPlayerStore((s) => s.setSize)
   const setCorner = useOnDemandPlayerStore((s) => s.setCorner)
 
-  const viewport = useViewportSize()
-  // What the route beneath draws at each edge (safe area, home bar, tab
-  // capsule, side rail): the corners rest INSIDE it, never over it.
-  const safe = useSafeAreaInsets()
-  const pathname = usePathname()
-  const railShown = useShellRailShown()
-  const railExpanded = useShellRailStore(selectRailExpanded)
-  // The player lives in the content box, which starts after the rail.
-  const container = useMemo(
-    () => ({ ...viewport, width: viewport.width - shellRailFootprint({ visible: railShown, insetLeft: safe.left, expanded: railExpanded }) }),
-    [viewport, railShown, safe.left, railExpanded],
-  )
-  const insets = useMemo(() => onDemandInsets({ pathname, safe, railShown }), [pathname, safe, railShown])
+  const { container, insets } = useOnDemandArea()
   // `includeHidden` matches what the layout's own snapshot bridge asks for, so
   // this shares that cache entry rather than starting a second camera list.
   const { data: cameras } = useCameras({ includeHidden: true })

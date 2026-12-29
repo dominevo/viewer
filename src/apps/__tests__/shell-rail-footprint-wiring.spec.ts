@@ -19,8 +19,8 @@ describe('who subtracts the rail', () => {
     expect(src).toMatch(/insetLeft: insets\.left, expanded: railExpanded/)
   })
 
-  it('OnDemandPlayerHost passes it to shellRailFootprint', () => {
-    const src = read('components/camera/OnDemandPlayerHost.tsx')
+  it('the area of the on-demand player passes it to shellRailFootprint', () => {
+    const src = read('hooks/use-ondemand-area.ts')
     expect(src).toContain('useShellRailStore(selectRailExpanded)')
     expect(src).toMatch(/shellRailFootprint\(\{ visible: railShown, insetLeft: safe\.left, expanded: railExpanded \}\)/)
   })

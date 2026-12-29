@@ -32,7 +32,7 @@ import {
   resolveOnDemandBox,
   type OnDemandCorner,
 } from '../../../lib/ondemand-geometry.js'
-import { onDemandInsets } from '../../../live/ondemand-insets.js'
+import { onDemandInsets } from '../../../lib/ondemand-insets.js'
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
