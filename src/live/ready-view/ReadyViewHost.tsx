@@ -16,10 +16,12 @@ import { useServer } from '../../app/ServerProvider.js'
 import { useConnection } from '../../connection/ConnectionProvider.js'
 import { useLiveHubUrl } from '../../connection/use-live-hub-url.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
+import { useHubWordStore } from '../../store/hub-word-store.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { answerChannelRequest } from '../answer-channel-request.js'
 import { answerTicketRequest } from '../answer-ticket-request.js'
 import { WAITING_PAGE_CONFIG } from '../../lib/page-camera.js'
+import { parseHubWord } from '../../lib/hub-word.js'
 import { channelAnswerScript, parseChannelRequest } from '../page-channel.js'
 import { parseTicketRequest, ticketAnswerScript } from '../page-ticket.js'
 import { audioOwners } from '../../audio/audio-owners.js'
@@ -97,7 +99,11 @@ function ReadyPage({ serverUrl }: { readonly serverUrl: string }): React.JSX.Ele
       return true
     }
     const channelAsked = parseChannelRequest(raw)
-    if (channelAsked === null) return false
+    if (channelAsked === null) {
+      const word = parseHubWord(raw)
+      if (word !== null) useHubWordStore.getState().heard(word.features)
+      return word !== null
+    }
     void answerChannelRequest(channelAsked, controller.getSystem(), (answer) =>
       surfaceRef.current?.injectJavaScript(channelAnswerScript(answer)),
     )

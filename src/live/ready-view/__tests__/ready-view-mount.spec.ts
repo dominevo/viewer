@@ -13,6 +13,8 @@ import { emitAppState, emitMemoryWarning, setTestAppState } from '../../../testi
 import { mountScreen } from '../../../testing/mount.js'
 import { log } from '../../../lib/logger.js'
 import { useDeviceSettingsStore } from '../../../store/device-settings-store.js'
+import { useHubWordStore } from '../../../store/hub-word-store.js'
+import { useServerScopeStore } from '../../../store/server-scope.js'
 import { audioOwners } from '../../../audio/audio-owners.js'
 import { noteLiveOpen, takeLiveOpen } from '../../live-open-intent.js'
 import { LiveViewWebView } from '../../LiveViewWebView.js'
@@ -547,6 +549,19 @@ describe('the tickets of the ready page', () => {
     say(page, { type: 'ticketRequest', requestId, reason: 'open' })
     await act(async () => void (await vi.advanceTimersByTimeAsync(0)))
   }
+
+  it('and what the hub says of itself is kept, with a camera page and without one', async () => {
+    useServerScopeStore.getState().bind('hub-a')
+    prepare()
+    const page = readyPage()
+    say(page, { type: 'hubWord', features: ['auto'] })
+    expect(useHubWordStore.getState().features).toEqual(['auto'])
+    open(7)
+    answer(page)
+    say(page, { type: 'hubWord', features: [] })
+    expect(useHubWordStore.getState().features).toEqual([])
+    useHubWordStore.setState({ serverId: null, features: null })
+  })
 
   it('are given by its host, with a camera page and without one', async () => {
     prepare()

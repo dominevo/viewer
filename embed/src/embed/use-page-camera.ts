@@ -95,7 +95,7 @@ export function usePageCamera(configResult: ConfigResult<PlayerPageConfig> | nul
   // Live access token — boot config, then every host `setToken` push (D812).
   // Kept on the PAGE so a camera swap never reverts to the expired boot JWT.
   const [authToken, setAuthToken] = useState<string | null>(null)
-  const [media] = useState(() => createPageMedia(emitHost))
+  const [media] = useState(() => createPageMedia(emitHost, emitHost))
   const systemRef = useRef<System | null>(null)
   const authTokenRef = useRef<string | null>(null)
   authTokenRef.current = authToken
@@ -110,7 +110,9 @@ export function usePageCamera(configResult: ConfigResult<PlayerPageConfig> | nul
     configResult.ok &&
     !('waiting' in configResult.config)
   ) {
-    bootRef.current = buildAttachment({ key: 'boot', config: configResult.config, system: null })
+    const { config } = configResult
+    media.hub.remember(config.serverUrl, config.hubFeatures)
+    bootRef.current = buildAttachment({ key: 'boot', config, system: null })
   }
   if (taken !== undefined) bootRef.current = null
   const attachment = taken === undefined ? bootRef.current : taken
@@ -186,6 +188,7 @@ export function usePageCamera(configResult: ConfigResult<PlayerPageConfig> | nul
       const cmd = parseTakeCamera(raw)
       if (!cmd.ok) return answer(request, null, cmd.error)
       const { config, box } = cmd.config
+      media.hub.remember(config.serverUrl, config.hubFeatures)
       const previous = systemRef.current
       // A renewed token needs a new handshake anyway, so it takes a new connection: this camera starts on it at once,
       // while the old one lets go of the last camera.

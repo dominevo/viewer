@@ -252,6 +252,8 @@ export const gridConfigSchema = z.object({
   mediaChannel: z.boolean().optional(),
   /** `{ word: sentence }`: why a tile on that connection has no picture, in the app's language. */
   mediaWords: z.record(z.string(), z.string()).optional(),
+  /** What the hub said last that its live connection can do (`src/lib/hub-word.ts`). */
+  hubFeatures: z.array(z.string()).optional(),
 }).superRefine(requireTokenUnlessTransportAuthenticated)
 
 export type GridConfig = z.infer<typeof gridConfigSchema>

@@ -230,6 +230,8 @@ export interface SingleViewExtras {
   readonly mediaChannel?: true
   /** Why a tile has no picture there, by the word of the player. */
   readonly mediaWords?: Readonly<Record<string, string>>
+  /** What the hub said last that its live connection can do (`lib/hub-word.ts`). Absent: it has said nothing yet. */
+  readonly hubFeatures?: readonly string[]
 }
 
 /** One camera's resolved overlay, as the caller reads it out of the prefs. */
@@ -346,7 +348,14 @@ export interface BuildGridEmbedConfigInput {
   /** The app's translated kind dictionary, once for every tile. */
   readonly kindLabels?: Readonly<Record<string, string>>
   /** The hub's media connection for the tiles. `null`: not offered, and the config says nothing of it. */
-  readonly media?: { readonly words: Readonly<Record<string, string>> } | null
+  readonly media?: WallMediaOffer | null
+}
+
+/** The hub's media connection, offered to the tiles. */
+export interface WallMediaOffer {
+  /** Every sentence a tile may need, by its word. */
+  readonly words: Readonly<Record<string, string>>
+  readonly hubFeatures?: readonly string[]
 }
 
 /** Map a resolved grid + connection into the embed page's injected config. */
@@ -387,5 +396,6 @@ export function buildGridEmbedConfig(input: BuildGridEmbedConfigInput): GridEmbe
     ...(input.labels && Object.keys(input.labels).length > 0 ? { labels: input.labels } : {}),
     ...(input.kindLabels && Object.keys(input.kindLabels).length > 0 ? { kindLabels: input.kindLabels } : {}),
     ...(input.media ? { media: true, mediaChannel: true, mediaWords: input.media.words } : {}),
+    ...(input.media?.hubFeatures === undefined ? {} : { hubFeatures: input.media.hubFeatures }),
   }
 }

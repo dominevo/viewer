@@ -3,6 +3,7 @@
  *
  * planning#1368: what both real hosts tell a page about the media connection. With WebRTC chosen: nothing at all.
  */
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { act, cleanup, waitFor } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +12,7 @@ import '../../app/i18n.js'
 import { SnapshotOverviewProvider } from '../../data/SnapshotOverviewProvider.js'
 import { log } from '../../lib/logger.js'
 import { type LiveProtocol, useDeviceSettingsStore } from '../../store/device-settings-store.js'
+import { useHubWordStore } from '../../store/hub-word-store.js'
 import { hubCalls } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
 import { FAST_FIRST_DELAY_MS } from '../host-retry-schedule.js'
@@ -166,10 +168,13 @@ beforeEach(() => {
   view.scripts = []
   view.reloads = 0
 })
-afterEach(() => {
+afterEach(async () => {
   cleanup()
   choose('webrtc')
   forgetLivePlane()
+  useHubWordStore.setState({ serverId: null, features: null })
+  // The screens of every case are of one hub: what one case kept would be read by the next.
+  await AsyncStorage.clear()
   vi.restoreAllMocks()
 })
 
@@ -365,6 +370,30 @@ describe.each(HOSTS)('the $name host', (host) => {
     ])
     expect(hubCalls().filter(({ path }) => path === 'auth.mintSocketTicket')).toHaveLength(2)
     expect(JSON.stringify(levels.flatMap((spy) => spy.mock.calls))).not.toContain(TICKET)
+  })
+
+  it('keeps what the hub says that it can do, and tells the next page', async () => {
+    choose('hub')
+    await hubSays('offered')
+    mount()
+    expect(Object.keys(Object(await host.config()))).not.toContain('hubFeatures')
+    await host.say({ type: 'hubWord', features: ['auto'] })
+    cleanup()
+    posted = []
+    mount()
+    expect(await host.config()).toMatchObject({ media: true, hubFeatures: ['auto'] })
+    cleanup()
+    posted = []
+    choose('webrtc')
+    mount()
+    expect(Object.keys(Object(await host.config()))).not.toContain('hubFeatures')
+  })
+
+  it('passes on what the page says of its picture', async () => {
+    const onLiveNotes = vi.fn()
+    mount({ onLiveNotes })
+    await host.say({ type: 'liveNotes', deviceId: 7, quality: 'link-slow' })
+    expect(onLiveNotes.mock.calls).toEqual([[{ deviceId: 7, quality: 'link-slow' }]])
   })
 
   it('says to every page that it opens data channels', async () => {

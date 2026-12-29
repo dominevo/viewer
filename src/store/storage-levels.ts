@@ -62,6 +62,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'dominevo.watch-pairing-outcome.v1', match: 'per-hub', level: 'device', what: 'the last Apple Watch pairing outcome' },
   { key: '@dominevo/v2/last-camera', match: 'per-hub', level: 'device', what: 'the camera last watched' },
   { key: '@dominevo/v2/wall-last-grid', match: 'per-hub', level: 'device', what: 'the grid the Wall last showed' },
+  { key: 'dominevo.v2.live-hub-word', match: 'per-hub', level: 'device', what: 'what the hub said last that its live connection can do' },
   { key: '@dominevo/v2/account-sync', match: 'per-hub', level: 'device', what: 'account sync bookkeeping' },
   { key: 'dominevo.v2.person-left', match: 'per-hub', level: 'device', what: 'whose data is still here after his session ended' },
   { key: 'dominevo.v2.widgets-left', match: 'per-hub', level: 'device', what: 'the native widgets could not be made to forget the person before; tried again at the next start or sign-in' },

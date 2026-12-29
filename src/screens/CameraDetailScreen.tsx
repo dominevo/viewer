@@ -179,6 +179,7 @@ import { singleViewOverlayFor } from '../grid-embed/embed-config.js'
 import { useHostBattery } from '../data/use-host-battery.js'
 import { useHostNetwork } from '../data/use-host-network.js'
 import { useDateLocale } from '../lib/date-locale.js'
+import { type LiveNotes, qualityNoteKey } from '../live/live-notes.js'
 import type { PlayerStatus } from '../live/live-view-types.js'
 import {
   resolvePlayRecovery,
@@ -1334,6 +1335,11 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   const [servedTier, setServedTier] = useState<ServedProfileReport | null>(null)
   const servedTierRef = useRef<ServedProfileReport | null>(null)
   servedTierRef.current = servedTier
+  // What the page says of a live picture on the hub's own connection. With the other protocol chosen nobody says it.
+  const [liveNotes, setLiveNotes] = useState<LiveNotes | null>(null)
+  const isHubProtocol = useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
+  const isNoted = isHubProtocol && liveNotes?.deviceId === deviceId && playback.state.mode === 'live'
+  const notedQuality = isNoted ? liveNotes.quality : null
   const streamDebugSample = useStreamDebugStore((state) => state.samples[deviceId] ?? null)
   const autoProfile = resolveAutoProfileBadge({
     quality,
@@ -3145,6 +3151,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
                 onClipIncomplete={clipStage.reportIncomplete}
                 onPeerReconnect={onPeerReconnect}
                 timelineMeasure={timelineMeasure}
+                onLiveNotes={setLiveNotes}
                 readyView={readyStage.port}
               />
             )}
@@ -3562,7 +3569,11 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
         // written into this camera's preferences (`workspace-wall-options.ts`).
         streamBinding: wallShowing
           ? { quality: wallQualityPick ?? WALL_DEFAULT_QUALITY, onSelectQuality: onWallQualityChange }
-          : { quality, onSelectQuality: onQualityChange, remoteClamped: isRemoteClamped(quality, routeChannel) },
+          : {
+              quality,
+              onSelectQuality: onQualityChange, remoteClamped: isRemoteClamped(quality, routeChannel),
+              ...(notedQuality === null ? {} : { reduced: t(qualityNoteKey(notedQuality)) }),
+            },
         viewOptionsBinding: {
           highlight: cameraHighlight,
           onSetHighlight: onSetCameraHighlight,

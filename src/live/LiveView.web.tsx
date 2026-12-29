@@ -28,6 +28,8 @@ import { answerTicketRequest } from './answer-ticket-request.js'
 import { isAbout, useDeniedView, useMediaOffer, useOpeningPass, useViewTarget } from './use-view-opening.js'
 import { LiveProtocolLink } from './LiveProtocolLink.js'
 import { playerStatusOf } from './player-status.js'
+import { coerceHubWord } from '../lib/hub-word.js'
+import { coerceLiveNotes } from './live-notes.js'
 import { coerceChannelRequest } from './page-channel.js'
 import { coerceTicketRequest } from './page-ticket.js'
 import { hapticAlert } from '../lib/haptics.js'
@@ -51,6 +53,7 @@ import { SnapshotBroker, parseSnapshotPayload } from './frame-snapshot-protocol.
 import { mapRecState } from './rec-state.js'
 import { EmbedLogRouter, streamStatsFromSample } from './embed-log-route.js'
 import type { StreamDebugSample } from './stream-debug-sample.js'
+import { knownHubFeatures, useHubWordStore } from '../store/hub-word-store.js'
 import { useStreamDebugStore } from '../store/stream-debug-store.js'
 
 export type { LiveViewHandle, LiveViewProps } from './live-view-types.js'
@@ -82,6 +85,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     onClipIncomplete,
     onLiveCaptureError,
     timelineMeasure,
+    onLiveNotes,
   },
   ref,
 ) {
@@ -145,7 +149,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
             ...(initialSeekMs !== undefined ? { initialSeekMs } : {}),
             // The clip twin of the line above: the page opens on the file and never dials live.
             ...clipConfigOf(initialClip),
-            ...(offersMedia ? { media: true } : {}),
+            ...(offersMedia ? { media: true, ...knownHubFeatures() } : {}),
             // Asked at each handshake, so it is also right for a page that was loaded again.
             ...(openingPass.isUsed() ? { unasked: true } : {}),
           })
@@ -205,6 +209,16 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       void answerChannelRequest(channelAsked, connection.controller.getSystem(), (value) =>
         sendRef.current({ kind: 'channelAnswer', value }),
       )
+      return
+    }
+    const word = coerceHubWord(data)
+    if (word !== null) {
+      useHubWordStore.getState().heard(word.features)
+      return
+    }
+    const notes = coerceLiveNotes(data)
+    if (notes !== null) {
+      onLiveNotes?.(notes)
       return
     }
     const snap = parseSnapshotPayload(data)
@@ -306,7 +320,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       // player is left exactly as it is.
       onClipIncomplete?.(rec)
     }
-  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, liveOpen, timelineMeasure, connection, t, openingPass, pageReported, heard])
+  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, liveOpen, timelineMeasure, connection, t, openingPass, pageReported, heard, onLiveNotes])
 
   const { iframeRef, src, postCommand: postCommandRaw, reload } = useEmbedIframe({
     serverUrl,

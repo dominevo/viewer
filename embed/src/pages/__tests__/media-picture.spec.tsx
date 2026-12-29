@@ -35,7 +35,8 @@ interface HeldPlayer {
   readonly onTrouble: (trouble: object) => void
   readonly onHandOver: (reason: string, detail: string | null, report: object) => void
 }
-const held = vi.hoisted(() => ({ props: null as HeldPlayer | null, isReal: false }))
+type HeldHub = { readonly url: string; readonly onHubWord?: (word: { hubUrl: string; features: 'auto'[] }) => void }
+const held = vi.hoisted(() => ({ props: null as HeldPlayer | null, isReal: false, hub: null as HeldHub | null }))
 
 vi.mock('@dominevo/sdk', async (original) => {
   const { fakeSystem } = await import('./fake-hub')
@@ -56,6 +57,12 @@ vi.mock('@dominevo/ui-library/media-player', async (original) => {
   }
   return {
     ...real,
+    HubLink: class extends real.HubLink {
+      constructor(...[deps, url]: ConstructorParameters<typeof real.HubLink>) {
+        super(deps, url)
+        held.hub = { url, onHubWord: deps.onHubWord }
+      }
+    },
     MediaLivePlayer: (props: Parameters<typeof real.MediaLivePlayer>[0] & HeldPlayer) =>
       held.isReal ? createElement(real.MediaLivePlayer, props) : createElement(Held, props),
   }
@@ -73,6 +80,7 @@ beforeEach(() => {
   installBrowser()
   held.props = null
   held.isReal = false
+  held.hub = null
   // jsdom has none of these, and counts no frames.
   URL.createObjectURL = () => 'blob:picture'
   URL.revokeObjectURL = () => undefined
@@ -84,7 +92,6 @@ beforeEach(() => {
 })
 afterEach(removeBrowser)
 
-/** With a quality of its own: Automatic is not built on the media connection yet. */
 const media = (deviceId = A, more: object = {}): object =>
   config(deviceId, { media: true, target: { kind: 'profile', profile: 'mid' }, ...more })
 
@@ -106,6 +113,12 @@ function shows(): void {
     props.onServed({ served: 'low' })
     props.onState({ state: 'playing' })
   })
+}
+
+/** The hub answers the page's connection. */
+function hubSaysOnThePage(features: 'auto'[]): void {
+  if (held.hub === null) throw new Error('the page has no connection')
+  held.hub.onHubWord?.({ hubUrl: held.hub.url, features })
 }
 
 const transports = (): unknown[] =>
@@ -152,7 +165,7 @@ describe('a page that was offered it', () => {
     ['sound', { muted: false }],
     ['command', { initialSeekMs: 1_700_000_000_000 }],
     ['insecure-address', { serverUrl: 'http://hub.test' }],
-    ['automatic-quality', { target: { kind: 'adaptive' } }],
+    ['automatic-quality', { target: { kind: 'adaptive' }, hubFeatures: [] }],
   ])('opens on WebRTC from the start: %s', async (reason, more) => {
     await openPage(media(A, more))
     await settle()
@@ -167,7 +180,6 @@ describe('a page that was offered it', () => {
     ['talk', () => controls().setMic(true)],
     ['picture-in-picture', () => controls().pictureInPictureRefused()],
     ['command', () => controls().startLiveCapture()],
-    ['automatic-quality', () => controls().setTarget({ kind: 'adaptive' })],
   ])('goes to WebRTC once, and stays: %s', async (reason, ask) => {
     await openPage(media())
     shows()
@@ -187,6 +199,73 @@ describe('a page that was offered it', () => {
     act(() => controls().setMuted(true))
     await settle(5_000)
     expect(isMedia()).toBe(false)
+  })
+
+  it('plays automatic quality on a hub that decides it, and on one that has said nothing yet', async () => {
+    const AUTO = { target: { kind: 'adaptive' } }
+    await openPage(media(A, { ...AUTO, hubFeatures: ['auto'] }))
+    expect(player()).toMatchObject({ camera: A, quality: 'auto' })
+    host.takeCamera({ request: 'r1', config: media(B, { ...AUTO, serverUrl: 'https://other.test' }) })
+    await settle()
+    expect(player()).toMatchObject({ camera: B, quality: 'auto' })
+    expect(FakePeer.all).toEqual([])
+    expect(transports()).toEqual([[A, 'media', null], [B, 'media', null]])
+  })
+
+  it('goes to WebRTC when a hub that had said nothing turns out to have no automatic quality', async () => {
+    await openPage(media(A, { target: { kind: 'adaptive' } }))
+    shows()
+    act(() => hubSaysOnThePage([]))
+    await playing()
+    expect(isMedia()).toBe(false)
+    expect(transports()).toEqual([[A, 'media', null], [A, 'webrtc', 'automatic-quality']])
+    expect(said.filter((m) => m.type === 'hubWord')).toEqual([{ type: 'hubWord', features: [] }])
+  })
+
+  it('asks a hub without automatic quality again while the view is on WebRTC, once for a page', async () => {
+    await openPage(media(A, { target: { kind: 'adaptive' }, hubFeatures: [] }))
+    const questions = (): number => said.filter((m) => m.type === 'ticketRequest').length
+    expect(questions()).toBe(1)
+    act(() => hubSaysOnThePage(['auto']))
+    await settle()
+    // The view stays where it is until the camera is opened again.
+    expect(isMedia()).toBe(false)
+    expect(said.filter((m) => m.type === 'hubWord')).toEqual([{ type: 'hubWord', features: ['auto'] }])
+    host.takeCamera({ request: 'r1', config: media(B, { target: { kind: 'adaptive' }, hubFeatures: [] }) })
+    await settle()
+    expect(transports().at(-1)).toEqual([B, 'media', null])
+    expect(questions()).toBe(1)
+  })
+
+  it('a view that chooses automatic later stays, unless the hub is known not to have it', async () => {
+    await openPage(media(A, { hubFeatures: ['auto'] }))
+    const setQuality = vi.fn()
+    act(() => player().onSession({ opening: OPENING, shownCodec: null, setQuality }))
+    act(() => controls().setTarget({ kind: 'adaptive' }))
+    await settle()
+    expect(isMedia()).toBe(true)
+    expect(setQuality).toHaveBeenCalledWith('auto')
+    expect(player().quality).toBe('auto')
+    host.takeCamera({ request: 'r1', config: media(B, { serverUrl: 'https://old.test', hubFeatures: [] }) })
+    await settle()
+    expect(isMedia()).toBe(true)
+    act(() => controls().setTarget({ kind: 'adaptive' }))
+    await settle()
+    expect(transports().at(-1)).toEqual([B, 'webrtc', 'automatic-quality'])
+  })
+
+  it('tells the host why the picture is smaller, and when that is over', async () => {
+    await openPage(media())
+    shows()
+    const notes = (): unknown[] => said.filter((m) => m.type === 'liveNotes').map(({ deviceId, quality }) => [deviceId, quality])
+    act(() => player().onServed({ served: 'low', reduced: 'link-slow' }))
+    expect(notes().at(-1)).toEqual([A, 'link-slow'])
+    act(() => player().onServed({ served: 'mid', reduced: null }))
+    expect(notes().at(-1)).toEqual([A, null])
+    act(() => player().onServed({ served: 'low', reduced: 'detection-busy' }))
+    act(() => controls().setMic(true))
+    await settle()
+    expect(notes().at(-1)).toEqual([A, null])
   })
 
   it('a browser that has no media source is on WebRTC from the start', async () => {

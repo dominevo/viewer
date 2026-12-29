@@ -4,6 +4,7 @@
  * planning#1368: what both real hosts of a wall tell the page about the hub's media connection, and what they answer.
  * With WebRTC chosen: nothing at all.
  */
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { act, cleanup, waitFor } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,6 +13,7 @@ import '../../app/i18n.js'
 import { forgetLivePlane, learnLivePlane, LIVE_PLANE_WAIT_MS } from '../../connection/live-plane/live-plane.js'
 import { log } from '../../lib/logger.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
+import { useHubWordStore } from '../../store/hub-word-store.js'
 import { emitAppState } from '../../testing/app-state-control.js'
 import { hubCalls } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
@@ -122,10 +124,13 @@ beforeEach(() => {
   posted = []
   view.scripts = []
 })
-afterEach(() => {
+afterEach(async () => {
   cleanup()
   choose('webrtc')
   forgetLivePlane()
+  useHubWordStore.setState({ serverId: null, features: null })
+  // Every wall here is of one hub: what one case kept would be read by the next.
+  await AsyncStorage.clear()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -159,6 +164,17 @@ describe.each([app, browser])('the $name host of a wall', (host) => {
     const on = await host.config()
     expect(on).toEqual({ ...Object(off), media: true, mediaChannel: true, mediaWords: expect.any(Object) })
     expect(at(at(on, 'mediaWords'), 'busy')).toBe('The hub is busy. Trying again shortly.')
+  })
+
+  it('keeps what the hub says that it can do, and tells the next page', async () => {
+    await choosesHub()
+    mount(host)
+    expect(Object.keys(Object(await host.config()))).not.toContain('hubFeatures')
+    await host.say({ type: 'hubWord', features: ['auto'] })
+    cleanup()
+    mount(host)
+    expect(at(await host.config(), 'hubFeatures')).toEqual(['auto'])
+    expect(at(at(await host.config(), 'mediaWords'), 'link-slow')).toBe('Slow link: smaller picture')
   })
 
   it('gives the page its ticket, answers its call, and logs neither', async () => {

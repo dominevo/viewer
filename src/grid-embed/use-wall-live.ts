@@ -12,6 +12,8 @@ import { networkPathOf } from '../connection/route-channel.js'
 import { log } from '../lib/logger.js'
 import { answerChannelRequest } from '../live/answer-channel-request.js'
 import { answerTicketRequest } from '../live/answer-ticket-request.js'
+import { coerceHubWord } from '../lib/hub-word.js'
+import { liveNoteTexts } from '../live/live-notes.js'
 import { coerceLiveOpenReport } from '../live/live-open-report.js'
 import { liveRefusalTexts } from '../live/live-refusal-text.js'
 import { type ChannelAnswer, coerceChannelRequest } from '../live/page-channel.js'
@@ -19,6 +21,8 @@ import { coerceTicketRequest, type TicketAnswer } from '../live/page-ticket.js'
 import { LIVE_OPEN_SCOPE } from '../live/use-live-open.js'
 import { useMediaOffer } from '../live/use-view-opening.js'
 import type { GridQuality } from '../store/grid-store.js'
+import { knownHubFeatures, useHubWordStore } from '../store/hub-word-store.js'
+import type { WallMediaOffer } from './embed-config.js'
 import { createWallOpenings, type WallOpenings } from './wall-openings.js'
 
 /** A wall keeps its offer as one view does, whatever cameras come and go. */
@@ -34,7 +38,7 @@ export interface WallLiveInput {
 
 export interface WallLive {
   /** For the page's configuration. */
-  readonly media: { readonly words: Readonly<Record<string, string>> } | null
+  readonly media: WallMediaOffer | null
   /** @returns whether the message was for this. A native page's messages are JSON. */
   readonly heard: (message: unknown) => boolean
 }
@@ -85,7 +89,7 @@ export function useWallLive(input: WallLiveInput): WallLive {
     openings.current?.playing(playingKey === '' ? [] : playingKey.split(',').map(Number))
   }, [playingKey, offersMedia])
 
-  const media = useMemo(() => (offersMedia ? { words: liveRefusalTexts(t) } : null), [offersMedia, t])
+  const media = useMemo(() => (offersMedia ? { words: { ...liveRefusalTexts(t), ...liveNoteTexts(t) }, ...knownHubFeatures() } : null), [offersMedia, t])
   const heard = useCallback(
     (message: unknown): boolean => {
       if (!offersMedia) return false
@@ -98,6 +102,11 @@ export function useWallLive(input: WallLiveInput): WallLive {
       const channelAsked = coerceChannelRequest(data)
       if (channelAsked !== null) {
         void answerChannelRequest(channelAsked, controller.getSystem(), (answer) => latest.current.giveChannel(answer))
+        return true
+      }
+      const word = coerceHubWord(data)
+      if (word !== null) {
+        useHubWordStore.getState().heard(word.features)
         return true
       }
       const report = coerceLiveOpenReport(data)

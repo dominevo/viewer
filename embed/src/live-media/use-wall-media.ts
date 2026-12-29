@@ -20,11 +20,15 @@ export interface WallMediaOffer {
   readonly isOffered: boolean
   readonly hostOpensChannels: boolean
   readonly words: Readonly<Record<string, string>> | undefined
+  /** What the hub said last that it can do. */
+  readonly hubFeatures: readonly string[] | undefined
 }
 
-export function createWallMedia({ hubUrl, isOffered, hostOpensChannels, words }: WallMediaOffer): WallMedia | null {
+export function createWallMedia(offer: WallMediaOffer): WallMedia | null {
+  const { hubUrl, isOffered, hostOpensChannels, words, hubFeatures } = offer
   if (!isOffered) return null
-  const media = createPageMedia(emitHost)
+  const media = createPageMedia(emitHost, emitHost)
+  media.hub.remember(hubUrl, hubFeatures)
   const linkAt = (at: number) => media.linkTo(hubUrl, hostOpensChannels, at)
   return { media, seats: new WallSeats({ linkAt, letGo: media.letGo }), hostOpensChannels, words: words ?? {} }
 }

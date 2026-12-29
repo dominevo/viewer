@@ -144,6 +144,8 @@ export interface TimelineStreamBinding {
   readonly onSelectQuality: (quality: StreamQuality) => void
   /** `auto` is pinned to `low` because the route is remote — the chip says so. */
   readonly remoteClamped?: boolean
+  /** Why the live picture is smaller than chosen (`live/live-notes.ts`), as a sentence. */
+  readonly reduced?: string
 }
 
 /**

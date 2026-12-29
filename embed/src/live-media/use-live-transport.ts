@@ -15,7 +15,7 @@ import {
   type MissingFunction,
   type OpeningReport,
 } from '@dominevo/ui-library/media-player'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { LiveTransportKind } from '../../../src/live/live-open-report'
 import type { EmbedTarget } from '../embed/set-device-command'
 import { type CarriedCommand, isGoLive, isStray, withCommand } from './carried-commands'
@@ -30,7 +30,8 @@ export interface LiveTransportInput<S> {
   readonly hostOpensChannels: boolean
   readonly opensInRecorded: boolean
   readonly opensMuted: boolean
-  readonly opensWith: EmbedTarget
+  /** The quality of the view now. */
+  readonly target: EmbedTarget
   readonly video: () => HTMLVideoElement | null
   /** Hands a command to the control channel, once that is open. */
   readonly run: (command: CarriedCommand<S>) => boolean
@@ -53,6 +54,8 @@ interface Choice {
 
 export interface LiveTransport<S> extends Pick<Choice, 'kind' | 'link' | 'still'> {
   readonly controls: LiveTransportControls<S>
+  /** What the quality wanted now needs and the hub does not have. */
+  readonly missing: MissingFunction | null
 }
 
 /** Stable for the life of the player: for callbacks that are made once. */
@@ -71,15 +74,17 @@ export interface LiveTransportControls<S> {
 }
 
 function openingChoice<S>(input: LiveTransportInput<S>): Choice {
-  const { media, hubUrl, hostOpensChannels, opensInRecorded, opensMuted, opensWith } = input
+  const { media, hubUrl, hostOpensChannels, opensInRecorded, opensMuted, target } = input
   const webrtc = (why: HandOverReason | null): Choice => ({ kind: 'webrtc', link: null, why, still: null })
   if (media === null) return webrtc(null)
   if (opensInRecorded) return webrtc('command')
   if (!opensMuted) return webrtc('sound')
-  const why = missingForQuality(opensWith) ?? media.limit(hubUrl, hostOpensChannels)
+  const why = media.limit(hubUrl, hostOpensChannels) ?? missingForQuality(target, media.hub.of(hubUrl))
   if (why !== null) return webrtc(why)
   return { kind: 'media', link: media.linkTo(hubUrl, hostOpensChannels), why: null, still: null }
 }
+
+const nothingToHear = () => (): void => undefined
 
 export function useLiveTransport<S>(input: LiveTransportInput<S>): LiveTransport<S> {
   const latest = useRef(input)
@@ -136,8 +141,20 @@ export function useLiveTransport<S>(input: LiveTransportInput<S>): LiveTransport
   // Ahead of the player's own effects: one that gives up at once must be the second thing said.
   useLayoutEffect(() => {
     const { kind, why } = first.current
-    if (latest.current.media !== null) latest.current.onTransport(kind, why, { detail: null, opening: null })
+    const { media, hubUrl, hostOpensChannels, onTransport } = latest.current
+    if (media === null) return
+    onTransport(kind, why, { detail: null, opening: null })
+    // It may have been updated since it said so, and without a connection nobody would hear of it.
+    if (why === 'automatic-quality') media.askHub(hubUrl, hostOpensChannels)
   }, [])
 
-  return { kind: choice.kind, link: choice.link, still: choice.still, controls }
+  const { media, hubUrl, target } = input
+  const features = useSyncExternalStore(media?.hub.subscribe ?? nothingToHear, () => media?.hub.of(hubUrl) ?? null)
+  const missing = media === null ? null : missingForQuality(target, features)
+  // Another quality was chosen, or the hub said at last what it can do.
+  useEffect(() => {
+    if (missing !== null) controls.leave(missing)
+  }, [controls, missing])
+
+  return { kind: choice.kind, link: choice.link, still: choice.still, controls, missing }
 }

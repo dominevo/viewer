@@ -180,6 +180,7 @@ function Grid({ system, config }: GridProps) {
     isOffered: config.media === true,
     hostOpensChannels: config.mediaChannel === true,
     words: config.mediaWords,
+    hubFeatures: config.hubFeatures,
   })
   // The wall's cameras. Seeded from the injected config, then replaced in place
   // by `setDevices`. Identical ids resolve to the SAME array so a re-pushed set

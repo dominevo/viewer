@@ -13,6 +13,8 @@ export interface PlaybackBarQuality {
   readonly label: string
   /** `auto` is pinned to `low` on a remote route: the chip adds the note, in warning colour. */
   readonly clamped?: boolean
+  /** Why the picture is smaller than chosen, as a sentence: the chip says it as it says `clamped`. */
+  readonly reduced?: string
 }
 
 /** One quality option of the camera header's list. */
@@ -25,7 +27,7 @@ export type PlaybackBarQualityOption = PlaybackBarQuality['options'][number]
  * the bar mounts no callback and the header keeps its own button.
  */
 export function playbackBarQualityProps<Q extends string>(
-  camera: { readonly quality: Q; readonly remoteClamped?: boolean } | undefined,
+  camera: { readonly quality: Q; readonly remoteClamped?: boolean; readonly reduced?: string } | undefined,
   options: readonly PlaybackBarQualityOption[],
   onSelect: (value: string) => void,
   labelOf: (quality: Q) => string,
@@ -39,6 +41,7 @@ export function playbackBarQualityProps<Q extends string>(
       onSelect,
       label: labelOf(camera.quality),
       clamped: camera.remoteClamped === true,
+      ...(camera.reduced === undefined ? {} : { reduced: camera.reduced }),
     },
     onQualityMoved: onMoved,
   }

@@ -14,10 +14,12 @@ import {
   mediaSocketUrl,
   type SystemLimit,
 } from '@dominevo/ui-library/media-player'
+import { HUB_WORD_MESSAGE, type HubWordMessage } from '../../../src/lib/hub-word'
 import type { ChannelRequest } from '../../../src/live/page-channel'
 import type { TicketRequest } from '../../../src/live/page-ticket'
 import { createChannelClient } from './channel-client'
 import { type ChannelSetUp, type DialCarrier, dialDataChannel } from './dial-data-channel'
+import { HubFeatures } from './hub-features'
 import { createTicketClient } from './ticket-client'
 
 /** What the page asks of its host. */
@@ -28,6 +30,10 @@ export interface PageMedia {
   readonly limit: (hubUrl: string, hostOpensChannels: boolean) => SystemLimit | null
   /** The connection to the hub at this address. The same one as long as the address is the same. */
   readonly linkTo: (hubUrl: string, hostOpensChannels: boolean, at?: number) => HubLink
+  /** What the hub said that it can do. */
+  readonly hub: Pick<HubFeatures, 'of' | 'remember' | 'subscribe'>
+  /** Has the hub say again what it can do, once for a page. No view needs the connection made for it. */
+  readonly askHub: (hubUrl: string, hostOpensChannels: boolean) => void
   /** Nothing is played on this connection any more. */
   readonly letGo: (at: number) => void
   readonly answers: DecoderAnswers
@@ -60,7 +66,10 @@ function isWatchedOutside(): boolean {
   )
 }
 
-export function createPageMedia(post: (request: PageQuestion) => void): PageMedia {
+export function createPageMedia(
+  post: (request: PageQuestion) => void,
+  passOn?: (word: HubWordMessage) => void,
+): PageMedia {
   const tickets = createTicketClient(post)
   const channels = createChannelClient(post)
   const setUps = new Map<number, ChannelSetUp>()
@@ -83,6 +92,10 @@ export function createPageMedia(post: (request: PageQuestion) => void): PageMedi
   const choice = findMediaSource()
   const answers = new DecoderAnswers((mime) => choice?.canPlay(mime) === true)
   const links = new Map<number, HubLink>()
+  const hub = new HubFeatures()
+  let isHubAsked = false
+  /** Made to ask the hub, and wanted by no view so far. */
+  let onlyAsks: HubLink | null = null
   const onVisibility = (): void => {
     if (document.hidden) {
       const keep = isWatchedOutside()
@@ -104,13 +117,24 @@ export function createPageMedia(post: (request: PageQuestion) => void): PageMedi
   }
   const linkTo = (hubUrl: string, hostOpensChannels: boolean, at = 0): HubLink => {
     opensChannels = hostOpensChannels
+    onlyAsks = null
     const known = links.get(at)
     if (known !== undefined) {
       known.moveTo(hubUrl)
       return known
     }
     if (links.size === 0) listen()
-    const link = new HubLink({ mintTicket: tickets.ask, dialerOf: (url, ticket) => dialerOf(at, url, ticket) }, hubUrl)
+    const link = new HubLink(
+      {
+        mintTicket: tickets.ask,
+        dialerOf: (url, ticket) => dialerOf(at, url, ticket),
+        onHubWord: (word) => {
+          hub.heard(word)
+          passOn?.({ type: HUB_WORD_MESSAGE, features: word.features })
+        },
+      },
+      hubUrl,
+    )
     links.set(at, link)
     return link
   }
@@ -120,8 +144,19 @@ export function createPageMedia(post: (request: PageQuestion) => void): PageMedi
     setUps.delete(at)
     if (links.size === 0) stopListening()
   }
+  const askHub = (hubUrl: string, hostOpensChannels: boolean): void => {
+    if (isHubAsked || links.size > 0) return
+    isHubAsked = true
+    const link = linkTo(hubUrl, hostOpensChannels)
+    onlyAsks = link
+    void link.acquire().then(() => {
+      if (onlyAsks === link) letGo(0)
+    })
+  }
   return {
     answers,
+    hub,
+    askHub,
     ticketAnswer: tickets.answer,
     channelAnswer: channels.answer,
     channelSetUp: (at = 0) => setUps.get(at) ?? null,

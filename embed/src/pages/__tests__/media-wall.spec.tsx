@@ -30,6 +30,7 @@ const held = vi.hoisted(() => ({
   links: [] as object[],
   closed: [] as number[],
   webrtcProps: new Set<string>(),
+  hubSays: (_: readonly string[]): void => undefined,
 }))
 
 vi.mock('@dominevo/ui-library', async (original) => {
@@ -51,8 +52,9 @@ vi.mock('@dominevo/ui-library/media-player', async (original) => ({
   ...(await original<object>()),
   HubLink: class {
     readonly at = held.links.length
-    constructor() {
+    constructor(deps: { readonly onHubWord: (word: object) => void }) {
       held.links.push(this)
+      held.hubSays = (features) => deps.onHubWord({ hubUrl: 'https://hub.test', features })
     }
     acquire = async (): Promise<object> =>
       held.streams === 'fails'
@@ -80,7 +82,7 @@ const OPENING = {
   codec: 'avc1.4d0033', codecPath: 'as-is', reduced: null, served: 'low', attach: 'current-gop',
   waitedFor: null, mediaSource: 'managed',
 }
-const WORDS = { busy: 'The hub is busy', 'battery-asleep': 'It is asleep', frozen: 'It stands still' }
+const WORDS = { 'link-slow': 'Smaller for now', busy: 'The hub is busy', 'battery-asleep': 'It is asleep', frozen: 'It stands still' }
 
 const CONFIG = {
   serverUrl: HUB, token: TOKEN, layout: 'auto', quality: 'low', showName: true, showBadges: true, muted: true,
@@ -226,8 +228,30 @@ describe('a wall that was offered it', () => {
     expect(cameras()).toEqual([1])
   })
 
-  it('takes a tile that is made large to WebRTC, and brings it back when it is small again', async () => {
+  it('keeps a tile that is made large, with automatic quality, and says when it is smaller for a slow link', async () => {
     await openWall([1, 2], { ...OFFER, quality: 'auto' })
+    ;[1, 2].forEach(shows)
+    await tell((api) => api.setSpans({ 2: { cw: 2, ch: 1 } }))
+    expect(cameras().map((id) => player(id).quality)).toEqual(['low', 'auto'])
+    expect(FakePeer.all).toEqual([])
+    act(() => player(2).onServed({ served: 'low', reduced: 'link-slow' }))
+    expect([note(1), note(2)]).toEqual([null, 'Smaller for now'])
+    act(() => player(2).onServed({ served: 'mid', reduced: null }))
+    expect(note(2)).toBeNull()
+  })
+
+  it('takes a large tile back from WebRTC when the hub says that it has automatic quality now', async () => {
+    await openWall([1, 2], { ...OFFER, quality: 'auto', hubFeatures: [] })
+    ;[1, 2].forEach(shows)
+    await tell((api) => api.setSpans({ 2: { cw: 2, ch: 1 } }))
+    expect(cameras()).toEqual([1])
+    act(() => held.hubSays(['auto']))
+    await settle()
+    expect(cameras().map((id) => player(id).quality)).toEqual(['low', 'auto'])
+  })
+
+  it('takes a tile that is made large to WebRTC on a hub without automatic quality, and brings it back when it is small again', async () => {
+    await openWall([1, 2], { ...OFFER, quality: 'auto', hubFeatures: [] })
     expect(cameras().map((id) => player(id).quality)).toEqual(['low', 'low'])
     ;[1, 2].forEach(shows)
     await tell((api) => api.setSpans({ 2: { cw: 2, ch: 1 } }))

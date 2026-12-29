@@ -45,6 +45,7 @@ import NetInfo, { type NetInfoState } from '@react-native-community/netinfo'
 import { useTranslation } from 'react-i18next'
 import { RotateCw } from '../lib/icons.js'
 import { useServer } from '../app/ServerProvider.js'
+import { knownHubFeatures, useHubWordStore } from '../store/hub-word-store.js'
 import { useStreamDebugStore } from '../store/stream-debug-store.js'
 import { isPlaybackStatsReply } from './stream-debug-sample.js'
 import { EmbedLogRouter, streamStatsFromSample } from './embed-log-route.js'
@@ -95,6 +96,8 @@ import { answerTicketRequest } from './answer-ticket-request.js'
 import { isAbout, useDeniedView, useMediaOffer, useOpeningPass, useViewTarget } from './use-view-opening.js'
 import { LiveProtocolLink } from './LiveProtocolLink.js'
 import { playerStatusOf } from './player-status.js'
+import { parseHubWord } from '../lib/hub-word.js'
+import { parseLiveNotes } from './live-notes.js'
 import { channelAnswerScript, parseChannelRequest } from './page-channel.js'
 import { parseTicketRequest, ticketAnswerScript } from './page-ticket.js'
 import {
@@ -242,6 +245,7 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
     onClipIncomplete,
     onPeerReconnect,
     timelineMeasure,
+    onLiveNotes,
     readyView,
   },
   ref,
@@ -562,7 +566,7 @@ go();})(); true;`
         // can play one at all: the page opens ON the file and never dials
         // live. Read at load only, like the rest of this payload.
         ...clipConfigOf(initialClip),
-        ...(offersMedia ? { media: true } : {}),
+        ...(offersMedia ? { media: true, ...knownHubFeatures() } : {}),
         ...(ownPage.isUnasked ? { unasked: true } : {}),
       })
     : undefined
@@ -1133,6 +1137,16 @@ go();})(); true;`
       )
       return
     }
+    const word = parseHubWord(raw)
+    if (word !== null) {
+      useHubWordStore.getState().heard(word.features)
+      return
+    }
+    const notes = parseLiveNotes(raw)
+    if (notes !== null) {
+      onLiveNotes?.(notes)
+      return
+    }
     const snap = parseSnapshotPayload(raw)
     if (snap !== null) {
       snapshotBrokerRef.current.accept(snap)
@@ -1269,7 +1283,7 @@ go();})(); true;`
         onPlaybackState?.(mode)
       }
     }
-  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, t, openingPass, pageReported, heard])
+  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, t, openingPass, pageReported, heard, onLiveNotes])
   const handleMessage = useCallback((event: WebViewMessageEvent): void => handleRaw(event.nativeEvent.data), [handleRaw])
 
   useLayoutEffect(() => {

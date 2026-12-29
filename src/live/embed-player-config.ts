@@ -32,6 +32,8 @@ export interface EmbedConfig {
   /** This host opens data channels for the page (`page-channel.ts`), so the media connection is also there at an http
    *  address. Of the host, not of a camera: every page is told, also one that is offered the connection later. */
   readonly mediaChannel?: true
+  /** What the hub said last that its live connection can do (`lib/hub-word.ts`). Absent: it has said nothing yet. */
+  readonly hubFeatures?: readonly string[]
   /** The host loads the page again by itself. The page then opens the camera without waking it. */
   readonly unasked?: true
 }
@@ -67,6 +69,7 @@ export function buildPlayerEmbedConfig(input: BuildPlayerEmbedConfigInput): Embe
     ...(input.initialClipProfile !== undefined ? { initialClipProfile: input.initialClipProfile } : {}),
     ...(input.media === true ? { media: true } : {}),
     mediaChannel: true,
+    ...(input.hubFeatures !== undefined ? { hubFeatures: input.hubFeatures } : {}),
     ...(input.unasked === true ? { unasked: true } : {}),
   }
 }

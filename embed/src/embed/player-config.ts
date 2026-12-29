@@ -37,6 +37,8 @@ export const embedConfigSchema = z.object({
   media: z.literal(true).optional(),
   /** The host opens data channels for the page, so that connection is also there at an http address (`src/live/page-channel.ts`). */
   mediaChannel: z.literal(true).optional(),
+  /** What the hub said last that its live connection can do (`src/lib/hub-word.ts`). Absent: nothing yet. */
+  hubFeatures: z.array(z.string()).optional(),
   /** Loaded again by the host alone: no person asked, so a sleeping camera is not woken. */
   unasked: z.literal(true).optional(),
 })

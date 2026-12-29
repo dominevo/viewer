@@ -19,6 +19,7 @@ import type { FrameSnapshot } from './frame-snapshot-protocol.js'
 import type { CameraPower } from './live-open.js'
 import type { TimelineMeasurePort } from './use-timeline-measure.js'
 import type { ReadyViewPort } from './ready-view/use-ready-view.js'
+import type { LiveNotes } from './live-notes.js'
 import type { WebrtcTarget } from './signaling-types.js'
 import type { PipStartResult } from '../lib/pip-request.js'
 import type { GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
@@ -172,6 +173,8 @@ export interface LiveViewProps {
   readonly onPeerReconnect?: () => void
   /** Where the page's words for the `live:timeline` line go. The host passes them on and measures nothing itself. */
   readonly timelineMeasure?: TimelineMeasurePort
+  /** What the page says of a picture that plays (`live-notes.ts`). */
+  readonly onLiveNotes?: (notes: LiveNotes) => void
   /** The app's ready live view, when this player may draw in it. Only the camera page gives it, and only the app reads it. */
   readonly readyView?: ReadyViewPort
 }

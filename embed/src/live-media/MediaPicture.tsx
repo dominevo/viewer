@@ -49,6 +49,7 @@ export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
   const { onVideoElement, onSession, onState, onServed, onClimb, onTrouble } = props
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const sessionRef = useRef<LiveSession | null>(null)
+  const pictureRef = useRef<OpenedPicture | null>(null)
   const onSample = useRef(props.onSample)
   useEffect(() => {
     onSample.current = props.onSample
@@ -62,7 +63,10 @@ export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
       const video = videoRef.current
       if (video === null || video.videoWidth === 0) return
       const now = countOf(video, Date.now())
-      if (before !== null) onSample.current?.(mediaSample(video, sessionRef.current?.shownCodec ?? null, before, now))
+      if (before !== null) {
+        const codec = sessionRef.current?.shownCodec ?? null
+        onSample.current?.(mediaSample(video, codec, pictureRef.current, before, now))
+      }
       before = now
     }, SAMPLE_EVERY_MS)
     return () => window.clearInterval(timer)
@@ -92,7 +96,10 @@ export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
         onSession(session)
       }}
       onState={onState}
-      onServed={onServed}
+      onServed={(picture) => {
+        pictureRef.current = picture
+        onServed(picture)
+      }}
       onClimb={onClimb}
       onTrouble={onTrouble}
       onHandOver={controls.left}

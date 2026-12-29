@@ -43,6 +43,7 @@ import { useAppPrefsStore } from '../store/app-prefs-store.js'
 import { useReelHighlightStore } from '../store/reel-highlight-store.js'
 import { useAppStore } from '../apps/app-store.js'
 import { useEventsFilterStore } from '../store/events-filter-store.js'
+import { useHubWordStore } from '../store/hub-word-store.js'
 
 void useCameraPrefsStore.getState().hydrate()
 void useGridStore.getState().hydrate()
@@ -59,6 +60,8 @@ void useDeviceSettingsStore.getState().hydrate()
 // launch decision behind a disk read that could have happened during the
 // handshake. See `store/last-camera-store.ts`.
 void useLastCameraStore.getState().hydrate()
+// What the hub said last of its live connection: the first view is opened on it.
+void useHubWordStore.getState().hydrate()
 
 // The ACCOUNT stores (`account/account-sections.ts`): each one's per-hub
 // cache is read as soon as a hub is bound, so the account sync finds every

@@ -689,6 +689,7 @@ export function TimelinePlaybackBar({
       const remote = t('v2.theater.qualityRemoteLow')
       return { line: choice, served: remote, degraded: true, label: `${choice ?? ''} · ${remote}` }
     }
+    if (quality?.reduced !== undefined) return served(quality.reduced, true, quality.reduced)
     if (autoProfile !== null && autoProfile !== undefined) {
       return served(
         autoProfileBadgeText(autoProfile, (tier) => t(`v2.playback.tier.${tier}`)),

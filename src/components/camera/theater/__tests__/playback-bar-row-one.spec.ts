@@ -112,6 +112,15 @@ describe('the chip: choice plus the stream served', () => {
     expect(byId(plain.root, QUALITY_TEST_ID)!.textContent).not.toContain(i18n.t('v2.theater.qualityRemoteLow'))
   })
 
+  it('says why the live picture is smaller than chosen, and only then', () => {
+    const sentence = i18n.t('v2.live.note.linkSlow')
+    const { root } = mountBar(390, 'small', { quality: { value: 'auto', options: OPTIONS, label: 'Auto', onSelect: NOOP, reduced: sentence } })
+    expect(byId(root, QUALITY_TEST_ID)!.getAttribute('aria-label')).toContain(sentence)
+    cleanup()
+    const plain = mountBar(390, 'small')
+    expect(byId(plain.root, QUALITY_TEST_ID)!.getAttribute('aria-label')).not.toContain(sentence)
+  })
+
   it('the header word carries the remote note only while clamped', () => {
     const remote = (w: string): string => `${w} (remote)`
     const on = headerQualityButton({ quality: 'auto', remoteClamped: true }, false, () => 'Auto', () => 'Auto', remote)

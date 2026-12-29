@@ -85,9 +85,9 @@ import { useHostBox } from '../embed/use-host-box.js'
 import { createLiveOpenReporter } from '../embed/live-open-reporter'
 import { MediaPicture } from '../live-media/MediaPicture'
 import { howOfMedia, howOfPeer } from '../live-media/opening-words'
-import { missingForQuality } from '../live-media/missing-for-quality'
 import type { PageMedia } from '../live-media/page-media'
 import type { EmbedPlayerState, PlayerStateMessage } from '../../../src/live/embed-player-messages'
+import { LIVE_NOTES_MESSAGE, type LiveNotes, qualityNoteOf } from '../../../src/live/live-notes'
 import { isDeniedWord } from '../../../src/live/live-refusal-text'
 import { type PlayerStateReport, stateReportOf } from '../live-media/state-report'
 import { useLiveTransport } from '../live-media/use-live-transport'
@@ -459,6 +459,11 @@ function EmbedPlayer({
         : howOfMedia(mediaSessionRef.current.opening, media?.channelSetUp() ?? null),
     [media],
   )
+  /** What there is to say of the media connection's picture. The camera page draws it, where it already says such things. */
+  const tellNotes = useCallback(
+    (notes: Omit<LiveNotes, 'deviceId'>): void => emitHost({ type: LIVE_NOTES_MESSAGE, deviceId, ...notes }),
+    [deviceId, emitHost],
+  )
   // How far this opening got, for the host's one `live:open` line. The player remounts per camera, and so does this.
   const [liveOpen] = useState(() =>
     createLiveOpenReporter({
@@ -477,7 +482,7 @@ function EmbedPlayer({
     hostOpensChannels: attachment.config.mediaChannel === true,
     opensInRecorded: opensInRecorded({ initialClipId, initialSeekMs }),
     opensMuted: initialMuted,
-    opensWith: initialTarget,
+    target,
     video: () => videoElRef.current,
     run: ({ what, run }) => commandRouterRef.current.run(what, run),
     onTransport: (kind, reason, { detail, opening }) => {
@@ -486,6 +491,7 @@ function EmbedPlayer({
       // The other player starts from nothing, whatever this one had reached.
       setPlayerState('connecting')
       setServedProfile(null)
+      tellNotes({ quality: null })
       emitHost({
         type: 'log',
         scope: 'transport',
@@ -866,10 +872,8 @@ function EmbedPlayer({
       setTarget: (next) => {
         const parsed = embedTargetSchema.safeParse(next)
         if (!parsed.success) return
-        const missing = missingForQuality(parsed.data)
-        if (missing !== null) transportControls.leave(missing)
         // Chosen again: the picture may have come back in another one than the hub refused before.
-        if (parsed.data.kind === 'profile') mediaSessionRef.current?.setQuality(parsed.data.profile)
+        mediaSessionRef.current?.setQuality(parsed.data.kind === 'profile' ? parsed.data.profile : 'auto')
         // The same again is not another one: the WebRTC player keeps its stream.
         setTarget((before) => (isSameTarget(before, parsed.data) ? before : parsed.data))
       },
@@ -1564,7 +1568,8 @@ function EmbedPlayer({
               data: { deviceId, ...trouble },
             })
           }}
-          onServed={({ served }) => {
+          onServed={({ served, reduced }) => {
+            tellNotes({ quality: qualityNoteOf(reduced) })
             const connectedMs = mediaSessionRef.current?.opening.connectedMs ?? null
             if (connectedMs !== null) liveOpen.connected(mediaSinceRef.current + connectedMs)
             if (served !== 'high' && served !== 'mid' && served !== 'low') return

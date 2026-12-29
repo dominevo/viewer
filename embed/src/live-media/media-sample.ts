@@ -3,7 +3,8 @@
  * already reads from the WebRTC player (`src/live/stream-debug-sample.ts`). What only a peer connection can measure is
  * unknown, never zero.
  */
-import type { StreamDebugSample } from '../../../src/live/stream-debug-sample'
+import type { OpenedPicture } from '@dominevo/ui-library/media-player'
+import type { StreamDebugSample, StreamDebugServer } from '../../../src/live/stream-debug-sample'
 import { codecWord } from './opening-words'
 
 export interface FrameCount {
@@ -15,9 +16,26 @@ export function countOf(video: HTMLVideoElement, at: number): FrameCount {
   return { at, total: video.getVideoPlaybackQuality().totalVideoFrames }
 }
 
+/** What the hub said of the picture on the screen, for the same readers. `null`: nothing yet. */
+function servedOf(picture: OpenedPicture | null): StreamDebugServer | null {
+  if (picture === null) return null
+  return {
+    alive: true,
+    servedTier: picture.served,
+    adaptive: picture.auto !== null,
+    camStreamId: null,
+    sourceKind: 'unknown',
+    ingestNodeId: null,
+    egressLeg: picture.codecPath === 'converted' ? 'transcode' : 'copy',
+    lastDecision: null,
+    climbHold: null,
+  }
+}
+
 export function mediaSample(
   video: HTMLVideoElement,
   codec: string | null,
+  picture: OpenedPicture | null,
   before: FrameCount,
   now: FrameCount,
 ): StreamDebugSample {
@@ -52,8 +70,8 @@ export function mediaSample(
       dtlsState: null,
       window: null,
     },
-    server: null,
+    server: servedOf(picture),
     serverError: null,
-    serverWired: false,
+    serverWired: true,
   }
 }

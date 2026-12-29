@@ -182,7 +182,7 @@ describe('the live protocol choice', () => {
     const row = screen.getByText('Live protocol')
     expect(within(row.parentElement!).getByText('WebRTC')).toBeTruthy()
     // What Dominevo does not have is said next to the choice.
-    expect(screen.getByText(/automatic quality and anything else Dominevo does not have yet use WebRTC/)).toBeTruthy()
+    expect(screen.getByText(/talk, recordings and anything else Dominevo does not have yet use WebRTC/)).toBeTruthy()
     fireEvent.click(row)
     fireEvent.click(await screen.findByText('Dominevo'))
     expect(useDeviceSettingsStore.getState().settings.liveProtocol).toBe('hub')

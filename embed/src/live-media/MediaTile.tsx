@@ -7,12 +7,12 @@
  */
 import type { LiveViewState } from '@dominevo/ui-library/media-player'
 import { type ReactElement, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type QualityNote, qualityNoteOf } from '../../../src/live/live-notes'
 import { emitDeviceLog } from '../embed/device-log'
 import type { EmbedTarget } from '../embed/set-device-command'
 import type { RecordedTrackSession } from '../playback/recorded-track-session.js'
 import type { CarriedCommand } from './carried-commands'
 import { MediaPicture } from './MediaPicture'
-import { missingForQuality } from './missing-for-quality'
 import { createTileOpening } from './tile-opening'
 import { tileWord } from './tile-word'
 import { type LiveTransportControls, useLiveTransport } from './use-live-transport'
@@ -67,18 +67,19 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const failuresRef = useRef(0)
   const [state, setState] = useState<LiveViewState | null>(null)
+  const [note, setNote] = useState<QualityNote | null>(null)
   const [isTooLarge, setTooLarge] = useState(false)
 
   const [opening] = useState(() => createTileOpening(wall, deviceId))
   useLayoutEffect(() => opening.ready(), [opening])
 
-  const { kind, still, controls } = useLiveTransport<RecordedTrackSession>({
+  const { kind, still, controls, missing } = useLiveTransport<RecordedTrackSession>({
     media,
     hubUrl,
     hostOpensChannels,
     opensInRecorded: false,
     opensMuted: isMuted,
-    opensWith: target,
+    target,
     video: () => videoRef.current,
     run: props.run,
     onTransport: (to, reason, { detail, opening: report }) => {
@@ -99,12 +100,10 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
     }
   }, [transportRef, controls])
 
-  const missing = missingForQuality(target)
   useEffect(() => {
     if (!isMuted) controls.leave('sound')
-    else if (missing !== null) controls.leave(missing)
-  }, [controls, isMuted, missing])
-  // It left for its size alone, and is a small one again.
+  }, [controls, isMuted])
+  // It left for its size alone, and is a small one again, or the hub was updated.
   const isBack = kind === 'webrtc' && isTooLarge && missing === null && isMuted
   useEffect(() => {
     if (isBack) latest.current.onSmallAgain()
@@ -139,7 +138,7 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
   )
   if (kind === 'webrtc') return props.renderWebrtc({ ...taken, posterUrl: still ?? posterUrl })
 
-  const word = tileWord(state, seat, seats.isHubThere)
+  const word = tileWord(state, seat, seats.isHubThere, note)
   return (
     <div className="relative w-full h-full">
       {seat.kind === 'link' ? (
@@ -171,7 +170,8 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
             emitDeviceLog('transport', 'live picture failed, trying again', deviceId, { ...trouble })
             if (trouble.reason === 'busy') seats.look(deviceId)
           }}
-          onServed={({ served }) => {
+          onServed={({ served, reduced }) => {
+            setNote(qualityNoteOf(reduced))
             opening.sessionConnected()
             if (served !== null) opening.servedProfile(served)
           }}
