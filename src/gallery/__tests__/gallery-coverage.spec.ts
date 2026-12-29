@@ -10,7 +10,9 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { GALLERY_ALLOWLIST, GALLERY_SECTIONS } from '../gallery-registry.js'
+import { registerCameraContributions } from '../../cameras/contributions.js'
+import { contributed } from '../../shell/contributions.js'
+import { GALLERY_ALLOWLIST, gallerySections } from '../gallery-registry.js'
 import { galleryId, galleryName } from '../gallery-naming.js'
 import { tokenEntries } from '../TokensBlocks.js'
 
@@ -31,7 +33,10 @@ function sharedComponentFiles(): readonly string[] {
   return out.sort()
 }
 
-const entries = GALLERY_SECTIONS.flatMap((s) => s.entries)
+registerCameraContributions()
+const entries = gallerySections(contributed('playerSamples')).flatMap((s) => s.entries)
+/** The blocks another app registers draw from files of its own. */
+const CAMERA_SAMPLES = ['player-samples.tsx', 'player-sample-entries.tsx'].map((f) => join(SRC, 'cameras', f))
 const drawn = new Set(entries.map((e) => e.file))
 
 describe('design gallery coverage', () => {
@@ -86,6 +91,7 @@ describe('design gallery never reaches a hub', () => {
     const start = readdirSync(join(SRC, 'gallery'), { recursive: true, encoding: 'utf8' })
       .filter((f) => /\.tsx?$/.test(f) && !f.includes('__tests__'))
       .map((f) => join(SRC, 'gallery', f))
+      .concat(CAMERA_SAMPLES)
     const seen = new Set<string>()
     const offenders: string[] = []
     const queue = [...start]
@@ -106,8 +112,10 @@ describe('design gallery never reaches a hub', () => {
   it('calls no network API in its own files', () => {
     const own = readdirSync(join(SRC, 'gallery'), { recursive: true, encoding: 'utf8' })
       .filter((f) => /\.tsx?$/.test(f) && !f.includes('__tests__'))
+      .map((f) => join(SRC, 'gallery', f))
+      .concat(CAMERA_SAMPLES)
     for (const f of own) {
-      const text = readFileSync(join(SRC, 'gallery', f), 'utf8')
+      const text = readFileSync(f, 'utf8')
       expect(text, f).not.toMatch(/\b(fetch|XMLHttpRequest|WebSocket|useQuery|useMutation)\b\s*\(/)
     }
   })

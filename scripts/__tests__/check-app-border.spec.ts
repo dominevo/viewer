@@ -1,9 +1,13 @@
-/** The border ratchet, run against a small app of its own. */
+/** The border ratchet, run against a small app of its own; the one exception it makes, also against ours. */
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+
+import { importGraph } from '../app-border/graph.mjs'
+import { APP_ENTRY, CAMERA_CONTRIBUTIONS } from '../app-border/line.mjs'
+import { valueImports } from '../lib/value-imports.mjs'
 
 const GUARD = join(__dirname, '..', 'check-app-border.mjs')
 const KNOWN = 'src/lib/shared.ts -> src/clips/known.ts'
@@ -87,6 +91,43 @@ describe('check-app-border', () => {
     const { status, baseline } = run(account("import { page } from '../clips/page.js'"), [KNOWN], '--update')
     expect(status).toBe(1)
     expect(baseline).toEqual([KNOWN])
+  })
+
+  describe('the one import the Shell may make: what Cameras contributes, from the app entry', () => {
+    const contributions: Files = {
+      'src/cameras/contributions.ts': "import { helper } from '../lib/only-cameras.js'\nexport const registerCameraContributions = () => [helper, import('../clips/page.js')]",
+      'src/lib/only-cameras.ts': "import { page } from '../clips/page.js'\nexport const helper = page",
+    }
+    const entry = (...lines: readonly string[]): Files => ({ ...contributions, 'index.js': lines.join('\n') })
+    const REGISTER = "require('./src/cameras/contributions').registerCameraContributions()"
+
+    it('passes, and what the file reaches stays on the side of Cameras', () => {
+      const { status, out } = run(entry(REGISTER), [KNOWN])
+      expect(out).toContain('1 import(s)')
+      expect(status).toBe(0)
+    })
+
+    it('FAILS on the same file from anywhere else in the Shell', () => {
+      const { status, out } = run({ ...entry(REGISTER), ...account("import '../cameras/contributions.js'") }, [KNOWN])
+      expect(status).toBe(1)
+      expect(out).toContain('src/account/Account.tsx -> src/cameras/contributions.ts')
+    })
+
+    it('FAILS on another file of Cameras from the app entry', () => {
+      const { status, out } = run(entry(REGISTER, "require('./src/clips/known')"), [KNOWN])
+      expect(status).toBe(1)
+      expect(out).toContain('index.js -> src/clips/known.ts')
+    })
+
+    it('in this app it is one file, asked for once, after the router', () => {
+      const root = join(__dirname, '..', '..')
+      const asked = valueImports(APP_ENTRY, readFileSync(join(root, APP_ENTRY), 'utf8'))
+      const file = `./${CAMERA_CONTRIBUTIONS.replace(/\.ts$/, '')}`
+      expect(asked.filter((s) => s === file)).toHaveLength(1)
+      expect(asked.indexOf(file)).toBeGreaterThan(asked.indexOf('expo-router/entry'))
+      const importers = [...importGraph(root)].filter(([, targets]) => targets.includes(CAMERA_CONTRIBUTIONS)).map(([from]) => from)
+      expect(importers).toEqual([APP_ENTRY])
+    })
   })
 
   it('--report counts the three sets and both directions', () => {

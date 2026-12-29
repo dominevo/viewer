@@ -16,6 +16,8 @@
  *
  * A file of common ground that only Cameras reaches, and no module of the Shell, goes with Cameras and needs no entry here.
  * What may not grow is the other direction: the Shell importing a file of Cameras (`check-app-border.mjs`).
+ * One import of that kind is allowed, and no other: the app entry asks for `CAMERA_CONTRIBUTIONS`, where Cameras fills
+ * the Shell's places (`src/shell/contributions.ts`). It goes away with Cameras, whose bundle makes the same call.
  */
 const VIEWER = 'app/(app)/(active-app)/(viewer)/'
 
@@ -23,6 +25,7 @@ const CAMERA_ROUTES = /^(\(tabs\)\/.+|(alerts|camera|grid|retrain|rule|summary-r
 
 const CAMERA_FOLDERS = [
   'src/alerts',
+  'src/cameras',
   'src/clips',
   'src/components/camera',
   'src/components/cameras',
@@ -53,6 +56,9 @@ const CAMERA_FILES = /^src\/(screens\/((CameraDetail|Cameras|CamerasManage|Event
 
 /** The file the app starts from, before any route. */
 export const APP_ENTRY = 'index.js'
+
+/** The file by which Cameras fills the Shell's places. `APP_ENTRY` imports it, nothing else of the Shell may. */
+export const CAMERA_CONTRIBUTIONS = 'src/cameras/contributions.ts'
 
 export const isEntry = (file) => file === APP_ENTRY || file.startsWith('app/')
 

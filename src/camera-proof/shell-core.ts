@@ -94,6 +94,7 @@ export const SHELL_MODULES: ShellModules = {
   'store/device-settings-store': () => require('../store/device-settings-store.js'),
   'store/events-filter-store': () => require('../store/events-filter-store.js'),
   'store/face-suggestion-dismiss-store': () => require('../store/face-suggestion-dismiss-store.js'),
+  'shell/contributions': () => require('../shell/contributions.js'),
   'store/grid-store': () => require('../store/grid-store.js'),
   'store/jog-level-store': () => require('../store/jog-level-store.js'),
   'store/language-store': () => require('../store/language-store.js'),

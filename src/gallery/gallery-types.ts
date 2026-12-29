@@ -16,4 +16,6 @@ export interface GallerySection {
   /** `v2.gallery.sections.<id>`. */
   readonly id: string
   readonly entries: readonly GalleryEntry[]
+  /** Another app draws blocks here and has not registered them. */
+  readonly incomplete?: boolean
 }
