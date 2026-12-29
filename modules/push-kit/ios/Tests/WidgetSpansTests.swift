@@ -114,6 +114,12 @@ struct WidgetSpansNodeTests {
     #expect(spans.bars.map { [$0.from, $0.to] } == [[0, 6]])
   }
 
+  @Test("a column too large for a number of cells names none")
+  func absurdColumn() throws {
+    let spans = try draw(cells: [cell("1"), cell("2")], bars: [["title": .text("T"), "from": .number(0), "to": .number(1e300)]])
+    #expect(spans.bars.isEmpty)
+  }
+
   @Test("the node survives being written back, and a build without it is told by its kind")
   func roundTrip() throws {
     let design = try JSONDecoder.widget().decode(WidgetDesign.self, from: Data(json.utf8))

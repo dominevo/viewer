@@ -217,6 +217,19 @@ struct WidgetCalendarMonthLayoutTests {
     #expect(nodes(draw).contains { if case .icon(_, _, .sky) = $0 { return true } else { return false } })
   }
 
+  @Test("a week of fifty-six events counts every one it does not draw, up to its last day")
+  func busyWeek() throws {
+    // The week of Monday 4 May: eight events a day, the Sunday's ordered last.
+    let week = try #require(weeks(month(events: (4...10).flatMap { day in (0..<8).map { event("E\($0)", day: day) } })).dropFirst().first)
+    let packed = week.packed(height: 57)
+    for column in 0..<7 {
+      let drawn = packed.bars.filter { $0.bar.from <= column && column <= $0.bar.to }.count
+      #expect(drawn == 2 && packed.more[column] == 6, "column \(column)")
+    }
+    // What is drawn stays bounded however many there are.
+    #expect(packed.bars.count <= packed.lanes * 7)
+  }
+
   @Test("a day says its date, its sky and its events; the bars are not said again")
   func spoken() {
     let draw = month(events: [run("Paper", 28, 28), event("Dentist", day: 28)], weather: WeatherFixture.forecast(days: [("2026-05-28", "clear", 24, 12)]))

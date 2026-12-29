@@ -26,7 +26,6 @@ public struct DrawSpanBar: Equatable, Sendable {
 
 public struct DrawSpans: Equatable, Sendable {
   public static let maxCells = 7
-  public static let maxBars = 48
 
   /// The measures, in points: the head, where the first lane starts, a bar, and the step from a lane to the next.
   public static let headHeight = 15.0
@@ -62,12 +61,16 @@ public struct DrawSpans: Equatable, Sendable {
   }
 
   /// Every bar in the first lane that is free over all its columns. A column with more bars than lanes gives its last lane to
-  /// the count of what it leaves out, so a bar of that lane is left out too, in every column it covers.
+  /// the count of what it leaves out, so a bar of that lane is left out too, in every column it covers. Every bar is packed or
+  /// counted: the lanes bound what is drawn (one bar a column in each), never the number of events.
   public static func pack(_ bars: [DrawSpanBar], lanes: Int) -> Packed {
     guard lanes > 0 else { return Packed(bars: [], more: [:], lanes: 0) }
-    let placed = bars.reduce(into: [Placed]()) { out, bar in
-      let taken = Set(out.filter { $0.bar.from <= bar.to && bar.from <= $0.bar.to }.map(\.lane))
-      out.append(Placed(bar: bar, lane: (0...taken.count).first { !taken.contains($0) } ?? taken.count))
+    // The columns taken in each lane; a bar that finds none free has the lane under the last.
+    var taken = Array(repeating: Set<Int>(), count: lanes)
+    let placed = bars.map { bar in
+      let lane = taken.firstIndex { !$0.contains(where: bar.covers) } ?? lanes
+      if lane < lanes { taken[lane].formUnion(bar.from...bar.to) }
+      return Placed(bar: bar, lane: lane)
     }
     var hidden = Set(placed.indices.filter { placed[$0].lane >= lanes })
     while true {
@@ -93,12 +96,12 @@ extension WidgetInterpreter {
       return nil
     }
     func column(_ row: WidgetItem, _ name: String) -> Int? {
-      if case .number(let value)? = row[name], value.isFinite { return Int(value.rounded()) }
+      if case .number(let value)? = row[name] { return Int(exactly: value.rounded()) }
       return nil
     }
     let found = items(cells, item: item).prefix(DrawSpans.maxCells)
     let last = found.count - 1
-    let drawn = items(bars, item: item).prefix(DrawSpans.maxBars).compactMap { row -> DrawSpanBar? in
+    let drawn = items(bars, item: item).compactMap { row -> DrawSpanBar? in
       guard let from = column(row, "from"), let to = column(row, "to"), from <= to, from <= last, to >= 0 else { return nil }
       return DrawSpanBar(
         title: word(row, "title") ?? "", ink: ink(.data, bind: "$.color", item: row), from: max(from, 0), to: min(to, last),
