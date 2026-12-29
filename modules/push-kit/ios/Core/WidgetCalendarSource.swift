@@ -64,7 +64,7 @@ public enum WidgetCalendarSource {
   /// How many events are still to come today: running now, or starting before tomorrow. The lock screen draws two of them.
   static func remainingToday(_ events: [CalendarEventItem], now: Date, calendar: Calendar) -> Int {
     let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
-    return CalendarLayout.upcoming(events, now: now, limit: .max).filter { $0.start < tomorrow }.count
+    return CalendarLayout.upcoming(events, now: now, limit: .max, calendar: calendar).filter { $0.start < tomorrow }.count
   }
 
   public static func data(

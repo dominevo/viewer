@@ -72,7 +72,7 @@ final class CalendarLayoutTests: XCTestCase {
 
   func testAMultiDayEventIsOnEveryDayItTouchesAndAnEventEndingAtMidnightIsNot() {
     let calendar = CalendarFixture.calendar(.monday)
-    let week = CalendarPeriods.period(kind: .week, now: at(19, 12), offset: 0, calendar: calendar)
+    let week = CalendarPeriods.period(kind: .week, now: at(19, 12), offset: 0, calendar: CalendarFixture.calendar(.monday))
     let trip = ev("trip", at(15, 0), at(18, 0), allDay: true)
     let late = ev("late", at(16, 22), at(17, 0))
     let days = CalendarLayout.byDay([trip, late], period: week)
@@ -132,7 +132,29 @@ final class CalendarLayoutTests: XCTestCase {
       ev("next", at(19, 18, 30), at(19, 19, 30)),
       ev("later", at(21, 8), at(21, 9)),
     ]
-    XCTAssertEqual(CalendarLayout.upcoming(events, now: at(19, 10), limit: 2).map(\.id), ["running", "next"])
+    XCTAssertEqual(CalendarLayout.upcoming(events, now: at(19, 10), limit: 2, calendar: CalendarFixture.calendar(.monday)).map(\.id), ["running", "next"])
+  }
+
+  /// Two all-day events later in the week took both rows of the lock screen from the appointment that is on.
+  func testUpcomingGoesDayByDayAndPutsAppointmentsBeforeAllDayEvents() {
+    let events = [
+      ev("trip", at(18, 0), at(21, 0), allDay: true),
+      ev("holiday", at(22, 0), at(23, 0), allDay: true),
+      ev("birthday", at(20, 0), at(21, 0), allDay: true),
+      ev("tomorrow", at(20, 9), at(20, 10)),
+      ev("tonight", at(19, 20), at(19, 21)),
+      ev("running", at(19, 9), at(19, 12)),
+      ev("yesterday", at(18, 0), at(19, 0), allDay: true),
+    ]
+    let all = CalendarLayout.upcoming(events, now: at(19, 10), limit: .max, calendar: CalendarFixture.calendar(.monday)).map(\.id)
+    XCTAssertEqual(all, ["running", "tonight", "trip", "tomorrow", "birthday", "holiday"])
+    XCTAssertEqual(CalendarLayout.upcoming(events, now: at(19, 10), limit: 2, calendar: CalendarFixture.calendar(.monday)).map(\.id), ["running", "tonight"])
+  }
+
+  /// An appointment that began before midnight and goes on belongs to today, before the ones to come.
+  func testUpcomingCountsWhatBeganYesterdayAsToday() {
+    let events = [ev("next", at(19, 9), at(19, 10)), ev("night", at(18, 22), at(19, 6)), ev("day", at(19, 0), at(20, 0), allDay: true)]
+    XCTAssertEqual(CalendarLayout.upcoming(events, now: at(19, 1), limit: .max, calendar: CalendarFixture.calendar(.monday)).map(\.id), ["night", "next", "day"])
   }
 
   // MARK: States

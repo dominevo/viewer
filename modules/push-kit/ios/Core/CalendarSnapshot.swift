@@ -52,6 +52,6 @@ public struct CalendarSnapshot: Equatable, Sendable {
       configKey: config.key, view: view, period: period, title: CalendarPeriods.title(period, calendar: calendar, locale: locale),
       events: events, byDay: CalendarLayout.byDay(events, period: period),
       banner: CalendarBanner.resolve(paired: load.paired, phoneRead: phoneRead, hub: hub, nothingSelected: config.selectsNothing),
-      offCurrent: period.offset != 0, upcoming: CalendarLayout.upcoming(events, now: now, limit: 2))
+      offCurrent: period.offset != 0, upcoming: CalendarLayout.upcoming(events, now: now, limit: 2, calendar: calendar))
   }
 }
