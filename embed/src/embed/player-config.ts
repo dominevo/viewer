@@ -33,6 +33,10 @@ export const embedConfigSchema = z.object({
   initialClipId: z.string().min(1).optional(),
   initialClipProvider: z.string().min(1).optional(),
   initialClipProfile: z.string().min(1).optional(),
+  /** The host answers ticket questions, so the page may use the hub's media connection (`src/live/page-ticket.ts`). */
+  media: z.literal(true).optional(),
+  /** Loaded again by the host alone: no person asked, so a sleeping camera is not woken. */
+  unasked: z.literal(true).optional(),
 })
 
 export type EmbedConfig = z.infer<typeof embedConfigSchema>

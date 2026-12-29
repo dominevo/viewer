@@ -7,16 +7,19 @@
  * Unused, it stays in the window at no opacity. A web view that is taken out of the window, or put outside it, is slowed
  * down by the system within seconds, and a picture in picture window closes with it.
  */
-import React, { useCallback, useEffect, useSyncExternalStore } from 'react'
+import React, { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { AppState, Platform, StyleSheet, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { WebView } from 'react-native-webview'
 
 import { useServer } from '../../app/ServerProvider.js'
+import { useConnection } from '../../connection/ConnectionProvider.js'
 import { useLiveHubUrl } from '../../connection/use-live-hub-url.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { useTheme } from '../../theme/theme-provider.js'
+import { answerTicketRequest } from '../answer-ticket-request.js'
 import { WAITING_PAGE_CONFIG } from '../page-camera.js'
+import { parseTicketRequest, ticketAnswerScript } from '../page-ticket.js'
 import { audioOwners } from '../audio-owners.js'
 import { useAudioClaim } from '../use-audio-claim.js'
 import { useNativeEmbedSource } from '../use-native-embed-source.js'
@@ -74,11 +77,23 @@ function Host(): React.JSX.Element | null {
 
 function ReadyPage({ serverUrl }: { readonly serverUrl: string }): React.JSX.Element | null {
   const { colors } = useTheme()
+  const { controller } = useConnection()
   const { shown, placement } = useSyncExternalStore(readyView.subscribe, readyView.getSnapshot)
+  const surfaceRef = useRef<React.ComponentRef<typeof WebView> | null>(null)
   const { source, readAccessUri, reportLoadFailure, reportEmbedAlive } = useNativeEmbedSource(serverUrl, 'player')
   const hold = useCallback((view: React.ComponentRef<typeof WebView> | null) => {
+    surfaceRef.current = view
     readyView.setSurface(view === null ? null : { injectJavaScript: (script) => view.injectJavaScript(script) })
   }, [])
+  /** The connection is the page's, whoever has the page now, so its tickets are not for a camera page to give. */
+  const isTicketRequest = (raw: string): boolean => {
+    const asked = parseTicketRequest(raw)
+    if (asked === null) return false
+    void answerTicketRequest(asked, controller.getSystem(), (answer) =>
+      surfaceRef.current?.injectJavaScript(ticketAnswerScript(answer)),
+    )
+    return true
+  }
   if (source === null) return null
   const black = { backgroundColor: colors.mediaBlack }
   const ended = (): void => readyView.pageEnded()
@@ -110,7 +125,7 @@ function ReadyPage({ serverUrl }: { readonly serverUrl: string }): React.JSX.Ele
                   injectedJavaScriptBeforeContentLoaded={BOOT_SCRIPT}
                   onMessage={(event) => {
                     reportEmbedAlive()
-                    readyView.hear(event.nativeEvent.data)
+                    if (!isTicketRequest(event.nativeEvent.data)) readyView.hear(event.nativeEvent.data)
                   }}
                   onError={reportLoadFailure}
                   onHttpError={reportLoadFailure}

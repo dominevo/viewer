@@ -1,0 +1,422 @@
+/**
+ * planning#1368 — which player draws a camera, mounted: the hub's media connection when the host offers it, the WebRTC
+ * player in every other case, and never both. The WebRTC player is the real one; the media player is held here, so a
+ * spec can say what it says. What it does by itself is specified in the library.
+ */
+import { act } from '@testing-library/react'
+import { createElement } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  config,
+  FakePeer,
+  host,
+  installBrowser,
+  newestPeer,
+  openPage,
+  playing,
+  removeBrowser,
+  said,
+  settle,
+  TOKEN,
+  videoElement,
+} from './player-page-harness'
+
+interface HeldPlayer {
+  readonly camera: number
+  readonly quality: string
+  readonly reconnectSignal: number
+  readonly isAsked?: boolean
+  readonly posterUrl?: string
+  readonly onVideoElement: (video: HTMLVideoElement | null) => void
+  readonly onSession: (session: object | null) => void
+  readonly onState: (state: object) => void
+  readonly onServed: (picture: object) => void
+  readonly onClimb: (report: object) => void
+  readonly onTrouble: (trouble: object) => void
+  readonly onHandOver: (reason: string, detail: string | null, report: object) => void
+}
+const held = vi.hoisted(() => ({ props: null as HeldPlayer | null, isReal: false }))
+
+vi.mock('@dominevo/sdk', async (original) => {
+  const { fakeSystem } = await import('./fake-hub')
+  return { ...(await original<object>()), createSystem: fakeSystem }
+})
+vi.mock('@dominevo/ui-library/media-player', async (original) => {
+  const real = await original<typeof import('@dominevo/ui-library/media-player')>()
+  const { useEffect } = await import('react')
+  function Held(props: HeldPlayer) {
+    held.props = props
+    useEffect(
+      () => () => {
+        held.props = null
+      },
+      [],
+    )
+    return createElement('video', { ref: props.onVideoElement, 'data-player': 'media' })
+  }
+  return {
+    ...real,
+    MediaLivePlayer: (props: Parameters<typeof real.MediaLivePlayer>[0] & HeldPlayer) =>
+      held.isReal ? createElement(real.MediaLivePlayer, props) : createElement(Held, props),
+  }
+})
+
+const A = 7
+const B = 8
+const OPENING = {
+  connectedMs: 40, warmConnection: false, carrier: 'websocket', openedMs: 60, firstPictureMs: 90, drawnMs: 120,
+  codec: 'hvc1.1.6.L120.90', codecPath: 'as-is', reduced: null, served: 'low', attach: 'current-gop',
+  waitedFor: null, mediaSource: 'managed',
+}
+
+beforeEach(() => {
+  installBrowser()
+  held.props = null
+  held.isReal = false
+  // jsdom has none of these, and counts no frames.
+  URL.createObjectURL = () => 'blob:picture'
+  URL.revokeObjectURL = () => undefined
+  vi.stubGlobal('MediaSource', class extends EventTarget { static isTypeSupported = (): boolean => true })
+  Object.defineProperty(HTMLVideoElement.prototype, 'getVideoPlaybackQuality', {
+    configurable: true,
+    value: () => ({ totalVideoFrames: 0, droppedVideoFrames: 0 }),
+  })
+})
+afterEach(removeBrowser)
+
+/** With a quality of its own: Automatic is not built on the media connection yet. */
+const media = (deviceId = A, more: object = {}): object =>
+  config(deviceId, { media: true, target: { kind: 'profile', profile: 'mid' }, ...more })
+
+const player = (): HeldPlayer => {
+  if (held.props === null) throw new Error('the media player is not on the page')
+  return held.props
+}
+
+/** The media player as the library behaves: told to hand over, it says so once, with the report. */
+function shows(): void {
+  const props = player()
+  act(() => {
+    props.onSession({
+      opening: OPENING,
+      shownCodec: OPENING.codec,
+      setQuality: () => undefined,
+      handOver: (reason: string, detail: string | null) => props.onHandOver(reason, detail, OPENING),
+    })
+    props.onServed({ served: 'low' })
+    props.onState({ state: 'playing' })
+  })
+}
+
+const transports = (): unknown[] =>
+  said.filter((m) => m.step === 'transport').map((m) => [m.deviceId, m.transport, m.fallback])
+const transportLogs = (): unknown[] => said.filter((m) => m.type === 'log' && m.scope === 'transport')
+const videos = (): number => document.querySelectorAll('video').length
+const isMedia = (): boolean => videoElement().dataset.player === 'media'
+const controls = (): NonNullable<typeof window.__dominevoEmbed> => {
+  if (window.__dominevoEmbed === undefined) throw new Error('no controls')
+  return window.__dominevoEmbed
+}
+
+describe('a page that was not offered the media connection', () => {
+  it('draws the WebRTC player, asks for no ticket and says nothing of transports', async () => {
+    await openPage(config(A))
+    await playing()
+    act(() => controls().setMuted(false))
+    act(() => controls().pictureInPictureRefused())
+    await settle(5_000)
+    expect(held.props).toBeNull()
+    expect(videos()).toBe(1)
+    expect(FakePeer.all).toHaveLength(1)
+    expect(said.filter((m) => m.type === 'ticketRequest')).toEqual([])
+    expect(transports()).toEqual([])
+    expect(transportLogs()).toEqual([])
+  })
+})
+
+describe('a page that was offered it', () => {
+  it('draws the media player and makes no peer connection', async () => {
+    await openPage(media())
+    shows()
+    await settle(5_000)
+    expect(isMedia()).toBe(true)
+    expect(videos()).toBe(1)
+    expect(player()).toMatchObject({ camera: A, quality: 'mid' })
+    expect(FakePeer.all).toEqual([])
+    expect(transports()).toEqual([[A, 'media', null]])
+    // The host forgets what it heard before `ready`.
+    expect(said.filter((m) => m.type === 'liveOpen').map((m) => m.step)).toEqual(['ready', 'transport', 'connected'])
+  })
+
+  it.each([
+    ['sound', { muted: false }],
+    ['command', { initialSeekMs: 1_700_000_000_000 }],
+    ['insecure-address', { serverUrl: 'http://hub.test' }],
+    ['automatic-quality', { target: { kind: 'adaptive' } }],
+  ])('opens on WebRTC from the start: %s', async (reason, more) => {
+    await openPage(media(A, more))
+    await settle()
+    expect(held.props).toBeNull()
+    expect(videos()).toBe(1)
+    expect(newestPeer().closed).toBe(false)
+    expect(transports()).toEqual([[A, 'webrtc', reason]])
+  })
+
+  it.each([
+    ['sound', () => controls().setMuted(false)],
+    ['talk', () => controls().setMic(true)],
+    ['picture-in-picture', () => controls().pictureInPictureRefused()],
+    ['command', () => controls().startLiveCapture()],
+    ['automatic-quality', () => controls().setTarget({ kind: 'adaptive' })],
+  ])('goes to WebRTC once, and stays: %s', async (reason, ask) => {
+    await openPage(media())
+    shows()
+    act(ask)
+    await playing()
+    expect(held.props).toBeNull()
+    expect(isMedia()).toBe(false)
+    expect(videos()).toBe(1)
+    expect(FakePeer.all.filter((peer) => !peer.closed)).toHaveLength(1)
+    expect(transports()).toEqual([
+      [A, 'media', null],
+      [A, 'webrtc', reason],
+    ])
+    expect(transportLogs()).toEqual([
+      expect.objectContaining({ data: expect.objectContaining({ deviceId: A, reason, hadPicture: true }) }),
+    ])
+    act(() => controls().setMuted(true))
+    await settle(5_000)
+    expect(isMedia()).toBe(false)
+  })
+
+  it('a browser that has no media source is on WebRTC from the start', async () => {
+    vi.stubGlobal('MediaSource', undefined)
+    await openPage(media())
+    await playing()
+    expect(videos()).toBe(1)
+    expect(transports()).toEqual([[A, 'webrtc', 'no-media-source']])
+  })
+
+  it.each(['NOT_FOUND', 'restarting', 'switched-off'])('stays here when the hub gives no ticket: %s', async (refused) => {
+    held.isReal = true
+    await openPage(media())
+    await settle()
+    for (const asked of said.filter((m) => m.type === 'ticketRequest')) {
+      act(() => window.__dominevoEmbedPage?.ticketAnswer({ requestId: asked.requestId, refused }))
+    }
+    await settle(10_000)
+    expect(FakePeer.all).toEqual([])
+    expect(transports()).toEqual([[A, 'media', null]])
+  })
+
+  it('a camera of a person’s choice may be woken; a page the host loaded again by itself may not wake it', async () => {
+    await openPage(media())
+    expect(player().isAsked).toBe(true)
+    host.takeCamera({ request: 'r1', config: media(B, { unasked: true }) })
+    await settle()
+    expect(player()).toMatchObject({ camera: B, isAsked: false })
+    act(() => controls().reconnect())
+    expect(player().isAsked).toBe(true)
+    act(() => controls().reconnect(true))
+    expect(player().isAsked).toBe(false)
+    act(() => window.__dominevoEmbedPage?.setDevice({ deviceId: A }))
+    await settle()
+    expect(player()).toMatchObject({ camera: A, isAsked: true })
+  })
+
+  it('a person without the right keeps no snapshot, on whichever player the page goes to', async () => {
+    const OLD = 'https://hub.example/old.jpg'
+    const isDrawn = (): boolean => [...document.querySelectorAll('img')].some(({ src }) => src === OLD)
+    await openPage(media(A, { snapshot: OLD }))
+    expect(player().posterUrl).toBe(OLD)
+    act(() => player().onState({ state: 'error', reason: 'not-found', isFinal: false }))
+    expect(player().posterUrl).toBeUndefined()
+    // Asked again, and pushed again by the host: still no picture came.
+    act(() => player().onState({ state: 'connecting', waitingFor: null }))
+    act(() => controls().setSnapshot(OLD))
+    expect(player().posterUrl).toBeUndefined()
+    act(() => controls().setMuted(false))
+    await settle()
+    expect(isMedia()).toBe(false)
+    expect(isDrawn()).toBe(false)
+  })
+
+  it('a picture that comes after a denial brings the snapshot of the host back', async () => {
+    const NEW = 'https://hub.example/new.jpg'
+    await openPage(media())
+    act(() => player().onState({ state: 'error', reason: 'scope', isFinal: true }))
+    shows()
+    act(() => controls().setSnapshot(NEW))
+    expect(player().posterUrl).toBe(NEW)
+  })
+
+  it('a swap says for itself which player the new camera opens on', async () => {
+    await openPage(media())
+    shows()
+    act(() => window.__dominevoEmbedPage?.setDevice({ deviceId: B, media: false }))
+    await playing()
+    expect(isMedia()).toBe(false)
+    act(() => window.__dominevoEmbedPage?.setDevice({ deviceId: A, media: true }))
+    await settle()
+    expect(isMedia()).toBe(true)
+  })
+
+  it('a failure stays here, is told to the host, and every attempt is in the log', async () => {
+    await openPage(media())
+    shows()
+    const states = (): unknown[] =>
+      said.filter((m) => m.type === 'state').map(({ state, message, retry, isLong }) => ({ state, message, retry, isLong }))
+    const before = states().length
+    act(() => {
+      player().onTrouble({ reason: 'frozen', detail: null, failures: 1, againInMs: 0 })
+      player().onState({ state: 'connecting', waitingFor: null })
+      player().onTrouble({ reason: 'no-connection', detail: '1006', failures: 2, againInMs: 900 })
+      player().onState({ state: 'trying-again', reason: 'no-connection', isLong: false })
+      player().onState({ state: 'trying-again', reason: 'no-connection', isLong: true })
+    })
+    await settle(60_000)
+    expect(states().slice(before)).toEqual([
+      { state: 'connecting', retry: 'page' },
+      { state: 'error', message: 'no-connection', retry: 'page' },
+      { state: 'error', message: 'no-connection', retry: 'page', isLong: true },
+    ])
+    expect(isMedia()).toBe(true)
+    expect(FakePeer.all).toEqual([])
+    expect(transports()).toEqual([[A, 'media', null]])
+    act(() => {
+      player().onState({ state: 'playing' })
+      player().onState({ state: 'playing' })
+    })
+    expect(transportLogs()).toEqual([
+      expect.objectContaining({ data: { deviceId: A, reason: 'frozen', detail: null, failures: 1, againInMs: 0 } }),
+      expect.objectContaining({
+        data: { deviceId: A, reason: 'no-connection', detail: '1006', failures: 2, againInMs: 900 },
+      }),
+      expect.objectContaining({ msg: 'live picture is back', data: { deviceId: A, failures: 2 } }),
+    ])
+  })
+
+  it('another quality of its own moves nothing', async () => {
+    await openPage(media())
+    shows()
+    act(() => controls().setTarget({ kind: 'profile', profile: 'high' }))
+    await settle()
+    expect(isMedia()).toBe(true)
+    expect(player().quality).toBe('high')
+  })
+
+  it('the same quality chosen again reaches the player, which may have been refused it', async () => {
+    await openPage(media())
+    const setQuality = vi.fn()
+    act(() => player().onSession({ opening: OPENING, shownCodec: null, setQuality }))
+    act(() => controls().setTarget({ kind: 'profile', profile: 'mid' }))
+    expect(setQuality).toHaveBeenCalledWith('mid')
+  })
+
+  it('every state names the camera it is of', async () => {
+    await openPage(media())
+    shows()
+    act(() => window.__dominevoEmbedPage?.setDevice({ deviceId: B }))
+    await settle()
+    shows()
+    const states = said.filter((m) => m.type === 'state')
+    expect(states.map((m) => m.deviceId).filter((id) => id !== A && id !== B)).toEqual([])
+    expect(states.at(-1)?.deviceId).toBe(B)
+  })
+
+  it('the host’s "again" reaches the player that is on the screen', async () => {
+    await openPage(media())
+    shows()
+    const before = player().reconnectSignal
+    act(() => controls().reconnect())
+    expect(player().reconnectSignal).toBe(before + 1)
+    expect(isMedia()).toBe(true)
+  })
+
+  it('hands what was asked of the timeline to the control channel, the last word only', async () => {
+    await openPage(media())
+    shows()
+    act(() => controls().playRecorded(A, 1_700_000_000_000, 'low'))
+    act(() => controls().seek(1_700_000_060_000))
+    const channel = await playing()
+    const sent = channel.sent.join('\n')
+    expect(sent).toContain('1700000060000')
+    expect(sent).not.toContain('1700000000000')
+  })
+
+  it('back to live moves nothing: it is live', async () => {
+    await openPage(media())
+    shows()
+    act(() => controls().goLive())
+    expect(isMedia()).toBe(true)
+  })
+
+  it('a still asked for outside a drag moves nothing; a drag does', async () => {
+    await openPage(media())
+    shows()
+    act(() => controls().scrubTo(1_700_000_000_000))
+    await settle()
+    expect(isMedia()).toBe(true)
+    act(() => controls().scrubStart('d1'))
+    act(() => controls().scrubTo(1_700_000_060_000))
+    const channel = await playing()
+    expect(isMedia()).toBe(false)
+    expect(channel.sent.join('\n')).toContain('1700000060000')
+  })
+
+  it('a recording waits for the other player to have a picture, not for this one', async () => {
+    await openPage(media())
+    shows()
+    act(() => controls().startLiveCapture())
+    await settle()
+    const errors = (): unknown[] => said.filter((m) => m.type === 'liveCaptureError')
+    expect(errors()).toEqual([])
+    await playing()
+    await act(async () => videoElement().dispatchEvent(new Event('playing')))
+    // jsdom cannot record, so the attempt itself is what can be seen.
+    expect(errors()).toHaveLength(1)
+  })
+
+  it('gives the next camera a chance of its own', async () => {
+    await openPage(media())
+    shows()
+    act(() => controls().setMuted(false))
+    await playing()
+    act(() => controls().setMuted(true))
+    host.takeCamera({ request: 'r1', config: media(B) })
+    await settle()
+    expect(isMedia()).toBe(true)
+    expect(player().camera).toBe(B)
+    expect(FakePeer.all.every((peer) => peer.closed)).toBe(true)
+  })
+
+  it('gives the camera back with nothing left in the picture', async () => {
+    await openPage(media())
+    shows()
+    const video = videoElement()
+    const emptied = vi.spyOn(video, 'load').mockImplementation(() => undefined)
+    video.src = 'blob:picture'
+    host.giveBackCamera('r1')
+    await settle(5_000)
+    expect(video.hasAttribute('src')).toBe(false)
+    expect(emptied).toHaveBeenCalled()
+    expect(videos()).toBe(0)
+  })
+
+  it('tells the hub log how the quality was chosen', async () => {
+    await openPage(media())
+    shows()
+    act(() => player().onClimb({ atMs: 300, to: 'high', outcome: 'shown' }))
+    expect(transportLogs()).toEqual([
+      expect.objectContaining({ data: { deviceId: A, atMs: 300, to: 'high', outcome: 'shown' } }),
+    ])
+  })
+
+  it('never says the token or a ticket', async () => {
+    held.isReal = true
+    await openPage(media())
+    act(() => window.__dominevoEmbedPage?.ticketAnswer({ requestId: 'ticket-1', ticket: 'only-once' }))
+    await settle(5_000)
+    expect(JSON.stringify(said)).not.toMatch(new RegExp(`only-once|${TOKEN}`))
+  })
+})

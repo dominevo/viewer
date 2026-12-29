@@ -55,6 +55,12 @@ describe('the swap the HOST sends is one the EMBED accepts', () => {
     expect(parseSetDeviceCommand(payloadFromScript(script))).toEqual({ deviceId: 101, atMs: T })
   })
 
+  it.each([true, false])('both: which player the new camera opens on (%s)', (media) => {
+    const cmd: PlaybackCommand = { kind: 'setDevice', deviceId: 101, media }
+    expect(parseSetDeviceCommand(setDeviceValue(cmd))).toEqual({ deviceId: 101, media })
+    expect(parseSetDeviceCommand(payloadFromScript(playbackCommandToScript(cmd)))).toEqual({ deviceId: 101, media })
+  })
+
   it('native: a device-only swap too', () => {
     const script = playbackCommandToScript({ kind: 'setDevice', deviceId: 7 })
     expect(parseSetDeviceCommand(payloadFromScript(script))).toEqual({ deviceId: 7 })

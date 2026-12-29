@@ -42,6 +42,15 @@ describe('resolveTimelineFaults', () => {
     ).toEqual([{ source: 'events', sources: ['events'], phase: 'retrying', reason: null }])
   })
 
+  it('offers the live protocol with the fault of the picture, and only when the player does', () => {
+    const offered = (patch: Partial<TimelineFaultSignals>) =>
+      resolveTimelineFaults({ connected: true, sources: signals(patch), dismissed: [] })[0]?.offersProtocol
+    expect(offered({ stream: { ...broken, offersProtocol: true } })).toBe(true)
+    expect(offered({ stream: { ...broken, offersProtocol: true }, events: broken })).toBe(true)
+    expect(offered({ stream: broken })).toBeUndefined()
+    expect(offered({ stream: { ...quiet, offersProtocol: true }, events: broken })).toBeUndefined()
+  })
+
   it('carries the stream reason the player gave', () => {
     const faults = resolveTimelineFaults({
       connected: true,

@@ -943,6 +943,12 @@
       "cameraPageNoLive": "not measured",
       "readyLiveView": "Keep the live view ready (trial)",
       "readyLiveViewHint": "After the first camera, the next ones open faster. Uses more memory while the app is open. This phone only",
+      "liveProtocol": "Live protocol",
+      "liveProtocolOption": {
+        "hub": "Dominevo",
+        "webrtc": "WebRTC"
+      },
+      "liveProtocolHint": "How the live picture reaches you. Sound, talk, recordings, automatic quality and anything else Dominevo does not have yet use WebRTC. This device only.",
       "hubUpdatesState": "Source: {{source}} · {{launch}} · update {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "embedded build",
       "hubUpdatesDownloaded": "downloaded update",
@@ -2773,7 +2779,24 @@
       "retry": "Retry",
       "noConnection": "No connection to the server",
       "failed": "Connection failed",
-      "errorPageLoad": "The player page failed to load."
+      "errorPageLoad": "The player page failed to load.",
+      "refused": {
+        "notFound": "Not available: this camera may have been removed, or you may not have access to it.",
+        "scope": "You are not allowed to see this camera.",
+        "asleep": "The camera is asleep and did not wake up.",
+        "camera": "The camera is not sending pictures.",
+        "busy": "The hub is busy. Trying again shortly.",
+        "codec": "This device cannot play this video."
+      },
+      "trouble": {
+        "noAnswer": "The hub does not answer. Trying again.",
+        "lost": "Connection lost. Trying again.",
+        "noPicture": "No picture yet. Trying again.",
+        "frozen": "The picture stopped. Trying again.",
+        "decoder": "The picture could not be shown. Trying again.",
+        "switchedOff": "The live protocol is switched off on the hub."
+      },
+      "changeProtocol": "Change live protocol"
     },
     "ptz": {
       "title": "PTZ",

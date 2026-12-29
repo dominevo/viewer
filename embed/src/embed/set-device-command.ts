@@ -64,6 +64,8 @@ export const setDeviceCommandSchema = z.object({
    * to remove (`playback/initial-seek.ts`).
    */
   atMs: z.number().int().positive().optional(),
+  /** Whether the new camera may use the hub's media connection. Absent → as the page was loaded. */
+  media: z.boolean().optional(),
 })
 
 export type SetDeviceCommand = z.infer<typeof setDeviceCommandSchema>
