@@ -201,6 +201,16 @@ public enum CalendarText {
     return formatter.string(from: date)
   }
 
+  /// "Tuesday, December 15" / "martedì 15 dicembre": a day said in full.
+  public static func longDay(_ date: Date, calendar: Calendar, locale: Locale) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = locale
+    formatter.calendar = calendar
+    formatter.timeZone = calendar.timeZone
+    formatter.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
+    return formatter.string(from: date)
+  }
+
   public static func time(_ date: Date, calendar: Calendar, locale: Locale) -> String {
     let formatter = DateFormatter()
     formatter.locale = locale

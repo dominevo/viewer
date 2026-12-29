@@ -5,12 +5,14 @@ import Foundation
 // the fields this builds. A preset (`agenda`, `week`, `month`, `day`, lock screen) is therefore a layout, not a template.
 //
 // Fields, for a calendar source keyed `cal`:
-//   record  `cal.title`, `cal.offCurrent` (flag), `cal.banner` (text, empty when none), `cal.todayLabel`, `cal.emptyText`,
+//   record  `cal.title`, `cal.offCurrent` (flag), `cal.banner` (text, empty when none), `cal.hasBanner`, `cal.todayLabel`, `cal.emptyText`,
 //           `cal.dayNumber`, `cal.weekdayName` (today, for the lock screen's circular face)
 //   items   `cal.rows`      one per event of the period: title, when, day, color, allDay
 //           `cal.weekdays`  the weekday header: label
-//           `cal.days`      one per day of the period: label, weekday, weekNumber, today, todayInk, inPeriod, events (items), count
-//           `cal.weeks`     the days grouped by seven: days (items), weekNumber; the month grid
+//           `cal.days`      one per day of the period: label, weekday, weekNumber, today, todayInk, inPeriod, events (items), count,
+//                           spoken; sky (the icon of the day's forecast) and hasSky, on the days of the month shown that have one
+//           `cal.weeks`     the days grouped by seven: days (items), weekNumber, bars (a `spans` node reads them: title, color,
+//                           from, to, opens, closes); the month grid
 //           `cal.upcoming`  the next events from now: title, when, whenNext (the start relative to now: carries the day), color (the lock screen)
 //           `cal.first`, `cal.second`  the first and the second of those, one item each, so a tree can style them apart;
 //                           every event item also carries range ("10:00–11:00"), detail ("10:00–11:00 · Tomorrow 10:00") and compact ("15:30 Dentist")
@@ -93,7 +95,7 @@ public enum WidgetCalendarSource {
   }
 
   public static func data(
-    key: String, snapshot: CalendarSnapshot, options: WidgetCalendarOptions, now: Date, calendar: Calendar,
+    key: String, snapshot: CalendarSnapshot, options: WidgetCalendarOptions, weather: WeatherForecast? = nil, now: Date, calendar: Calendar,
     locale: Locale, languages: [String] = Locale.preferredLanguages
   ) -> (records: [String: WidgetItem], collections: [String: [WidgetItem]]) {
     func event(_ item: CalendarEventItem, day: Date? = nil) -> WidgetItem {
@@ -111,30 +113,47 @@ public enum WidgetCalendarSource {
     let period = snapshot.period
     var iso = Calendar(identifier: .iso8601)
     iso.timeZone = calendar.timeZone
+    // Only the month draws the sky.
+    let weather = snapshot.view == .month ? weather : nil
+    let sky = sky(weather, now: now)
     let days: [WidgetItem] = zip(period.days, snapshot.byDay).enumerated().map { index, pair in
       let (day, events) = pair
       let number = calendar.component(.day, from: day)
       let startsRow = options.weekNumbers && index % 7 == 0
+      let inPeriod = day >= period.focusStart && day < period.focusEnd
+      let forecast = inPeriod ? sky[WeatherForecast.key(day, calendar: calendar)] : nil
+      let icon = forecast?.condition.icon()
       return [
         "label": .text(String(number)),
         "weekday": .text(CalendarText.weekdaySymbol(day, calendar: calendar, locale: locale, short: true)),
         "weekNumber": .text(startsRow ? isoWeek(of: period.days, from: index, calendar: iso) : ""),
         "today": .flag(calendar.isDate(day, inSameDayAs: now)),
         "todayInk": .ink(calendar.isDate(day, inSameDayAs: now) ? .onAccent : .foreground),
-        "inPeriod": .flag(day >= period.focusStart && day < period.focusEnd),
+        "inPeriod": .flag(inPeriod),
+        "sky": .text(icon ?? ""), "hasSky": .flag(icon != nil),
+        "spoken": .text(spoken(day, sky: forecast, events: events, calendar: calendar, locale: locale, languages: languages)),
         "link": .text(WidgetDeepLink.dayTarget(day, calendar: calendar)),
         "events": .items(events.map { event($0, day: day) }), "count": .number(Double(events.count)),
       ]
     }
     let weeks: [WidgetItem] = stride(from: 0, to: days.count, by: 7).map { start in
-      ["days": .items(Array(days[start..<min(start + 7, days.count)])), "weekNumber": days[start]["weekNumber"] ?? .text("")]
+      [
+        "days": .items(Array(days[start..<min(start + 7, days.count)])), "weekNumber": days[start]["weekNumber"] ?? .text(""),
+        "bars": .items(snapshot.view == .month ? bars(snapshot, from: start, calendar: calendar) : []),
+      ]
     }
     let day = daySource(snapshot: snapshot, now: now, calendar: calendar)
     let banner = CalendarText.banner(snapshot.banner, calendar: calendar, locale: locale, preferredLanguages: languages)
+    // The forecast's own age, where the events have nothing to say about theirs.
+    let aged = weather.flatMap { old in
+      old.isOld(at: now) && days.contains { $0["hasSky"] == .flag(true) }
+        ? WeatherText.updatedAt(old.fetchedAt, now: now, calendar: calendar, locale: locale, preferredLanguages: languages) : nil
+    }
     // A list nobody could read is not an empty one.
     let nothing = snapshot.hubUnread ? CalendarText.unread(preferredLanguages: languages) : CalendarText.empty(preferredLanguages: languages)
     var head: WidgetItem = [
-      "title": .text(snapshot.title), "offCurrent": .flag(snapshot.offCurrent), "banner": .text(banner ?? ""),
+      "title": .text(snapshot.title), "offCurrent": .flag(snapshot.offCurrent), "banner": .text(banner ?? aged ?? ""),
+      "hasBanner": .flag(banner != nil || aged != nil),
       "todayLabel": .text(CalendarText.today(preferredLanguages: languages)),
       "todayPillInk": .ink(snapshot.offCurrent ? options.accent.ink : .muted),
       "emptyText": .text(nothing), "scheduleEmpty": .text(banner ?? nothing),
@@ -166,12 +185,12 @@ public enum WidgetCalendarSource {
 extension WidgetData {
   /// The data of a design whose source is a calendar, merged into what the value sources answered.
   public func with(
-    calendar key: String, snapshot: CalendarSnapshot, options: WidgetCalendarOptions, now: Date, calendar: Calendar,
+    calendar key: String, snapshot: CalendarSnapshot, options: WidgetCalendarOptions, weather: WeatherForecast? = nil, now: Date, calendar: Calendar,
     locale: Locale, languages: [String] = Locale.preferredLanguages
   ) -> WidgetData {
     var next = self
     let built = WidgetCalendarSource.data(
-      key: key, snapshot: snapshot, options: options, now: now, calendar: calendar, locale: locale, languages: languages)
+      key: key, snapshot: snapshot, options: options, weather: weather, now: now, calendar: calendar, locale: locale, languages: languages)
     next.records.merge(built.records) { _, new in new }
     next.collections.merge(built.collections) { _, new in new }
     next.mono = options.palette == .mono

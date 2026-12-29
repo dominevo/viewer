@@ -413,3 +413,24 @@ export const SPLASH_BACKGROUND = { light: '#f5f5f4', dark: '#1c1917' } as const
 
 /** The logo's orbit colour by colour scheme (the node ring is the background). */
 export const SPLASH_ORBIT = { light: '#57534e', dark: '#d6d3d1' } as const
+
+/**
+ * The sky, on the native widgets (planning#1728, #1733): the tones of a weather icon on a page, and the faces of the weather
+ * widget, whose background follows the sky in light and in dark alike. The ink on a face is `onPicture`. The native side
+ * reads them from the generated `SkyPalette` (`npm run gen:native-palette`).
+ */
+export const SKY = {
+  sun: '#f5a623',
+  cloud: '#9aa3af',
+  rain: '#3b82f6',
+  faceSun: '#ffd23f',
+  faceRain: '#7dd3fc',
+  clearTop: '#3e86d8',
+  clearBottom: '#7db4ea',
+  cloudTop: '#747b87',
+  cloudBottom: '#555c66',
+  nightTop: '#101a33',
+  nightBottom: '#2b3a5e',
+  cold: '#8fd3f4',
+  warm: '#ffd66b',
+} as const

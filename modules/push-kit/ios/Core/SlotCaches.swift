@@ -13,11 +13,14 @@ public enum SlotCacheFiles {
   /// The hub's summaries of the system widgets, per answer (`SystemCache`).
   public static let systemWidgets = "system-widgets.json"
 
+  /// The forecasts of the calendar and weather widgets, per place (`WeatherCache`).
+  public static let weather = "weather-widget.json"
+
   /// The device picker's last list (`DevicePickerStore`): one slot's list, not a section per slot.
   public static let devicePicker = "device-picker.json"
 
   /// Every file whose top level is `slot -> section`.
-  public static let all = [levelDesigns, gridLayouts, systemWidgets]
+  public static let all = [levelDesigns, gridLayouts, systemWidgets, weather]
 }
 
 public enum SlotCaches {

@@ -113,14 +113,12 @@ public enum WidgetCalendarPresets {
     #"{"kind":"column","pad":"\#(pad)","space":"xs","grow":true,"stretch":true,"children":[\#(children.joined(separator: ","))]}"#
   }
 
-  /// One event as a chip: the calendar's colour as a soft fill, the title cut with an ellipsis at one size. In the week it
-  /// opens its event; in the month the whole day cell is the link, and a link never nests in another.
-  private static func chip(linked: Bool) -> String {
-    """
-    {"kind":"row","grow":true,"fillBind":"$.color","soft":true,"shape":"rect"\(linked ? #","linkBind":"$.link""# : ""),"children":[
+  /// One event of the week view as a chip that opens it: the calendar's colour as a soft fill, the title cut with an ellipsis
+  /// at one size.
+  private static let chip = """
+    {"kind":"row","grow":true,"fillBind":"$.color","soft":true,"shape":"rect","linkBind":"$.link","children":[
      \(text("$.title", size: "xxs", weight: "medium", extra: #","grow":true"#))]}
     """
-  }
 
   /// A day number; today is a filled circle in the accent.
   private static func dayHead(_ look: Look) -> String {
@@ -159,7 +157,7 @@ public enum WidgetCalendarPresets {
           \(text("$.weekday", size: "xxs", weight: "semibold", ink: "muted")),
           \(dayHead(look))]},
          {"kind":"list","of":"$.events","axis":"column","space":"xs","limit":\(events),"grow":true,
-          "item":\(chip(linked: true)),"overflow":\(more())}]}}
+          "item":\(chip),"overflow":\(more())}]}}
       """,
       banner,
     ])
@@ -181,38 +179,37 @@ public enum WidgetCalendarPresets {
     ])
   }
 
-  /// The month: the header, one weekday letter per column, then the weeks, which share the height that is left. The ISO
-  /// week number leads each week; its column is reserved in the header too, so the letters stay over the days.
+  /// The month: the header, one weekday letter per column, then the weeks, which share the height that is left. A week is a
+  /// `spans` leaf: the day numbers with the day's sky at the right edge of its cell, and the events as bars under them. The ISO
+  /// week number stands on the line of the day numbers; its column is reserved in the header too, so the letters stay over
+  /// the days.
   private static func month(weekNumbers: Bool, _ look: Look) -> String {
     let weekdays = """
-      {"kind":"list","of":"cal.weekdays","axis":"row","space":"xs","limit":7,"grow":true,
-       "item":\(text("$.label", size: "xxs", weight: "semibold", ink: "muted", extra: #","grow":true,"align":"center""#))}
+      {"kind":"list","of":"cal.weekdays","axis":"row","space":"none","limit":7,"grow":true,
+       "item":{"kind":"row","space":"none","grow":true,"children":[
+         \(text("$.label", size: "xxs", weight: "semibold", ink: "muted", extra: #","width":3,"align":"center""#))]}}
       """
     let days = """
-      {"kind":"list","of":"$.days","axis":"row","space":"xs","limit":7,"grow":true,"stretch":true,
-       "item":{"kind":"column","space":"none","align":"center","dimUnless":"$.inPeriod","linkBind":"$.link","grow":true,"stretch":true,"children":[
+      {"kind":"spans","cells":"$.days","of":"$.bars",
+       "item":{"kind":"row","space":"none","align":"center","grow":true,"dimUnless":"$.inPeriod","children":[
          \(dayHead(look)),
-         {"kind":"list","of":"$.events","axis":"column","space":"none","limit":3,"grow":true,
-          "item":\(chip(linked: false)),"overflow":\(more())}]}}
+         {"kind":"spacer"},
+         {"kind":"row","pad":"s","showIf":"$.hasSky","children":[{"kind":"icon","bind":"$.sky","size":"xxs","ink":"sky"}]}]}}
       """
-    // The number is centred vertically in its week: its box stretches to the row's height and centres what it holds. The
-    // header's blank cell has the same padding and width, so the letters stay over the days.
-    func padded(_ cell: String, centred: Bool = false) -> String {
-      #"{"kind":"row","pad":"xs"\#(centred ? #","stretch":true,"align":"center""# : ""),"children":[\#(cell)]}"#
-    }
-    let headerCells = (weekNumbers ? [padded(blank(size: "xxs", extra: #","width":3"#))] : []) + [weekdays]
+    func leading(_ cell: String) -> String { #"{"kind":"row","pad":"xs","children":[\#(cell)]}"# }
+    let headerCells = (weekNumbers ? [leading(blank(size: "xxs", extra: #","width":3"#))] : []) + [weekdays]
     let weekCells =
-      (weekNumbers
-        ? [padded(text("$.weekNumber", size: "xxs", weight: "medium", ink: "subtle", extra: #","width":3,"align":"end""#), centred: true)]
-        : []) + [days]
+      (weekNumbers ? [leading(text("$.weekNumber", size: "xxs", weight: "medium", ink: "subtle", extra: #","width":3,"align":"start""#))] : [])
+      + [days]
     return column([
       header(compact: false, look),
-      #"{"kind":"row","space":"xs","children":[\#(headerCells.joined(separator: ","))]}"#,
+      #"{"kind":"row","space":"none","children":[\#(headerCells.joined(separator: ","))]}"#,
       """
-      {"kind":"list","of":"cal.weeks","axis":"column","space":"xs","limit":6,"grow":true,"stretch":true,"dimWhileBusy":true,
-       "item":{"kind":"row","space":"xs","stretch":true,"children":[\(weekCells.joined(separator: ","))]}}
+      {"kind":"list","of":"cal.weeks","axis":"column","space":"none","limit":6,"grow":true,"stretch":true,"dimWhileBusy":true,
+       "item":{"kind":"row","space":"none","align":"start","stretch":true,"children":[\(weekCells.joined(separator: ","))]}}
       """,
-      banner,
+      // The weeks have the foot's room too while it has nothing to say.
+      #"{"kind":"row","showIf":"cal.hasBanner","children":[\#(banner)]}"#,
     ])
   }
 

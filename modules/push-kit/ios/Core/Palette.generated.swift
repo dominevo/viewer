@@ -168,3 +168,20 @@ public struct Palette: Equatable {
     accentInk: PaletteColor(0x92400e)
   )
 }
+
+/// The tones of a weather icon and the faces of the weather widget, one value in both modes (planning#1728, #1733).
+public enum SkyPalette {
+  public static let sun = PaletteColor(0xf5a623)
+  public static let cloud = PaletteColor(0x9aa3af)
+  public static let rain = PaletteColor(0x3b82f6)
+  public static let faceSun = PaletteColor(0xffd23f)
+  public static let faceRain = PaletteColor(0x7dd3fc)
+  public static let clearTop = PaletteColor(0x3e86d8)
+  public static let clearBottom = PaletteColor(0x7db4ea)
+  public static let cloudTop = PaletteColor(0x747b87)
+  public static let cloudBottom = PaletteColor(0x555c66)
+  public static let nightTop = PaletteColor(0x101a33)
+  public static let nightBottom = PaletteColor(0x2b3a5e)
+  public static let cold = PaletteColor(0x8fd3f4)
+  public static let warm = PaletteColor(0xffd66b)
+}

@@ -164,6 +164,9 @@ public struct WidgetControlList: Equatable, Sendable, Codable {
 /// timeline bar. One value, so the three read as the same tint.
 public enum WidgetSoft {
   public static let fillAlpha = 0.25
+
+  /// The lighter fill of an event's bar, whose colour is said by the stripe at its start (planning#1728).
+  public static func barAlpha(dark: Bool) -> Double { dark ? 0.29 : 0.12 }
 }
 
 public struct DrawControlButton: Equatable, Sendable {

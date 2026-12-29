@@ -356,6 +356,8 @@ struct WidgetDrawView: View {
     case .toneFill(let role): return role.fillPair(in: palette).fill.swiftUI
     case .onTone(let role): return role.fillPair(in: palette).on.swiftUI
     case .surface: return palette.surface.swiftUI
+    // Only an icon has the sky's tones (`SkyGlyphView`).
+    case .sky: return palette.foreground.swiftUI
     }
   }
 
@@ -412,6 +414,8 @@ struct WidgetDrawView: View {
       return AnyView(
         Text(date, style: .timer).font(.system(size: WidgetScale.text(size), weight: WidgetScale.weight(weight)).monospacedDigit())
           .foregroundStyle(color(ink)).lineLimit(1).multilineTextAlignment(.trailing).widgetAccentable(ink.isAccent(weight: weight)))
+    case .icon(let key, let size, .sky) where SkyGlyph.layers(key) != nil:
+      return AnyView(SkyGlyphView(key: key, side: WidgetScale.icon(size), look: oneHue ? .oneHue : .page))
     case .icon(let key, let size, let ink):
       return AnyView(CatalogIconView(key: key, side: WidgetScale.icon(size)).foregroundStyle(color(ink)).widgetAccentable(ink.isAccent))
     case .gauge(let fraction, let look, let size, let ink, let center):
@@ -448,6 +452,11 @@ struct WidgetDrawView: View {
           inkOf: { color($0) }))
     case .schedule(let schedule):
       return AnyView(ScheduleLeaf(schedule: schedule, ink: color(.foreground), rule: color(.foreground).opacity(0.33)))
+    case .spans(let spans):
+      return AnyView(
+        SpansLeaf(
+          spans: spans, head: node, inkOf: { color($0) }, fill: oneHue ? WidgetSoft.fillAlpha : WidgetSoft.barAlpha(dark: colorScheme == .dark),
+          landing: landing))
     case .notice(let text):
       return AnyView(Text(text).font(.footnote).foregroundStyle(color(.muted)))
     }
@@ -1081,7 +1090,7 @@ struct WidgetDrawView: View {
     case .live: return .role(.live)
     case .favourite: return .role(.favourite)
     case .subtle: return .subtle
-    case .muted, .accent, .tone, .data, .onAccent, .toneOn, .accentOn: return .muted
+    case .muted, .accent, .tone, .data, .onAccent, .toneOn, .accentOn, .sky: return .muted
     }
   }
 

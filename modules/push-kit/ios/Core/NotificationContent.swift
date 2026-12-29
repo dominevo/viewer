@@ -240,8 +240,8 @@ public enum NotificationContentWire {
     case .gauge(_, _, _, _, let center, _, _): return center.flatMap(audit)
     case .button, .controls, .image: return .interactiveNode
     case .value, .sparkline, .deviceTile: return .needsSource
-    // A widget's own leaf: it lays out a whole face, and the notification contract does not have it.
-    case .schedule: return .unsupportedNode
+    // A widget's own leaves: each lays out a whole face, and the notification contract does not have them.
+    case .schedule, .spans: return .unsupportedNode
     case .unsupported(let kind):
       if kind == "limit" { return .treeTooLarge }
       return interactiveKinds.contains(kind) ? .interactiveNode : .unsupportedNode

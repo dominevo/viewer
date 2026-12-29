@@ -20,6 +20,13 @@ private func utc(firstWeekday: Int = 2) -> Calendar {
 /// A Thursday, 28 May 2026, half past eleven in the morning UTC.
 private let now = Date(timeIntervalSince1970: 1_779_967_800)
 
+/// An all-day event from one date of May 2026 to another (day 32 is 1 June).
+private func run(_ title: String, _ first: Int, _ last: Int, color: String = "#336699") -> CalendarEventItem {
+  func midnight(_ day: Int) -> Date { utc().date(from: DateComponents(year: 2026, month: 5, day: day))! }
+  return CalendarEventItem(
+    id: title, calendarId: "c", source: .hub, title: title, start: midnight(first), end: midnight(last + 1), allDay: true, colorHex: color)
+}
+
 private func event(_ title: String, day: Int) -> CalendarEventItem {
   let start = utc().date(from: DateComponents(year: 2026, month: 5, day: day, hour: 9))!
   return CalendarEventItem(
@@ -27,7 +34,7 @@ private func event(_ title: String, day: Int) -> CalendarEventItem {
     colorHex: "#336699")
 }
 
-private func month(weekNumbers: Bool = true, events: [CalendarEventItem] = []) -> WidgetDraw {
+private func month(weekNumbers: Bool = true, events: [CalendarEventItem] = [], weather: WeatherForecast? = nil, now: Date = now) -> WidgetDraw {
   let calendar = utc()
   let options = WidgetCalendarOptions(view: .month, weekNumbers: weekNumbers)
   let design = WidgetCalendarPresets.design(id: "cal", options: options)
@@ -36,7 +43,8 @@ private func month(weekNumbers: Bool = true, events: [CalendarEventItem] = []) -
   let snapshot = CalendarSnapshot.make(
     config: CalendarFixture.picking(.month), size: .large, offset: 0, now: now, calendar: calendar, locale: locale, load: load,
     phone: [], phoneRead: false)
-  let data = WidgetData().with(calendar: "cal", snapshot: snapshot, options: options, now: now, calendar: calendar, locale: locale, languages: en)
+  let data = WidgetData().with(
+    calendar: "cal", snapshot: snapshot, options: options, weather: weather, now: now, calendar: calendar, locale: locale, languages: en)
   return WidgetInterpreter(design: design, data: data, locale: locale, languages: en).draw(.large)
 }
 
@@ -45,6 +53,7 @@ private func nodes(_ draw: WidgetDraw) -> [WidgetDraw] {
   switch draw {
   case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return [draw] + children.flatMap(nodes)
   case .slot(_, let child), .button(_, _, let child): return [draw] + nodes(child)
+  case .spans(let spans): return [draw] + spans.cells.flatMap { nodes($0.head) }
   default: return [draw]
   }
 }
@@ -65,8 +74,13 @@ private func box(_ draw: WidgetDraw) -> DrawBox? {
   return nil
 }
 
-/// The day cells of a week row (its last child is the list of days; a week-number slot may lead).
-private func daysOf(_ row: WidgetDraw) -> [WidgetDraw] { children(row).last.map(children) ?? [] }
+/// The bars and cells of a week row (its last child; a week-number slot may lead).
+private func spansOf(_ row: WidgetDraw) -> DrawSpans? {
+  if case .spans(let spans)? = children(row).last { return spans }
+  return nil
+}
+
+private func weeks(_ draw: WidgetDraw) -> [DrawSpans] { parts(draw).rows.compactMap(spansOf) }
 
 private func slot(_ draw: WidgetDraw) -> (DrawSlot, String)? {
   if case .slot(let slot, .text(let value, _, _, _, _, _, _)) = draw { return (slot, value) }
@@ -75,20 +89,20 @@ private func slot(_ draw: WidgetDraw) -> (DrawSlot, String)? {
 
 @Suite("Calendar month layout")
 struct WidgetCalendarMonthLayoutTests {
-  @Test("the weekday header is one slot per day column, each taking its share of the row and centred")
+  @Test("the weekday header is one cell per day column, its letter over the day numbers")
   func headerCellPerColumn() throws {
-    let (head, _, rows) = parts(month())
+    let (head, _, _) = parts(month())
     let cells = children(head).last.map(children) ?? []
     #expect(cells.count == 7)
-    let slots = cells.compactMap(slot)
-    #expect(slots.count == 7, "a header letter that is not in a slot is bunched at the left")
-    #expect(slots.allSatisfy { $0.0.grow && $0.0.align == .center })
+    #expect(cells.allSatisfy { box($0)?.grow == true }, "a letter that does not take its share of the row is bunched at the left")
+    let slots = cells.compactMap { children($0).first.flatMap(slot) }
     #expect(slots.map(\.1) == ["M", "T", "W", "T", "F", "S", "S"])
+    #expect(slots.allSatisfy { $0.0.align == .center && $0.0.width == 3 })
     // The same number of columns under it.
-    #expect(rows.first.map(daysOf)?.count == 7)
+    #expect(weeks(month()).allSatisfy { $0.cells.count == 7 })
   }
 
-  @Test("the weeks share the height of the widget: root, week list, every week and every day cell stretch")
+  @Test("the weeks share the height of the widget: root, week list, and every week stretch")
   func gridFillsHeight() throws {
     let draw = month()
     #expect(box(draw)?.stretch == true && box(draw)?.grow == true, "the root must take the whole widget, or the content is centred in empty bands")
@@ -97,8 +111,7 @@ struct WidgetCalendarMonthLayoutTests {
     #expect(rows.count == 5, "May 2026 spans five weeks, and five rows share the height")
     for row in rows {
       #expect(box(row)?.stretch == true)
-      #expect(daysOf(row).count == 7)
-      for day in daysOf(row) { #expect(box(day)?.stretch == true && box(day)?.grow == true) }
+      #expect(spansOf(row)?.cells.count == 7)
     }
   }
 
@@ -107,7 +120,7 @@ struct WidgetCalendarMonthLayoutTests {
     let (head, _, rows) = parts(month())
     let numbers = try rows.map { row -> String in
       let first = try #require(children(row).first.flatMap(children)?.first.flatMap(slot))
-      #expect(first.0.width == 3 && first.0.align == .end)
+      #expect(first.0.width == 3 && first.0.align == .start)
       return first.1
     }
     // 28 May 2026 is in ISO week 22; the grid runs from the week of 27 April (18) to the week of 25 May (22).
@@ -116,23 +129,16 @@ struct WidgetCalendarMonthLayoutTests {
     #expect(spacer.0.width == 3 && spacer.1.isEmpty, "the header must leave the week column empty so the letters stay over the days")
   }
 
-  @Test("the week number is centred vertically in its week row; the header's blank cell keeps the same width")
-  func weekNumberCentred() throws {
-    let (head, _, rows) = parts(month())
+  @Test("the week number stands at the top of its week, on the line of the day numbers")
+  func weekNumberOnTop() throws {
+    let (_, _, rows) = parts(month())
     for row in rows {
-      let cell = try #require(children(row).first)
-      guard case .stack(_, _, let align, let box, _) = cell else {
-        Issue.record("the week number cell is not a box")
+      guard case .stack(_, _, let align, _, _) = row, let cell = children(row).first, let look = box(cell) else {
+        Issue.record("the week row has no number cell")
         return
       }
-      #expect(box.stretch && align == .center, "the box fills the week's height and centres the number in it")
+      #expect(align == .start && !look.stretch, "a stretched cell would centre the number in the week")
     }
-    let blank = try #require(children(head).first)
-    guard case .stack(_, _, _, let box, _) = blank else {
-      Issue.record("the header's blank cell is not a box")
-      return
-    }
-    #expect(!box.stretch, "the header row keeps its natural height")
   }
 
   @Test("a Sunday-first row belongs to the ISO week of its Thursday")
@@ -154,23 +160,68 @@ struct WidgetCalendarMonthLayoutTests {
     #expect(!nodes(draw).contains { slot($0)?.0.width == 3 && slot($0)?.1.isEmpty == true })
   }
 
-  @Test("one size for every event title, one for every +N, and none of them shrinks")
-  func oneTitleSizePerRow() throws {
-    let crowded = ["Meeting", "Dentist", "Trip", "Lunch", "Call"].map { event($0, day: 20) }
-    let draw = month(events: crowded + [event("Meeting", day: 12), event("Trip", day: 26)])
-    let titles = nodes(draw).compactMap { node -> (WidgetSize, WidgetWeight, Bool)? in
-      guard case .slot(_, .text(let value, let size, let weight, _, _, let shrink, _)) = node, !value.isEmpty,
-        ["Meeting", "Dentist", "Trip", "Lunch", "Call"].contains(value)
-      else { return nil }
-      return (size, weight, shrink)
+  @Test("events of one day are one-cell bars in the calendar's colour, all-day first, then by time")
+  func dayBars() throws {
+    let draw = month(events: [event("Dentist", day: 20), run("Paper", 20, 20, color: "#2e9e6b"), event("Trip", day: 26)])
+    let bars = weeks(draw).map { $0.bars.map(\.title) }
+    #expect(bars == [[], [], [], ["Paper", "Dentist"], ["Trip"]])
+    let paper = try #require(weeks(draw)[3].bars.first)
+    #expect(paper == DrawSpanBar(title: "Paper", ink: .hex("#2e9e6b"), from: 2, to: 2, opens: true, closes: true))
+  }
+
+  @Test("an event of several days is one bar per week, before the events of one day, open where it goes on")
+  func longBars() {
+    // Tuesday 12 to Monday 25 May: three weeks.
+    let rows = weeks(month(events: [event("Work", day: 12), run("Paper", 13, 13), run("Holiday", 12, 25)]))
+    func holiday(_ index: Int) -> DrawSpanBar? { rows[index].bars.first { $0.title == "Holiday" } }
+    #expect(rows.map { $0.bars.filter { $0.title == "Holiday" }.count } == [0, 0, 1, 1, 1])
+    #expect(rows[2].bars.first?.title == "Holiday")
+    #expect(holiday(2).map { [$0.from, $0.to] } == [1, 6] && holiday(2)?.opens == true && holiday(2)?.closes == false)
+    #expect(holiday(3).map { [$0.from, $0.to] } == [0, 6] && holiday(3)?.opens == false && holiday(3)?.closes == false)
+    #expect(holiday(4).map { [$0.from, $0.to] } == [0, 0] && holiday(4)?.opens == false && holiday(4)?.closes == true)
+  }
+
+  @Test("an event that began before the grid and one that ends after it are open at those ends")
+  func beyondTheGrid() {
+    let rows = weeks(month(events: [run("Course", -9, 2), run("Trip", 30, 40)]))
+    #expect(rows.first?.bars.first?.opens == false && rows.first?.bars.first?.closes == true)
+    #expect(rows.last?.bars.first?.opens == true && rows.last?.bars.first?.closes == false)
+  }
+
+  @Test("a forecast puts one icon beside each day of the month that has one, and nowhere else")
+  func skyIcons() {
+    let days: [WeatherFixture.Day] = [("2026-05-28", "clear", 24, 12), ("2026-05-29", "rain", 19, 11), ("2026-05-31", "unknown", 20, 10), ("2026-06-01", "clear", 25, 13)]
+    let draw = month(weather: WeatherFixture.forecast(days: days))
+    let icons = weeks(draw).map { row in
+      row.cells.map { cell in nodes(cell.head).compactMap { node -> String? in if case .icon(let key, _, .sky) = node { return key }; return nil }.first }
     }
-    #expect(titles.count >= 4)
-    #expect(titles.allSatisfy { $0.0 == .xxs && $0.1 == .medium && !$0.2 }, "titles must share one size, with an ellipsis and no scaling")
-    let overflow = nodes(draw).compactMap { node -> WidgetSize? in
-      if case .text(let value, let size, .semibold, _, _, _, _) = node, value.hasPrefix("+") { return size }
+    #expect(icons.dropLast().allSatisfy { $0.allSatisfy { $0 == nil } })
+    // Thursday and Friday; an unknown sky has no icon, and 1 June is not of this month (nor in this grid).
+    #expect(icons.last == [nil, nil, nil, "sun", "cloud-rain", nil, nil])
+    #expect(nodes(month()).allSatisfy { if case .icon(_, _, .sky) = $0 { return false } else { return true } })
+  }
+
+  @Test("an old forecast is still drawn, and the line at the foot says when it was read")
+  func oldForecast() {
+    func foot(_ draw: WidgetDraw) -> String? {
+      if case .text(let value, _, _, _, _, _, _)? = children(draw).last.map(children)?.first { return value }
       return nil
     }
-    #expect(overflow == [.xxs], "the +N mark is drawn once, at the title size, in a heavier weight")
+    let day: [WeatherFixture.Day] = [("2026-05-29", "rain", 19, 11)]
+    // The fixture is read in December: seen from May it is not old, seen a day later it is.
+    let current = month(weather: WeatherFixture.forecast(days: day))
+    #expect(foot(current) == nil && children(current).count == 3, "an empty line takes the height of a third row of events")
+    let later = WeatherFixture.now.addingTimeInterval(7 * 3600)
+    let draw = month(weather: WeatherFixture.forecast(), now: later)
+    #expect(foot(draw)?.hasPrefix("Weather updated at") == true)
+    #expect(nodes(draw).contains { if case .icon(_, _, .sky) = $0 { return true } else { return false } })
+  }
+
+  @Test("a day says its date, its sky and its events; the bars are not said again")
+  func spoken() {
+    let draw = month(events: [run("Paper", 28, 28), event("Dentist", day: 28)], weather: WeatherFixture.forecast(days: [("2026-05-28", "clear", 24, 12)]))
+    #expect(weeks(draw).last?.cells[3].spoken == "Thursday, May 28, Clear, Paper, Dentist")
+    #expect(weeks(draw).last?.cells[4].spoken == "Friday, May 29")
   }
 
   @Test("today is one filled circle; the other days draw no fill")
@@ -183,10 +234,9 @@ struct WidgetCalendarMonthLayoutTests {
 
   @Test("a day outside the month is dimmed, a day inside is not")
   func outOfMonthDimmed() throws {
-    let (_, _, rows) = parts(month())
-    let first = rows.first.map(daysOf) ?? []
+    let first = weeks(month()).first?.cells ?? []
     #expect(first.count == 7)
-    #expect(box(first[0])?.dim == true && box(first[4])?.dim == false)
+    #expect(box(first[0].head)?.dim == true && box(first[4].head)?.dim == false)
   }
 
   @Test("a two-digit week number always fits its reserved width: at least the widest digit twice, plus slack")

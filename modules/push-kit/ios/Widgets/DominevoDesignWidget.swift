@@ -267,6 +267,8 @@ struct DesignLoaded {
   var data: WidgetData
   var loads: [String: CalendarLoad] = [:]
   var phoneStatus: PhoneCalendarAccess = .denied
+  /// The forecast of the home, for a month. A person with no access to it gets a calendar without weather, and no error.
+  var weather: WeatherForecast?
 }
 
 struct DesignProvider: AppIntentTimelineProvider {
@@ -379,6 +381,8 @@ enum DesignTimeline {
     next.phoneStatus = PhoneCalendars.status()
     let store = CalendarStore.appGroup()
     let access = DesignHub.access(preferredSlot: store?.load().slot)
+    let drawsSky = design.sources.contains { $0.calendar.map { DesignCalendar.kind($0, sizeClass: sizeClass) == .month } ?? false }
+    async let weather = drawsSky ? DesignWeather.read(cachedOnly: mode == .afterTap, now: now).forecast : nil
     for source in design.sources where source.kind == .calendar {
       guard let options = source.calendar else { continue }
       let calendar = DesignCalendar.calendar(options)
@@ -400,6 +404,7 @@ enum DesignTimeline {
         ])
       DesignHub.log.flush()
     }
+    next.weather = await weather
     return next
   }
 
@@ -427,7 +432,8 @@ enum DesignTimeline {
         lock
         ? CalendarSnapshot.lockScreen(config: config, now: now, calendar: calendar, locale: locale, load: load, phone: phone, phoneRead: phoneRead)
         : CalendarSnapshot.make(config: config, size: size, offset: offset, now: now, calendar: calendar, locale: locale, load: load, phone: phone, phoneRead: phoneRead)
-      data = data.with(calendar: source.key, snapshot: snapshot, options: options, now: now, calendar: calendar, locale: locale)
+      data = data.with(
+        calendar: source.key, snapshot: snapshot, options: options, weather: loaded.weather, now: now, calendar: calendar, locale: locale)
       if lock, boundaries.isEmpty {
         boundaries = CalendarLayout.boundaries(snapshot.events, now: now, calendar: calendar, limit: maxBoundaries)
       }

@@ -69,6 +69,14 @@ private func visit(_ draw: WidgetDraw, _ above: [DrawBox] = []) -> [Visit] {
   case .stack(_, _, _, let box, let children), .grid(_, _, let box, let children):
     out += children.flatMap { visit($0, above + [box]) }
   case .slot(_, let child), .button(_, _, let child): out += visit(child, above)
+  // A column is a link of its own: what stands in its head has that link above it.
+  case .spans(let spans):
+    out += spans.cells.flatMap { cell -> [Visit] in
+      var column = DrawBox()
+      column.link = cell.link
+      return [Visit(draw: .stack(axis: .column, space: .none, align: .start, box: column, children: []), ancestors: above)]
+        + visit(cell.head, above + [column])
+    }
   default: break
   }
   return out

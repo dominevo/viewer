@@ -57,7 +57,8 @@ draws the notice.
 - `size` (text and icon): `xs | s | m | l | xl | xxl | display`.
 - `weight`: `regular | medium | semibold`.
 - `ink`: palette roles `foreground | muted | subtle | primary | success | warning | danger | info | live | favourite |
-  onPicture`, plus three bound inks: `accent` (the design's `style.role`, else the category or tone of the state),
+  onPicture`, plus four bound inks: `accent` (the design's `style.role`, else the category or tone of the state),
+  `sky` (an icon of a forecast keeps the colours of its parts: sun, cloud, rain; one ink on a tinted background),
   `tone` (the tone of the bound tile) and `data` (a colour carried by the bound item, e.g. a calendar's own colour).
 - `icon`: a catalog key (the generated icon catalog); an unknown key is the neutral circle.
 - Native mapping (informative): space 0/2/4/8/12/16, text 10/12/14/18/22/28/34, icon 14/18/22/26/40.
@@ -82,6 +83,7 @@ The ROOT of a size tree may also carry `background: 'surface' | 'accent' | 'pict
 | `device-tile` | `bind` (an item of device tiles): the common hero tile (icon, name, state, tone, running detail) |
 | `timeline` | `of` (a collection of items `{start, end, title, color}`), `from`, `to` (the axis, required numbers), `ticks?` (a collection `{at, label}`), `now?` (a number), `size` |
 | `schedule` | `of` (a collection of appointments `{time, title, now, later}`), `side?` (a collection `{title}`), `empty?` (a node). Widgets only: a notification content refuses it |
+| `spans` | `cells` (a collection, at most 7), `of` (a collection of bars `{title, color, from, to, opens, closes}`), `item` (the head of a cell, a node bound to the cell). Widgets only: a notification content refuses it |
 | `button` | `action` (`calendar.previous | calendar.next | calendar.today | device.run | device.open`), `bind?`, `child`. A `device.*` action REQUIRES `bind` (an item path to a command field, e.g. `$.primary`; without it the node is a notice); a `calendar.*` action takes none (ignored). |
 | `controls` | `bind` (an item path to a controls field), `size?` (`s` default): the item's control strip (buttons, stepper, chips) |
 
@@ -107,6 +109,19 @@ title is at most 30 characters on two lines, cut with an ellipsis. `now` is semi
 `later` and there are `side` titles, they become one column: the titles, then the next appointment. `empty` is drawn when
 both are empty. `DrawSchedule` decides all of it; the host only places texts.
 
+### The `spans` leaf
+
+A row of equal cells, each with its head at the top, and under the heads bars that cover one cell or several without a
+break. `from` and `to` are the first and last cell a bar covers (clipped to the row; a bar outside it is left out); `opens`
+and `closes` say whether it begins and ends in this row, and an end that does not is cut square. The title is written once,
+where the bar starts in the row. A bar is a light fill of its `color` with a stripe of the full colour at its opening end.
+
+The leaf knows nothing about dates. Each bar takes the first lane that is free over all its cells, in the order of the
+collection, so a source puts first what must stay on top. The number of lanes comes from the height the host gives. A cell
+with more bars than lanes shows `+N` in its last lane, and a bar that would cross that lane is counted in every cell it
+covers, never drawn in part. A cell may carry `link` (where a tap on its column lands) and `spoken` (what is read aloud).
+At most 48 bars are read. `DrawSpans.pack` decides all of it.
+
 ## 3. Sources
 
 `Source { key, kind, ... }`; an unknown `kind` yields no data (its binds draw "—").
@@ -123,7 +138,10 @@ both are empty. `DrawSchedule` decides all of it; the host only places texts.
 
 Calendar fields the presets bind: record `title`, `offCurrent`, `banner`, `todayLabel`, `emptyText`, `dayNumber`,
 `weekdayName` (3 letters); collections `rows`, `weekdays`, `days` (`label`, `weekday`, `weekNumber`, `today`, `todayInk`,
-`inPeriod`, `events`, `count`), `weeks`, `upcoming`. The lock screen's `schedule` reads `agenda` (`time`, `title`, `now`, `later`), `todayAllDay`
+`inPeriod`, `events`, `count`, `spoken`, `sky` (the icon of the day's forecast), `hasSky`), `weeks` (`days`, `weekNumber`, `bars`: the
+bars of a `spans` node), `hasBanner`, `upcoming`. Only the month has `bars` and `sky`: the forecast of the home, from today on, for the
+days of the month shown. Without a forecast, or without the right to read it, `hasSky` is false and nothing is said; a forecast of six
+hours or more keeps its icons and `banner` says when it was read. The lock screen's `schedule` reads `agenda` (`time`, `title`, `now`, `later`), `todayAllDay`
 (`title`) and the record `scheduleEmpty` (why nothing could be read, else "nothing scheduled"). The day view (`view: day`) adds `timeline` (`title`, `start`, `end`,
 `color`; minutes of the day), `allDay`, `ticks` (`at`, `label`) and the axis records `axisFrom`, `axisTo`, `axisNow` (the last
 only while the day shown is today). The day axis starts at the earlier of 08:00 and the first event hour, ends one hour past

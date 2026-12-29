@@ -23,6 +23,8 @@ public enum DrawInk: Equatable, Sendable {
   case onTone(PaletteRole)
   /// The widget's own surface: the face of an icon tile that is not lit, a step below the cell it sits on.
   case surface
+  /// A weather icon in its own tones (`SkyGlyph`).
+  case sky
 }
 
 /// How an ink is told from another when the system paints everything in one hue (a tinted or night watch face, a tinted Home
@@ -30,7 +32,7 @@ public enum DrawInk: Equatable, Sendable {
 extension DrawInk {
   public var level: Double {
     switch self {
-    case .foreground, .onPicture, .role, .hex, .onTone: return 1
+    case .foreground, .onPicture, .role, .hex, .onTone, .sky: return 1
     case .muted: return 0.62
     case .subtle: return 0.45
     case .onFill(_, let muted): return muted ? 0.62 : 1
@@ -69,7 +71,7 @@ extension DrawInk {
   public var isAccent: Bool {
     switch self {
     case .role, .hex, .toneFill: return true
-    case .foreground, .muted, .subtle, .onPicture, .onFill, .onTone, .cellFace, .neutralFill, .surface: return false
+    case .foreground, .muted, .subtle, .onPicture, .onFill, .onTone, .cellFace, .neutralFill, .surface, .sky: return false
     }
   }
 
@@ -521,6 +523,8 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   case timeline(items: [DrawTimelineItem], ticks: [DrawTick], from: Double, to: Double, now: Double?, size: WidgetSize)
   /// Appointments in a time column with a second column beside them: see `WidgetNode.schedule`.
   case schedule(DrawSchedule)
+  /// Bars over a row of cells: see `WidgetNode.spans`.
+  case spans(DrawSpans)
   /// A node kind this build does not know, or a tree beyond the bounds.
   case notice(String)
 }
@@ -794,6 +798,8 @@ public struct WidgetInterpreter {
     case .muted: return data.backdrop.map { .onFill($0, muted: true) } ?? .muted
     case .subtle: return data.backdrop.map { .onFill($0, muted: true) } ?? .subtle
     case .onPicture: return .onPicture
+    // On a tinted background the tones could not be told from the fill.
+    case .sky: return data.backdrop.map { .onFill($0, muted: false) } ?? .sky
     case .onAccent: return data.accent.map { .onFill($0, muted: false) } ?? .onPicture
     // The ink the palette pairs with the fill of the tone / the accent: a selected chip's label, never a guessed white. The
     // fill is the role's own colour in both cases, so the accent takes the same pair as a tone, not the app buttons' one.
@@ -968,6 +974,7 @@ public struct WidgetInterpreter {
     case .timeline(let of, let ticks, let from, let to, let now, let size):
       return timeline(of, ticks, from, to, now, size, item: item)
     case .schedule(let of, let side, let empty): return schedule(of, side: side, empty: empty, item: item)
+    case .spans(let cells, let of, let head): return spans(cells: cells, bars: of, head: head, item: item)
     case .unsupported: return .notice(WidgetText.unsupported(preferredLanguages: languages))
     }
   }

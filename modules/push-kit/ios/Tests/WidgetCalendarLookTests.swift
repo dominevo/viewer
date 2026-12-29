@@ -5,7 +5,7 @@ import Testing
 
 // The calendar widget's own colours (planning#1399): an accent and a background, both roles of the generated palette.
 // The default is the look the widget always had, so each claim here is asserted on the resolved draw tree and the
-// palette tokens, and the chips (the calendars' colours from the hub) are asserted unchanged in every combination.
+// palette tokens, and the bars (the calendars' colours from the hub) are asserted unchanged in every combination.
 
 private let en = ["en"]
 private let locale = Locale(identifier: "en_US")
@@ -42,6 +42,7 @@ private func all(_ draw: WidgetDraw) -> [WidgetDraw] {
   switch draw {
   case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return [draw] + children.flatMap(all)
   case .slot(_, let child), .button(_, _, let child): return [draw] + all(child)
+  case .spans(let spans): return [draw] + spans.cells.flatMap { all($0.head) }
   default: return [draw]
   }
 }
@@ -81,12 +82,9 @@ private func titleInk(_ nodes: [WidgetDraw]) -> DrawInk? {
   }.first
 }
 
-/// The soft fills of the chips that carry an event title.
-private func chipFills(_ nodes: [WidgetDraw]) -> [DrawInk] {
-  nodes.compactMap { node -> DrawInk? in
-    guard case .stack(_, _, _, let box, let kids) = node, box.soft, box.shape == .rect, let fill = box.fill else { return nil }
-    return kids.contains { all($0).contains { if case .slot(_, .text(let value, _, _, _, _, _, _)) = $0 { return value == "Meeting" || value == "Dentist" } else { return false } } } ? fill : nil
-  }
+/// The colours of the events' bars.
+private func barInks(_ nodes: [WidgetDraw]) -> [DrawInk] {
+  nodes.flatMap { node -> [DrawInk] in if case .spans(let spans) = node { return spans.bars.map(\.ink) } else { return [] } }
 }
 
 @Suite("Calendar widget accent and background")
@@ -128,6 +126,9 @@ struct WidgetCalendarLookTests {
       let inks = month(options).compactMap { node -> DrawInk? in
         if case .text(_, _, _, let ink, _, _, _) = node { return ink } else { return nil }
       }
+      for case .spans(let spans) in month(options) {
+        #expect(spans.titleInk == .onFill(tint.role, muted: false) && spans.countInk == .onFill(tint.role, muted: true))
+      }
       #expect(!inks.contains(.foreground) && !inks.contains(.muted) && !inks.contains(.subtle))
       #expect(inks.contains(.onFill(tint.role, muted: false)) && inks.contains(.onFill(tint.role, muted: true)))
     }
@@ -143,14 +144,14 @@ struct WidgetCalendarLookTests {
     #expect(!inks.isEmpty && !inks.contains { if case .onFill = $0 { return true } else { return false } })
   }
 
-  @Test("the event chips keep their hub calendar colours in every accent and background")
-  func chipsNeverChange() {
-    let baseline = chipFills(month(WidgetCalendarOptions(view: .month)))
+  @Test("the event bars keep their hub calendar colours in every accent and background")
+  func barsNeverChange() {
+    let baseline = barInks(month(WidgetCalendarOptions(view: .month)))
     #expect(baseline.count == 2 && baseline.contains(.hex("#336699")) && baseline.contains(.hex("#993366")))
     for tint in CalendarTint.allCases {
-      #expect(chipFills(month(WidgetCalendarOptions(view: .month, accent: tint))) == baseline)
-      #expect(chipFills(month(WidgetCalendarOptions(view: .month, background: tint))) == baseline)
-      #expect(chipFills(month(WidgetCalendarOptions(view: .month, accent: tint, background: .warning))) == baseline)
+      #expect(barInks(month(WidgetCalendarOptions(view: .month, accent: tint))) == baseline)
+      #expect(barInks(month(WidgetCalendarOptions(view: .month, background: tint))) == baseline)
+      #expect(barInks(month(WidgetCalendarOptions(view: .month, accent: tint, background: .warning))) == baseline)
     }
   }
 

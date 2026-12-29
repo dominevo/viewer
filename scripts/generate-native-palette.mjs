@@ -86,10 +86,18 @@ export function readPalettes(source = fs.readFileSync(TOKENS_FILE, 'utf8')) {
   return palettes
 }
 
+/** The entries of `export const SKY = { ... }`: the sky's colours, one value in both modes. */
+export function readSky(source = fs.readFileSync(TOKENS_FILE, 'utf8')) {
+  const start = source.indexOf('export const SKY = {')
+  if (start < 0) throw new Error('tokens.ts: no "export const SKY" literal')
+  const body = source.slice(start, source.indexOf('\n}', start))
+  return new Map([...body.matchAll(/^\s+(\w+): '(#[0-9a-fA-F]{6})',$/gm)].map((m) => [m[1], m[2].toLowerCase()]))
+}
+
 const doc = (token) => `  public let ${token}: PaletteColor`
 
 /** The whole Swift file. */
-export function expectedSource(palettes = readPalettes()) {
+export function expectedSource(palettes = readPalettes(), sky = readSky()) {
   const literal = (mode) =>
     [`  public static let ${mode} = Palette(`, ...TOKENS.map((t, i) => `    ${t}: PaletteColor(0x${palettes[mode].get(t).slice(1)})${i < TOKENS.length - 1 ? ',' : ''}`), '  )']
   return [
@@ -108,6 +116,11 @@ export function expectedSource(palettes = readPalettes()) {
     ...literal('dark'),
     '',
     ...literal('light'),
+    '}',
+    '',
+    '/// The tones of a weather icon and the faces of the weather widget, one value in both modes (planning#1728, #1733).',
+    'public enum SkyPalette {',
+    ...[...sky].map(([name, hex]) => `  public static let ${name} = PaletteColor(0x${hex.slice(1)})`),
     '}',
     '',
   ].join('\n')

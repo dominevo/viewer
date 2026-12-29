@@ -84,6 +84,8 @@ public enum WidgetInk: String, Codable, Sendable {
   case accent, tone, data
   /// The ink on the calendar's accent circle: white on the primary accent, the role's `on` ink on any other.
   case onAccent
+  /// A weather icon in its own tones (sun, cloud, rain): it colours an `icon` node, and reads as the foreground anywhere else.
+  case sky
   /// The ink the palette pairs with the bound item's tone fill (a selected chip's label), and with the design's accent.
   case toneOn, accentOn
 }
@@ -356,6 +358,9 @@ public indirect enum WidgetNode: Equatable, Sendable {
   /// Appointments with their times in one column (`of`: `time`, `title`, `now`, `later`) and titles without a time beside them
   /// (`side`: `title`). The sizes follow the number of rows (`DrawSchedule`); `empty` is drawn when there are neither.
   case schedule(of: String, side: String?, empty: WidgetNode?)
+  /// Up to seven equal `cells` in a row, each drawn from `item`, and bars under them (`of`: `title`, `color`, `from`, `to`,
+  /// `opens`, `closes`) that cover one cell or several (`DrawSpans`). A cell's `link` is the address of its whole column.
+  case spans(cells: String, of: String, item: WidgetNode)
   /// A node with its level meta (priority / keep / slot). Never nested, never costs a node of the budget or a level of depth:
   /// it is the same node, with a note on how to drop it. Only a level interpreter reads the note.
   case tagged(WidgetNodeMeta, WidgetNode)
@@ -366,7 +371,7 @@ public indirect enum WidgetNode: Equatable, Sendable {
     case kind, children, space, align, cols, of, axis, limit, item, overflow, empty, text, bind, key, size, weight, ink, inkBind
     case lines, shrink, unit, style, center, action, child, pad, fill, fillBind, soft, outline, shape, grow, dimUnless
     case ticks, from, to, now, stretch, fillIf, width, even, showIf, marker, scale, priority, keep, slot, linkBind, dimWhileBusy
-    case divided, paged, side
+    case divided, paged, side, cells
   }
 }
 
@@ -516,6 +521,12 @@ extension WidgetNode: Decodable {
         return
       }
       self = .schedule(of: of, side: container.optionalToken(.side), empty: node(.empty))
+    case "spans":
+      guard let cells: String = container.optionalToken(.cells), let of: String = container.optionalToken(.of), let item = node(.item) else {
+        self = .unsupported(kind)
+        return
+      }
+      self = .spans(cells: cells, of: of, item: item)
     default: self = .unsupported(kind)
     }
   }
@@ -604,6 +615,12 @@ extension WidgetNode {
       return .button(action: action, bind: bind, child: child)
     case .schedule(let of, let side, let empty):
       return .schedule(of: of, side: side, empty: empty?.clamp(depth: depth + 1, budget: &budget, report: &report))
+    case .spans(let cells, let of, let item):
+      guard let item = item.clamp(depth: depth + 1, budget: &budget, report: &report) else {
+        Self.record(1, depth: depth + 1, &report)
+        return nil
+      }
+      return .spans(cells: cells, of: of, item: item)
     default: return self
     }
   }
@@ -618,6 +635,7 @@ extension WidgetNode {
     case .gauge(_, _, _, _, let center, _, _): return 1 + (center?.count ?? 0)
     case .button(_, _, let child): return 1 + child.count
     case .schedule(_, _, let empty): return 1 + (empty?.count ?? 0)
+    case .spans(_, _, let item): return 1 + item.count
     default: return 1
     }
   }
@@ -756,6 +774,11 @@ extension WidgetNode: Encodable {
       try container.encode(of, forKey: .of)
       try container.encodeIfPresent(side, forKey: .side)
       try container.encodeIfPresent(empty, forKey: .empty)
+    case .spans(let cells, let of, let item):
+      try container.encode("spans", forKey: .kind)
+      try container.encode(cells, forKey: .cells)
+      try container.encode(of, forKey: .of)
+      try container.encode(item, forKey: .item)
     case .unsupported(let kind): try container.encode(kind, forKey: .kind)
     }
   }

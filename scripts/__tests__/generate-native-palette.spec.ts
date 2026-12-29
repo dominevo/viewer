@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { accentInk } from '../../src/theme/tokens'
+import { SKY, accentInk } from '../../src/theme/tokens'
 // @ts-expect-error plain .mjs script
-import { TOKENS, drift, expectedSource, readMode, readPalettes } from '../generate-native-palette.mjs'
+import { TOKENS, drift, expectedSource, readMode, readPalettes, readSky } from '../generate-native-palette.mjs'
 
 describe('the native palette generator', () => {
   it('reads the opaque tokens of both modes from tokens.ts', () => {
@@ -39,6 +39,12 @@ describe('the native palette generator', () => {
     const palettes = readPalettes()
     for (const mode of ['dark', 'light'] as const) expect(palettes[mode].get('accentInk')).toBe(accentInk(mode))
     expect(expectedSource(palettes)).toContain('public let accentInk: PaletteColor')
+  })
+
+  it('carries every colour of the sky, once for both modes (planning#1728)', () => {
+    expect(Object.fromEntries(readSky())).toEqual(SKY)
+    const source = expectedSource()
+    for (const [name, hex] of Object.entries(SKY)) expect(source).toContain(`public static let ${name} = PaletteColor(0x${hex.slice(1)})`)
   })
 
   it('refuses a token that is missing or not an opaque #rrggbb', () => {
