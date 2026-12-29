@@ -225,6 +225,11 @@ export interface SingleViewExtras {
   readonly labels?: TileLabelsEmbedConfig
   /** What a box's class is called, in the app's language. */
   readonly kindLabels?: Readonly<Record<string, string>>
+  /** The tiles may use the hub's media connection, and this host makes its data channels (planning#1368). */
+  readonly media?: true
+  readonly mediaChannel?: true
+  /** Why a tile has no picture there, by the word of the player. */
+  readonly mediaWords?: Readonly<Record<string, string>>
 }
 
 /** One camera's resolved overlay, as the caller reads it out of the prefs. */
@@ -340,6 +345,8 @@ export interface BuildGridEmbedConfigInput {
   readonly labels?: TileLabelsEmbedConfig
   /** The app's translated kind dictionary, once for every tile. */
   readonly kindLabels?: Readonly<Record<string, string>>
+  /** The hub's media connection for the tiles. `null`: not offered, and the config says nothing of it. */
+  readonly media?: { readonly words: Readonly<Record<string, string>> } | null
 }
 
 /** Map a resolved grid + connection into the embed page's injected config. */
@@ -379,5 +386,6 @@ export function buildGridEmbedConfig(input: BuildGridEmbedConfigInput): GridEmbe
     // page's English fallback is reached by absence rather than by an empty map.
     ...(input.labels && Object.keys(input.labels).length > 0 ? { labels: input.labels } : {}),
     ...(input.kindLabels && Object.keys(input.kindLabels).length > 0 ? { kindLabels: input.kindLabels } : {}),
+    ...(input.media ? { media: true, mediaChannel: true, mediaWords: input.media.words } : {}),
   }
 }

@@ -1,0 +1,302 @@
+/**
+ * planning#1368 — a wall on the hub's media connection, mounted: which player each tile has, on which connection, and
+ * what it says when it has no picture. The WebRTC player is the real one; the media player and the connection are held
+ * here. What they do by themselves is specified in the library.
+ */
+import { act, cleanup, render } from '@testing-library/react'
+import { createElement, useEffect } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { EmbedGridPage } from '../EmbedGridPage'
+import { FakePeer, HUB, installBrowser, removeBrowser, said, settle, TOKEN } from './player-page-harness'
+
+interface HeldPlayer {
+  readonly link: { readonly at: number }
+  readonly camera: number
+  readonly quality: string
+  readonly reconnectSignal: number
+  readonly isAsked: boolean
+  readonly posterUrl?: string
+  readonly onVideoElement: (video: HTMLVideoElement | null) => void
+  readonly onSession: (session: object | null) => void
+  readonly onState: (state: object) => void
+  readonly onServed: (picture: object) => void
+  readonly onTrouble: (trouble: object) => void
+  readonly onHandOver: (reason: string, detail: string | null, report: object) => void
+}
+const held = vi.hoisted(() => ({
+  players: new Map<number, HeldPlayer>(),
+  mounts: [] as number[],
+  streams: 4 as number | 'fails',
+  links: [] as object[],
+  closed: [] as number[],
+  webrtcProps: new Set<string>(),
+}))
+
+vi.mock('@dominevo/ui-library', async (original) => {
+  const real = await original<typeof import('@dominevo/ui-library')>()
+  return {
+    ...real,
+    CameraStreamPlayer: (props: Parameters<typeof real.CameraStreamPlayer>[0]) => {
+      for (const name of Object.keys(props)) held.webrtcProps.add(name)
+      return createElement(real.CameraStreamPlayer, props)
+    },
+  }
+})
+
+vi.mock('@dominevo/sdk', async (original) => {
+  const { fakeSystem } = await import('./fake-hub')
+  return { ...(await original<object>()), createSystem: fakeSystem }
+})
+vi.mock('@dominevo/ui-library/media-player', async (original) => ({
+  ...(await original<object>()),
+  HubLink: class {
+    readonly at = held.links.length
+    constructor() {
+      held.links.push(this)
+    }
+    acquire = async (): Promise<object> =>
+      held.streams === 'fails'
+        ? { ok: false, kind: 'failed', failure: 'no-connection', detail: 'late', againInMs: 1 }
+        : { ok: true, warm: true, connection: { isOpen: true, limits: { streams: held.streams } } }
+    moveTo(): void {}
+    hidden(): void {}
+    visible(): void {}
+    close(): void {
+      held.closed.push(this.at)
+    }
+  },
+  MediaLivePlayer: (props: HeldPlayer) => {
+    held.players.set(props.camera, props)
+    useEffect(() => {
+      held.mounts.push(props.camera)
+      return () => void held.players.delete(props.camera)
+    }, [props.camera])
+    return createElement('video', { ref: props.onVideoElement, 'data-media': props.camera })
+  },
+}))
+
+const OPENING = {
+  connectedMs: 40, warmConnection: false, carrier: 'websocket', openedMs: 60, firstPictureMs: 90, drawnMs: 120,
+  codec: 'avc1.4d0033', codecPath: 'as-is', reduced: null, served: 'low', attach: 'current-gop',
+  waitedFor: null, mediaSource: 'managed',
+}
+const WORDS = { busy: 'The hub is busy', 'battery-asleep': 'It is asleep', frozen: 'It stands still' }
+
+const CONFIG = {
+  serverUrl: HUB, token: TOKEN, layout: 'auto', quality: 'low', showName: true, showBadges: true, muted: true,
+  paused: false,
+}
+const OFFER = { media: true, mediaChannel: true, mediaWords: WORDS }
+
+async function openWall(devices: readonly number[], more: object = OFFER): Promise<void> {
+  window.__DOMINEVO_GRID__ = { ...CONFIG, devices, ...more }
+  render(createElement(EmbedGridPage))
+  await settle()
+}
+const wall = (): NonNullable<typeof window.__dominevoGrid> => {
+  if (window.__dominevoGrid === undefined) throw new Error('no wall')
+  return window.__dominevoGrid
+}
+const tell = async (change: (api: NonNullable<typeof window.__dominevoGrid>) => void): Promise<void> => {
+  act(() => change(wall()))
+  await settle()
+}
+const player = (camera: number): HeldPlayer => {
+  const found = held.players.get(camera)
+  if (found === undefined) throw new Error(`tile ${camera} has no media player`)
+  return found
+}
+const cameras = (): number[] => [...held.players.keys()].sort((a, b) => a - b)
+const linkOf = (camera: number): number => player(camera).link.at
+const tile = (camera: number): HTMLElement => {
+  const found = document.querySelector<HTMLElement>(`[data-device-id="${camera}"]`)
+  if (found === null) throw new Error(`no tile ${camera}`)
+  return found
+}
+const note = (camera: number): string | null => tile(camera).querySelector('[role="status"]')?.textContent ?? null
+const of = (type: string): Record<string, unknown>[] => said.filter((m) => m.type === type)
+const transportLogs = (): Record<string, unknown>[] => said.filter((m) => m.type === 'log' && m.scope === 'transport')
+
+/** The media player as the library behaves. */
+function shows(camera: number): void {
+  const props = player(camera)
+  act(() => {
+    props.onSession({
+      opening: OPENING,
+      handOver: (reason: string, detail: string | null) => props.onHandOver(reason, detail, OPENING),
+    })
+    props.onServed({ served: 'low' })
+    props.onState({ state: 'playing' })
+  })
+}
+
+beforeEach(() => {
+  installBrowser()
+  held.players.clear()
+  held.mounts = []
+  held.links = []
+  held.closed = []
+  held.streams = 4
+  held.webrtcProps.clear()
+  vi.stubGlobal('MediaSource', class extends EventTarget { static isTypeSupported = (): boolean => true })
+})
+afterEach(() => {
+  removeBrowser()
+  delete window.__DOMINEVO_GRID__
+})
+
+/** What a tile gave the WebRTC player before there was another one. */
+const PROPS_OF_ALWAYS = [
+  'addIceCandidate', 'applyDownlinkProbe', 'autoPlay', 'className', 'closeSession', 'getIceCandidates',
+  'getIceServers', 'getSessionDebug', 'getSessionState', 'handleOffer', 'muted', 'onClientNetworkSample',
+  'onControlChannel', 'onPeerConnection', 'onStateChange', 'onVideoElement', 'posterUrl', 'probeAuthToken',
+  'reconnectSignal', 'reoffer', 'serverUrl', 'showControls', 'streamKey',
+]
+
+describe('a wall that was not offered the media connection', () => {
+  it('draws each tile with the WebRTC player, and has nothing of the other one', async () => {
+    await openWall([1, 2, 3], {})
+    await tell((api) => api.setAudioOn([2]))
+    await tell((api) => api.setQuality('mid'))
+    await tell((api) => api.seek(1_000))
+    await tell((api) => api.goLive())
+    await settle(5_000)
+    expect([...held.webrtcProps].sort()).toEqual(PROPS_OF_ALWAYS)
+    expect(held.players.size).toBe(0)
+    expect(held.links).toEqual([])
+    expect(document.querySelectorAll('video')).toHaveLength(3)
+    expect(FakePeer.all.length).toBeGreaterThanOrEqual(3)
+    expect(window.__dominevoEmbedPage).toBeUndefined()
+    expect([1, 2, 3].map(note)).toEqual([null, null, null])
+    for (const type of ['ticketRequest', 'channelRequest', 'liveOpen']) expect(of(type)).toEqual([])
+    expect(transportLogs()).toEqual([])
+  })
+})
+
+describe('a wall that was offered it', () => {
+  it('draws every tile with the media player, small, unasked, and makes no peer connection', async () => {
+    await openWall([1, 2, 3])
+    expect(cameras()).toEqual([1, 2, 3])
+    expect(cameras().map((id) => [player(id).quality, player(id).isAsked])).toEqual(Array(3).fill(['low', false]))
+    expect(FakePeer.all).toEqual([])
+  })
+
+  it('uses a second connection above what the hub allows on one, and says so above its own share', async () => {
+    await openWall(Array.from({ length: 9 }, (_, i) => i + 1))
+    expect(cameras().map(linkOf)).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 2])
+    cleanup()
+    held.streams = 1
+    await openWall([21, 22, 23, 24, 25])
+    expect(note(24)).toBeNull()
+    expect(note(25)).toBe('The hub is busy')
+  })
+
+  it('leaves the streams alone when the wall is dragged, resized, or gets another camera', async () => {
+    await openWall([1, 2, 3])
+    ;[1, 2, 3].forEach(shows)
+    await tell((api) => api.setLayout(1))
+    await tell((api) => api.setSpanEdit(true))
+    await tell((api) => api.setDevices([3, 1, 2]))
+    await tell((api) => api.setDevices([3, 1, 2, 4]))
+    await tell((api) => api.setQuality('mid'))
+    expect(held.mounts.filter((id) => id !== 4).sort()).toEqual([1, 2, 3])
+    expect(player(1).quality).toBe('mid')
+  })
+
+  it('lets go of the stream of a paused tile, and gives its place away', async () => {
+    held.streams = 1
+    await openWall([1, 2, 3, 4, 5])
+    expect(note(5)).toBe('The hub is busy')
+    await tell((api) => api.setPaused([2]))
+    expect(cameras()).toEqual([1, 3, 4, 5])
+    expect(note(5)).toBeNull()
+  })
+
+  it('takes one tile to WebRTC for its sound, tells why, and leaves the others', async () => {
+    await openWall([1, 2])
+    ;[1, 2].forEach(shows)
+    await tell((api) => api.setAudioOn([2]))
+    expect(cameras()).toEqual([1])
+    expect(FakePeer.all).toHaveLength(1)
+    expect(transportLogs().map((m) => [m.msg, m.data])).toEqual([
+      ['live picture over WebRTC', { deviceId: 2, reason: 'sound', detail: null, hadPicture: true }],
+    ])
+    await tell((api) => api.setAudioOn([]))
+    // As in the view of one camera: it stays where it is.
+    expect(cameras()).toEqual([1])
+  })
+
+  it('takes a tile that is made large to WebRTC, and brings it back when it is small again', async () => {
+    await openWall([1, 2], { ...OFFER, quality: 'auto' })
+    expect(cameras().map((id) => player(id).quality)).toEqual(['low', 'low'])
+    ;[1, 2].forEach(shows)
+    await tell((api) => api.setSpans({ 2: { cw: 2, ch: 1 } }))
+    expect(cameras()).toEqual([1])
+    expect(transportLogs().at(-1)?.data).toMatchObject({ deviceId: 2, reason: 'automatic-quality' })
+    await tell((api) => api.setSpans({}))
+    expect(cameras()).toEqual([1, 2])
+  })
+
+  it('hands a command of the timeline over with the player that can do it, once its channel is open', async () => {
+    await openWall([1])
+    shows(1)
+    await tell((api) => api.goLive())
+    expect(cameras()).toEqual([1])
+    await tell((api) => api.seek(5_000))
+    expect(cameras()).toEqual([])
+    const channel = FakePeer.all[0]?.channels[0]
+    expect(channel?.sent).toEqual([])
+    await act(async () => channel?.open())
+    expect(channel?.sent.join()).toContain('5000')
+  })
+
+  it('wakes a sleeping camera only for the person who pressed play on its tile, and once', async () => {
+    await openWall([1, 2], { ...OFFER, pausedIds: [1, 2] })
+    expect(cameras()).toEqual([])
+    await act(async () => tile(1).querySelector<HTMLElement>('[aria-label="Play"]')?.click())
+    expect(of('pauseToggle')).toHaveLength(1)
+    await tell((api) => api.setPaused([]))
+    expect([player(1).isAsked, player(2).isAsked]).toEqual([true, false])
+    // The app comes back: nobody asked for that.
+    await tell((api) => api.reconnect())
+    expect([player(1).isAsked, player(1).reconnectSignal]).toEqual([false, 1])
+  })
+
+  it('says why a tile has no picture, in the words of the host, and stops when it has one', async () => {
+    await openWall([1, 2])
+    shows(1)
+    act(() => player(2).onState({ state: 'error', reason: 'battery-asleep', isFinal: false }))
+    act(() => player(1).onState({ state: 'trying-again', reason: 'frozen', isLong: false }))
+    expect([note(1), note(2)]).toEqual(['It stands still', 'It is asleep'])
+    act(() => player(1).onState({ state: 'playing' }))
+    expect(note(1)).toBeNull()
+  })
+
+  it('calls it a full hub when only the further connections are refused', async () => {
+    await openWall([1, 2, 3, 4, 5])
+    shows(1)
+    const refused = { state: 'trying-again', reason: 'no-connection', isLong: false }
+    act(() => player(5).onState(refused))
+    act(() => player(1).onState(refused))
+    expect([note(1), note(5)]).toEqual(['no-connection', 'The hub is busy'])
+  })
+
+  it('tells how each tile opened, and nothing secret', async () => {
+    await openWall([1, 2])
+    shows(1)
+    act(() => player(2).onTrouble({ reason: 'busy', detail: null, failures: 1, againInMs: 10_000 }))
+    const steps = of('liveOpen').map((m) => [m.deviceId, m.step])
+    expect(steps).toContainEqual([1, 'ready'])
+    expect(steps).toContainEqual([1, 'connected'])
+    expect(steps).toContainEqual([2, 'trouble'])
+    expect(JSON.stringify(said)).not.toContain(TOKEN)
+  })
+
+  it('lets go of every connection with the page', async () => {
+    held.streams = 1
+    await openWall([1, 2])
+    removeBrowser()
+    expect([...held.closed].sort()).toEqual([0, 1])
+    expect(window.__dominevoEmbedPage).toBeUndefined()
+  })
+})

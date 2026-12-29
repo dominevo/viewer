@@ -1,0 +1,196 @@
+/**
+ * MediaTile: one camera of a wall over the hub's media connection (planning#1368). The same player as the page of one
+ * camera (`use-live-transport.ts`, `MediaPicture.tsx`), on the connection that `wall-seats.ts` gives it. For what that
+ * player does not have, the tile goes to the WebRTC player it always had.
+ *
+ * A tile opens by itself. Only a person who pressed play on it wakes a camera that sleeps on its battery, and once.
+ */
+import type { LiveViewState } from '@dominevo/ui-library/media-player'
+import { type ReactElement, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { emitDeviceLog } from '../embed/device-log'
+import type { EmbedTarget } from '../embed/set-device-command'
+import type { RecordedTrackSession } from '../playback/recorded-track-session.js'
+import type { CarriedCommand } from './carried-commands'
+import { MediaPicture } from './MediaPicture'
+import { missingForQuality } from './missing-for-quality'
+import { createTileOpening } from './tile-opening'
+import { tileWord } from './tile-word'
+import { type LiveTransportControls, useLiveTransport } from './use-live-transport'
+import { useWallSeat, type WallMedia } from './use-wall-media'
+
+export type TileTransport = LiveTransportControls<RecordedTrackSession>
+
+/** What the tile's WebRTC player needs to know of the one before it. */
+export interface TakenOver {
+  /** The picture to begin with. */
+  readonly posterUrl: string | undefined
+  readonly onPeerConnection: (peer: RTCPeerConnection) => void
+  readonly onVideoElement: (video: HTMLVideoElement | null) => void
+  readonly onControlChannel: (channel: RTCDataChannel) => void
+  readonly onServedProfile: (profile: string) => void
+}
+
+export interface MediaTileProps {
+  readonly wall: WallMedia
+  readonly hubUrl: string
+  readonly token: string
+  readonly deviceId: number
+  readonly target: EmbedTarget
+  readonly isMuted: boolean
+  readonly posterUrl: string | undefined
+  readonly reconnectSignal: number
+  /** A person pressed play on this tile just now. */
+  readonly isAsked: () => boolean
+  readonly onVideoElement: (video: HTMLVideoElement | null) => void
+  readonly onPeerConnection: (peer: RTCPeerConnection) => void
+  readonly onControlChannel: (channel: RTCDataChannel) => void
+  /** The media connection draws from here. */
+  readonly onMedia: () => void
+  /** For the timeline: its commands wait here until the player that can do them is up. */
+  readonly transportRef: RefObject<TileTransport | null>
+  readonly run: (command: CarriedCommand<RecordedTrackSession>) => boolean
+  readonly renderWebrtc: (taken: TakenOver) => ReactElement
+}
+
+export function MediaTile(props: MediaTileProps): ReactElement {
+  const [round, setRound] = useState(0)
+  return <Round key={round} {...props} onSmallAgain={() => setRound((before) => before + 1)} />
+}
+
+function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): ReactElement {
+  const { wall, hubUrl, token, deviceId, target, isMuted, posterUrl, reconnectSignal, transportRef } = props
+  const { media, seats, hostOpensChannels, words } = wall
+  const latest = useRef(props)
+  useLayoutEffect(() => {
+    latest.current = props
+  })
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const failuresRef = useRef(0)
+  const [state, setState] = useState<LiveViewState | null>(null)
+  const [isTooLarge, setTooLarge] = useState(false)
+
+  const [opening] = useState(() => createTileOpening(wall, deviceId))
+  useLayoutEffect(() => opening.ready(), [opening])
+
+  const { kind, still, controls } = useLiveTransport<RecordedTrackSession>({
+    media,
+    hubUrl,
+    hostOpensChannels,
+    opensInRecorded: false,
+    opensMuted: isMuted,
+    opensWith: target,
+    video: () => videoRef.current,
+    run: props.run,
+    onTransport: (to, reason, { detail, opening: report }) => {
+      opening.transport(to, reason)
+      if (reason === null) return
+      setTooLarge(reason === 'automatic-quality')
+      emitDeviceLog('transport', 'live picture over WebRTC', deviceId, {
+        reason,
+        detail,
+        hadPicture: report?.drawnMs != null,
+      })
+    },
+  })
+  useLayoutEffect(() => {
+    transportRef.current = controls
+    return () => {
+      transportRef.current = null
+    }
+  }, [transportRef, controls])
+
+  const missing = missingForQuality(target)
+  useEffect(() => {
+    if (!isMuted) controls.leave('sound')
+    else if (missing !== null) controls.leave(missing)
+  }, [controls, isMuted, missing])
+  // It left for its size alone, and is a small one again.
+  const isBack = kind === 'webrtc' && isTooLarge && missing === null && isMuted
+  useEffect(() => {
+    if (isBack) latest.current.onSmallAgain()
+  }, [isBack])
+
+  const seat = useWallSeat(seats, deviceId, kind === 'media')
+  // Whoever pressed play waits for one picture. What is opened later is nobody's action.
+  const [asked, setAsked] = useState(() => (props.isAsked() ? reconnectSignal : null))
+
+  useLayoutEffect(() => {
+    if (kind === 'media') latest.current.onMedia()
+  }, [kind])
+
+  // Kept: the WebRTC player begins again when it is given another function.
+  const [taken] = useState(
+    (): Omit<TakenOver, 'posterUrl'> => ({
+      onPeerConnection: (peer) => {
+        opening.webrtc(peer)
+        latest.current.onPeerConnection(peer)
+      },
+      onVideoElement: (video) => {
+        videoRef.current = video
+        if (video !== null) opening.video(video)
+        latest.current.onVideoElement(video)
+      },
+      onControlChannel: (channel) => {
+        latest.current.onControlChannel(channel)
+        controls.channelUp(channel)
+      },
+      onServedProfile: opening.servedProfile,
+    }),
+  )
+  if (kind === 'webrtc') return props.renderWebrtc({ ...taken, posterUrl: still ?? posterUrl })
+
+  const word = tileWord(state, seat, seats.isHubThere)
+  return (
+    <div className="relative w-full h-full">
+      {seat.kind === 'link' ? (
+        <MediaPicture
+          link={seat.link}
+          hubUrl={hubUrl}
+          media={media}
+          controls={controls}
+          deviceId={deviceId}
+          target={target}
+          token={token}
+          reconnectSignal={reconnectSignal}
+          isAsked={asked === reconnectSignal}
+          {...(posterUrl === undefined ? {} : { posterUrl })}
+          onVideoElement={taken.onVideoElement}
+          onSession={opening.session}
+          onState={(next) => {
+            setState(next)
+            if (next.state !== 'playing') return
+            setAsked(null)
+            seats.look(deviceId)
+            if (failuresRef.current === 0) return
+            emitDeviceLog('transport', 'live picture is back', deviceId, { failures: failuresRef.current })
+            failuresRef.current = 0
+          }}
+          onTrouble={(trouble) => {
+            failuresRef.current = trouble.failures
+            opening.trouble(trouble.reason)
+            emitDeviceLog('transport', 'live picture failed, trying again', deviceId, { ...trouble })
+            if (trouble.reason === 'busy') seats.look(deviceId)
+          }}
+          onServed={({ served }) => {
+            opening.sessionConnected()
+            if (served !== null) opening.servedProfile(served)
+          }}
+          onClimb={() => undefined}
+        />
+      ) : posterUrl === undefined ? null : (
+        <img src={posterUrl} alt="" className="absolute inset-0 w-full h-full object-contain pointer-events-none" />
+      )}
+      {word === null ? null : <TileNote text={words[word] ?? word} />}
+    </div>
+  )
+}
+
+function TileNote({ text }: { readonly text: string }): ReactElement {
+  return (
+    <div className="absolute inset-0 z-10 transform-gpu flex items-end justify-center p-2 pointer-events-none">
+      <span role="status" className="cs-chip rounded px-2 py-1 text-caption text-center line-clamp-3">
+        {text}
+      </span>
+    </div>
+  )
+}

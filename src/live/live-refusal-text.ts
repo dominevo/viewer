@@ -35,3 +35,8 @@ export function liveRefusalText(t: (key: string) => string, message: string): st
   const key = Object.hasOwn(KEYS, message) ? KEYS[message] : undefined
   return key === undefined ? message : t(key)
 }
+
+/** Every word that has a sentence, with it: for a page that draws them itself. */
+export function liveRefusalTexts(t: (key: string) => string): Readonly<Record<string, string>> {
+  return Object.fromEntries(Object.entries(KEYS).map(([word, key]) => [word, t(key)]))
+}

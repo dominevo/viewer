@@ -40,7 +40,8 @@ interface MediaPictureProps<S> {
   readonly onServed: (picture: OpenedPicture) => void
   readonly onClimb: (report: ClimbReport) => void
   readonly onTrouble: (trouble: Trouble) => void
-  readonly onSample: (sample: StreamDebugSample) => void
+  /** Without it nothing is counted. */
+  readonly onSample?: (sample: StreamDebugSample) => void
 }
 
 export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
@@ -53,17 +54,19 @@ export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
     onSample.current = props.onSample
   })
 
+  const isSampled = props.onSample !== undefined
   useEffect(() => {
+    if (!isSampled) return undefined
     let before = videoRef.current === null ? null : countOf(videoRef.current, Date.now())
     const timer = window.setInterval(() => {
       const video = videoRef.current
       if (video === null || video.videoWidth === 0) return
       const now = countOf(video, Date.now())
-      if (before !== null) onSample.current(mediaSample(video, sessionRef.current?.shownCodec ?? null, before, now))
+      if (before !== null) onSample.current?.(mediaSample(video, sessionRef.current?.shownCodec ?? null, before, now))
       before = now
     }, SAMPLE_EVERY_MS)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [isSampled])
 
   // An effect ends after its element left the page, so the page finds the small window gone.
   useEffect(() => () => media.pictureGone(), [media])

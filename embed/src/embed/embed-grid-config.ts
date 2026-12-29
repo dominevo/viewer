@@ -246,6 +246,12 @@ export const gridConfigSchema = z.object({
    * and wins; this one is for the tile that carries none. Absent ⇒ the raw id.
    */
   kindLabels: z.record(z.string(), z.string()).optional(),
+  /** The tiles may use the hub's media connection (planning#1368). Absent ⇒ WebRTC, and the page has nothing of it. */
+  media: z.boolean().optional(),
+  /** The host opens data channels for the page (`src/live/page-channel.ts`). */
+  mediaChannel: z.boolean().optional(),
+  /** `{ word: sentence }`: why a tile on that connection has no picture, in the app's language. */
+  mediaWords: z.record(z.string(), z.string()).optional(),
 }).superRefine(requireTokenUnlessTransportAuthenticated)
 
 export type GridConfig = z.infer<typeof gridConfigSchema>

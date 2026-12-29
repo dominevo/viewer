@@ -71,6 +71,7 @@ import { GridWallSurface } from '../components/GridWallSurface'
 import type { TileOverlayConfig } from '../embed/embed-grid-config'
 import { useHostBox } from '../embed/use-host-box.js'
 import { createWallPlayback } from '../playback/grid-tile-playback'
+import { useWallMedia } from '../live-media/use-wall-media'
 import { GRID_PLAYBACK_COMMANDS } from '../embed/grid-playback-commands'
 
 declare global {
@@ -174,6 +175,12 @@ function Grid({ system, config }: GridProps) {
   // Every tile registers its recorded-playback verbs here; the page applies a
   // timeline command to all of them.
   const wallPlayback = useMemo(() => createWallPlayback(), [])
+  const wallMedia = useWallMedia({
+    hubUrl: system.serverUrl,
+    isOffered: config.media === true,
+    hostOpensChannels: config.mediaChannel === true,
+    words: config.mediaWords,
+  })
   // The wall's cameras. Seeded from the injected config, then replaced in place
   // by `setDevices`. Identical ids resolve to the SAME array so a re-pushed set
   // cannot churn the name query or the activity subscriptions.
@@ -493,6 +500,7 @@ function Grid({ system, config }: GridProps) {
             system={system}
             probeAuthToken={config.token}
             playback={wallPlayback}
+            wallMedia={wallMedia}
             deviceId={deviceId}
             name={names[deviceId]?.name}
             quality={quality}

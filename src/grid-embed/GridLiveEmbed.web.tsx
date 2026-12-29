@@ -38,6 +38,8 @@ import { useGridEmbedPlaybackSink } from './use-grid-embed-playback.js'
 import { createGridEmbedLogRouter } from './grid-embed-log.js'
 import { log } from '../lib/logger.js'
 import { useEmbedIframe } from '../live/use-embed-iframe.js'
+import { AwaitLivePlane } from './AwaitLivePlane.js'
+import { useWallLive } from './use-wall-live.js'
 import { useScreenWakeLock } from '../live/use-screen-wake-lock.js'
 
 interface GridLiveEmbedProps {
@@ -87,6 +89,14 @@ interface GridLiveEmbedProps {
 }
 
 export function GridLiveEmbed(props: GridLiveEmbedProps) {
+  return (
+    <AwaitLivePlane>
+      <GridPage {...props} />
+    </AwaitLivePlane>
+  )
+}
+
+function GridPage(props: GridLiveEmbedProps) {
   const { devices, quality, layout, showName, audioOnIds, pausedIds, highlight, activeOnly, showBoxes, showMotion, ptzIds, editable, spans, spanEdit, overlays, deviceInfo } = props
   const { token } = useServer()
   const { colors } = useTheme()
@@ -113,6 +123,13 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
   // it do so for nothing.
   const labels = useMemo(() => buildTileLabels(t), [t])
   const kindLabels = useEventKindLabels()
+  const { media, heard: heardOfLive } = useWallLive({
+    devices,
+    pausedIds,
+    quality,
+    giveTicket: (value) => postCommand({ kind: 'ticketAnswer', value }),
+    giveChannel: (value) => postCommand({ kind: 'channelAnswer', value }),
+  })
 
   // The route the app actually resolved, never the saved profile URL (which can be a dead domain).
   const serverUrl = useLiveHubUrl()
@@ -139,9 +156,10 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
             spans,
             labels,
             kindLabels,
+            media,
           })
         : {},
-    [serverUrl, token, devices, showName, quality, layout, highlight, activeOnly, showBoxes, showMotion, audioOnIds, pausedIds, ptzIds, overlays, editable, spans, labels, kindLabels],
+    [serverUrl, token, devices, showName, quality, layout, highlight, activeOnly, showBoxes, showMotion, audioOnIds, pausedIds, ptzIds, overlays, editable, spans, labels, kindLabels, media],
   )
 
   const logRouter = useMemo(
@@ -155,6 +173,7 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
 
   const onHostMessage = useCallback(
     (data: unknown): void => {
+      if (heardOfLive(data)) return
       const msg = coerceGridHostMessage(data)
       if (!msg) return
       switch (msg.type) {
@@ -206,7 +225,7 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
           break
       }
     },
-    [props, logRouter],
+    [props, logRouter, heardOfLive],
   )
 
   const { iframeRef, src, postCommand, reload } = useEmbedIframe({

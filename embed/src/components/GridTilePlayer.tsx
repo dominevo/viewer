@@ -5,7 +5,7 @@ import {
   useDeviceWebrtc,
   type WebrtcTarget,
 } from '@dominevo/ui-library'
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactElement, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GridHighlightConfig, GridQuality, TileOverlayConfig } from '../embed/embed-grid-config'
 import { TileOverlayStacks } from './TileOverlayStacks'
 import { useStallWatchdog } from '../embed/use-stall-watchdog'
@@ -37,9 +37,14 @@ import { createTileOfferBridge } from './grid-tile-offer'
 import { useAutoReceiverDiagnostics } from '../embed/use-auto-receiver-diagnostics'
 import { nextEnlarged, wallTileStream, withLowFallback } from '../embed/wall-tile-target'
 import { createTilePlayback, type WallPlayback } from '../playback/grid-tile-playback'
+import { MediaTile, type TakenOver, type TileTransport } from '../live-media/MediaTile'
+import type { WallMedia } from '../live-media/use-wall-media'
 
 /** How long the in-tile control overlay stays up after a tap (ms). */
 const OVERLAY_HIDE_MS = 3500
+
+/** Between the press on a tile's play button and the host's word that it plays. */
+const PLAY_PRESS_MS = 5_000
 
 /** The target handed to the offer bridge while the tile has not decided (never dialled). */
 const ADAPTIVE_PLACEHOLDER: WebrtcTarget = { kind: 'adaptive' }
@@ -127,6 +132,8 @@ interface GridTilePlayerProps {
   readonly probeAuthToken?: string
   /** The wall's playback registry: the tile registers the verbs the host's timeline sends. */
   readonly playback?: WallPlayback
+  /** The hub's media connection, where the host offered it. `null`: the WebRTC player, and nothing else of it. */
+  readonly wallMedia?: WallMedia | null
 }
 
 export function GridTilePlayer({
@@ -169,6 +176,7 @@ export function GridTilePlayer({
   onResize,
   probeAuthToken,
   playback,
+  wallMedia = null,
 }: GridTilePlayerProps) {
   const {
     handleOffer,
@@ -374,10 +382,13 @@ export function GridTilePlayer({
   // Recorded playback for THIS tile: one session on this tile's control channel.
   const videoElRef = useRef<HTMLVideoElement | null>(null)
   videoElRef.current = videoEl
+  const mediaTransportRef = useRef<TileTransport | null>(null)
+  const playPressedAtRef = useRef(-PLAY_PRESS_MS)
   const tilePlayback = useMemo(
     () =>
       createTilePlayback({
         deviceId,
+        waiting: () => mediaTransportRef.current,
         video: () => videoElRef.current,
         onGap: () => {
           /* the tile is live and the channel is not open yet: nothing to say to the viewer */
@@ -431,6 +442,52 @@ export function GridTilePlayer({
     [],
   )
 
+  /** The tile's player of always. `taken`: it takes over from the media connection. */
+  const webrtcPlayer = (taken: TakenOver | null): ReactElement => (
+    <CameraStreamPlayer
+      key={key}
+      applyDownlinkProbe={applyDownlinkProbe}
+      onPeerConnection={taken?.onPeerConnection ?? onTimedPeer}
+      serverUrl={system.serverUrl}
+      streamKey={key}
+      autoPlay
+      muted={muted}
+      showControls={false}
+      className="w-full h-full"
+      handleOffer={offerBridge.handleOffer}
+      reoffer={offerBridge.reoffer}
+      getSessionState={getSessionState}
+      getSessionDebug={getSessionDebug}
+      getIceServers={getIceServers}
+      addIceCandidate={addIceCandidate}
+      getIceCandidates={getIceCandidates}
+      closeSession={closeSession}
+      onVideoElement={taken?.onVideoElement ?? onTimedVideo}
+      onControlChannel={taken?.onControlChannel ?? tilePlayback.bindChannel}
+      // The host's nonce and the watchdog's are summed: either can
+      // rebuild the session, and neither can cancel the other out.
+      reconnectSignal={(reconnectSignal ?? 0) + selfReconnect}
+      onStateChange={setPlayerState}
+      posterUrl={taken === null ? effectivePoster : taken.posterUrl}
+      // D635: the downlink probe needs a session credential.
+      probeAuthToken={probeAuthToken}
+      // Feed the broker's adaptive ladder the client's live conditions
+      // (only for 'auto' — a pinned tier ignores the ladder).
+      onClientNetworkSample={
+        stream?.mode === 'auto-adaptive'
+          ? (sample) => {
+              void system.trpcClient.networkQuality.reportClientStats
+                .mutate({ deviceId, ...sample })
+                .catch(() => {
+                  /* best-effort telemetry */
+                })
+            }
+          : undefined
+      }
+      {...(taken === null ? {} : { onServedProfile: taken.onServedProfile })}
+    />
+  )
+
   return (
     <div
       ref={tileRef}
@@ -452,47 +509,28 @@ export function GridTilePlayer({
           >
             <PlayIcon size={28} />
           </div>
+        ) : wallMedia === null ? (
+          webrtcPlayer(null)
         ) : (
-          <CameraStreamPlayer
-            key={key}
-            applyDownlinkProbe={applyDownlinkProbe}
-            onPeerConnection={onTimedPeer}
-            serverUrl={system.serverUrl}
-            streamKey={key}
-            autoPlay
-            muted={muted}
-            showControls={false}
-            className="w-full h-full"
-            handleOffer={offerBridge.handleOffer}
-            reoffer={offerBridge.reoffer}
-            getSessionState={getSessionState}
-            getSessionDebug={getSessionDebug}
-            getIceServers={getIceServers}
-            addIceCandidate={addIceCandidate}
-            getIceCandidates={getIceCandidates}
-            closeSession={closeSession}
-            onVideoElement={onTimedVideo}
-            onControlChannel={tilePlayback.bindChannel}
-            // The host's nonce and the watchdog's are summed: either can
-            // rebuild the session, and neither can cancel the other out.
-            reconnectSignal={(reconnectSignal ?? 0) + selfReconnect}
-            onStateChange={setPlayerState}
+          <MediaTile
+            key={deviceId}
+            wall={wallMedia}
+            hubUrl={system.serverUrl}
+            token={probeAuthToken ?? ''}
+            deviceId={deviceId}
+            target={stream.target}
+            isMuted={muted}
             posterUrl={effectivePoster}
-            // D635: the downlink probe needs a session credential.
-            probeAuthToken={probeAuthToken}
-            // Feed the broker's adaptive ladder the client's live conditions
-            // (only for 'auto' — a pinned tier ignores the ladder).
-            onClientNetworkSample={
-              stream?.mode === 'auto-adaptive'
-                ? (sample) => {
-                    void system.trpcClient.networkQuality.reportClientStats
-                      .mutate({ deviceId, ...sample })
-                      .catch(() => {
-                        /* best-effort telemetry */
-                      })
-                  }
-                : undefined
-            }
+            reconnectSignal={(reconnectSignal ?? 0) + selfReconnect}
+            isAsked={() => performance.now() - playPressedAtRef.current < PLAY_PRESS_MS}
+            onVideoElement={setVideoEl}
+            onPeerConnection={onTimedPeer}
+            onControlChannel={tilePlayback.bindChannel}
+            // The watchdog and its log are for the WebRTC player: the other one mends itself.
+            onMedia={() => setPlayerState('idle')}
+            transportRef={mediaTransportRef}
+            run={tilePlayback.run}
+            renderWebrtc={webrtcPlayer}
           />
         )}
         {/* The picture layers ride the zoomable surface, so a pinch or a pan
@@ -566,6 +604,7 @@ export function GridTilePlayer({
               enabled={controlsOn}
               onClick={(e) => {
                 keepAlive(e)
+                if (paused) playPressedAtRef.current = performance.now()
                 onTogglePause(deviceId)
               }}
             >

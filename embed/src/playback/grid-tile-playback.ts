@@ -11,6 +11,7 @@
  * cost N times the bandwidth for pictures a few hundred pixels wide, and the
  * operator opens the single view for detail.
  */
+import type { CarriedCommand } from '../live-media/carried-commands'
 import { createRecordedCommandRouter } from './recorded-command-router.js'
 import {
   RecordedTrackSession,
@@ -36,27 +37,44 @@ export interface TilePlaybackDeps {
   readonly video: () => RecordedVideoLike | null
   /** A verb found no session to take it — once per gap. */
   readonly onGap: (what: string) => void
+  /** The picture has no control channel, or not yet: what is asked waits there (`live-media/MediaTile.tsx`). */
+  readonly waiting?: () => TileWaiting | null
+}
+
+type Command = CarriedCommand<RecordedTrackSession>
+
+export interface TileWaiting {
+  readonly ignores: (what: string) => boolean
+  /** @returns whether the command waits. */
+  readonly carry: (command: Command) => boolean
 }
 
 export interface TilePlayback {
   readonly controller: TilePlaybackController
   /** A new control channel (each reconnect builds one): replaces the session. */
   bindChannel(channel: RecordedChannelLike): void
+  /** A command that has waited. */
+  run(command: Command): boolean
   dispose(): void
 }
 
 export function createTilePlayback(deps: TilePlaybackDeps): TilePlayback {
   let session: RecordedTrackSession | null = null
   const router = createRecordedCommandRouter({ current: () => session, onGap: deps.onGap })
+  const run = (what: string, action: Command['run']): void => {
+    const waiting = deps.waiting?.() ?? null
+    if (waiting?.ignores(what) === true || waiting?.carry({ what, run: action }) === true) return
+    router.run(what, action)
+  }
   const finite = (n: number): boolean => Number.isFinite(n)
 
   const controller: TilePlaybackController = {
     scrubStart: () => {
-      router.run('scrubStart', (s) => s.begin())
+      run('scrubStart', (s) => s.begin())
     },
     scrubTo: (epochMs) => {
       if (!finite(epochMs)) return
-      router.run('scrubTo', (s) => {
+      run('scrubTo', (s) => {
         if (!s.isActive()) return false
         s.retarget(epochMs)
         return true
@@ -64,23 +82,24 @@ export function createTilePlayback(deps: TilePlaybackDeps): TilePlayback {
     },
     scrubCommit: (epochMs) => {
       if (!finite(epochMs)) return
-      router.run('scrubCommit', (s) => s.landFromScrub(deps.deviceId, epochMs, GRID_TILE_PLAYBACK_PROFILE))
+      run('scrubCommit', (s) => s.landFromScrub(deps.deviceId, epochMs, GRID_TILE_PLAYBACK_PROFILE))
     },
     seek: (epochMs) => {
       if (!finite(epochMs)) return
-      router.run('seek', (s) => s.playRecorded(deps.deviceId, epochMs, GRID_TILE_PLAYBACK_PROFILE))
+      run('seek', (s) => s.playRecorded(deps.deviceId, epochMs, GRID_TILE_PLAYBACK_PROFILE))
     },
     setRate: (rate) => {
       if (!finite(rate)) return
-      router.run('setRate', (s) => s.setRate(rate))
+      run('setRate', (s) => s.setRate(rate))
     },
     goLive: () => {
-      router.run('goLive', (s) => s.goLive())
+      run('goLive', (s) => s.goLive())
     },
   }
 
   return {
     controller,
+    run: ({ what, run: action }) => router.run(what, action),
     bindChannel: (channel) => {
       // A move the old session held for an open edge that never came is
       // carried into the new one, as the single-camera page does.

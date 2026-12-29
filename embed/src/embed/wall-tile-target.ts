@@ -44,7 +44,7 @@ export function nextEnlarged(
 
 /** The stream a tile asks for, and the mode that keys its player. */
 export interface WallTileStream {
-  readonly target: WebrtcTarget
+  readonly target: Exclude<WebrtcTarget, { readonly kind: 'cam-stream' }>
   /** `auto-low` | `auto-adaptive` | the pinned tier — part of the player key. */
   readonly mode: string
 }

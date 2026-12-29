@@ -1,0 +1,217 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * planning#1368: what both real hosts of a wall tell the page about the hub's media connection, and what they answer.
+ * With WebRTC chosen: nothing at all.
+ */
+import { act, cleanup, waitFor } from '@testing-library/react'
+import React from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import '../../app/i18n.js'
+import { forgetLivePlane, learnLivePlane, LIVE_PLANE_WAIT_MS } from '../../connection/live-plane/live-plane.js'
+import { log } from '../../lib/logger.js'
+import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
+import { emitAppState } from '../../testing/app-state-control.js'
+import { hubCalls } from '../../testing/hub-stub.js'
+import { mountScreen } from '../../testing/mount.js'
+import { GridLiveEmbed } from '../GridLiveEmbed.js'
+import { GridLiveEmbed as GridLiveEmbedWeb } from '../GridLiveEmbed.web.js'
+
+vi.mock('../../connection/ConnectionProvider.js', async () =>
+  (await import('../../testing/connection-stub.js')).connectionStubModule(),
+)
+
+interface Surface {
+  readonly injectedJavaScriptBeforeContentLoaded?: string
+  readonly onMessage?: (event: { nativeEvent: { data: string } }) => void
+}
+const view = vi.hoisted((): { props: Surface; scripts: string[] } => ({ props: {}, scripts: [] }))
+vi.mock('react-native-webview', async () => {
+  const react = await import('react')
+  const WebView = react.forwardRef((props: Surface, ref: React.Ref<object>) => {
+    view.props = props
+    react.useImperativeHandle(ref, () => ({
+      injectJavaScript: (script: string) => void view.scripts.push(script),
+      reload: () => undefined,
+    }))
+    return null
+  })
+  return { WebView, default: WebView }
+})
+
+const TICKET = 'the-secret-ticket'
+const OFFER = 'the-secret-offer'
+const ANSWER = 'the-secret-answer'
+const ASK_TICKET = { type: 'ticketRequest', requestId: 'p-1', reason: 'open' }
+const ASK_CHANNEL = { type: 'channelRequest', requestId: 'c-1', ticket: TICKET, offer: OFFER }
+
+let posted: unknown[] = []
+const frame = (): HTMLIFrameElement => {
+  const found = document.querySelector('iframe')
+  if (found === null) throw new Error('no page')
+  return found
+}
+const at = (value: unknown, name: string): unknown => Reflect.get(Object(value), name)
+
+type Props = React.ComponentProps<typeof GridLiveEmbed>
+interface Host {
+  readonly name: string
+  readonly element: (props: Props) => React.ReactElement
+  readonly say: (message: object) => Promise<void>
+  readonly config: () => Promise<unknown>
+  /** What the page was told, by the name of the answer. */
+  readonly given: (name: string) => unknown[]
+}
+
+const app: Host = {
+  name: 'app',
+  element: (props) => React.createElement(GridLiveEmbed, props),
+  say: (message) => act(async () => view.props.onMessage?.({ nativeEvent: { data: JSON.stringify(message) } })),
+  config: async () => {
+    const found = /window\.__DOMINEVO_GRID__ = (\{.*\}); true;/s.exec(view.props.injectedJavaScriptBeforeContentLoaded ?? '')
+    return JSON.parse(found?.[1] ?? 'null')
+  },
+  given: (name) =>
+    view.scripts.flatMap((script) => {
+      const found = new RegExp(`${name}\\((\\{.*\\})\\); true;$`).exec(script)
+      return found === null ? [] : [JSON.parse(found[1] ?? '')]
+    }),
+}
+const browser: Host = {
+  name: 'browser',
+  element: (props) => React.createElement(GridLiveEmbedWeb, props),
+  say: (data) =>
+    act(async () => {
+      const { contentWindow: source, src } = frame()
+      const { origin } = new URL(src, window.location.href)
+      window.dispatchEvent(new MessageEvent('message', { data, source, origin }))
+    }),
+  config: async () => {
+    await browser.say({ type: 'embed-ready', mode: 'grid' })
+    return at(posted.findLast((m) => at(m, 'type') === 'embed-config'), 'config')
+  },
+  given: (name) =>
+    posted.flatMap((m) => (at(at(m, 'command'), 'kind') === name ? [at(at(m, 'command'), 'value')] : [])),
+}
+
+const choose = (liveProtocol: 'webrtc' | 'hub'): void =>
+  useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol } }))
+
+const HUB = {
+  'auth.mintSocketTicket': () => ({ ticket: TICKET }),
+}
+
+const WALL: Props = { devices: [7, 8], quality: 'low', layout: 'auto', showName: true, audioOnIds: [], pausedIds: [] }
+
+function mount(host: Host): void {
+  mountScreen(host.element(WALL), { hub: HUB })
+  if (host === browser) {
+    const page = frame().contentWindow
+    if (page !== null) vi.spyOn(page, 'postMessage').mockImplementation((m: unknown) => void posted.push(m))
+  }
+}
+
+async function choosesHub(): Promise<void> {
+  choose('hub')
+  learnLivePlane(async () => 'offered')
+  await act(async () => undefined)
+}
+
+beforeEach(() => {
+  posted = []
+  view.scripts = []
+})
+afterEach(() => {
+  cleanup()
+  choose('webrtc')
+  forgetLivePlane()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe.each([app, browser])('the $name host of a wall', (host) => {
+  const openLines = (): unknown[] => {
+    const { calls } = vi.mocked(log.info).mock
+    return calls.filter(([scope]) => scope === 'live:open').map(([, , data]) => data)
+  }
+
+  it('says nothing of it, answers nothing and measures nothing when WebRTC is chosen', async () => {
+    vi.spyOn(log, 'info')
+    learnLivePlane(async () => 'offered')
+    mount(host)
+    expect(Object.keys(Object(await host.config())).filter((key) => key.startsWith('media'))).toEqual([])
+    await host.say(ASK_TICKET)
+    await host.say(ASK_CHANNEL)
+    await host.say({ type: 'liveOpen', step: 'ready', deviceId: 7, pageMs: 1 })
+    cleanup()
+    expect(hubCalls().filter(({ path }) => path === 'auth.mintSocketTicket')).toEqual([])
+    expect([...host.given('ticketAnswer'), ...host.given('channelAnswer')]).toEqual([])
+    expect(openLines()).toEqual([])
+  })
+
+  it('offers it when it is chosen and the hub has it, with the words for a tile without a picture', async () => {
+    mount(host)
+    const off = await host.config()
+    cleanup()
+    await choosesHub()
+    mount(host)
+    const on = await host.config()
+    expect(on).toEqual({ ...Object(off), media: true, mediaChannel: true, mediaWords: expect.any(Object) })
+    expect(at(at(on, 'mediaWords'), 'busy')).toBe('The hub is busy. Trying again shortly.')
+  })
+
+  it('gives the page its ticket, answers its call, and logs neither', async () => {
+    const lines = [vi.spyOn(log, 'info'), vi.spyOn(log, 'warn'), vi.spyOn(log, 'debug')]
+    await choosesHub()
+    mount(host)
+    await host.say(ASK_TICKET)
+    await waitFor(() => expect(host.given('ticketAnswer')).toEqual([{ requestId: 'p-1', ticket: TICKET }]))
+    await host.say(ASK_CHANNEL)
+    await waitFor(() => expect(host.given('channelAnswer')).toEqual([expect.objectContaining({ requestId: 'c-1' })]))
+    const written = JSON.stringify(lines.flatMap((spy) => spy.mock.calls))
+    for (const secret of [TICKET, OFFER, ANSWER]) expect(written).not.toContain(secret)
+  })
+
+  it('writes a line for each tile that opened, and for one the viewer did not wait for', async () => {
+    vi.spyOn(log, 'info')
+    await choosesHub()
+    mount(host)
+    for (const deviceId of [7, 8]) await host.say({ type: 'liveOpen', step: 'ready', deviceId, pageMs: 1 })
+    await host.say({ type: 'liveOpen', step: 'transport', transport: 'media', fallback: null, deviceId: 7, pageMs: 2 })
+    await host.say({ type: 'liveOpen', step: 'drawn', signal: 'frame', served: 'low', deviceId: 7, pageMs: 9 })
+    expect(openLines()).toMatchObject([{ deviceId: 7, outcome: 'playing', transport: 'media', place: 'wall', tiles: 2 }])
+    act(() => emitAppState('background'))
+    expect(openLines()).toMatchObject([{}, { deviceId: 8, outcome: 'backgrounded', place: 'wall' }])
+  })
+
+  it('has no page before the hub said whether it offers the connection, for a second at most', async () => {
+    vi.useFakeTimers()
+    const hasPage = (): boolean =>
+      host === browser ? document.querySelector('iframe') !== null : view.props.onMessage !== undefined
+    const open = (): void => {
+      cleanup()
+      view.props = {}
+      mountScreen(host.element(WALL), { hub: HUB })
+    }
+    choose('hub')
+    open()
+    expect(hasPage()).toBe(false)
+    learnLivePlane(async () => 'offered')
+    await act(async () => undefined)
+    expect(hasPage()).toBe(true)
+    // It keeps its page when the hub is forgotten after that.
+    act(() => forgetLivePlane())
+    expect(hasPage()).toBe(true)
+
+    open()
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_PLANE_WAIT_MS - 1))
+    expect(hasPage()).toBe(false)
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(hasPage()).toBe(true)
+
+    choose('webrtc')
+    open()
+    expect(hasPage()).toBe(true)
+  })
+})

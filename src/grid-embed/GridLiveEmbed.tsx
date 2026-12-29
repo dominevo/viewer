@@ -63,6 +63,10 @@ import {
 import { useGridEmbedPlaybackSink } from './use-grid-embed-playback.js'
 import { createGridEmbedLogRouter } from './grid-embed-log.js'
 import { log } from '../lib/logger.js'
+import { channelAnswerScript } from '../live/page-channel.js'
+import { ticketAnswerScript } from '../live/page-ticket.js'
+import { AwaitLivePlane } from './AwaitLivePlane.js'
+import { useWallLive } from './use-wall-live.js'
 import { useRunningWork } from '../lib/running-work.js'
 import { useAudioClaim } from '../audio/use-audio-claim.js'
 
@@ -133,7 +137,15 @@ interface GridLiveEmbedProps {
   readonly onSpanEditSupported?: (supported: boolean) => void
 }
 
-export function GridLiveEmbed({
+export function GridLiveEmbed(props: GridLiveEmbedProps) {
+  return (
+    <AwaitLivePlane>
+      <GridPage {...props} />
+    </AwaitLivePlane>
+  )
+}
+
+function GridPage({
   devices,
   quality,
   layout,
@@ -206,6 +218,13 @@ export function GridLiveEmbed({
   // the language does and only then.
   const labels = useMemo(() => buildTileLabels(t), [t])
   const kindLabels = useEventKindLabels()
+  const { media, heard: heardOfLive } = useWallLive({
+    devices,
+    pausedIds,
+    quality,
+    giveTicket: (answer) => webViewRef.current?.injectJavaScript(ticketAnswerScript(answer)),
+    giveChannel: (answer) => webViewRef.current?.injectJavaScript(channelAnswerScript(answer)),
+  })
 
   // The injected config seeds the INITIAL grid state; later changes flow in as
   // commands (below) without reloading. Built once per (serverUrl, token,
@@ -234,6 +253,7 @@ export function GridLiveEmbed({
             spans,
             labels,
             kindLabels,
+            media,
           }),
         )}; true;`
       : undefined
@@ -410,6 +430,7 @@ export function GridLiveEmbed({
     (event: WebViewMessageEvent): void => {
       // Proof the page's script is running — see `reportEmbedAlive`.
       reportEmbedAlive()
+      if (heardOfLive(event.nativeEvent.data)) return
       const msg = parseGridHostMessage(event.nativeEvent.data)
       if (!msg) return
       switch (msg.type) {
@@ -480,6 +501,7 @@ export function GridLiveEmbed({
       onPlaybackSupported,
       onSpanEditSupported,
       logRouter,
+      heardOfLive,
     ],
   )
 

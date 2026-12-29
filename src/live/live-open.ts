@@ -35,6 +35,9 @@
  * press, and the first picture the page's video presents. `waitedFor="waking"` is a battery camera that slept. `profileRequested` is `automatic-fixed` where "Automatic" climbs once, by the page
  * (`embed:transport` has a line for it), and `auto` where the hub's ladder does it.
  *
+ * A tile of a wall on the media connection writes the same line with `place="wall"` (`src/grid-embed/wall-openings.ts`);
+ * the line of a single view has no `place`. A tile on WebRTC alone writes none.
+ *
  * An opening the ready page lost on the way (`live:ready` warns) counts as `warmPage` false, with the time it cost.
  */
 import {

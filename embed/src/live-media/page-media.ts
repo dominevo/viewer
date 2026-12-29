@@ -1,7 +1,10 @@
 /**
- * page-media: what the player page keeps for the media connection from one camera to the next (planning#1368): the one
- * connection to the hub, and what the device's decoder has answered. Nothing is made before a camera asks for it, so a
- * page that was not offered the media connection has none, and neither has one that waits for its first camera.
+ * page-media: what a page keeps for the media connection from one camera to the next (planning#1368): the connection to
+ * the hub, and what the device's decoder has answered. Nothing is made before a camera asks for it, so a page that was
+ * not offered the media connection has none, and neither has one that waits for its first camera.
+ *
+ * The page of one camera has one connection. A wall takes another one where the hub allows no more streams on the first
+ * (`wall-seats.ts`): they are numbered from 0, and share everything else.
  */
 import {
   DecoderAnswers,
@@ -24,12 +27,14 @@ export interface PageMedia {
   /** What keeps every camera from the media connection, as far as it is known now. */
   readonly limit: (hubUrl: string, hostOpensChannels: boolean) => SystemLimit | null
   /** The connection to the hub at this address. The same one as long as the address is the same. */
-  readonly linkTo: (hubUrl: string, hostOpensChannels: boolean) => HubLink
+  readonly linkTo: (hubUrl: string, hostOpensChannels: boolean, at?: number) => HubLink
+  /** Nothing is played on this connection any more. */
+  readonly letGo: (at: number) => void
   readonly answers: DecoderAnswers
   readonly ticketAnswer: (raw: unknown) => void
   readonly channelAnswer: (raw: unknown) => void
-  /** How long the last data channel took to open. `null`: none was opened. */
-  readonly channelSetUp: () => ChannelSetUp | null
+  /** How long the last data channel of this connection took to open. `null`: none was opened. */
+  readonly channelSetUp: (at?: number) => ChannelSetUp | null
   /** A player left the page. A small window it had goes with it, and the document is not told. */
   readonly pictureGone: () => void
   readonly close: () => void
@@ -58,17 +63,17 @@ function isWatchedOutside(): boolean {
 export function createPageMedia(post: (request: PageQuestion) => void): PageMedia {
   const tickets = createTicketClient(post)
   const channels = createChannelClient(post)
-  let setUp: ChannelSetUp | null = null
+  const setUps = new Map<number, ChannelSetUp>()
   /** What the host said with the last camera. It holds while the page waits for the next one. */
   let opensChannels = false
-  const dialerOf = (hubUrl: string, ticket: string | null): DialCarrier | null => {
+  const dialerOf = (at: number, hubUrl: string, ticket: string | null): DialCarrier | null => {
     const carrier = carrierTo(hubUrl, opensChannels)
     if (carrier === null) return null
     if (carrier === 'datachannel') {
       const ask = async (offer: string): Promise<string | null> =>
         ticket === null ? null : channels.ask(ticket, offer)
       const onOpen = (took: ChannelSetUp): void => {
-        setUp = took
+        setUps.set(at, took)
       }
       return (events) => dialDataChannel({ ask, onOpen }, events)
     }
@@ -77,41 +82,58 @@ export function createPageMedia(post: (request: PageQuestion) => void): PageMedi
   }
   const choice = findMediaSource()
   const answers = new DecoderAnswers((mime) => choice?.canPlay(mime) === true)
-  let link: HubLink | null = null
+  const links = new Map<number, HubLink>()
   const onVisibility = (): void => {
-    if (document.hidden) link?.hidden(isWatchedOutside())
-    else link?.visible()
+    if (document.hidden) {
+      const keep = isWatchedOutside()
+      for (const link of links.values()) link.hidden(keep)
+    } else for (const link of links.values()) link.visible()
   }
   /** The small window opens and closes over a page that stays hidden: nothing else tells. */
   const onOutside = (): void => {
     if (document.hidden) onVisibility()
   }
-  const linkTo = (hubUrl: string, hostOpensChannels: boolean): HubLink => {
+  const listen = (): void => {
+    document.addEventListener('visibilitychange', onVisibility)
+    // Capturing: an event of the element need not bubble.
+    for (const event of OUTSIDE_EVENTS) document.addEventListener(event, onOutside, true)
+  }
+  const stopListening = (): void => {
+    document.removeEventListener('visibilitychange', onVisibility)
+    for (const event of OUTSIDE_EVENTS) document.removeEventListener(event, onOutside, true)
+  }
+  const linkTo = (hubUrl: string, hostOpensChannels: boolean, at = 0): HubLink => {
     opensChannels = hostOpensChannels
-    if (link === null) {
-      document.addEventListener('visibilitychange', onVisibility)
-      // Capturing: an event of the element need not bubble.
-      for (const event of OUTSIDE_EVENTS) document.addEventListener(event, onOutside, true)
-      link = new HubLink({ mintTicket: tickets.ask, dialerOf }, hubUrl)
-    } else link.moveTo(hubUrl)
+    const known = links.get(at)
+    if (known !== undefined) {
+      known.moveTo(hubUrl)
+      return known
+    }
+    if (links.size === 0) listen()
+    const link = new HubLink({ mintTicket: tickets.ask, dialerOf: (url, ticket) => dialerOf(at, url, ticket) }, hubUrl)
+    links.set(at, link)
     return link
+  }
+  const letGo = (at: number): void => {
+    links.get(at)?.close()
+    links.delete(at)
+    setUps.delete(at)
+    if (links.size === 0) stopListening()
   }
   return {
     answers,
     ticketAnswer: tickets.answer,
     channelAnswer: channels.answer,
-    channelSetUp: () => setUp,
+    channelSetUp: (at = 0) => setUps.get(at) ?? null,
     pictureGone: onOutside,
     linkTo,
+    letGo,
     limit: (hubUrl, hostOpensChannels) => {
       if (choice === null) return 'no-media-source'
       return carrierTo(hubUrl, hostOpensChannels) === null ? 'insecure-address' : null
     },
     close: () => {
-      document.removeEventListener('visibilitychange', onVisibility)
-      for (const event of OUTSIDE_EVENTS) document.removeEventListener(event, onOutside, true)
-      link?.close()
-      link = null
+      for (const at of [...links.keys()]) letGo(at)
     },
   }
 }
