@@ -1,23 +1,9 @@
 {
   "shellToCameras": [
     "app/(app)/_layout.tsx -> src/components/camera/OnDemandPlayerHost.tsx",
-    "src/components/camera/theater/TimelineScaleProvider.tsx -> src/components/camera/theater/timeline-scale-tokens.ts",
-    "src/components/camera/theater/TimelineScroller.tsx -> src/clips/clip-timeline.ts",
-    "src/components/camera/theater/TimelineScroller.tsx -> src/components/camera/theater/ActivityLanes.tsx",
     "src/components/camera/theater/TimelineScroller.tsx -> src/components/camera/theater/ClusterCard.tsx",
-    "src/components/camera/theater/TimelineScroller.tsx -> src/components/camera/theater/cluster-band.ts",
-    "src/components/camera/theater/TimelineScroller.tsx -> src/components/camera/theater/event-highlights.ts",
-    "src/components/camera/theater/TimelineScroller.tsx -> src/components/camera/theater/timeline-content-height.ts",
-    "src/components/camera/theater/TimelineScroller.tsx -> src/components/camera/theater/timeline-geometry.ts",
-    "src/components/camera/theater/TimelineScroller.tsx -> src/components/camera/theater/timeline-lanes-layout.ts",
-    "src/components/camera/theater/TimelineScroller.tsx -> src/components/camera/theater/timeline-window.ts",
     "src/components/media/MediaGallery.tsx -> src/live/use-video-audio-claim.ts",
     "src/components/media/MediaViewerModal.tsx -> src/live/use-video-audio-claim.ts",
-    "src/data/use-recording.ts -> src/components/camera/theater/timeline-scope-read.ts",
-    "src/data/use-recording.ts -> src/components/camera/theater/timeline-scope.ts",
-    "src/data/use-timeline-activity.ts -> src/components/camera/theater/activity-bars.ts",
-    "src/data/use-timeline-activity.ts -> src/components/camera/theater/timeline-scope-read.ts",
-    "src/data/use-timeline-activity.ts -> src/components/camera/theater/timeline-scope.ts",
     "src/gallery/entries/player.tsx -> src/components/camera/StreamOverlayControls.tsx",
     "src/gallery/entries/player.tsx -> src/components/camera/theater/TimelinePlaybackBar.tsx",
     "src/gallery/entries/sheets.tsx -> src/components/notifications/DevicePickerSheet.tsx",
@@ -42,8 +28,6 @@
     "src/screens/CallScreen.tsx -> src/live/use-intercom.web.ts",
     "src/store/ondemand-player-store.ts -> src/live/ondemand-geometry.ts",
     "src/store/ondemand-player-store.ts -> src/live/ondemand-player.ts",
-    "src/store/settings-store.ts -> src/components/camera/theater/timeline-dock.ts",
-    "src/store/settings-store.ts -> src/components/camera/theater/timeline-scale-tokens.ts",
     "src/store/settings-store.ts -> src/live/audio-on-open.ts"
   ]
 }

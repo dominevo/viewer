@@ -22,7 +22,7 @@ import {
   useRecordingProviderPlan,
   type RecordingProviderPlan,
 } from './use-recording-provider-plan.js'
-import { scopeQueryKey, unionDaySets } from '../components/camera/theater/timeline-scope.js'
+import { scopeQueryKey, unionDaySets } from '../timeline/timeline-scope.js'
 import {
   planScopeAsk,
   resolveScopeKnowledge,
@@ -30,7 +30,7 @@ import {
   type ScopeAsk,
   type ScopeVerdict,
   type TimelineScope,
-} from '../components/camera/theater/timeline-scope-read.js'
+} from '../timeline/timeline-scope-read.js'
 
 export type RecordingMode = 'off' | 'events' | 'continuous'
 

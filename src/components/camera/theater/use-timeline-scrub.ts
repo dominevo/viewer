@@ -28,10 +28,10 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Platform, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 
-import { mappedEpochToOffset, mappedOffsetToEpoch, msPerPixel, type TimelineEpochMap } from './timeline-geometry.js'
+import { mappedEpochToOffset, mappedOffsetToEpoch, msPerPixel, type TimelineEpochMap } from '../../../timeline/timeline-geometry.js'
 import { atLiveEdge, scrollIsHand } from './live-edge.js'
 import { timelineStepTarget } from './timeline-steps.js'
-import { timelineMaxScrollOffsetPx } from './timeline-content-height.js'
+import { timelineMaxScrollOffsetPx } from '../../../timeline/timeline-content-height.js'
 import {
   reduceScrubGesture,
   idleScrubGesture,

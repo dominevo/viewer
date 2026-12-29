@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { gridWallPush, gridWallSlotStyle, gridWallWidth } from '../grid-timeline-surface.js'
-import { drawerWidth } from '../../components/camera/theater/landscape-drawer-geometry.js'
+import { drawerWidth } from '../../timeline/landscape-drawer-geometry.js'
 
 const read = (...p: string[]): string => readFileSync(join(__dirname, '..', '..', ...p), 'utf8')
 

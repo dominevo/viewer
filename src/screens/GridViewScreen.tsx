@@ -81,7 +81,7 @@ import { resolveDetailLayoutMode } from '../screens/camera-detail/detail-layout.
 import { computeWideDetailSizes } from '../screens/camera-detail/wide-detail-sizes.js'
 import { useWallPanelStore } from '../store/wall-panel-store.js'
 import { clampDrawerWidth, clampPanelHeight, clampPanelWidth, wallStackHeightFor } from '../grid/wall-panel-size.js'
-import { drawerWidth } from '../components/camera/theater/landscape-drawer-geometry.js'
+import { drawerWidth } from '../timeline/landscape-drawer-geometry.js'
 import { immersiveExitOrientation, type ImmersiveCause } from '../grid/wall-immersive.js'
 import { useWallTabStatusBar } from '../grid/use-wall-tab-status-bar.js'
 import { shouldRestorePortraitLock, useScreenMinSide } from '../hooks/use-responsive.js'

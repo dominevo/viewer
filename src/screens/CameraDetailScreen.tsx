@@ -198,7 +198,7 @@ import { useIntercom } from '../live/use-intercom.js'
 import { StreamOverlayControls } from '../components/camera/StreamOverlayControls.js'
 import { DriveOverlay } from '../components/camera/navigation/DriveOverlay.js'
 import { PtzOverlay } from '../components/camera/ptz/PtzOverlay.js'
-import { drawerWidth } from '../components/camera/theater/landscape-drawer-geometry.js'
+import { drawerWidth } from '../timeline/landscape-drawer-geometry.js'
 import { OverlayDiscGroup, type OverlayDisc } from '../components/camera/OverlayDiscGroup.js'
 import {
   resolveLivePaused,
@@ -290,7 +290,7 @@ import {
   sideTimelineWidth,
   timelineShown,
   type TimelineDock,
-} from '../components/camera/theater/timeline-dock.js'
+} from '../timeline/timeline-dock.js'
 import { timelineDockDisc } from '../components/camera/stream-control-items.js'
 import { CameraStatusDot } from '../components/camera/CameraStatusDot.js'
 import { useRunOnKeyChange } from '../hooks/use-run-on-key-change.js'

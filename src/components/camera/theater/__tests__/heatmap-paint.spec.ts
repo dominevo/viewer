@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { audioScaleColors, getPaletteView, paintKind } from '../../../../../shared/palette.js'
-import { audioPeakColor, heatmapBinLayers, objectEventsToHeatmapBins } from '../event-highlights.js'
+import { getPaletteView, paintKind } from '../../../../../shared/palette.js'
+import { audioPeakColor } from '../../../../timeline/lane-paint.js'
+import { heatmapBinLayers, objectEventsToHeatmapBins } from '../event-highlights.js'
 import { HEATMAP_BINS } from '../mock-data.js'
 import type { HeatmapBin } from '../mock-data.js'
 
@@ -23,26 +24,6 @@ describe('theater activity palette', () => {
     expect(motion).toMatch(/^#[0-9a-f]{6}$/i)
     expect(audio).toMatch(/^#[0-9a-f]{6}$/i)
     expect(motion).not.toBe(audio)
-  })
-})
-
-describe('audioPeakColor', () => {
-  it('is the palette audio hex: pale when quiet, saturated when loud', () => {
-    const scale = audioScaleColors(view)
-    expect(audioPeakColor(0)).toBe(scale[0])
-    expect(audioPeakColor(1)).toBe(scale[scale.length - 1])
-    expect(scale[0]?.startsWith(audio)).toBe(true)
-  })
-
-  it('every rung is the base hue at a rising opacity — never another hue', () => {
-    const rungs = audioScaleColors(view)
-    expect(rungs).toHaveLength(6)
-    const alphas = rungs.map((c) => {
-      expect(c.startsWith(audio)).toBe(true)
-      return parseInt(c.slice(audio.length), 16)
-    })
-    expect([...alphas].sort((a, b) => a - b)).toEqual(alphas)
-    expect(new Set(alphas).size).toBe(6)
   })
 })
 

@@ -35,7 +35,7 @@
  */
 
 import { MS_PER_HOUR, pxPerHour } from './timeline-geometry.js'
-import { ZOOM_LEVELS, clampZoomIndex } from '../../../timeline/zoom-levels.js'
+import { ZOOM_LEVELS, clampZoomIndex } from './zoom-levels.js'
 
 // ─── The band ─────────────────────────────────────────────────────────
 

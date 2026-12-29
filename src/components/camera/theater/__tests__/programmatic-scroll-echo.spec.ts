@@ -30,7 +30,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { ScrollView } from 'react-native'
 
 import { useTimelineScrub, type TimelineScrub } from '../use-timeline-scrub.js'
-import { offsetToEpoch } from '../timeline-geometry.js'
+import { offsetToEpoch } from '../../../../timeline/timeline-geometry.js'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined

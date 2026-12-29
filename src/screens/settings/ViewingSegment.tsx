@@ -29,7 +29,7 @@ import { AUDIO_ON_OPEN_MODES, type AudioOnOpenMode } from '../../live/audio-on-o
 import {
   TOOLBAR_DENSITY_FACTOR,
   type ToolbarDensity,
-} from '../../components/camera/theater/timeline-scale-tokens.js'
+} from '../../timeline/timeline-scale-tokens.js'
 import { useSettings } from '../../data/use-settings.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { OVERLAY_SIZES, type OverlaySize } from '../../lib/overlay-size.js'

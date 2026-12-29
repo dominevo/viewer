@@ -15,7 +15,7 @@ import { ThemeProvider } from '../../../../theme/theme-provider.js'
 import { glideStep, releaseSpeed } from '../../../../lib/mouse-drag-scroll.js'
 import { TimelineKeyControl, TIMELINE_KEY_CONTROL_TEST_ID, type TimelineKeyControlHandle } from '../TimelineKeyControl.js'
 import { TimelineScroller } from '../TimelineScroller.js'
-import { msPerPixel } from '../timeline-geometry.js'
+import { msPerPixel } from '../../../../timeline/timeline-geometry.js'
 import { useTimelineScrub } from '../use-timeline-scrub.js'
 import { STILL_WHEEL, turnWheelEvent, type WheelRoll } from '../wheel-roll.js'
 

@@ -16,7 +16,7 @@ import {
   type ClipAxis,
 } from '../../../../clips/clip-axis.js'
 import { TIMELINE_ROW_HEIGHT } from '../../../../timeline/zoom-levels.js'
-import type { TimelineEpochMap } from '../timeline-geometry.js'
+import type { TimelineEpochMap } from '../../../../timeline/timeline-geometry.js'
 
 /**
  * Shortest hole clips mode LABELS on its compressed axis.

@@ -9,7 +9,7 @@ export const OWN_COPIES = new Map([
   ['src/components/camera/theater/HeatmapBar.tsx', CONSTANT],
   ['src/components/camera/theater/TimelinePlaybackBar.tsx', CONSTANT],
   ['src/components/camera/theater/playback-bar-fit.ts', CONSTANT],
-  ['src/components/camera/theater/timeline-scale-tokens.ts', CONSTANT],
+  ['src/timeline/timeline-scale-tokens.ts', CONSTANT],
   ['src/components/camera/theater/TimelineCompactBar.tsx', CONSTANT],
   ['src/components/camera/theater/TimelineOverlayPanel.tsx', CONSTANT],
   ['src/components/notifications/rule-editor.ts', CONSTANT],

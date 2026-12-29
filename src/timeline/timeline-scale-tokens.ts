@@ -29,7 +29,7 @@
  * timeline, not a bigger play button.
  */
 
-import { GLASS_BAR, RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
+import { GLASS_BAR, RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 
 /**
  * Width (pt) at which every token equals its full-size value. A 390pt iPhone

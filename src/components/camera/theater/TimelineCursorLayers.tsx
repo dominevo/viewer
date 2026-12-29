@@ -38,7 +38,7 @@ import {
   LANE_DOT_PX,
   laneCentreFromRight,
   type LaneKey,
-} from './timeline-lanes-layout.js'
+} from '../../../timeline/timeline-lanes-layout.js'
 
 /** The hairline's weight. */
 export const CURSOR_LINE_HEIGHT = 1.5

@@ -8,7 +8,7 @@
  */
 import { atLiveEdge } from './live-edge.js'
 import { clampZoomIndex } from '../../../timeline/zoom-levels.js'
-import { msPerPixel } from './timeline-geometry.js'
+import { msPerPixel } from '../../../timeline/timeline-geometry.js'
 
 export const KEY_STEP_MS = 1_000
 export const KEY_STEP_FAST_MS = 10_000

@@ -22,7 +22,7 @@ import {
   floatingToolsBottomInset,
   type TimelineFloatingToolsProps,
 } from '../TimelineFloatingTools.js'
-import { FLOATING_BAR_HEIGHT } from '../timeline-scale-tokens.js'
+import { FLOATING_BAR_HEIGHT } from '../../../../timeline/timeline-scale-tokens.js'
 
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 

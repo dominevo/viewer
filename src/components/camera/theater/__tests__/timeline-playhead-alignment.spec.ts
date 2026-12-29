@@ -4,7 +4,7 @@ import {
   offsetToEpoch,
   timelineLayoutOriginPx,
   type TimelineEpochMap,
-} from '../timeline-geometry.js'
+} from '../../../../timeline/timeline-geometry.js'
 
 const TOP_MS = Date.UTC(2026, 9, 29, 21, 50, 0)
 const INDICATOR_PX = 300

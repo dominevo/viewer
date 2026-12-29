@@ -10,9 +10,9 @@ import {
   timelineDockLabelKey,
   timelineShown,
   type TimelineDock,
-} from '../timeline-dock.js'
+} from '../../../../timeline/timeline-dock.js'
 import { SETTINGS_LEVELS } from '../../../../store/settings-levels.js'
-import { drawerWidth } from '../landscape-drawer-geometry.js'
+import { drawerWidth } from '../../../../timeline/landscape-drawer-geometry.js'
 
 const read = (...p: string[]): string => readFileSync(join(__dirname, '..', ...p), 'utf8')
 const JSON_ROOT = join(__dirname, '..', '..', '..', '..', '..', 'locales')

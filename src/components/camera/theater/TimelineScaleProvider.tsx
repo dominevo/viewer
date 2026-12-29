@@ -18,7 +18,7 @@ import {
   timelineTokens,
   type TimelineScaleTokens,
   type ToolbarDensity,
-} from './timeline-scale-tokens.js'
+} from '../../../timeline/timeline-scale-tokens.js'
 
 const TimelineScaleContext = createContext<TimelineScaleTokens>(FULL_SIZE_TOKENS)
 

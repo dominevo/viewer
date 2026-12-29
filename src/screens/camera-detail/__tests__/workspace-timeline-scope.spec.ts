@@ -33,7 +33,7 @@ import { EMPTY_WORKSPACE, type WorkspaceState } from '../../../store/workspace.j
 import { CameraDetailScreen } from '../../CameraDetailScreen.js'
 import { HEATMAP_UNKNOWN_TEST_ID } from '../../../components/camera/theater/HeatmapBar.js'
 import { TIMELINE_SCOPE_NOTICE_TEST_ID } from '../../../components/camera/theater/TimelineScopeNotice.js'
-import { TIMELINE_SCOPE_BATCH_MAX } from '../../../components/camera/theater/timeline-scope-read.js'
+import { TIMELINE_SCOPE_BATCH_MAX } from '../../../timeline/timeline-scope-read.js'
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),

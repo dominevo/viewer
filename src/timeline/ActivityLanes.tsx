@@ -14,9 +14,9 @@ import React, { memo } from 'react'
 import { View, StyleSheet } from 'react-native'
 
 import { epochToOffset } from './timeline-geometry.js'
-import { useTheme } from '../../../theme/theme-provider.js'
-import { audioPeakColor } from './event-highlights.js'
-import { useKindPaint } from '../../../../shared/palette.js'
+import { useTheme } from '../theme/theme-provider.js'
+import { audioPeakColor } from './lane-paint.js'
+import { useKindPaint } from '../../shared/palette.js'
 import type { ActivityRendererProps, LaneSelection } from './activity-view-types.js'
 import { LANE_DOT_PX, LANE_LINE_PX, laneMarkLeft } from './timeline-lanes-layout.js'
 

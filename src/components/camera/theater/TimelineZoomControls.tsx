@@ -11,7 +11,7 @@ import { Minus, Plus } from '../../../lib/icons.js'
 import { SPACING } from '../../../theme/tokens.js'
 import { GlassActionBar } from '../../ui/GlassActionBar.js'
 import { zoomSpanLabel } from '../../../timeline/zoom-levels.js'
-import { FLOATING_BAR_HEIGHT } from './timeline-scale-tokens.js'
+import { FLOATING_BAR_HEIGHT } from '../../../timeline/timeline-scale-tokens.js'
 import { stepZoomIndex } from './timeline-zoom-step.js'
 import { formatZoomSpan } from './zoom-range-label.js'
 

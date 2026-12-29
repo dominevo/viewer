@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { pxPerHour, offsetToEpoch, epochToOffset } from '../timeline-geometry.js'
-import { ZOOM_LEVELS, TIMELINE_ROW_HEIGHT } from '../../../../timeline/zoom-levels.js'
+import { ZOOM_LEVELS, TIMELINE_ROW_HEIGHT } from '../zoom-levels.js'
 
 const TOP = 1_700_000_000_000 // arbitrary epoch ms
 

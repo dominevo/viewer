@@ -9,8 +9,8 @@
  */
 import { dayBounds } from '../../../../lib/local-day.js'
 import { nearOldestEnd } from '../lookback-walk.js'
-import { epochToOffset } from '../timeline-geometry.js'
-import { timelineMaxScrollOffsetPx } from '../timeline-content-height.js'
+import { epochToOffset } from '../../../../timeline/timeline-geometry.js'
+import { timelineMaxScrollOffsetPx } from '../../../../timeline/timeline-content-height.js'
 import type { TimelineItem } from '../timeline-item.js'
 import { MAX_LOOKBACK_DAYS } from './use-timeline-day-window.js'
 

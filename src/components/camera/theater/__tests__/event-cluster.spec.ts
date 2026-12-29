@@ -5,7 +5,7 @@ import {
   clusterByZoom,
 } from '../event-cluster.js'
 import type { ObjectEvent } from '../event-cluster.js'
-import { epochToOffset } from '../timeline-geometry.js'
+import { epochToOffset } from '../../../../timeline/timeline-geometry.js'
 
 // ─── Fixtures ────────────────────────────────────────────────────────
 

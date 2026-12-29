@@ -1,4 +1,4 @@
-import { ZOOM_LEVELS, TIMELINE_ROW_HEIGHT, clampZoomIndex } from '../../../timeline/zoom-levels.js'
+import { ZOOM_LEVELS, TIMELINE_ROW_HEIGHT, clampZoomIndex } from './zoom-levels.js'
 
 export const MS_PER_HOUR = 3_600_000
 
