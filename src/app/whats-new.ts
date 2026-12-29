@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.254',
+    date: '2026-12-29',
+    notes: {
+      en: [
+        'Trial, off by default: the Dominevo live protocol, in Cameras > Settings, on this device.',
+        'With Dominevo, pick a fixed quality: Automatic still uses WebRTC.',
+      ],
+      it: [
+        'In prova, spento: protocollo live Dominevo, in Cameras > Impostazioni, su questo dispositivo.',
+        'Con Dominevo scegli una qualità fissa: Automatica usa ancora WebRTC.',
+      ],
+    },
+  },
+  {
     version: '0.1.253',
     date: '2026-12-29',
     notes: {
