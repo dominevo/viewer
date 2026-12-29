@@ -180,6 +180,8 @@ export interface TimelineScrollerProps {
   readonly mouseDrag?: boolean
   /** Browser: something else took the list during a mouse drag or its glide. No drag end and no glide end follow. */
   readonly onGlideAbandoned?: (e: ScrollReport) => void
+  /** Browser: the left button came up after a press on the list. */
+  readonly onMousePressEnd?: () => void
   /** Tap on a cluster card — the visible page AND the card it came from.
    *  The card is not decoration: in clips mode the caller resolves it to the
    *  CLIP the card draws, which is what the advance sequencer keys off. */
@@ -322,6 +324,7 @@ export const TimelineScroller = memo(
       onWheel,
       mouseDrag = false,
       onGlideAbandoned,
+      onMousePressEnd,
       onClusterPress,
       onClusterOpenDetail,
       expansion,
@@ -382,6 +385,7 @@ export const TimelineScroller = memo(
       onGlideEnd: onMomentumScrollEnd,
       onWheel,
       onAbandon: onGlideAbandoned,
+      onPressEnd: onMousePressEnd,
     })
     useImperativeHandle(
       ref,

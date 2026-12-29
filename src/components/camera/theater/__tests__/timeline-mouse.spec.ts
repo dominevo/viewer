@@ -4,7 +4,8 @@
  * scrub hook on react-native-web's own ScrollView. jsdom lays nothing out, so the box's height is given and a written
  * `scrollTop` fires the `scroll` event a browser would.
  */
-import { createElement, type FunctionComponent, useEffect, useRef, useState } from 'react'
+import { createElement, type FunctionComponent, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { COMMIT_DEDUPE_TOLERANCE_MS, selectActiveEpoch, usePlaybackMachine, type PlaybackControlSink } from '@dominevo/ui-library/playback'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -12,7 +13,7 @@ import '../../../../app/i18n.js'
 import { setTestPlatform } from '../../../../testing/platform-control.js'
 import { ThemeProvider } from '../../../../theme/theme-provider.js'
 import { glideStep, releaseSpeed } from '../../../../lib/mouse-drag-scroll.js'
-import { TimelineKeyControl, TIMELINE_KEY_CONTROL_TEST_ID } from '../TimelineKeyControl.js'
+import { TimelineKeyControl, TIMELINE_KEY_CONTROL_TEST_ID, type TimelineKeyControlHandle } from '../TimelineKeyControl.js'
 import { TimelineScroller } from '../TimelineScroller.js'
 import { msPerPixel } from '../timeline-geometry.js'
 import { useTimelineScrub } from '../use-timeline-scrub.js'
@@ -28,6 +29,8 @@ interface Calls {
   readonly commits: number[]
   readonly moves: number[]
   live: number
+  /** What the player, or every tile of a wall, was told last. */
+  told: string
 }
 
 interface Mounted {
@@ -49,6 +52,9 @@ interface AppActions {
   /** The list is put somewhere by the app, whatever for. */
   place: (offset: number) => void
   zoom: (zoomIndex: number) => void
+  /** The hand is on the day bar and has not let go. */
+  heatmapDrag: (epochMs: number) => void
+  hide: (hidden: boolean) => void
 }
 
 const NO_ACTIVITY = { recording: [], motion: [], audio: [] }
@@ -60,13 +66,27 @@ interface MountOptions {
 }
 
 function mount(startMs: number | null, options: MountOptions = {}): Mounted {
-  const calls: Calls = { commits: [], moves: [], live: 0 }
+  const calls: Calls = { commits: [], moves: [], live: 0, told: startMs === null ? 'live' : `play ${startMs}` }
+  const sink: PlaybackControlSink = {
+    scrubStart: () => { calls.told = 'still' },
+    scrubTo: () => { calls.told = 'still' },
+    scrubCommit: (epoch) => { calls.told = `play ${epoch}` },
+    seek: (epoch) => { calls.told = `play ${epoch}` },
+    goLive: () => { calls.told = 'live' },
+  }
   const nothing = (): void => undefined
-  const app: AppActions = { seek: nothing, playerGoesLive: nothing, goLiveButton: nothing, place: nothing, zoom: nothing }
+  const app: AppActions = { seek: nothing, playerGoesLive: nothing, goLiveButton: nothing, place: nothing, zoom: nothing, heatmapDrag: nothing, hide: nothing }
   const startZoom = options.zoomIndex ?? CLOSEST
   const Probe: FunctionComponent = () => {
-    // The machine: a preview, a seek and a go-live each move the position.
-    const [positionMs, setPositionMs] = useState(startMs)
+    // The real machine, as a camera and a wall have it.
+    const playback = usePlaybackMachine(sink)
+    const adopted = useRef(false)
+    useLayoutEffect(() => {
+      if (!adopted.current && startMs !== null) playback.adoptSeek(startMs, 'timeline')
+      adopted.current = true
+    }, [playback])
+    const positionMs = selectActiveEpoch(playback.state)
+    const [hidden, setHiddenProp] = useState(false)
     const [zoomIndex, setZoomIndex] = useState(startZoom)
     const scrub = useTimelineScrub({
       deviceId: 1,
@@ -80,18 +100,23 @@ function mount(startMs: number | null, options: MountOptions = {}): Mounted {
       lookbackDays: 1,
       maxLookbackDays: 30,
       positionMs,
-      onScrubBegin: () => undefined,
-      onScrubMove: (epoch) => { calls.moves.push(epoch); setPositionMs(epoch) },
-      onScrubCommit: (epoch) => { calls.commits.push(epoch); setPositionMs(epoch) },
-      onGoLive: () => { calls.live += 1; setPositionMs(null) },
+      seeking: playback.state.mode === 'seeking',
+      hidden,
+      onSeek: playback.seek,
+      onScrubBegin: playback.beginScrub,
+      onScrubMove: (epoch, source) => { calls.moves.push(epoch); playback.moveScrub(epoch, source) },
+      onScrubCommit: (epoch, source) => { calls.commits.push(epoch); playback.commitScrub(epoch, source) },
+      onGoLive: () => { calls.live += 1; playback.goLive() },
       onScrollOffset: () => undefined,
       onExtendLookback: () => undefined,
     })
     const offsetAt = (epochMs: number, zoom: number): number => (TOP_MS - epochMs) / msPerPixel(zoom)
     useEffect(() => {
-      app.seek = (epochMs) => { setPositionMs(epochMs); scrub.scrollListTo(offsetAt(epochMs, zoomIndex), false) }
-      app.playerGoesLive = () => setPositionMs(null)
-      app.goLiveButton = () => { scrub.scrollListTo(0, true); setPositionMs(null) }
+      app.seek = (epochMs) => { playback.seek(epochMs, 'timeline'); scrub.scrollListTo(offsetAt(epochMs, zoomIndex), false) }
+      app.playerGoesLive = () => playback.goLive()
+      app.goLiveButton = () => { scrub.scrollListTo(0, true); playback.goLive() }
+      app.heatmapDrag = (epochMs) => { playback.beginScrub('heatmap'); playback.moveScrub(epochMs, 'heatmap') }
+      app.hide = (next) => setHiddenProp(next)
       app.place = (offset) => scrub.scrollListTo(offset, false)
       app.zoom = (next) => setZoomIndex(next)
     })
@@ -102,6 +127,7 @@ function mount(startMs: number | null, options: MountOptions = {}): Mounted {
       scrub.scrollListTo(offsetAt(calls.moves.at(-1) ?? TOP_MS, zoomIndex), false)
     }, [zoomIndex, scrub])
     const rollRef = useRef<WheelRoll>(STILL_WHEEL)
+    const keysRef = useRef<TimelineKeyControlHandle>(null)
     return createElement('div', null,
       createElement(TimelineScroller, {
         ref: scrub.scrollerRef,
@@ -122,6 +148,7 @@ function mount(startMs: number | null, options: MountOptions = {}): Mounted {
         onMomentumScrollBegin: scrub.onMomentumScrollBegin,
         onMomentumScrollEnd: scrub.onMomentumScrollEnd,
         onGlideAbandoned: scrub.onGlideAbandoned,
+        onMousePressEnd: () => keysRef.current?.focus(),
         mouseDrag: options.mouseDrag ?? true,
         onWheel: options.steps === false ? undefined : (event: WheelEvent) => {
           const { roll, deltaMs } = turnWheelEvent(rollRef.current, event, zoomIndex)
@@ -133,7 +160,8 @@ function mount(startMs: number | null, options: MountOptions = {}): Mounted {
         onClusterPress: () => undefined,
       }),
       createElement(TimelineKeyControl, {
-        steps: { stepBy: scrub.stepBy, endHeldStep: scrub.endHeldStep, positionMs, oldestMs: OLDEST_MS, topMs: TOP_MS },
+        ref: keysRef,
+        steps: { stepBy: scrub.stepBy, endHeldStep: scrub.endHeldStep, spoken: scrub.spoken, speakPosition: scrub.speakPosition, oldestMs: OLDEST_MS },
       }),
     )
   }
@@ -159,7 +187,10 @@ function mount(startMs: number | null, options: MountOptions = {}): Mounted {
     },
     scroll: { value: (to: ScrollToOptions) => { box.scrollTop = to.top ?? 0 } },
   })
-  const setHidden = (next: boolean): void => { hidden = next }
+  const setHidden = (next: boolean): void => {
+    hidden = next
+    act(() => app.hide(next))
+  }
   return { box, slider: view.getByTestId(TIMELINE_KEY_CONTROL_TEST_ID), calls, app, setHidden, unmount: view.unmount }
 }
 
@@ -478,6 +509,56 @@ describe('a glide that something else takes over', () => {
   })
 })
 
+/** Under a second past it: a seek to the very place of the last one is dropped by the player. */
+const BACK_AN_HOUR_AGO = HOUR_AGO + COMMIT_DEDUPE_TOLERANCE_MS + 1
+
+describe('the player after a dropped gesture', () => {
+  it.each<[string, number | null, string]>([
+    ['live stays live', null, 'live'],
+    ['a recording goes on from where it was', HOUR_AGO, `play ${BACK_AN_HOUR_AGO}`],
+  ])('is not left on a still when the timeline is hidden: %s', (_name, startMs, told) => {
+    const { box, calls, setHidden } = mount(startMs)
+    const before = box.scrollTop
+    fling(box)
+    expect(calls.told).toBe('still')
+    setHidden(true)
+    wait(1_000)
+    expect(calls.told).toBe(told)
+    expect(calls.commits).toEqual([])
+    setHidden(false)
+    wait(1_000)
+    expect(Math.abs(box.scrollTop - before)).toBeLessThanOrEqual(1)
+    expect(calls.told).toBe(told)
+  })
+
+  it('nor when the timeline goes away', () => {
+    const { box, calls, unmount } = mount(null)
+    fling(box)
+    unmount()
+    wait(1_000)
+    expect(calls.told).toBe('live')
+  })
+
+  it('nor when only the glide was stopped', () => {
+    const { box, calls } = mount(HOUR_AGO)
+    fling(box)
+    wheel(box, 0, 0)
+    wait(5_000)
+    expect(calls.told).toBe(`play ${BACK_AN_HOUR_AGO}`)
+  })
+
+  it('stays with whoever took it over', () => {
+    const { box, calls, app } = mount(HOUR_AGO)
+    fling(box)
+    act(() => app.heatmapDrag(HOUR_AGO - 5 * 3_600_000))
+    wait(5_000)
+    expect(calls.told).toBe('still')
+    act(() => app.seek(HOUR_AGO - 6 * 3_600_000))
+    wait(1_000)
+    expect(calls.told).toBe(`play ${HOUR_AGO - 6 * 3_600_000}`)
+  })
+})
+
 describe('where the mouse does not drag', () => {
   it.each<[string, 'ios' | 'web', boolean]>([
     ['on a phone', 'ios', true],
@@ -552,34 +633,45 @@ describe('the arrow keys on the slider', () => {
     expect(calls.commits).toEqual([TOP_MS - 16_000])
     cleanup()
     const recorded = mount(HOUR_AGO).slider
+    act(() => recorded.focus())
     expect(recorded.getAttribute('role')).toBe('slider')
     expect(recorded.getAttribute('aria-valuenow')).toBe(String(HOUR_AGO / 1_000))
     expect(recorded.getAttribute('aria-valuetext')).toMatch(/:\d\d/)
   })
 
-  it('a press on the list does not take the focus there', () => {
-    const { box, slider } = mount(HOUR_AGO)
-    press(box, 300)
-    release(300)
-    press(box, 300)
-    drag(300, 200, 2)
-    release(200)
+  it.each<[string, (box: Element) => void]>([
+    ['a press', (box) => { press(box, 300); release(300) }],
+    ['a drag', (box) => { press(box, 300); drag(300, 200, 2); release(200) }],
+  ])('work after %s with the mouse, without a ring for the mouse', (_name, hand) => {
+    const { box, slider, calls } = mount(HOUR_AGO)
+    hand(box)
     wait(2_000)
-    expect(document.activeElement).not.toBe(slider)
+    expect(document.activeElement).toBe(slider)
+    expect(slider.style.outlineWidth).toBe('0px')
+    const from = calls.commits.at(-1) ?? HOUR_AGO
+    keyDown(slider, 'ArrowLeft')
+    keyUp(slider, 'ArrowLeft')
+    wait(2_000)
+    expect(calls.commits.at(-1)).toBe(from - 1_000)
   })
 
-  it('say the time once a minute while the player runs, and at once for a step', () => {
-    const { slider, app } = mount(HOUR_AGO)
+  it('say the time of a step or a drag, and not every second of the running player', () => {
+    const { box, slider, app, calls } = mount(HOUR_AGO)
     const said = (): number => Number(slider.getAttribute('aria-valuenow'))
-    const values = new Set<number>()
+    act(() => slider.focus())
+    const before = said()
     for (let second = 1; second <= 90; second++) {
       wait(1_000)
       act(() => app.seek(HOUR_AGO + second * 1_000))
-      values.add(said())
+      expect(said()).toBe(before)
     }
-    expect(values.size).toBe(2)
     keyDown(slider, 'ArrowLeft')
     expect(said()).toBe((HOUR_AGO + 89_000) / 1_000)
+    keyUp(slider, 'ArrowLeft')
+    wait(2_000)
+    fling(box)
+    wait(5_000)
+    expect(said()).toBe(Math.floor((calls.commits.at(-1) ?? 0) / 1_000))
   })
 
   it('do nothing for another key', () => {

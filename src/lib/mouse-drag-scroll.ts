@@ -56,6 +56,8 @@ export interface MouseDragHandlers {
   readonly onGlideEnd: () => void
   /** Something else took the list during a drag or a glide. Neither `onDragEnd` nor `onGlideEnd` follows. */
   readonly onAbandon: () => void
+  /** The button came up after a press on the list, moved or not. */
+  readonly onPressEnd: () => void
 }
 
 export interface MouseDragScroll {
@@ -166,6 +168,7 @@ export function attachMouseDragScroll(node: HTMLElement, handlers: MouseDragHand
       const speed = mayGlide ? releaseSpeed(ended.samples, performance.now()) : 0
       if (Math.abs(speed) >= GLIDE_FROM_PX_PER_MS) startGlide(-speed)
     }
+    handlers.onPressEnd()
   }
 
   const onPointerDown = (event: PointerEvent): void => {

@@ -25,14 +25,14 @@
  * painted over the activity strip) were both a control guessing at a space it
  * did not own.
  */
-import React, { useMemo, useRef, type Ref } from 'react'
+import React, { useCallback, useMemo, useRef, type Ref } from 'react'
 import { Platform, View, StyleSheet } from 'react-native'
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated'
 import type { LayoutChangeEvent } from 'react-native'
 
 import { SPACING } from '../../../theme/tokens.js'
 import { HeatmapBar, type HeatmapBarProps } from './HeatmapBar.js'
-import { TimelineKeyControl, type TimelineStepsBinding } from './TimelineKeyControl.js'
+import { TimelineKeyControl, type TimelineKeyControlHandle, type TimelineStepsBinding } from './TimelineKeyControl.js'
 import { TimelineScroller, type TimelineScrollerProps, type TimelineScrollHandle } from './TimelineScroller.js'
 import { STILL_WHEEL, turnWheelEvent, type WheelRoll } from './wheel-roll.js'
 import { TimelinePlaybackBar, type TimelinePlaybackBarProps } from './TimelinePlaybackBar.js'
@@ -260,6 +260,8 @@ export function TimelineView({
       stepBy(deltaMs, false)
     }
   }, [stepBy, zoomIndex])
+  const keyControlRef = useRef<TimelineKeyControlHandle>(null)
+  const focusKeys = useCallback((): void => keyControlRef.current?.focus(), [])
   const indicatorShift = useAnimatedStyle(() => ({
     transform: [{ translateY: shiftPx ? shiftPx.get() : 0 }],
   }))
@@ -323,7 +325,7 @@ export function TimelineView({
           </Animated.View>
         ) : null}
 
-        <TimelineScroller ref={scrollerRef} {...scroller} mouseDrag={keySteps !== undefined} onWheel={onWheel} />
+        <TimelineScroller ref={scrollerRef} {...scroller} mouseDrag={keySteps !== undefined} onWheel={onWheel} onMousePressEnd={focusKeys} />
 
         {/* Over the (empty) scroller, under the indicator: an empty clip day,
             an unread one and a dropped socket must not be the same picture. */}
@@ -355,7 +357,7 @@ export function TimelineView({
           </Animated.View>
         ) : null}
 
-        {keySteps === undefined ? null : <TimelineKeyControl steps={keySteps} />}
+        {keySteps === undefined ? null : <TimelineKeyControl ref={keyControlRef} steps={keySteps} />}
 
         {/* The lanes' icons, over the top of the body: fixed, not scrolling. */}
         {lanesShown ? (

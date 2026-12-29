@@ -25,7 +25,7 @@
  *    could not be tested from inside a hook.
  */
 
-import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Platform, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 
 import { mappedEpochToOffset, mappedOffsetToEpoch, msPerPixel, type TimelineEpochMap } from './timeline-geometry.js'
@@ -44,6 +44,7 @@ import {
   mapDragSample,
   shouldEmitScrubSample,
   TIMELINE_SCRUB_EMIT_MS,
+  COMMIT_DEDUPE_TOLERANCE_MS,
   type DragMapState,
   type ScrubSource,
 } from '@dominevo/ui-library/playback'
@@ -56,6 +57,7 @@ import {
   nearOldestEnd,
   type LookbackWalkState,
 } from './lookback-walk.js'
+import type { SpokenPosition } from './TimelineKeyControl.js'
 import type { TimelineScrollHandle } from './TimelineScroller.js'
 import type { ScrollReport } from '../../../hooks/use-mouse-drag-scroll.js'
 import { log } from '../../../lib/logger.js'
@@ -131,6 +133,12 @@ export interface TimelineScrubOptions {
   readonly epochMap?: TimelineEpochMap | null
   /** Where the player is, exactly; `null` at the live edge. A step and a mouse drag start from here. */
   readonly positionMs?: number | null
+  /** The player was told that a hand is seeking and waits for where it ends. */
+  readonly seeking?: boolean
+  /** Browser: a dropped gesture takes the player back to where it was. */
+  readonly onSeek?: (epochMs: number, source: ScrubSource) => void
+  /** The timeline is not drawn; a browser moves no list then. */
+  readonly hidden?: boolean
 }
 
 export interface TimelineScrub {
@@ -147,6 +155,9 @@ export interface TimelineScrub {
   /** Browser: move the position by a time. `held`: a key is down, so nothing is settled before `endHeldStep`. */
   readonly stepBy: (deltaMs: number, held: boolean) => void
   readonly endHeldStep: () => void
+  /** Browser: what the keyboard's slider says. */
+  readonly spoken: SpokenPosition
+  readonly speakPosition: () => void
 }
 
 interface DragCensus {
@@ -161,6 +172,11 @@ interface DragCensus {
 /** The player reports a previewed place a few renders late; a scroll to one of the last is the gesture's own. */
 const OWN_PLACES = 16
 const OWN_PLACE_PX = 1
+
+/** Whoever takes the list from a glide has told the player its own by then; if nobody has, the player goes back. */
+const DROPPED_GESTURE_MS = 100
+/** The player drops a second seek to one place within two seconds, and would keep its still: go just past that place. */
+const RETURN_PAST_MS = COMMIT_DEDUPE_TOLERANCE_MS + 1
 
 const emptyDragCensus = (anchorMs: number): DragCensus => ({ fine: 0, coarse: 0, flips: 0, velMax: 0, vels: [], anchorMs })
 
@@ -184,6 +200,9 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     onExtendLookback,
     epochMap = null,
     positionMs = null,
+    seeking = false,
+    onSeek,
+    hidden = false,
   } = options
 
   const scrollerRef = useRef<TimelineScrollHandle>(null)
@@ -228,6 +247,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
   const viewportHeightRef = useRef(viewportHeight)
   const timelineFromMsRef = useRef(timelineFromMs)
   const axisRef = useRef({ topMs, zoomIndex })
+  const playerRef = useRef({ seeking, hidden, onSeek, onGoLive })
   const epochMapRef = useRef<TimelineEpochMap | null>(epochMap)
   /** The progressive back-scroll latch — see `lookback-walk.ts` for why it is a
    *  model and not a number. */
@@ -241,8 +261,9 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     epochMapRef.current = epochMap
     positionMsRef.current = positionMs
     axisRef.current = { topMs, zoomIndex }
+    playerRef.current = { seeking, hidden, onSeek, onGoLive }
     lookbackWalkRef.current = observeLookbackDays(lookbackWalkRef.current, lookbackDays)
-  }, [isLive, selectionArmed, indicatorPx, viewportHeight, timelineFromMs, lookbackDays, epochMap, positionMs, topMs, zoomIndex])
+  }, [isLive, selectionArmed, indicatorPx, viewportHeight, timelineFromMs, lookbackDays, epochMap, positionMs, topMs, zoomIndex, seeking, hidden, onSeek, onGoLive])
 
   // A seek or a go-live that is not the glide's own ends it, also where nobody scrolls the list for it.
   useEffect(() => {
@@ -350,6 +371,21 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     [zoomIndex, topMs],
   )
 
+  const [spoken, setSpoken] = useState<SpokenPosition>({ positionMs, topMs })
+  const speak = useCallback((spokenMs: number | null): void => {
+    if (Platform.OS === 'web') setSpoken({ positionMs: spokenMs, topMs: axisRef.current.topMs })
+  }, [])
+  const speakPosition = useCallback((): void => speak(positionMsRef.current), [speak])
+
+  /** Where the player was before the gesture, `null` live. Kept while a dropped gesture is not answered yet. */
+  const originMsRef = useRef<number | null>(null)
+  const droppedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const forgetDropped = useCallback((): void => {
+    if (droppedTimerRef.current !== null) clearTimeout(droppedTimerRef.current)
+    droppedTimerRef.current = null
+  }, [])
+  const placeWhenShownRef = useRef(false)
+
   /** This gesture's last report that MOVED: react-native-web repeats the resting place 100 ms later, with no hand in it. */
   const lastMovedRef = useRef<{ readonly offset: number; readonly at: number } | null>(null)
   const applyScrubCommands = useCallback(
@@ -359,6 +395,8 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
           case 'begin':
             lastMovedRef.current = null
             ownEpochsRef.current = []
+            if (droppedTimerRef.current === null) originMsRef.current = positionMsRef.current
+            forgetDropped()
             onScrubBegin('timeline')
             break
           case 'move':
@@ -397,6 +435,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
                 spanMs: census.anchorMs > 0 ? Math.round(cmd.epoch - census.anchorMs) : null,
               })
               onScrubCommit(cmd.epoch, 'timeline')
+              speak(cmd.epoch)
               // Jog-dial semantics: in fine mode the cursor detached from the
               // finger. Realign the strip to the COMMITTED cursor so the ruler
               // agrees with the frame that lands.
@@ -411,6 +450,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
             break
           case 'goLive':
             resetDragMapping()
+            speak(null)
             // Idempotent: the machine ignores GO_LIVE echoes once already live.
             if (!isLiveRef.current) {
               log.debug('theater:live-edge', 'go-live (scrolled into live edge)', {})
@@ -420,7 +460,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
         }
       }
     },
-    [onScrubBegin, onScrubMove, onScrubCommit, onGoLive, indicatorPx, viewportHeight, zoomIndex, topMs, scrollListTo, resetDragMapping],
+    [onScrubBegin, onScrubMove, onScrubCommit, onGoLive, indicatorPx, viewportHeight, zoomIndex, topMs, scrollListTo, resetDragMapping, forgetDropped, speak],
   )
 
   const feedScrub = useCallback(
@@ -544,6 +584,35 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     [clearDragEndCommit, clearProgrammatic, handleGestureEnd],
   )
 
+  /** The gesture is dropped and the player still waits for its end: live goes back to live, a recording to its place. */
+  const returnPlayer = useCallback((): void => {
+    droppedTimerRef.current = null
+    const player = playerRef.current
+    const at = positionMsRef.current
+    // Another position than the last preview: a hand on another control has the player.
+    if (!player.seeking || at === null || !ownEpochsRef.current.includes(at)) return
+    const origin = originMsRef.current
+    placeWhenShownRef.current = player.hidden
+    log.info('theater:scrub', 'dropped gesture, player back to where it was', { deviceId, live: origin === null })
+    speak(origin)
+    withTimelineHand({ by: 'app', atMs: Date.now() }, () => {
+      if (origin !== null) {
+        player.onSeek?.(origin + RETURN_PAST_MS, 'timeline')
+        return
+      }
+      scrollListTo(0, false)
+      player.onGoLive()
+    })
+  }, [deviceId, scrollListTo, speak])
+
+  // A browser moves no hidden list: the place is given when it is drawn again.
+  useEffect(() => {
+    if (hidden || !placeWhenShownRef.current) return
+    placeWhenShownRef.current = false
+    const axis = axisRef.current
+    scrollListTo(mappedEpochToOffset(positionMsRef.current ?? axis.topMs, axis.topMs, axis.zoomIndex, epochMapRef.current), false)
+  }, [hidden, scrollListTo])
+
   const onGlideAbandoned = useCallback((e: ScrollReport): void => {
     momentumRef.current = false
     pointerDownRef.current = false
@@ -552,11 +621,16 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     clearIdleCommit()
     clearDragEndCommit()
     resetDragMapping()
+    if (scrubGestureRef.current.active) {
+      forgetDropped()
+      // Not cleared when the timeline goes: the wall it was driving stays.
+      droppedTimerRef.current = setTimeout(returnPlayer, DROPPED_GESTURE_MS)
+    }
     scrubGestureRef.current = idleScrubGesture
     // The browser still reports where the list was left, twice: no hand is in it.
     settledProgrammaticRef.current = { offset: e.nativeEvent.contentOffset.y, at: Date.now() }
     log.info('theater:scrub', 'glide abandoned, nothing seeked', { deviceId })
-  }, [deviceId, clearIdleCommit, clearDragEndCommit, resetDragMapping])
+  }, [deviceId, clearIdleCommit, clearDragEndCommit, resetDragMapping, forgetDropped, returnPlayer])
 
   /** The steps stopped: the last place goes out if the throttle held it back, then the one commit. */
   const settleSteps = useCallback((atMs: number): void => {
@@ -601,6 +675,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     clearIdleCommit()
     resetDragMapping()
     stepTargetRef.current = target.epochMs
+    speak(target.epochMs)
     const now = Date.now()
     if (!active || shouldEmitScrubSample(lastScrollEvalRef.current, now, TIMELINE_SCRUB_EMIT_MS)) {
       lastScrollEvalRef.current = now
@@ -608,7 +683,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     }
     scrollListTo(mappedEpochToOffset(target.epochMs, topMs, zoomIndex, epochMapRef.current), false)
     if (!held) armStepCommit()
-  }, [topMs, zoomIndex, clearIdleCommit, clearDragEndCommit, resetDragMapping, feedScrub, scrollListTo, armStepCommit])
+  }, [topMs, zoomIndex, clearIdleCommit, clearDragEndCommit, resetDragMapping, feedScrub, scrollListTo, armStepCommit, speak])
 
   const endHeldStep = useCallback((): void => {
     if (stepTargetRef.current !== null) armStepCommit()
@@ -809,5 +884,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     onGlideAbandoned,
     stepBy,
     endHeldStep,
+    spoken,
+    speakPosition,
   }
 }

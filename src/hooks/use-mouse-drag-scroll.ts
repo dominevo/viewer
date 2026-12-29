@@ -24,6 +24,7 @@ export interface MouseDragScrollOptions {
   readonly onGlideEnd: ReportHandler
   /** Something else took the list during a drag or a glide: the gesture is over and seeks nowhere. */
   readonly onAbandon: ReportHandler
+  readonly onPressEnd: (() => void) | undefined
   /** A turn over the list. `preventDefault` takes it; otherwise the browser scrolls the list for it. */
   readonly onWheel: ((event: WheelEvent) => void) | undefined
 }
@@ -50,6 +51,7 @@ export function useMouseDragScroll(options: MouseDragScrollOptions): MouseDragSc
       onGlideBegin: () => latest.current.onGlideBegin?.(report()),
       onGlideEnd: () => latest.current.onGlideEnd?.(report()),
       onAbandon: () => latest.current.onAbandon?.(report()),
+      onPressEnd: () => latest.current.onPressEnd?.(),
     })
     mouseRef.current = mouse
     const onWheel = (event: WheelEvent): void => {
