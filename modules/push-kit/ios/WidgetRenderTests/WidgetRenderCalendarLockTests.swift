@@ -12,6 +12,7 @@ import Testing
 private struct LockFrame: View {
   let draw: WidgetDraw
   let size: CGSize
+  var vibrant = false
 
   var body: some View {
     WidgetDrawView(draw: draw)
@@ -20,6 +21,7 @@ private struct LockFrame: View {
       .padding(8)
       .background(Color.gray)
       .environment(\.colorScheme, .dark)
+      .environment(\.widgetRenderingMode, vibrant ? .vibrant : .fullColor)
   }
 }
 
@@ -60,6 +62,11 @@ struct WidgetRenderCalendarLockTests {
       for (label, size) in [("172x76", CGSize(width: 172, height: 76)), ("160x72", CGSize(width: 160, height: 72))] {
         try writePNG(
           LockFrame(draw: interpreter.draw(.accessoryRectangular), size: size), to: directory.appendingPathComponent("lock-\(name)-\(label).png"))
+      }
+      if name == "empty" || name == "unread" {
+        try writePNG(
+          LockFrame(draw: interpreter.draw(.accessoryRectangular), size: CGSize(width: 172, height: 76), vibrant: true),
+          to: directory.appendingPathComponent("lock-\(name)-vibrant.png"))
       }
     }
   }

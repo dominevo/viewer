@@ -458,7 +458,8 @@ struct WidgetDrawView: View {
           spans: spans, head: node, inkOf: { color($0) }, fill: oneHue ? WidgetSoft.fillAlpha : WidgetSoft.barAlpha(dark: colorScheme == .dark),
           landing: landing))
     case .notice(let text):
-      return AnyView(Text(text).font(.footnote).foregroundStyle(color(.muted)))
+      // In one hue (the lock screen, a tinted face) it stands alone over a photo: the full ink.
+      return AnyView(Text(text).font(.footnote).foregroundStyle(color(oneHue ? .foreground : .muted)))
     }
   }
 

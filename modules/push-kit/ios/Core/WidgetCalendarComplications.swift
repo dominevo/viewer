@@ -116,7 +116,8 @@ public enum WidgetCalendarComplications {
 
   private static let shrink = #","shrink":true"#
 
-  private static var empty: String { text("cal.emptyText", size: "xs", ink: "muted") }
+  /// What stands where there is no event: alone on the face, so in the full ink.
+  private static var empty: String { text("cal.emptyText", size: "xs") }
 
   // MARK: Next event
 
@@ -180,7 +181,7 @@ public enum WidgetCalendarComplications {
        {"kind":"column","space":"none","align":"center","children":[
          \(text("$.value", size: "m", weight: "semibold", extra: shrink)),
          \(text("$.unit", size: "xs", ink: "muted"))]}},
-     "empty":\(text("cal.emptyText", size: "xs", ink: "muted"))}
+     "empty":\(empty)}
     """
   }
 
@@ -191,7 +192,7 @@ public enum WidgetCalendarComplications {
      "item":{"kind":"column","space":"none","align":"center","children":[
        \(text("$.value", size: "m", weight: "semibold", ink: "data", extra: shrink)),
        \(text("$.unit", size: "xs", ink: "muted"))]},
-     "empty":\(text("cal.emptyText", size: "xs", ink: "muted"))}
+     "empty":\(empty)}
     """
   }
 

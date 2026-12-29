@@ -215,15 +215,17 @@ public enum WidgetCalendarPresets {
 
   // MARK: The lock screen
 
+  // Every text has the full ink: the system draws this over the person's photo, where a quieter one is not seen.
+
   /// The next four appointments, their times in one column, and today's all-day events beside them (planning#1729).
   private static let rectangular = """
-    {"kind":"schedule","of":"cal.agenda","side":"cal.todayAllDay","empty":\(text("cal.scheduleEmpty", size: "xs", ink: "muted", extra: #","lines":3"#))}
+    {"kind":"schedule","of":"cal.agenda","side":"cal.todayAllDay","empty":\(text("cal.scheduleEmpty", size: "xs", extra: #","lines":3"#))}
     """
 
   /// The day of the month under its weekday.
   private static let circular = """
     {"kind":"column","space":"none","align":"center","children":[
-     \(text("cal.weekdayName", size: "xs", ink: "muted")),
+     \(text("cal.weekdayName", size: "xs")),
      \(text("cal.dayNumber", size: "xl", weight: "semibold"))]}
     """
 
