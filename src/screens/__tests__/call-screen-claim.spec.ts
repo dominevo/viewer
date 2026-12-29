@@ -9,7 +9,7 @@ import React from 'react'
 
 import '../../app/i18n.js'
 import { mountScreen } from '../../testing/mount.js'
-import { audioOwners } from '../../live/audio-owners.js'
+import { audioOwners } from '../../audio/audio-owners.js'
 import { noteAnsweredCall } from '../../call/answered-ring.js'
 import { CallScreen } from '../CallScreen.js'
 

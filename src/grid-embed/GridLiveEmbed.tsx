@@ -64,7 +64,7 @@ import { useGridEmbedPlaybackSink } from './use-grid-embed-playback.js'
 import { createGridEmbedLogRouter } from './grid-embed-log.js'
 import { log } from '../lib/logger.js'
 import { useRunningWork } from '../lib/running-work.js'
-import { useAudioClaim } from '../live/use-audio-claim.js'
+import { useAudioClaim } from '../audio/use-audio-claim.js'
 
 interface GridLiveEmbedProps {
   readonly devices: readonly number[]

@@ -13,7 +13,7 @@ import { emitAppState, emitMemoryWarning, setTestAppState } from '../../../testi
 import { mountScreen } from '../../../testing/mount.js'
 import { log } from '../../../lib/logger.js'
 import { useDeviceSettingsStore } from '../../../store/device-settings-store.js'
-import { audioOwners } from '../../audio-owners.js'
+import { audioOwners } from '../../../audio/audio-owners.js'
 import { noteLiveOpen, takeLiveOpen } from '../../live-open-intent.js'
 import { LiveViewWebView } from '../../LiveViewWebView.js'
 import type { LiveViewHandle, LiveViewProps } from '../../live-view-types.js'

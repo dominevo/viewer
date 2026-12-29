@@ -3,7 +3,7 @@
  * offered in a browser: the kit answers `not-supported` there. The browser objects are injected, so the rules run
  * without a DOM.
  */
-import type { AudioOwners } from '../live/audio-owners.js'
+import type { AudioOwners } from '../audio/audio-owners.js'
 import {
   normalizeSpeechRate,
   speakWatchdogMs,

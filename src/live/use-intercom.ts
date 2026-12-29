@@ -31,9 +31,9 @@ import {
   configureForIntercom,
   configureForPlayback,
   hasAudioSessionControl,
-} from './audio-session.js'
+} from '../audio/audio-session.js'
 import { captureMicStream } from './mic-capture.js'
-import { useAudioClaim } from './use-audio-claim.js'
+import { useAudioClaim } from '../audio/use-audio-claim.js'
 import { decideTalkToggle, isMicLive, restoresPlayback } from './talk-toggle.js'
 
 /** Diagnostic tag for the native-captured logs. */

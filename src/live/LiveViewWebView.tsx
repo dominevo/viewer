@@ -104,7 +104,7 @@ import {
 import { controlsReadyAnswer, muteInjectScript } from './mute-inject.js'
 import { hapticAlert } from '../lib/haptics.js'
 import { playHighlightSoundOnHost } from './highlight-sound-host.js'
-import { useAudioClaim } from './use-audio-claim.js'
+import { useAudioClaim } from '../audio/use-audio-claim.js'
 import { parseLiveOpenReport } from './live-open-report.js'
 import { parseTimelineGestureReport } from './timeline-gesture-report.js'
 import { useLiveOpen } from './use-live-open.js'

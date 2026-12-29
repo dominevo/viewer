@@ -11,7 +11,7 @@
  *  - every module in `SHELL_MODULES` (`src/camera-proof/shell-core.ts`), also one in a camera folder: it holds state
  *    or a class that `instanceof` compares, and a second copy would be a second truth;
  *  - every other folder. `components/snapshot` and `timeline` are there because the device pages, the widgets
- *    and the kit's timeline draw them too. `data`, `store`, `lib`, `hooks`, `components/ui` and `shared` are common ground: Cameras copies
+ *    and the kit's timeline draw them too; `audio` because everything with a sound asks it for its turn. `data`, `store`, `lib`, `hooks`, `components/ui` and `shared` are common ground: Cameras copies
  *    from them what holds no state, so a helper both sides need goes there.
  *
  * A file of common ground that only Cameras reaches, and no module of the Shell, goes with Cameras and needs no entry here.

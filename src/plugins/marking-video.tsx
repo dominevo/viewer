@@ -8,7 +8,7 @@
 import React, { forwardRef } from 'react'
 import Video, { type ReactVideoProps, type VideoRef } from 'react-native-video'
 
-import { useVideoAudioClaim } from '../live/use-video-audio-claim.js'
+import { useVideoAudioClaim } from '../audio/use-video-audio-claim.js'
 import { useClosedWhenRestored } from './remembering-navigation.js'
 
 /** Identity of what is loaded, so an ended or failed source does not stay "over" once another one is loaded. */

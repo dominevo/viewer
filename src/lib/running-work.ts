@@ -1,6 +1,6 @@
 /**
  * running-work — pictures and transfers under way on this device that no other registry knows: a video with no sound
- * (`live/audio-owners.ts` knows only what is heard) and a file being fetched for a person. Read by what must not
+ * (`audio/audio-owners.ts` knows only what is heard) and a file being fetched for a person. Read by what must not
  * compete with them or cut them (`activity/busy-work.ts`); it starts and stops nothing.
  */
 import { useEffect } from 'react'

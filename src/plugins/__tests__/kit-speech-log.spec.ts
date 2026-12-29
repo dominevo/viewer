@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createAudioOwners } from '../../live/audio-owners.js'
+import { createAudioOwners } from '../../audio/audio-owners.js'
 import { shouldShip } from '../../lib/logger.js'
 import { createSpeechEngine, type SpeechPackage, type SpeechPackageOptions } from '../kit-speech-engine.js'
 import { createSpeechLog, speakLogLine, VOICE_LOG_CAP, type SpeakLogFacts } from '../kit-speech-log.js'

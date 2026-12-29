@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 
-import { audioOwners } from '../../../live/audio-owners.js'
+import { audioOwners } from '../../../audio/audio-owners.js'
 import { mountScreen } from '../../../testing/mount.js'
 import { NativeVersionsSection } from '../VersionsSection.js'
 

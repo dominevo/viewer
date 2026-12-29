@@ -41,7 +41,7 @@
  * refused.
  */
 import { useRunningWork } from '../../../lib/running-work.js'
-import { useVideoAudioClaim } from '../../../live/use-video-audio-claim.js'
+import { useVideoAudioClaim } from '../../../audio/use-video-audio-claim.js'
 import React, { useCallback, useMemo } from 'react'
 // ui-check-ok: full-screen clip player; SheetModal is a layout change (pre-existing)
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'

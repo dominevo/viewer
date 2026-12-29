@@ -2,7 +2,7 @@
  * What the person has under way, read from what already knows it: the audio registry, the Activity and `running-work`.
  * Two questions: may the background check of the apps hold the JS thread now (to compile a bundle), and would a restart cut something.
  */
-import { audioOwners } from '../live/audio-owners.js'
+import { audioOwners } from '../audio/audio-owners.js'
 import { isWorkRunning } from '../lib/running-work.js'
 import { useActivityStore } from './activity-instance.js'
 

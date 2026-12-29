@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { useServer } from '../app/ServerProvider.js'
-import { useAudioClaim } from '../live/use-audio-claim.js'
+import { useAudioClaim } from '../audio/use-audio-claim.js'
 import { loadIntercomPort } from './intercom-native.js'
 import { walkiePhaseHoldsAudio } from './intercom-model.js'
 

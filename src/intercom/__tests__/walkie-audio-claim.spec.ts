@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import React from 'react'
 
-import { audioOwners } from '../../live/audio-owners.js'
+import { audioOwners } from '../../audio/audio-owners.js'
 import { walkiePhaseHoldsAudio } from '../intercom-model.js'
 import { WalkieAudioClaim } from '../WalkieAudioClaim.js'
 

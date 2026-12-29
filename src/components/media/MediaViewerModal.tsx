@@ -16,7 +16,7 @@
  * Both sources carry whatever headers the caller's data plane needs; this
  * component invents no URL and no auth scheme of its own.
  */
-import { useVideoAudioClaim } from '../../live/use-video-audio-claim.js'
+import { useVideoAudioClaim } from '../../audio/use-video-audio-claim.js'
 import React, { memo, useMemo, type ReactElement, type ReactNode } from 'react'
 // ui-check-ok: full-screen media viewer; SheetModal is a layout change (pre-existing)
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'

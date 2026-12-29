@@ -9,7 +9,7 @@
  * subtitle size and the next episode.
  */
 import { useRunningWork } from '../lib/running-work.js'
-import { useVideoAudioClaim } from '../live/use-video-audio-claim.js'
+import { useVideoAudioClaim } from '../audio/use-video-audio-claim.js'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import Video, { type OnAudioTracksData, type OnLoadData, type OnProgressData, type OnTextTracksData, type VideoRef } from 'react-native-video'

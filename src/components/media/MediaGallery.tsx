@@ -7,7 +7,7 @@
  * exports no live player, so the caller decides what starting means). Full screen is the kit's
  * `MediaViewer`, paged through the recorded files.
  */
-import { useVideoAudioClaim, type VideoClaimEvents } from '../../live/use-video-audio-claim.js'
+import { useVideoAudioClaim, type VideoClaimEvents } from '../../audio/use-video-audio-claim.js'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'

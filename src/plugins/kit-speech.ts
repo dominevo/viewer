@@ -10,8 +10,8 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Linking, Platform } from 'react-native'
 
-import { configureForPlayback } from '../live/audio-session.js'
-import { audioOwners } from '../live/audio-owners.js'
+import { configureForPlayback } from '../audio/audio-session.js'
+import { audioOwners } from '../audio/audio-owners.js'
 import { log } from '../lib/logger.js'
 import { walkieHoldsAudioNow } from '../intercom/walkie-phase-probe.js'
 import { loadSpeechSupport } from '../speech/speech-support.js'

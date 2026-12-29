@@ -13,7 +13,7 @@ import { mountScreen } from '../../testing/mount.js'
 import { emitWebViewMessage } from '../../testing/webview-control.js'
 import { resetStubConnection, setStubConnection } from '../../testing/connection-stub.js'
 import { GridLiveEmbed } from '../../grid-embed/GridLiveEmbed.js'
-import { audioOwners } from '../audio-owners.js'
+import { audioOwners } from '../../audio/audio-owners.js'
 import { LiveViewWebView } from '../LiveViewWebView.js'
 import { useIntercom } from '../use-intercom.js'
 

@@ -21,7 +21,7 @@ vi.mock('react-native-video', () => ({
 }))
 
 import { mountScreen } from '../../../testing/mount.js'
-import { audioOwners } from '../../../live/audio-owners.js'
+import { audioOwners } from '../../../audio/audio-owners.js'
 import { MediaViewerModal, type MediaViewerModalProps, type ViewerMedia } from '../MediaViewerModal.js'
 
 afterEach(cleanup)
