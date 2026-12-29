@@ -111,8 +111,14 @@ describe.skipIf(vectors === null)('the shared vectors, with WebCrypto', () => {
   it.each(vectors?.proofs ?? [])('$name', async ({ key, asked, answer, verifies, accept }) => {
     const verify = webCryptoEs256(crypto.subtle)
     if (verify === null) throw new Error('Node has WebCrypto')
+    const spki = vectors?.publicKeys[key]?.publicKeySpki ?? ''
+    if (parseP256PublicKey(spki) === null) {
+      // A key this app does not even keep: `check.spec.ts` says which one.
+      expect([verifies, accept]).toEqual([false, false])
+      return
+    }
     const verdict = await checkHubProof(
-      { asked, key: keyOf(vectors?.publicKeys[key]?.publicKeySpki ?? ''), body: JSON.stringify(answer) },
+      { asked, key: keyOf(spki), body: JSON.stringify(answer) },
       { takeNonce: () => true, verify, wallNow: () => 0 },
     )
     expect(verdict.ok).toBe(accept)

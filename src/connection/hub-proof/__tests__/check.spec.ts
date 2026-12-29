@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { base64UrlToBytes } from '../base64url-decode.js'
 import { CHECK_TIME_LIMIT_MS, checkHubProof, MAX_PROOF_LENGTH, type HubProofVerdict } from '../check.js'
 import { parseP256PublicKey, type Es256Verifier, type P256PublicKey } from '../es256.js'
 import { hubOrigin } from '../origin.js'
@@ -222,6 +223,11 @@ const vectors = readHubProofVectors()
 describe.skipIf(vectors === null)('the shared vectors', () => {
   it.each(vectors?.proofs ?? [])('$name', async ({ key, asked, answer, verifies, accept }) => {
     const spki = vectors?.publicKeys[key]?.publicKeySpki ?? ''
+    if (parseP256PublicKey(spki) === null) {
+      // A key this app does not even keep (its point is compressed): there is nothing to check a proof with.
+      expect([verifies, accept, base64UrlToBytes(spki)?.length]).toEqual([false, false, 59])
+      return
+    }
     const verdict = await checkHubProof(
       { asked, key: keyOf(spki), body: JSON.stringify(answer) },
       { takeNonce: (nonce) => nonce === asked.nonce, verify: nodeEs256, wallNow: () => NOW },
