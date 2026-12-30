@@ -8,6 +8,7 @@ import * as ReactNativeVideo from 'react-native-video'
 import * as ExpoImage from 'expo-image'
 import * as SafeAreaContext from 'react-native-safe-area-context'
 import * as LinearGradient from 'expo-linear-gradient'
+import * as Svg from 'react-native-svg'
 import * as ReactQuery from '@tanstack/react-query'
 import * as ReactNavigation from '@react-navigation/native'
 // The standalone stack: it must come from the same package as the plugin's NavigationContainer and the
@@ -54,6 +55,8 @@ function sharedRequire(): HostRequire {
       'expo-image': ExpoImage,
       'react-native-safe-area-context': SafeAreaContext,
       'expo-linear-gradient': LinearGradient,
+      // API 37. The viewer's own icons are drawn with it, so no binary is without it.
+      'react-native-svg': Svg,
       '@tanstack/react-query': ReactQuery,
       // The plugin's NavigationContainer remembers where the operator was (plugin-nav-memory.ts).
       '@react-navigation/native': { ...ReactNavigation, __esModule: true, NavigationContainer: RememberingNavigationContainer },

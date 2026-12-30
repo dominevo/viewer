@@ -1,12 +1,12 @@
 /** The geometry of the round dial (the hub's web dial, D1275): an arc of 270 degrees open at the bottom, and where a finger is on it. */
-import type { ClimatePart, Scale } from './climate-part.js'
+import type { SliderRange } from './slider-model.js'
 
 export const DIAL = { size: 150, center: 75, radius: 58, startDeg: 135, sweepDeg: 270 } as const
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
 
 /** A value as a 0..1 part of the arc. */
-export const partOfArc = (value: number, { min, max }: Pick<Scale, 'min' | 'max'>): number => (max > min ? clamp((value - min) / (max - min), 0, 1) : 0)
+export const partOfArc = (value: number, { min, max }: Pick<SliderRange, 'min' | 'max'>): number => (max > min ? clamp((value - min) / (max - min), 0, 1) : 0)
 
 export function pointAt(part: number): { readonly x: number; readonly y: number } {
   const angle = ((DIAL.startDeg + part * DIAL.sweepDeg) * Math.PI) / 180
@@ -23,14 +23,14 @@ export function arcPath(a: number, b: number): string | null {
 }
 
 /** The value under a finger at (x, y) of the drawing; in the gap at the bottom, the nearer end. */
-export function valueUnder(x: number, y: number, { min, max, step }: Scale): number {
+export function valueUnder(x: number, y: number, { min, max, step }: SliderRange): number {
   const degrees = (Math.atan2(y - DIAL.center, x - DIAL.center) * 180) / Math.PI
   const turned = (degrees - DIAL.startDeg + 720) % 360
   const part = turned > DIAL.sweepDeg ? (turned > (360 + DIAL.sweepDeg) / 2 ? 0 : 1) : turned / DIAL.sweepDeg
   return onScale(min + part * (max - min), { min, max, step })
 }
 
-export const onScale = (value: number, { min, max, step }: Scale): number => clamp(Number((Math.round(value / step) * step).toFixed(2)), min, max)
+export const onScale = (value: number, { min, max, step }: SliderRange): number => clamp(Number((Math.round(value / step) * step).toFixed(2)), min, max)
 
 /** Which of the handles the finger went down on; `null` = none, and the page scrolls. */
 export function handleUnder(x: number, y: number, parts: readonly number[], reach: number): number | null {
@@ -40,7 +40,7 @@ export function handleUnder(x: number, y: number, parts: readonly number[], reac
 }
 
 /** The two ends after one of them moved: never past the other, one step apart. */
-export function bandWith(band: Scale & { readonly low: number; readonly high: number }, end: 'low' | 'high', value: number): { readonly low: number; readonly high: number } {
+export function bandWith(band: SliderRange & { readonly low: number; readonly high: number }, end: 'low' | 'high', value: number): { readonly low: number; readonly high: number } {
   const { min, max, step } = band
   return end === 'low' ? { low: clamp(value, min, Math.max(min, band.high - step)), high: band.high } : { low: band.low, high: clamp(value, Math.min(max, band.low + step), max) }
 }
@@ -57,8 +57,9 @@ export interface DialDrawing {
 }
 
 export interface DialInput {
-  readonly part: Pick<ClimatePart, 'current' | 'dial' | 'works'>
-  readonly scale: Scale | null
+  /** `ring` = a mode that moves towards no temperature; not `works` = the device waits. */
+  readonly part: { readonly current: number | null; readonly dial: 'stretch' | 'ring'; readonly works: boolean }
+  readonly scale: SliderRange | null
   readonly aim: number | null
   readonly ends: { readonly low: number; readonly high: number } | null
   /** The device has a colour now: it is on, and can be reached. */

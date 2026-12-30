@@ -31,10 +31,12 @@ export function fractionOf(value: number, { min, max }: SliderRange): number {
 /** How far a finger goes before it is known what it means. */
 const SLOP = 8
 
+/** The way a value grows: to the right, or up. */
+export type DragAxis = 'x' | 'y'
+
 /** What a finger that went `dx`, `dy` from where it was put down is doing; `null` = nothing yet (a tap, a rest). */
-export function gestureOf(dx: number, dy: number): 'slide' | 'scroll' | null {
-  const across = Math.abs(dx)
-  const along = Math.abs(dy)
-  if (Math.max(across, along) < SLOP) return null
-  return across > along ? 'slide' : 'scroll'
+export function gestureOf(dx: number, dy: number, axis: DragAxis = 'x'): 'slide' | 'scroll' | null {
+  const [along, across] = axis === 'x' ? [Math.abs(dx), Math.abs(dy)] : [Math.abs(dy), Math.abs(dx)]
+  if (Math.max(along, across) < SLOP) return null
+  return along > across ? 'slide' : 'scroll'
 }

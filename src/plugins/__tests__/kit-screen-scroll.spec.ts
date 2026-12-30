@@ -5,9 +5,10 @@
  * bottom-bar inset under AppSections, and only the base outside it.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import React from 'react'
 
+import { beginControlDrag, endControlDrag } from '../../components/ui/control-drag-lock.js'
 import { screenScrollContentStyle } from '../../components/ui/kit-screen-scroll-model.js'
 import { KitScreenScroll } from '../../components/ui/KitScreenScroll.js'
 import { BottomNavInsetProvider } from '../../navigation/bottom-nav-inset.js'
@@ -55,5 +56,16 @@ describe('KitScreenScroll', () => {
     const sheet = h(SheetModal, { visible: true, onClose: () => undefined, backdropLabel: 'close', children: scroll })
     render(h(BottomNavInsetProvider, { inset: 72, children: sheet }))
     expect(paddingBottomOf(document.body)).toBe('16px')
+  })
+
+  it('stands still while a control on it is dragged, and stays as the caller set it otherwise (host API 37)', () => {
+    const h = React.createElement
+    render(h('div', null, h(KitScreenScroll, { testID: 'free' }), h(KitScreenScroll, { testID: 'shut', scrollEnabled: false })))
+    const still = (): readonly boolean[] => ['free', 'shut'].map((id) => getComputedStyle(screen.getByTestId(id)).touchAction === 'none')
+    expect(still()).toEqual([false, true])
+    act(beginControlDrag)
+    expect(still()).toEqual([true, true])
+    act(endControlDrag)
+    expect(still()).toEqual([false, true])
   })
 })

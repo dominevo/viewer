@@ -26,7 +26,7 @@ import { log } from '../lib/logger.js'
 import { pluginCapMutate, pluginCapQuery } from './kit-cap-client.js'
 import { kitText, type KitTextVars } from './kit-text.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { RADIUS, SPACING, TYPOGRAPHY, type ColorTokens, type ThemeMode } from '../theme/tokens.js'
+import { RADIUS, SKY, SPACING, TYPOGRAPHY, type ColorTokens, type ThemeMode } from '../theme/tokens.js'
 import React from 'react'
 
 export { PickerSheet } from '../components/ui/PickerSheet.js'
@@ -91,12 +91,16 @@ export interface KitTheme {
   readonly colors: ColorTokens
   readonly spacing: typeof SPACING
   readonly radius: typeof RADIUS
+  /** Host API 37: a clear sky, the same in both themes. */
+  readonly sky: Pick<typeof SKY, 'clearTop' | 'clearBottom'>
   readonly typography: typeof TYPOGRAPHY
 }
 
+const KIT_SKY: KitTheme['sky'] = { clearTop: SKY.clearTop, clearBottom: SKY.clearBottom }
+
 export function useKitTheme(): KitTheme {
   const { mode, colors } = useTheme()
-  return { mode, colors, spacing: SPACING, radius: RADIUS, typography: TYPOGRAPHY }
+  return { mode, colors, spacing: SPACING, radius: RADIUS, sky: KIT_SKY, typography: TYPOGRAPHY }
 }
 
 export interface CapQueryOpts {
@@ -448,3 +452,7 @@ export { fuzzyScore, fuzzySearch } from '../components/ui/fuzzy-search-model.js'
 export { SelectionBar, type SelectionBarAction, type SelectionBarProps } from '../components/ui/SelectionBar.js'
 export { SwipeRow, type SwipeRowProps } from '../components/ui/SwipeRow.js'
 export { swipeAccessibility, type SwipeAccessibilityEvent, type SwipeAccessibilityProps } from '../components/ui/swipe-row-model.js'
+
+// Host API 37: a value dragged on a box the app draws, and the climate dial; `Sparkline` gains `fill`, the theme `radius.tile` and `sky` (planning#1696).
+export { useValueDrag as useKitValueDrag, type ValueDrag as KitValueDrag, type ValueDragOptions as KitValueDragOptions } from '../components/ui/use-value-drag.js'
+export { ClimateDial, type ClimateDialActivity, type ClimateDialBand, type ClimateDialProps, type ClimateDialValue } from '../components/ui/ClimateDial.js'

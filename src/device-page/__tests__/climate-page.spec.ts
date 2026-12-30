@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HeroModel } from '@dominevo/types'
 
-import { arcPath, bandWith, dialDrawing, handleUnder, pointAt, valueUnder } from '../dial-model.js'
+import { arcPath, bandWith, dialDrawing, handleUnder, pointAt, valueUnder } from '../../components/ui/climate-dial-model.js'
 import { kindSample, type KindSample } from '../fixtures/kind-models.js'
 import { nativePageCovers } from '../native-page.js'
 import { withPageParts } from '../page-compose.js'

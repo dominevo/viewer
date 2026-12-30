@@ -73,8 +73,8 @@ describe('evaluatePlugin', () => {
   })
 
   it('refuses a bundle built for a newer host API', () => {
-    const r = evaluatePlugin('module.exports.default = function R() {}; module.exports.hostApi = 37', deps().require)
-    expect(r).toEqual({ status: 'host-mismatch', required: 37, host: 36 })
+    const r = evaluatePlugin('module.exports.default = function R() {}; module.exports.hostApi = 38', deps().require)
+    expect(r).toEqual({ status: 'host-mismatch', required: 38, host: 37 })
   })
 })
 
@@ -103,8 +103,8 @@ describe('loadPlugin', () => {
   })
   it('refuses a newer declared host API before any request', async () => {
     const d = deps()
-    const r = await loadPlugin({ ...ref, hostApi: 37 }, d)
-    expect(r).toEqual({ status: 'host-mismatch', required: 37, host: 36 })
+    const r = await loadPlugin({ ...ref, hostApi: 38 }, d)
+    expect(r).toEqual({ status: 'host-mismatch', required: 38, host: 37 })
     expect(d.fetchText).not.toHaveBeenCalled()
   })
   it('refuses a build that asks for a host module this app lacks, before any request, and opens a held copy instead', async () => {

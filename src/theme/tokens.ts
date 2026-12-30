@@ -190,8 +190,8 @@ const light: ColorTokens = {
   remoteKeyBlue: '#2563eb',
 }
 
-/** `pill` is a full-round end cap (any box shorter than 2 * 999). */
-export const RADIUS = { sm: 4, md: 6, lg: 8, xl: 12, pill: 999 } as const
+/** `tile` is a tile of a dashboard, rounder than a card. `pill` is a full-round end cap (any box shorter than 2 * 999). */
+export const RADIUS = { sm: 4, md: 6, lg: 8, xl: 12, tile: 24, pill: 999 } as const
 export const SPACING = { xs: 2, sm: 4, md: 8, lg: 12, xl: 16, '2xl': 24, '3xl': 32 } as const
 
 /**

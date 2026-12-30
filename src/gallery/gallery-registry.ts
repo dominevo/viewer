@@ -1,5 +1,6 @@
 import { ACTION_ENTRIES } from './entries/actions.js'
 import { CALENDAR_KIT_ACTION_ENTRIES, CALENDAR_KIT_DATA_ENTRIES, CALENDAR_KIT_SHEET_ENTRIES } from './entries/calendar-kit.js'
+import { CONTROL_ENTRIES } from './entries/controls.js'
 import { DATA_ENTRIES } from './entries/data.js'
 import { MEDIA_ENTRIES } from './entries/media.js'
 import { ROW_ENTRIES } from './entries/rows.js'
@@ -14,7 +15,7 @@ import type { GalleryEntry, GallerySection } from './gallery-types.js'
 export const gallerySections = (playerSamples: readonly GalleryEntry[] | null): readonly GallerySection[] => [
   { id: 'actions', entries: [...ACTION_ENTRIES, ...CALENDAR_KIT_ACTION_ENTRIES] },
   { id: 'rows', entries: ROW_ENTRIES },
-  { id: 'data', entries: [...DATA_ENTRIES, ...CALENDAR_KIT_DATA_ENTRIES] },
+  { id: 'data', entries: [...DATA_ENTRIES, ...CALENDAR_KIT_DATA_ENTRIES, ...CONTROL_ENTRIES] },
   { id: 'sheets', entries: [...SHEET_ENTRIES, ...CALENDAR_KIT_SHEET_ENTRIES] },
   { id: 'player', entries: [...(playerSamples ?? []), ...MEDIA_ENTRIES], incomplete: playerSamples === null },
   { id: 'tiles', entries: TILE_ENTRIES },

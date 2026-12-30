@@ -1,10 +1,10 @@
-# Plugin host API (version 36)
+# Plugin host API (version 37)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 36 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 36 and refuses 37 with
+Versions 2 to 19 and 21 to 37 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 37 and refuses 38 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
-built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
+built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`, and API 37 `react-native-svg`.
 
 ## App entry
 
@@ -25,10 +25,10 @@ Root props: `{ appId: string, initialPath: string }`. The root is mounted inside
 `react-native`, `react-native-video`, `expo-image`, `react-native-safe-area-context`,
 `expo-linear-gradient`, `@tanstack/react-query` (the app's own client), `@react-navigation/native`,
 `@react-navigation/native-stack`, `@dominevo/viewer-kit`, and (API 2, native code already in the binary)
-`@react-native-async-storage/async-storage`, `expo-screen-orientation`, `react-native-volume-manager`, and (API 5) `react-native-webview` (native only: it has no web build and fails there with `module react-native-webview is not available in this build of the app (host API 5)`, so a plugin renders DOM on web and declares `hostApi: 5` when it requires it)
+`@react-native-async-storage/async-storage`, `expo-screen-orientation`, `react-native-volume-manager`, and (API 5) `react-native-webview` (native only: it has no web build and fails there with `module react-native-webview is not available in this build of the app (host API 5)`, so a plugin renders DOM on web and declares `hostApi: 5` when it requires it), and (API 37) `react-native-svg`
 (on web the volume manager is a no-op stub with the same API). Pure-JS dependencies (zustand, …) are bundled
 by the plugin; `expo-router` is not provided: a plugin navigates with `@react-navigation/native-stack` inside
-its own independent navigation tree. The server's plugin build (`scripts/build-rn-plugin.ts`, `RN_PLUGIN_HOST_MODULES`) must list `react-native-webview` too, or a plugin bundles its own copy.
+its own independent navigation tree. The server's plugin build (`scripts/build-rn-plugin.ts`, `RN_PLUGIN_HOST_MODULES`) must list `react-native-webview` and `react-native-svg` too, or a plugin bundles its own copy.
 
 ## `@dominevo/viewer-kit` v2
 
@@ -1141,3 +1141,54 @@ AiAbilityChoices = { ...; seeing: { label: string | null; reach: AiReach; provid
 - **`keep`** when the id is written down in the app's own files. A photo that was added and not kept is deleted at the next start of the app. `false`: one of them is not there, or could not be kept. **`remove`** when what named it is deleted.
 - **They follow the person**, like the files of an app: deleted when another person signs in on that hub and when the hub is removed. In a browser they last as long as the page, and are never found again after it is loaded anew.
 - **`seeing`**, next to `choices`, is who looks at a photo when the hub answers with a model that cannot: the hub's own model for photos. `label` is `null` when the hub does not say which model it is; name `provider` then, or your hub. `seeing` is `null` when nobody can. It is not somebody to pick, and it never stands in for this device.
+
+## Host API 37
+
+What an app needs to draw its own controls (planning#1696). It adds the module id `react-native-svg` and the kit exports below. The exports and the theme values are detected by presence; a bundle with `react-native-svg` at the top of a file declares `hostApi: 37`.
+
+**A value that is dragged** (`useKitValueDrag`): a tile whose fill is its level, a tall slider in a sheet. It is the gesture of the viewer's own slider, on a box the app draws. Decide once, at module level, with `typeof kit.useKitValueDrag === 'function'`.
+
+```
+useKitValueDrag({ value: number | null; min; max; step; axis?: 'x' | 'y'; start?: 'value' | 'finger'; inset?: number;
+                  label: string; valueText: string; disabled?: boolean;
+                  onPreview?(value: number | null): void; onCommit(value: number): void; onActivate?(): void }): KitValueDrag
+KitValueDrag = { bind(style?): ViewProps; shown: number | null; fraction: number | null; dragging: boolean; length: number; cancel(): void }
+
+const drag = useKitValueDrag({ value: level, min: 0, max: 100, step: 1, label: name, valueText, onCommit: send, onActivate: toggle })
+<View {...drag.bind(styles.tile)}>
+  <View style={{ width: `${(drag.fraction ?? 0) * 100}%`, ... }} />
+  <Pressable onPress={toggle} onLongPress={() => { drag.cancel(); openSheet() }} tabIndex={-1}>...</Pressable>
+</View>
+```
+
+- **`bind(style)`** goes on the box that is dragged, with the box's style as its argument, not as a prop of its own. The hook measures that box: the whole of it is the way from `min` to `max`. `inset` leaves out half a thumb at each end.
+- **A movement along the axis takes the finger**, one across it scrolls, for as long as the finger stays down. Until about 8 points it is neither. A drag that began ends the press and the long press of a `Pressable` inside the box. The other way round is the app's: call `cancel()` when a long press opens something, or the same finger would go on to drag.
+- **The page holds still** during a drag when it is a `KitScreenScroll` or a `SheetModal`. A plain `ScrollView` or list does not. With `axis: 'y'` a finger on the box never scrolls the page, up or down.
+- **`onPreview`** gives each new value once, and `null` at the end. **`onCommit`** comes once, at the release, also when the value is the one it had. After it `shown` is `value` again: keep the sent value on the screen until the hub answers.
+- **Nothing is sent** when a second finger comes down, when the app leaves the screen, when the system takes the touch away, or after `cancel()`. The old value is back, and that finger can do no more.
+- **Where a drag begins.** By default at the value there is: a finger put down anywhere on a tile makes no jump, and an unknown value (`null`) cannot be dragged. With `start: 'finger'` it begins at the place that is touched, also for an unknown value. Give everything inside the box `pointerEvents: 'none'` then: a phone measures the place in the innermost view.
+- **A screen reader** finds one adjustable element with `label` and `valueText`, a step at a time. What is inside the box is not found by it: `onActivate` is what a double tap, Enter or Space does.
+
+**The dial of a thermostat** (`ClimateDial`), the one of the viewer's device page. `typeof kit.ClimateDial === 'function'`.
+
+```
+ClimateDial(props: { label: string | null; valueText: string; range: { min; max; step } | null;
+                     current: number | null; target: number | null; band?: { low; high } | null;
+                     activity: 'works' | 'waits' | 'ring' | 'off'; color: string; background?: string;
+                     movable?: boolean; onPreview?(value: ClimateDialValue | null): void; onCommit?(value: ClimateDialValue): void;
+                     size?: number; children?: ReactNode; testID?: string })
+ClimateDialValue = { kind: 'target'; target: number } | { kind: 'band'; low: number; high: number }
+```
+
+- The coloured stretch goes from the room (`current`) to the `target`, or between the two ends of the `band`. `activity` says how it is drawn: filled, an outline while the device waits, a thin line for a mode without a temperature, or nothing.
+- `color` is a colour of the theme, the one of the mode. `background` is the colour of the tile it is drawn on, seen inside the outline; the grey track is then drawn to be seen on any colour. Without it the dial is drawn for the page.
+- Only a finger put down on a handle moves it. The numbers in the middle are `children`, drawn by the app: `onPreview` tells which ones to show during a drag. The height is about 0.85 of `size`.
+- `label` makes a dial with one target adjustable by a screen reader. A dial with a band is only read out: put steps for each end beside it. `label: null` when steps beside the dial do the same.
+
+**A trend that fills its tile**: `Sparkline` with `fill` is as wide as its box, from edge to edge, `height` tall, with the area under the line filled. A `null` is a gap in the line and in the area. An older host ignores `fill` and draws the small line. `tone` gains `heat`.
+
+**Drawing**: `import { Svg, Path } from 'react-native-svg'`, by name and from the root; a subpath (`react-native-svg/css`) is refused. It is the viewer's own copy, today 15.x, on iOS, Android and the web. Keep to the shapes, `Path`, `G`, `Defs` with gradients and `ClipPath`. Prefer `Sparkline`, `ProgressRing` and `ClimateDial` where they fit.
+
+**Theme**: `useKitTheme()` gains `radius.tile` (24), and `sky.clearTop` / `sky.clearBottom`, a clear sky that is the same in both themes. A blind is drawn with tokens that were there: the slats in `foregroundSubtle`, the lines between them in `neutralFill`, over that sky.
+
+**`KitScreenScroll`** stands still while a control on it is being dragged.
