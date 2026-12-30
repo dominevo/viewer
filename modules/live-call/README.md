@@ -111,8 +111,11 @@ CallKit says, on the main thread; it works on the calls' queue and answers there
 
 - `ring(_:report:)` runs `report` first. The protocol of the ring's moment is the call's own to its end.
 - While it rings it asks the hub for the pass of the call (`call-live/<callId>`, over https with the device credential)
-  and opens the line. When the phone cannot ask, `handPass` takes the pass the app's JavaScript got; the address of
-  that one is the app's to have verified.
+  and opens the line, at the address that has just answered first and then at the one the hub names. It asks again
+  every 4 minutes of a long call. When the phone cannot ask, `handPass` takes the pass the app's JavaScript got.
+  JavaScript must have checked the hub's proof at that address before handing it in: this module does not. An `http`
+  address is taken only for a `.local` name or an address of a private network or mesh; else the refusal is returned
+  (`scheme`, `user-info`, `host`, `port`, `not-an-address`).
 - On answer: the category of the audio session (never activated), "answered" told to the hub once, and the answer
   action fulfilled when the hub knows the phone, or failed after 3 s. The 2 s for the activation count from there.
 - The system's activation goes to the call answered last that is not over, a walkie call too.

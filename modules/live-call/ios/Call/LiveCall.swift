@@ -38,7 +38,9 @@ public final class LiveCall {
   private let makers: CarrierMakers
   private let news: (LiveCallNews) -> Void
 
-  private var hub: HubAccess?
+  /// The ways to the hub, the one in use first.
+  private var hubs: [HubAccess] = []
+  private var hub: HubAccess? { hubs.first }
   private var camera = 0
   private var line: CallLine?
   private var carrier: Carrier?
@@ -122,12 +124,13 @@ public final class LiveCall {
 
   // MARK: - Inputs
 
-  /// While it rings: the way to the hub is opened, and no sound is asked for.
-  public func prepare(camera: Int, hub: HubAccess) {
+  /// While it rings: the way to the hub is opened, and no sound is asked for. `other`: a second way, taken when a
+  /// line is lost before the hub greets it.
+  public func prepare(camera: Int, hub: HubAccess, other: HubAccess? = nil) {
     enter {
-      guard self.hub == nil else { return }
+      guard self.hubs.isEmpty else { return }
       self.camera = camera
-      self.hub = hub
+      self.hubs = [hub] + [other].compactMap { $0 }
       self.dial()
     }
   }
@@ -444,6 +447,8 @@ public final class LiveCall {
       default: break
       }
     }
+    // This way did not get as far as the hub's greeting: the next dial takes the other.
+    if !isGreeted, hubs.count > 1 { hubs.append(hubs.removeFirst()) }
     isGreeted = false
     canTalk = nil
     sound = .pending

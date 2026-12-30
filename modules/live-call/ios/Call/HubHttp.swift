@@ -11,13 +11,36 @@ public typealias HubSend = (_ request: URLRequest, _ answered: @escaping (Int?, 
 /// What a call may do its sound with: one camera, for a while. Given by the hub for one ring.
 public struct CallPass: Equatable, Sendable {
   public let address: URL
+  /// Another address of the same hub, tried when a line to `address` is lost before the hub greets it.
+  public let other: URL?
   public let camera: Int
   public let token: Secret
 
-  public init(address: URL, camera: Int, token: Secret) {
+  public init(address: URL, camera: Int, token: Secret, other: URL? = nil) {
     self.address = address
+    self.other = other
     self.camera = camera
     self.token = token
+  }
+}
+
+/// The token of the pass a call uses now: asked again during the call, it changes under the requests.
+final class PassToken: @unchecked Sendable {
+  private let lock = NSLock()
+  private var token: Secret
+
+  init(_ token: Secret) { self.token = token }
+
+  var current: Secret {
+    lock.lock()
+    defer { lock.unlock() }
+    return token
+  }
+
+  func replace(with next: Secret) {
+    lock.lock()
+    defer { lock.unlock() }
+    token = next
   }
 }
 
@@ -44,7 +67,8 @@ enum PassOutcome: Equatable {
     }
   }
 
-  /// `asked`: the address the question went to. The pass is used over `hubBase` only when that is https.
+  /// `asked`: the address the question went to, which has just answered: it is tried first, `hubBase` after it. Both
+  /// only when https.
   static func read(status: Int?, body: Data, camera: Int, asked: URL?) -> PassOutcome {
     let fields = body.count <= HubRequest.bodyMaxBytes ? HubRequest.object(body) : nil
     let reason = fields?["reason"] as? String
@@ -53,9 +77,10 @@ enum PassOutcome: Equatable {
       guard let fields, fields["deviceId"] as? Int == camera, let token = fields["token"] as? String, !token.isEmpty,
         let named = (fields["hubBase"] as? String).flatMap(URL.init(string:))
       else { return .malformed }
-      guard let address = [named, asked].compactMap({ $0 }).first(where: { CarrierRoute.of($0) == .socket })
-      else { return .malformed }
-      return .pass(CallPass(address: address, camera: camera, token: Secret(token)))
+      let usable = [asked, named].compactMap({ $0 }).filter { CarrierRoute.of($0) == .socket }
+      guard let address = usable.first else { return .malformed }
+      let other = usable.dropFirst().first { $0 != address }
+      return .pass(CallPass(address: address, camera: camera, token: Secret(token), other: other))
     case 401: return .scope
     case 403: return reason == "no-access" ? .noAccess : reason == "scope" ? .scope : .unreachable
     case 404: return reason == "unknown" ? .unknown : .unreachable
@@ -70,32 +95,38 @@ enum HubRequest {
   private static let timeout: TimeInterval = 8
   private static let livePlane = ["addonId": "stream-broker", "prefix": "live-ws"]
 
-  /// The way into the hub with `pass`. Once `isOver` says so, nothing more is asked.
-  static func access(_ pass: CallPass, send: @escaping HubSend, isOver: @escaping () -> Bool) -> HubAccess {
+  /// The way into the hub with `pass`, at `address`. Once `isOver` says so, nothing more is asked. `token`: the one of
+  /// the pass as it is when a request is made.
+  static func access(
+    _ pass: CallPass, at address: URL? = nil, token: PassToken? = nil, send: @escaping HubSend,
+    isOver: @escaping () -> Bool
+  ) -> HubAccess {
+    let address = address ?? pass.address
+    let token = token ?? PassToken(pass.token)
     let ask = { (request: URLRequest?, answered: @escaping (Int?, Data) -> Void) in
       guard !isOver(), let request else { return answered(nil, Data()) }
       send(request, answered)
     }
     let ticket: HubAccess.Ticket = { answered in
-      ask(procedure(pass, "auth.mintSocketTicket", livePlane)) { status, body in
+      ask(procedure(address, token.current, "auth.mintSocketTicket", livePlane)) { status, body in
         answered(result("ticket", status: status, body: body))
       }
     }
     return HubAccess(
-      address: pass.address, ticket: ticket,
+      address: address, ticket: ticket,
       channel: { offer, answered in
         ticket { minted in
           guard let minted else { return answered(nil) }
           var input = livePlane
           input["ticket"] = minted.exposed
           input["offer"] = offer.exposed
-          ask(procedure(pass, "auth.openMediaChannel", input)) { status, body in
+          ask(procedure(address, token.current, "auth.openMediaChannel", input)) { status, body in
             answered(result("answer", status: status, body: body))
           }
         }
       },
       talkSession: { camera, renew, answered in
-        ask(talk(address: pass.address, camera: camera, token: pass.token, renew: renew)) { status, body in
+        ask(talk(address: address, camera: camera, token: token.current, renew: renew)) { status, body in
           answered(talkReply(status: status, body: body))
         }
       })
@@ -119,8 +150,8 @@ enum HubRequest {
   }
 
   /// A mutation of the hub's API, whose values travel inside `json`.
-  private static func procedure(_ pass: CallPass, _ name: String, _ input: [String: String]) -> URLRequest? {
-    guard var request = post(pass.address, "trpc/\(name)", token: pass.token),
+  private static func procedure(_ address: URL, _ token: Secret, _ name: String, _ input: [String: String]) -> URLRequest? {
+    guard var request = post(address, "trpc/\(name)", token: token),
       let body = try? JSONSerialization.data(withJSONObject: ["json": input], options: [.sortedKeys])
     else { return nil }
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")

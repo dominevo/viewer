@@ -18,13 +18,12 @@ extension RingCallCenter {
   }
 
   /// A pass the app's signed-in JavaScript got, when this phone could not ask over https. `address` is one it has
-  /// verified.
-  func handCallPass(callId: String, address: String, token: String, deviceId: Int) {
-    guard let url = URL(string: address), !token.isEmpty else {
-      log.warning("ring: a handed pass without a usable address", ["deviceId": deviceId])
-      return
-    }
-    live.calls.handPass(callId: callId, pass: CallPass(address: url, camera: deviceId, token: Secret(token)))
+  /// verified the hub's proof at. `nil`: taken, else the reason it is refused.
+  func handCallPass(callId: String, address: String, token: String, deviceId: Int) -> String? {
+    let refusal = token.isEmpty
+      ? "token" : live.calls.handPass(callId: callId, address: address, token: Secret(token), camera: deviceId)
+    if let refusal { log.warning("ring: a handed pass was refused", ["deviceId": deviceId, "reason": refusal]) }
+    return refusal
   }
 
   /// The owner of the call's sound ended it.

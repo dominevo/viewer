@@ -160,7 +160,7 @@ final class DoorbellCallsTests: XCTestCase {
   func testOverBeforeTheOfferIsGivenAsksTheHubNothingMore() {
     let desk = Desk()
     desk.ring()
-    desk.calls.handPass(callId: "cid-1", pass: CallPass(address: URL(string: "http://hub.test")!, camera: 42, token: Secret("tok")))
+    desk.calls.handPass(callId: "cid-1", address: "http://hub.local", token: Secret("tok"), camera: 42)
     desk.clock.settle()
     XCTAssertEqual(desk.offers.count, 1)
     desk.end(.cancelled)
@@ -361,7 +361,7 @@ final class DoorbellCallsTests: XCTestCase {
     desk.ringing()
     desk.answer()
     desk.answer()
-    desk.calls.handPass(callId: "cid-1", pass: CallPass(address: URL(string: "https://hub.test")!, camera: 42, token: Secret("t")))
+    desk.calls.handPass(callId: "cid-1", address: "https://hub.test", token: Secret("t"), camera: 42)
     desk.clock.settle()
     desk.reply(.answered)
     XCTAssertEqual(desk.asked.filter { $0.hasPrefix("answered") }.count, 1)
@@ -374,7 +374,7 @@ final class DoorbellCallsTests: XCTestCase {
     desk.isChosen = false
     desk.ring()
     XCTAssertFalse(desk.calls.isNative(Desk.first.uuid))
-    desk.calls.handPass(callId: "cid-1", pass: CallPass(address: URL(string: "https://hub.test")!, camera: 42, token: Secret("t")))
+    desk.calls.handPass(callId: "cid-1", address: "https://hub.test", token: Secret("t"), camera: 42)
     XCTAssertFalse(desk.activate())
     desk.end(.hungUp)
     XCTAssertEqual(desk.asked, [])
@@ -388,10 +388,10 @@ final class DoorbellCallsTests: XCTestCase {
     let desk = Desk()
     desk.ring(DoorbellRing(uuid: Desk.first.uuid, callId: "cid-1", camera: 42, hubKey: nil))
     XCTAssertEqual(desk.asked, [])
-    desk.calls.handPass(callId: "cid-1", pass: CallPass(address: URL(string: "https://hub.test")!, camera: 7, token: Secret("t")))
+    desk.calls.handPass(callId: "cid-1", address: "https://hub.test", token: Secret("t"), camera: 7)
     desk.clock.settle()
     XCTAssertEqual(desk.carriers.count, 0, "a pass for another camera")
-    desk.calls.handPass(callId: "cid-1", pass: CallPass(address: URL(string: "https://hub.test")!, camera: 42, token: Secret("t")))
+    desk.calls.handPass(callId: "cid-1", address: "https://hub.test", token: Secret("t"), camera: 42)
     desk.clock.settle()
     desk.greet()
     desk.answer()
@@ -450,7 +450,7 @@ final class DoorbellCallsTests: XCTestCase {
     desk.live()
     desk.unmuteAndTalk()
     desk.clock.advance(16_000)
-    desk.calls.handPass(callId: "cid-1", pass: CallPass(address: URL(string: "https://hub.test")!, camera: 42, token: Secret("tok-s3cr3t")))
+    desk.calls.handPass(callId: "cid-1", address: "https://hub.test", token: Secret("tok-s3cr3t"), camera: 42)
     var said = desk.log + desk.lines + desk.requests.map { $0.url!.absoluteString }
     said += desk.states.map { String(reflecting: $0) }
     said.append(String(reflecting: desk.calls!))

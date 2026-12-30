@@ -45,7 +45,7 @@ public final class RingModule: Module {
       RingCallCenter.shared.setCallRoute(callId: callId, route: route)
     }.runOnQueue(.main)
 
-    AsyncFunction("handRingPass") { (callId: String, address: String, token: String, deviceId: Int) in
+    AsyncFunction("handRingPass") { (callId: String, address: String, token: String, deviceId: Int) -> String? in
       RingCallCenter.shared.handCallPass(callId: callId, address: address, token: token, deviceId: deviceId)
     }.runOnQueue(.main)
 

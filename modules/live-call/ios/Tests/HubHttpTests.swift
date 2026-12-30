@@ -94,8 +94,17 @@ final class PassOutcomeTests: XCTestCase {
   func testThePassIsUsedOverHttpsOnly() {
     let body = { (base: String) in self.pass(hubBase: base) }
     let used = { (outcome: PassOutcome) -> String? in if case .pass(let pass) = outcome { return pass.address.absoluteString } else { return nil } }
-    XCTAssertEqual(used(read(200, body("https://named.test"))), "https://named.test")
+    XCTAssertEqual(used(read(200, body("https://named.test"))), "https://asked.test")
+    XCTAssertEqual(used(read(200, body("https://named.test"), asked: nil)), "https://named.test")
     XCTAssertEqual(used(read(200, body("http://named.test"))), "https://asked.test")
     XCTAssertEqual(read(200, body("http://named.test"), asked: nil), .malformed)
+  }
+
+  func testTheAddressThatAnsweredComesBeforeTheOneTheHubNames() {
+    guard case .pass(let pass) = read(200, pass(hubBase: "https://named.test")) else { return XCTFail() }
+    XCTAssertEqual(pass.address.absoluteString, "https://asked.test")
+    XCTAssertEqual(pass.other?.absoluteString, "https://named.test")
+    guard case .pass(let same) = read(200, self.pass(hubBase: "https://asked.test")) else { return XCTFail() }
+    XCTAssertNil(same.other)
   }
 }

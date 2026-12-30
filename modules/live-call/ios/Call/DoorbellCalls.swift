@@ -13,6 +13,9 @@ import Foundation
 public final class DoorbellCalls {
   /// The answer of the person is fulfilled or failed within this.
   static let answerMaxMs = 3000
+  /// The pass of a call is asked again so often: it lives 10 min after the last ask, and a call may last as long, so
+  /// one of these may fail.
+  static let passRenewMs = 4 * 60 * 1000
 
   private let queue: CallClock
   private let isChosen: () -> Bool
@@ -36,7 +39,8 @@ public final class DoorbellCalls {
     let ring: DoorbellRing
     var live: LiveCall?
     let over = Flag()
-    var isPrepared = false
+    /// Of the pass the call uses, once it has one.
+    var token: PassToken?
     var isAnswered = false
     var isFulfilled = false
     var didAsk = false
@@ -145,13 +149,18 @@ public final class DoorbellCalls {
   }
 
   /// A pass the app's JavaScript got for a ring, when this phone could not ask over https. The address is one the
-  /// app's signed-in connection has verified.
-  public func handPass(callId: String, pass: CallPass) {
-    queue.soon {
-      guard let call = self.calls.values.first(where: { $0.ring.callId == callId }), call.ring.camera == pass.camera,
-        CarrierRoute.of(pass.address) != nil
-      else { return }
-      self.prepare(call, pass)
+  /// app's signed-in connection has verified. `nil`: taken. Else why it is not (`HandedAddress`).
+  @discardableResult
+  public func handPass(callId: String, address: String, token: Secret, camera: Int) -> String? {
+    switch HandedAddress.read(address) {
+    case .failure(let why): return why.rawValue
+    case .success(let url):
+      queue.soon {
+        guard let call = self.calls.values.first(where: { $0.ring.callId == callId }), call.ring.camera == camera
+        else { return }
+        self.prepare(call, CallPass(address: url, camera: camera, token: token))
+      }
+      return nil
     }
   }
 
@@ -214,10 +223,24 @@ public final class DoorbellCalls {
   }
 
   private func prepare(_ call: Call, _ pass: CallPass) {
-    guard !call.isPrepared, let live = call.live else { return }
-    call.isPrepared = true
+    if let token = call.token { return token.replace(with: pass.token) }
+    guard let live = call.live else { return }
     let over = call.over
-    live.prepare(camera: pass.camera, hub: HubRequest.access(pass, send: send, isOver: { over.isSet }))
+    let token = PassToken(pass.token)
+    call.token = token
+    let way = { [send] (address: URL) in
+      HubRequest.access(pass, at: address, token: token, send: send, isOver: { over.isSet })
+    }
+    live.prepare(camera: pass.camera, hub: way(pass.address), other: pass.other.map(way))
+    renew(call)
+  }
+
+  private func renew(_ call: Call) {
+    queue.after(Self.passRenewMs) { [weak self, weak call] in
+      guard let self, let call, self.calls[call.ring.uuid] === call else { return }
+      self.ask(call, .get)
+      self.renew(call)
+    }
   }
 
   private func heard(_ call: Call, _ news: LiveCallNews) {
