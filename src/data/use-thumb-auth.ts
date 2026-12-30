@@ -13,6 +13,7 @@
 import { Platform } from 'react-native'
 import { useServer } from '../app/ServerProvider.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../connection/use-live-system.js'
 import { shouldAttachSnapshotBearer } from './snapshot-image-auth.js'
 
 export interface ThumbAuth {
@@ -23,7 +24,7 @@ export interface ThumbAuth {
 export function useThumbAuth(): ThumbAuth {
   const { server, token } = useServer()
   const { controller } = useConnection()
-  const serverUrl = controller.getSystem()?.serverUrl ?? server?.serverUrl ?? null
+  const serverUrl = useLiveSystem(controller)?.serverUrl ?? server?.serverUrl ?? null
   const bearer =
     serverUrl !== null &&
     shouldAttachSnapshotBearer({

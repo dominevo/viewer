@@ -28,10 +28,12 @@
 import { useState } from 'react'
 
 import { useConnection } from './ConnectionProvider.js'
+import { useLiveSystem } from './use-live-system.js'
 
 export function useHeldHubUrl(): string | null {
   const { controller, state } = useConnection()
-  const live = state === 'connected' ? (controller.getSystem()?.serverUrl ?? null) : null
+  const system = useLiveSystem(controller)
+  const live = state === 'connected' ? (system?.serverUrl ?? null) : null
   const [held, setHeld] = useState<string | null>(live)
   // Adjusted while rendering: the first connected render must already carry the address.
   if (live !== null && live !== held) setHeld(live)

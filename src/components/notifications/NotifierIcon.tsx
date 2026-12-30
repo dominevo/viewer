@@ -28,6 +28,7 @@ import { Image } from 'expo-image'
 import { SvgUri } from 'react-native-svg'
 import { Bell } from '../../lib/icons.js'
 import { useConnection } from '../../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../../connection/use-live-system.js'
 import { useServer } from '../../app/ServerProvider.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS } from '../../theme/tokens.js'
@@ -47,7 +48,7 @@ export function NotifierIcon({ kind, size = 24 }: NotifierIconProps) {
   const { colors } = useTheme()
   const [failed, setFailed] = useState(false)
 
-  const serverUrl = controller.getSystem()?.serverUrl ?? null
+  const serverUrl = useLiveSystem(controller)?.serverUrl ?? null
   const uri = buildNotifierIconUrl(serverUrl, kind.iconUrl)
   // `iconUrl` may be absolute: the credential follows the address, not the answer that named it.
   const headers = hubRequestHeaders(uri, token, serverUrl)

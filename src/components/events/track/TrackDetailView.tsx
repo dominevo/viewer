@@ -47,6 +47,7 @@ import { currentDateLocale } from '../../../lib/date-locale.js'
 import { useTrackDetailMedia } from '../../../data/use-track-detail-media.js'
 import { mediaFileUri, mediaImageSource } from '../../../data/track-media-uri.js'
 import { useConnection } from '../../../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../../../connection/use-live-system.js'
 import { useServer } from '../../../app/ServerProvider.js'
 import { useTrackBestDetection } from '../../../data/use-track-best-detection.js'
 import { useTrackFace, useIdentities, useAssignFace, faceHasPerson, faceCropUri } from '../../../data/use-face-gallery.js'
@@ -242,7 +243,7 @@ export const TrackDetailView = memo(function TrackDetailView({
   // as a manifest now, so most tiles have no bytes and this is where their
   // pixels come from.
   const { controller } = useConnection()
-  const serverUrl = controller.getSystem()?.serverUrl ?? null
+  const serverUrl = useLiveSystem(controller)?.serverUrl ?? null
   // The media data plane is authenticated — a URL-backed tile without this
   // header renders a broken image, which is exactly how the strip went blank
   // the first time this shipped.

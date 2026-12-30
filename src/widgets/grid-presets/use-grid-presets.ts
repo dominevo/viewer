@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 
 import { useConfirm } from '../../components/ui/confirm.js'
 import { useOptionalConnection } from '../../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../../connection/use-live-system.js'
 import { capMutateOrThrow, capQuery, isCapClient } from '../../data/cap-query.js'
 import { rereadWhenUnknown } from '../../data/reread-when-unknown.js'
 import type { GridPreset, GridPresetInput, GridPresetSaveResult } from './grid-preset-types.js'
@@ -23,11 +24,11 @@ export const GridPresetsFixtureHub = createContext<Record<string, unknown> | nul
 function useClient(): { readonly client: Record<string, unknown> | null; readonly connected: boolean } {
   const fixture = useContext(GridPresetsFixtureHub)
   const connection = useOptionalConnection()
+  const system = useLiveSystem(connection?.controller)
   if (fixture !== null) return { client: fixture, connected: true }
   if (connection === null) throw new Error('useConnection must be used within ConnectionProvider')
-  const system = connection.controller.getSystem()
   return {
-    client: system !== null && system !== undefined && isCapClient(system.trpcClient) ? system.trpcClient : null,
+    client: system !== null && isCapClient(system.trpcClient) ? system.trpcClient : null,
     connected: connection.state === 'connected',
   }
 }

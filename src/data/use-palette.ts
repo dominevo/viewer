@@ -11,6 +11,7 @@
 import { useEffect, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../connection/use-live-system.js'
 import { isUnauthorizedError } from '../auth/unauthorized.js'
 import { log } from '../lib/logger.js'
 import {
@@ -66,7 +67,7 @@ async function readPalette(serverUrl: string | null, query: () => Promise<unknow
 
 export function usePalette(): PaletteView {
   const { state, controller } = useConnection()
-  const system = controller.getSystem()
+  const system = useLiveSystem(controller)
   const serverUrl = system?.serverUrl ?? null
   const queryClient = useQueryClient()
   const previous = useRef<string | null>(null)

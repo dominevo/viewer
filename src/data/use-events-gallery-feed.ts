@@ -25,6 +25,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../connection/use-live-system.js'
 import { useScreenActive } from '../hooks/use-screen-active.js'
 import { useCameras } from './use-cameras.js'
 import { useEventKinds } from './use-event-kinds.js'
@@ -129,6 +130,7 @@ const EMPTY_ROWS: readonly EventsTrackRow[] = []
 
 export function useEventsGalleryFeed(query: EventsGalleryQuery): EventsGalleryFeed {
   const { controller, state } = useConnection()
+  const system = useLiveSystem(controller)
   const screenActive = useScreenActive()
   const { data: cameras, isSuccess: camerasResolved } = useCameras({ includeHidden: true })
 
@@ -248,7 +250,7 @@ export function useEventsGalleryFeed(query: EventsGalleryQuery): EventsGalleryFe
   )
   const discarded = useDiscardedFeed({
     enabled: state === 'connected' && !reel,
-    client: state === 'connected' ? (controller.getSystem()?.trpcClient as Record<string, unknown> | undefined) ?? null : null,
+    client: state === 'connected' ? (system?.trpcClient as Record<string, unknown> | undefined) ?? null : null,
     deviceIds,
     showUnconfirmed: query.showUnconfirmed === true,
     sinceMs: window.sinceMs ?? query.anchorMs - (query.maxAgeMs ?? DEFAULT_EVENTS_MAX_AGE_MS),

@@ -39,6 +39,7 @@ import { useLibraryGrid } from '../../components/ui/use-library-grid.js'
 import { LIBRARY_GRID_BOTTOM_PADDING, LIBRARY_GRID_GAP, LIBRARY_GRID_PADDING } from '../../components/ui/library-grid.js'
 import { useConfirm, useNotice, usePrompt } from '../../components/ui/confirm.js'
 import { useConnection } from '../../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../../connection/use-live-system.js'
 import {
   FACE_REVIEW_STATUSES,
   activeFaceReviewFilterCount,
@@ -91,7 +92,7 @@ export function PlateReviewScreen(): React.JSX.Element {
   const grid = useLibraryGrid()
   const { controller, state } = useConnection()
   const { token } = useServer()
-  const serverUrl = controller.getSystem()?.serverUrl ?? null
+  const serverUrl = useLiveSystem(controller)?.serverUrl ?? null
   const mediaHeaders: Record<string, string> | undefined = useMemo(
     () => (token ? { Authorization: `Bearer ${token}` } : undefined),
     [token],

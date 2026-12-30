@@ -57,6 +57,7 @@ import {
 } from '../../../data/use-face-gallery.js'
 import { useServer } from '../../../app/ServerProvider.js'
 import { useConnection } from '../../../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../../../connection/use-live-system.js'
 import { mediaImageSource } from '../../../data/track-media-uri.js'
 import { useFaceRescoreSession, orderByRescore } from '../../faces/use-face-rescore-session.js'
 import { FaceRescoreControls } from '../../faces/FaceRescoreControls.js'
@@ -93,7 +94,7 @@ export const FaceAssignSheet = memo(function FaceAssignSheet({ face, onClose }: 
   const insets = useSafeAreaInsets()
   const { token } = useServer()
   const { controller } = useConnection()
-  const serverUrl = controller.getSystem()?.serverUrl ?? null
+  const serverUrl = useLiveSystem(controller)?.serverUrl ?? null
   const mediaHeaders: Record<string, string> | undefined = token
     ? { Authorization: `Bearer ${token}` }
     : undefined
@@ -482,7 +483,7 @@ const PersonRow = memo(function PersonRow({ person, current, disabled, pending, 
   const { t } = useTranslation()
   const { token } = useServer()
   const { controller } = useConnection()
-  const serverUrl = controller.getSystem()?.serverUrl ?? null
+  const serverUrl = useLiveSystem(controller)?.serverUrl ?? null
   const coverUri = identityCoverUri(person, serverUrl)
   const mediaHeaders: Record<string, string> | undefined = token
     ? { Authorization: `Bearer ${token}` }

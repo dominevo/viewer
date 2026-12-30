@@ -16,6 +16,7 @@ import { Platform, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useServer } from '../app/ServerProvider.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../connection/use-live-system.js'
 import { useConfirm, useNotice } from '../components/ui/confirm.js'
 import { SheetModal } from '../components/ui/SheetModal.js'
 import { Field, PanelText } from '../screens/settings/sign-in/form-parts.js'
@@ -83,7 +84,7 @@ export function DeviceEnrollmentProvider({ children }: { readonly children: Reac
   // ONE credential per hub (the saved server); every operation dials the route
   // the app is connected through RIGHT NOW, and only over https.
   const hubKey = server?.id ?? null
-  const liveUrl = controller.getSystem()?.serverUrl ?? server?.serverUrl ?? null
+  const liveUrl = useLiveSystem(controller)?.serverUrl ?? server?.serverUrl ?? null
   const serverUrl = liveUrl !== null && isSecureHub(liveUrl) ? liveUrl : null
   const origin = hubKey
   const knownKey = endpoints.map((e) => e.baseUrl).join('|')

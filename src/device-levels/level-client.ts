@@ -5,6 +5,7 @@
 import { createContext, useContext } from 'react'
 
 import { useOptionalConnection } from '../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../connection/use-live-system.js'
 import { isCapClient } from '../data/cap-query.js'
 
 /** Under `accessories`: a `device.state-changed` event re-reads the tiles, like every other live row of the panel. */
@@ -31,11 +32,11 @@ export interface LevelClient {
 export function useLevelClient(): LevelClient {
   const fixture = useContext(LevelsFixtureHub)
   const connection = useOptionalConnection()
+  const system = useLiveSystem(connection?.controller)
   if (fixture !== null) return { client: fixture, connected: true, connecting: false }
   if (connection === null) throw new Error('useConnection must be used within ConnectionProvider')
-  const system = connection.controller.getSystem()
   return {
-    client: system !== null && system !== undefined && isCapClient(system.trpcClient) ? system.trpcClient : null,
+    client: system !== null && isCapClient(system.trpcClient) ? system.trpcClient : null,
     connected: connection.state === 'connected',
     connecting: connection.state === 'connecting',
   }

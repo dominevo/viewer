@@ -13,6 +13,7 @@ import type { HeroModel } from '@dominevo/types'
 import { z } from 'zod'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../connection/use-live-system.js'
 import { capQuery, isCapClient } from '../data/cap-query.js'
 import { RECONCILE_MS } from '../data/reconcile.js'
 import { log } from '../lib/logger.js'
@@ -83,7 +84,7 @@ const BINDINGS_STALE_MS = 60_000
 
 function useClient(): { readonly client: Client | null; readonly connected: boolean } {
   const { controller, state } = useConnection()
-  const client: unknown = controller.getSystem()?.trpcClient
+  const client: unknown = useLiveSystem(controller)?.trpcClient
   return { client: isCapClient(client) ? client : null, connected: state === 'connected' }
 }
 

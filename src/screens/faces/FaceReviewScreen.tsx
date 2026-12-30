@@ -74,6 +74,7 @@ import {
 import { reviewFilterBar } from '../../components/review/review-filter-bar.js'
 import { useReviewFilters } from '../../components/review/use-review-filters.js'
 import { useConnection } from '../../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../../connection/use-live-system.js'
 import { useServer } from '../../app/ServerProvider.js'
 import { useFaceReviewData } from '../../data/use-face-review.js'
 import { useFaceRescoreClient } from '../../data/use-face-rescore.js'
@@ -138,7 +139,7 @@ export function FaceReviewScreen() {
   const grid = useLibraryGrid(columnRule)
   const { controller, state } = useConnection()
   const { token } = useServer()
-  const serverUrl = controller.getSystem()?.serverUrl ?? null
+  const serverUrl = useLiveSystem(controller)?.serverUrl ?? null
   const mediaHeaders: Record<string, string> | undefined = useMemo(
     () => (token ? { Authorization: `Bearer ${token}` } : undefined),
     [token],

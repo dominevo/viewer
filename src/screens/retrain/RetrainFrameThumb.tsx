@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import type { RetrainFrame } from '@dominevo/types'
 import { useServer } from '../../app/ServerProvider.js'
 import { useConnection } from '../../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../../connection/use-live-system.js'
 import { hubImageSource } from '../../lib/hub-image-source.js'
 import { Badge } from '../../components/ui/Badge.js'
 import { LibraryTile } from '../../components/ui/LibraryTile.js'
@@ -59,7 +60,7 @@ export function RetrainFrameThumb({
   )
   const { token } = useServer()
   const { controller } = useConnection()
-  const serverUrl = controller.getSystem()?.serverUrl ?? null
+  const serverUrl = useLiveSystem(controller)?.serverUrl ?? null
   const thumbUrl = frame.thumbnailUrl
   // Older hub: no URL on the frame, so fall back to the base64 answer.
   const legacy = useRetrainFrameImage(frame.frameId, thumbUrl === undefined)

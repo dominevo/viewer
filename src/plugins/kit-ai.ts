@@ -35,6 +35,7 @@ import { assistantConsentStore } from '../app/person-consent.js'
 import { useServer } from '../app/ServerProvider.js'
 import { useAssistantDeviceWord } from '../assistant/use-assistant-device.js'
 import { useOptionalConnection } from '../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../connection/use-live-system.js'
 import type { ConnState } from '../connection/recheck-policy.js'
 import { useMe } from '../data/use-me.js'
 import { log } from '../lib/logger.js'
@@ -141,8 +142,8 @@ export function useKitAiPerson(shell: AiShell<KitAiSchema> = kitAiShell()): stri
   useEffect(() => shell.setPerson(person), [shell, person])
   const connection = useOptionalConnection()
   const state = connection?.state ?? null
-  // Read again when the state moves: the controller swaps its system without a render of its own.
-  const system = connection?.controller.getSystem() ?? null
+  // Read at every render, and the state moves one: the controller swaps its system without a render of its own.
+  const system = useLiveSystem(connection?.controller)
   const client: unknown = system?.trpcClient ?? null
   const serverUrl = system?.serverUrl ?? server?.serverUrl ?? null
   // Before the link: an engine told of a hub can already be asked for a chat. A renewed token changes only this.

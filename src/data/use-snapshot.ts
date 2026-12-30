@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import { useConnection } from '../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../connection/use-live-system.js'
 import { useServer } from '../app/ServerProvider.js'
 import { log } from '../lib/logger.js'
 import { resolveSnapshotUri } from './snapshot-media-url.js'
@@ -204,7 +205,7 @@ export function useSnapshot(
    * — and nothing recovers until the socket does. The images themselves would
    * have loaded fine the whole time.
    */
-  const serverUrl = controller.getSystem()?.serverUrl ?? server?.serverUrl ?? null
+  const serverUrl = useLiveSystem(controller)?.serverUrl ?? server?.serverUrl ?? null
 
   // The frame identity, from the app-wide overview poll. This replaces the 30 s
   // wall-clock bucket entirely: no timer here at all, so a tile refetches when

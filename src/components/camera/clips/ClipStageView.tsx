@@ -50,6 +50,7 @@ import { useTranslation } from 'react-i18next'
 
 import { ChevronLeft, ChevronRight, X } from '../../../lib/icons.js'
 import { useConnection } from '../../../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../../../connection/use-live-system.js'
 import { useServer } from '../../../app/ServerProvider.js'
 import { absoluteMediaPath } from '../../../data/event-media-url.js'
 import { useTheme } from '../../../theme/theme-provider.js'
@@ -88,7 +89,8 @@ export function ClipStageView({
   const { colors } = useTheme()
   const { controller, state: connection } = useConnection()
   const { token } = useServer()
-  const serverUrl = connection === 'connected' ? (controller.getSystem()?.serverUrl ?? null) : null
+  const system = useLiveSystem(controller)
+  const serverUrl = connection === 'connected' ? (system?.serverUrl ?? null) : null
 
   const url = useMemo<string | null>(() => {
     if (playback.kind !== 'ready') return null

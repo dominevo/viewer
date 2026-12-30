@@ -28,6 +28,7 @@ import { SnapSheet } from '../../../components/ui/SnapSheet.js'
 import { type SheetSnap, type SnapHeights } from '../../../components/ui/snap-sheet-math.js'
 import { useServer } from '../../../app/ServerProvider.js'
 import { useConnection } from '../../../connection/ConnectionProvider.js'
+import { useLiveSystem } from '../../../connection/use-live-system.js'
 import {
   useRetrainAnnotations,
   useRetrainVocabularySource,
@@ -175,11 +176,11 @@ export function RetrainEditorScreen({ frameId, deviceId, collectionId }: Retrain
   const valid = annotationsAreValid(editor.boxes)
   const wide = bodySize.w > bodySize.h && bodySize.w > 0
 
+  const serverUrl = useLiveSystem(controller)?.serverUrl ?? null
   const source: HubImageSource | null = useMemo(() => {
     if (frame?.imageUrl === undefined) return null
-    const serverUrl = controller.getSystem()?.serverUrl ?? null
     return hubImageSource(absoluteUrl(serverUrl, frame.imageUrl), token, serverUrl)
-  }, [frame?.imageUrl, controller, token])
+  }, [frame?.imageUrl, serverUrl, token])
   const imageSize: Size = useMemo(
     () => ({ w: frame?.width ?? 0, h: frame?.height ?? 0 }),
     [frame?.width, frame?.height],
