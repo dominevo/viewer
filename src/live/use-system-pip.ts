@@ -19,7 +19,10 @@
  * decides WHEN to call it, not what it is.
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useNotice } from '../components/ui/confirm.js'
 import type { PipStartResult } from '../lib/pip-request.js'
+import { useDeviceSettingsStore } from '../store/device-settings-store.js'
 import type { PlayerConnectionState } from './live-view-types.js'
 import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 import {
@@ -56,6 +59,9 @@ export interface SystemPipControl {
 }
 
 export function useSystemPip(source: SystemPipSource): SystemPipControl {
+  const notice = useNotice()
+  const { t } = useTranslation()
+  const isHubProtocol = useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
   const waiterRef = useRef<((outcome: GoLiveOutcome) => void) | null>(null)
 
   // The go-live leg, answered by the machine + the player — never by a timer.
@@ -91,8 +97,11 @@ export function useSystemPip(source: SystemPipSource): SystemPipControl {
         }),
       startPip,
     }
-    void requestSystemPip(ports)
-  }, [mode, goLive, startPip])
+    void requestSystemPip(ports).then((result) => {
+      // Of a request without an answer nothing is known, but that no window is there by now.
+      if (result !== 'started' && isHubProtocol) notice({ title: t('v2.streamBar.pip'), message: t('v2.streamBar.pipRefused') })
+    })
+  }, [mode, goLive, startPip, isHubProtocol, notice, t])
 
   const abandon = useCallback((): void => {
     const waiter = waiterRef.current

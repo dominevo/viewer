@@ -10,7 +10,7 @@ import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '../../app/i18n.js'
-import { forgetLivePlane, learnLivePlane, LIVE_PLANE_WAIT_MS } from '../../connection/live-plane/live-plane.js'
+import { forgetLivePlane, learnLivePlane, type LivePlane } from '../../connection/live-plane/live-plane.js'
 import { log } from '../../lib/logger.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { useHubWordStore } from '../../store/hub-word-store.js'
@@ -172,7 +172,7 @@ describe.each([app, browser])('the $name host of a wall', (host) => {
     expect(openLines()).toEqual([])
   })
 
-  it('offers it when it is chosen and the hub has it, with the words for a tile without a picture', async () => {
+  it('offers it when it is chosen, with the words for a tile without a picture', async () => {
     mount(host)
     const off = await host.config()
     cleanup()
@@ -236,33 +236,21 @@ describe.each([app, browser])('the $name host of a wall', (host) => {
     expect(openLines()).toMatchObject([{}, { deviceId: 8, outcome: 'backgrounded', place: 'wall' }])
   })
 
-  it('has no page before the hub said whether it offers the connection, for a second at most', async () => {
-    vi.useFakeTimers()
+  it.each<LivePlane>(['unknown', 'off', 'missing'])('opens at once on the protocol that was chosen, also where the hub says: %s', async (plane) => {
+    choose('hub')
+    learnLivePlane(async () => plane)
+    mount(host)
+    expect(await host.config()).toMatchObject({ media: true, mediaChannel: true })
+  })
+
+  it('has no page before the protocol of this device is read', () => {
+    view.props = {}
+    useDeviceSettingsStore.setState({ isReading: true })
+    mountScreen(host.element(WALL), { hub: HUB })
     const hasPage = (): boolean =>
       host === browser ? document.querySelector('iframe') !== null : view.props.onMessage !== undefined
-    const open = (): void => {
-      cleanup()
-      view.props = {}
-      mountScreen(host.element(WALL), { hub: HUB })
-    }
-    choose('hub')
-    open()
     expect(hasPage()).toBe(false)
-    learnLivePlane(async () => 'offered')
-    await act(async () => undefined)
-    expect(hasPage()).toBe(true)
-    // It keeps its page when the hub is forgotten after that.
-    act(() => forgetLivePlane())
-    expect(hasPage()).toBe(true)
-
-    open()
-    await act(() => vi.advanceTimersByTimeAsync(LIVE_PLANE_WAIT_MS - 1))
-    expect(hasPage()).toBe(false)
-    await act(() => vi.advanceTimersByTimeAsync(1))
-    expect(hasPage()).toBe(true)
-
-    choose('webrtc')
-    open()
+    act(() => useDeviceSettingsStore.setState({ isReading: false }))
     expect(hasPage()).toBe(true)
   })
 })

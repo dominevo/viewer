@@ -14,7 +14,7 @@
 import React, { forwardRef } from 'react'
 import { StreamPoster } from '../components/camera/StreamPoster.js'
 import { useRunningWork } from '../lib/running-work.js'
-import { AwaitLivePlane } from './AwaitLivePlane.js'
+import { AwaitProtocol } from './AwaitProtocol.js'
 import { LiveViewWebView } from './LiveViewWebView.js'
 import type { LiveViewHandle, LiveViewProps } from './live-view-types.js'
 
@@ -24,8 +24,8 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   // Seen by the background work only, so that it waits: a muted picture claims no audio.
   useRunningWork('video')
   return (
-    <AwaitLivePlane meanwhile={<StreamPoster deviceId={props.deviceId} enabled />}>
+    <AwaitProtocol meanwhile={<StreamPoster deviceId={props.deviceId} enabled />}>
       <LiveViewWebView ref={ref} {...props} />
-    </AwaitLivePlane>
+    </AwaitProtocol>
   )
 })

@@ -94,7 +94,7 @@ import { embedCallScript } from './overlay-bridge.js'
 import { useEmbedMicChannel } from './use-embed-mic-channel.js'
 import { answerChannelRequest } from './answer-channel-request.js'
 import { answerTicketRequest } from './answer-ticket-request.js'
-import { isAbout, useDeniedView, useMediaOffer, useOpeningPass, useViewTarget } from './use-view-opening.js'
+import { isAbout, useDeniedView, useOffersMedia, useOpeningPass, useViewTarget } from './use-view-opening.js'
 import { LiveProtocolLink } from './LiveProtocolLink.js'
 import { playerStatusOf } from './player-status.js'
 import { parseHubWord } from '../lib/hub-word.js'
@@ -258,9 +258,9 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   const { colors } = useTheme()
   const { t } = useTranslation()
   // The hub's media connection (`page-ticket.ts`). Read when a page is loaded or takes a camera, like the rest of its configuration.
-  const { isHubChosen, offersMedia } = useMediaOffer(deviceId)
+  const offersMedia = useOffersMedia()
   const openingPass = useOpeningPass(deviceId)
-  const { target, isOnMedia, pageReported } = useViewTarget({ deviceId, target: wantedTarget, targetChoice, offersMedia })
+  const target = useViewTarget({ deviceId, target: wantedTarget, targetChoice, offersMedia })
   /** What an own page is loaded with, and how often it was loaded again. */
   const [ownPage, setOwnPage] = useState({ isUnasked: false, reloads: 0 })
   // The page this player draws in: its own web view, or the app's ready one (`ready-view/`).
@@ -797,10 +797,6 @@ go();})(); true;`
         return new Promise<PipStartResult>((resolve) => {
           const confirmation = awaitPipConfirmation((result) => {
             if (pipConfirmRef.current === confirmation) pipConfirmRef.current = null
-            // The next request finds the player that has always had the small window.
-            if (result === 'unavailable' && isHubChosen) {
-              webViewRef.current?.injectJavaScript(embedCallScript('pictureInPictureRefused', true))
-            }
             resolve(result)
           })
           pipConfirmRef.current = confirmation
@@ -887,7 +883,7 @@ go();})(); true;`
       retry: handleRetry,
       unmuteAgain: () => webViewRef.current?.injectJavaScript(muteInjectScript(false)),
     }),
-    [inject, deviceId, handleRetry, isHubChosen],
+    [inject, deviceId, handleRetry],
   )
 
   // Self-heal after backgrounding: iOS suspends the WKWebView (and kills its
@@ -1059,7 +1055,7 @@ go();})(); true;`
 
   const heardMic = useEmbedMicChannel({
     deviceId,
-    isOnMedia,
+    isOnMedia: offersMedia,
     inject: (script) => webViewRef.current?.injectJavaScript(script),
   })
 
@@ -1195,7 +1191,6 @@ go();})(); true;`
     if (opened !== null) {
       liveOpen.pageReported(opened)
       openingPass.pageReported(opened)
-      pageReported(opened)
       timelineMeasure?.openReported(opened)
       return
     }
@@ -1293,7 +1288,7 @@ go();})(); true;`
         onPlaybackState?.(mode)
       }
     }
-  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, t, openingPass, pageReported, heard, onLiveNotes, heardMic])
+  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, t, openingPass, heard, onLiveNotes, heardMic])
   const handleMessage = useCallback((event: WebViewMessageEvent): void => handleRaw(event.nativeEvent.data), [handleRaw])
 
   useLayoutEffect(() => {

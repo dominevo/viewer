@@ -93,6 +93,8 @@ export function parseDeviceSettings(raw: string | null): DeviceSettings {
 interface DeviceSettingsState {
   readonly settings: DeviceSettings
   readonly hydrated: boolean
+  /** They are being read for the first time: what `settings` says is not yet the person's. */
+  readonly isReading: boolean
   hydrate: () => Promise<void>
   setDebugMode: (on: boolean) => void
   setOverlaySize: (size: OverlaySize) => void
@@ -120,16 +122,18 @@ function persist(settings: DeviceSettings): void {
 export const useDeviceSettingsStore = create<DeviceSettingsState>((set, get) => ({
   settings: DEVICE_SETTINGS_DEFAULTS,
   hydrated: false,
+  isReading: false,
 
   hydrate: async () => {
     if (get().hydrated) return
+    set({ isReading: true })
     try {
       await migrateDeviceLocalOnce()
       const raw = await AsyncStorage.getItem(DEVICE_SETTINGS_STORAGE_KEY)
-      set({ settings: parseDeviceSettings(raw), hydrated: true })
+      set({ settings: parseDeviceSettings(raw), hydrated: true, isReading: false })
     } catch (e) {
       log.error('settings', 'device-settings hydrate failed', { error: e instanceof Error ? e.message : String(e) })
-      set({ hydrated: true })
+      set({ hydrated: true, isReading: false })
     }
   },
 

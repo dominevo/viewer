@@ -16,7 +16,7 @@ import { useHubWordStore } from '../../store/hub-word-store.js'
 import { hubCalls } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
 import { FAST_FIRST_DELAY_MS } from '../host-retry-schedule.js'
-import { forgetLivePlane, learnLivePlane, LIVE_PLANE_WAIT_MS, type LivePlane } from '../../connection/live-plane/live-plane.js'
+import { forgetLivePlane, learnLivePlane, type LivePlane } from '../../connection/live-plane/live-plane.js'
 import { LiveView as LiveViewWeb } from '../LiveView.web.js'
 import { LiveView as LiveViewApp } from '../LiveView.js'
 import type { LiveViewHandle, LiveViewProps, PlayerStatus } from '../live-view-types.js'
@@ -215,53 +215,19 @@ describe.each(HOSTS)('the $name host', (host) => {
     expect(await host.config()).toEqual({ ...Object(off), media: true })
   })
 
-  it('has no page before the hub said whether it offers it, only the poster', async () => {
-    choose('hub')
-    mount()
-    expect([host.hasPage(), hasPoster()]).toEqual([false, true])
-    await hubSays('offered')
-    expect(host.hasPage()).toBe(true)
-    if (host.name === 'browser') hearFrame()
-    expect(await offers()).toBe(true)
-    // It keeps its page when the hub is forgotten after that.
-    act(() => forgetLivePlane())
-    expect(host.hasPage()).toBe(true)
-  })
-
-  it('waits a second at most, and stays on WebRTC then; the next view does not', async () => {
-    vi.useFakeTimers()
-    try {
+  it.each<LivePlane>(['unknown', 'off', 'missing', 'offered'])(
+    'opens at once on the protocol that was chosen, whatever the hub says of it: %s',
+    async (plane) => {
       choose('hub')
+      if (plane !== 'unknown') await hubSays(plane)
       mount()
-      await act(() => vi.advanceTimersByTimeAsync(LIVE_PLANE_WAIT_MS - 1))
-      expect(host.hasPage()).toBe(false)
-      await act(() => vi.advanceTimersByTimeAsync(1))
       expect(host.hasPage()).toBe(true)
-    } finally {
-      vi.useRealTimers()
-    }
-    if (host.name === 'browser') hearFrame()
-    expect(await offers()).toBe(false)
-    await hubSays('offered')
-    expect(await offers()).toBe(false)
-    cleanup()
-    posted = []
-    mount()
-    expect(await offers()).toBe(true)
-  })
-
-  it('leaves an open view where it is when the hub switches it off, also in a new page', async () => {
-    choose('hub')
-    await hubSays('offered')
-    mount()
-    expect(await offers()).toBe(true)
-    await hubSays('off')
-    expect(await offers()).toBe(true)
-    cleanup()
-    posted = []
-    mount()
-    expect(await offers()).toBe(false)
-  })
+      expect(await offers()).toBe(true)
+      // Also in a page that is loaded again, after the hub said something else.
+      await hubSays(plane === 'off' ? 'offered' : 'off')
+      expect(await offers()).toBe(true)
+    },
+  )
 
   it('tells a page that it loads again by itself that nobody asked, and one a person asked for that somebody did', async () => {
     vi.useFakeTimers()
@@ -389,12 +355,25 @@ describe.each(HOSTS)('the $name host', (host) => {
     expect(await snapshot()).toBeUndefined()
   })
 
-  it('does not offer it where the hub said that it is switched off', async () => {
-    choose('hub')
-    learnLivePlane(async () => 'off')
-    await act(async () => undefined)
+  it('has no page before the protocol of this device is read, only the poster', async () => {
+    useDeviceSettingsStore.setState({ isReading: true })
     mount()
-    expect(Object.keys(Object(await host.config()))).not.toContain('media')
+    expect([host.hasPage(), hasPoster()]).toEqual([false, true])
+    act(() => {
+      choose('hub')
+      useDeviceSettingsStore.setState({ isReading: false })
+    })
+    expect(host.hasPage()).toBe(true)
+    if (host.name === 'browser') hearFrame()
+    expect(await offers()).toBe(true)
+  })
+
+  it('tells the page of a hub that is switched off, in the place of a ticket', async () => {
+    choose('hub')
+    await hubSays('off')
+    mount({}, { 'auth.mintSocketTicket': { ticket: TICKET, expiresAt: 1 } })
+    await host.say(ASK)
+    expect(host.ticketAnswers()).toEqual([{ requestId: 'p-1', refused: 'switched-off' }])
   })
 
   it('answers each question with a new ticket of its own hub, and writes it nowhere', async () => {
@@ -501,27 +480,17 @@ describe.each(HOSTS)('the network changes under an open view, in the $name host'
     if (host.name === 'browser') hearFrame()
     view.scripts = []
   }
-  const carriedBy = (transport: string): Promise<void> =>
-    host.say({ type: 'liveOpen', step: 'transport', deviceId: 7, pageMs: 1, transport })
   const targetOf = async (): Promise<unknown> => Reflect.get(Object(await host.config()), 'target')
 
   it('one on the hub’s connection keeps its quality, also in a page that is loaded again', async () => {
     await open()
-    await carriedBy('media')
     act(() => set(HOME))
     expect(host.targets()).toEqual([])
     expect(await targetOf()).toEqual(LOW)
   })
 
-  it('so does one that has not said yet what carries it', async () => {
-    await open()
-    act(() => set(HOME))
-    expect(host.targets()).toEqual([])
-  })
-
   it('a person who chooses is heard, also when they choose the same again', async () => {
     await open()
-    await carriedBy('media')
     act(() => set({ ...AWAY, target: HIGH, targetChoice: 'high:1' }))
     act(() => set({ ...AWAY, target: { ...HIGH }, targetChoice: 'high:2' }))
     act(() => set({ ...HOME, targetChoice: 'auto:3' }))
@@ -529,22 +498,8 @@ describe.each(HOSTS)('the network changes under an open view, in the $name host'
   })
 
   it('one on WebRTC follows the network, as it always did', async () => {
-    await open()
-    await carriedBy('webrtc')
-    act(() => set(HOME))
-    expect(host.targets()).toEqual([ADAPTIVE])
-    cleanup()
-    posted = []
     await open('webrtc')
     act(() => set(HOME))
-    expect(host.targets()).toEqual([ADAPTIVE])
-  })
-
-  it('and one that goes to WebRTC for something else takes the quality of now', async () => {
-    await open()
-    await carriedBy('media')
-    act(() => set(HOME))
-    await carriedBy('webrtc')
     expect(host.targets()).toEqual([ADAPTIVE])
   })
 })
@@ -591,12 +546,9 @@ describe('in the app', () => {
     expect(reconnects()[0]).toContain('.reconnect(true)')
   })
 
-  it.each<[LivePlane, boolean]>([
-    ['offered', true],
-    ['off', false],
-  ])('a camera taken by the page that is there opens as a new view does: %s', async (plane, media) => {
+  it('a camera taken by the page that is there stays on the protocol, whatever the hub says', async () => {
     choose('hub')
-    await hubSays('off')
+    await hubSays('offered')
     let swap: (deviceId: number) => void = () => undefined
     function Screen(): React.ReactElement {
       const [deviceId, setDeviceId] = React.useState(7)
@@ -605,10 +557,10 @@ describe('in the app', () => {
     }
     mountScreen(React.createElement(Screen), { hub: {} })
     await HOSTS[0]?.say({ type: 'state', state: 'playing', caps: ['setDevice'] })
-    await hubSays(plane)
+    await hubSays('off')
     act(() => swap(8))
     expect(view.scripts.filter((script) => script.includes('.setDevice('))).toEqual([
-      expect.stringContaining(`"media":${media}`),
+      expect.stringContaining('"media":true'),
     ])
   })
 })
@@ -629,32 +581,5 @@ describe('a camera taken in place, in the app', () => {
     expect(view.scripts.filter((script) => script.includes('.setDevice('))).toEqual([
       expect.stringContaining('"adaptive"'),
     ])
-  })
-})
-
-describe('picture in picture in the app', () => {
-  const player = React.createRef<LiveViewHandle>()
-  const refused = (): string[] => view.scripts.filter((script) => script.includes('pictureInPictureRefused'))
-  const ask = async (active: boolean): Promise<unknown> => {
-    await hubSays('offered')
-    mountScreen(React.createElement(LiveViewApp, { deviceId: 7, ref: player }), { hub: {} })
-    const result = player.current?.startPip()
-    await HOSTS[0]?.say({ type: 'pip', active, reason: 'unsupported' })
-    return result
-  }
-
-  it('that the page could not start is told to it, so that the next try finds the other player', async () => {
-    choose('hub')
-    expect(await ask(false)).toBe('unavailable')
-    expect(refused()).toHaveLength(1)
-  })
-
-  it('that started, or with WebRTC chosen, is not', async () => {
-    choose('hub')
-    expect(await ask(true)).toBe('started')
-    cleanup()
-    choose('webrtc')
-    expect(await ask(false)).toBe('unavailable')
-    expect(refused()).toHaveLength(0)
   })
 })

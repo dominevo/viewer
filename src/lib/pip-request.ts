@@ -61,6 +61,9 @@ export const PIP_REQUEST_SCRIPT: string =
   `if(typeof v.webkitSetPresentationMode==='function'){` +
   // Already there (a second swipe after an unconfirmed first): answer now.
   `if(v.webkitPresentationMode==='picture-in-picture'){post(true,'already');return;}` +
+  // Asked of a video that cannot, `webkitSetPresentationMode` does nothing and says nothing.
+  `if(typeof v.webkitSupportsPresentationMode==='function'&&!v.webkitSupportsPresentationMode('picture-in-picture'))` +
+  `{post(false,'unsupported');return;}` +
   `var onChange=function(){` +
   `v.removeEventListener('webkitpresentationmodechanged',onChange);` +
   `post(v.webkitPresentationMode==='picture-in-picture',String(v.webkitPresentationMode));};` +

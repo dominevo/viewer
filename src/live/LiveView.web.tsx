@@ -25,8 +25,8 @@ import { useHostAutoRetry } from './use-host-auto-retry.js'
 import { buildPlayerEmbedConfig, clipConfigOf } from './embed-player-config.js'
 import { answerChannelRequest } from './answer-channel-request.js'
 import { answerTicketRequest } from './answer-ticket-request.js'
-import { AwaitLivePlane } from './AwaitLivePlane.js'
-import { isAbout, useDeniedView, useMediaOffer, useOpeningPass, useViewTarget } from './use-view-opening.js'
+import { AwaitProtocol } from './AwaitProtocol.js'
+import { isAbout, useDeniedView, useOffersMedia, useOpeningPass, useViewTarget } from './use-view-opening.js'
 import { LiveProtocolLink } from './LiveProtocolLink.js'
 import { playerStatusOf } from './player-status.js'
 import { coerceHubWord } from '../lib/hub-word.js'
@@ -64,9 +64,9 @@ const COVER_FADE_MS = 220
 
 export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveView(props, ref) {
   return (
-    <AwaitLivePlane meanwhile={<StreamPoster deviceId={props.deviceId} enabled />}>
+    <AwaitProtocol meanwhile={<StreamPoster deviceId={props.deviceId} enabled />}>
       <LiveViewFrame ref={ref} {...props} />
-    </AwaitLivePlane>
+    </AwaitProtocol>
   )
 })
 
@@ -102,9 +102,9 @@ const LiveViewFrame = forwardRef<LiveViewHandle, LiveViewProps>(function LiveVie
   const { colors } = useTheme()
   const { t } = useTranslation()
   // The hub's media connection (`page-ticket.ts`). Read when the page is loaded, like the rest of its configuration.
-  const { offersMedia } = useMediaOffer(deviceId)
+  const offersMedia = useOffersMedia()
   const openingPass = useOpeningPass(deviceId)
-  const { target, pageReported } = useViewTarget({ deviceId, target: wantedTarget, targetChoice, offersMedia })
+  const target = useViewTarget({ deviceId, target: wantedTarget, targetChoice, offersMedia })
   // A live picture on screen keeps the screen on: the muted iframe video does
   // not reliably inhibit auto-lock in a PWA, and native gets this from its
   // audio session for free.
@@ -258,7 +258,6 @@ const LiveViewFrame = forwardRef<LiveViewHandle, LiveViewProps>(function LiveVie
     if (opened !== null) {
       liveOpen.pageReported(opened)
       openingPass.pageReported(opened)
-      pageReported(opened)
       timelineMeasure?.openReported(opened)
       return
     }
@@ -329,7 +328,7 @@ const LiveViewFrame = forwardRef<LiveViewHandle, LiveViewProps>(function LiveVie
       // player is left exactly as it is.
       onClipIncomplete?.(rec)
     }
-  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, liveOpen, timelineMeasure, connection, t, openingPass, pageReported, heard, onLiveNotes])
+  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, liveOpen, timelineMeasure, connection, t, openingPass, heard, onLiveNotes])
 
   const { iframeRef, src, postCommand: postCommandRaw, reload } = useEmbedIframe({
     serverUrl,

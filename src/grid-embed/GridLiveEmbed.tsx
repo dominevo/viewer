@@ -66,7 +66,7 @@ import { log } from '../lib/logger.js'
 import { channelAnswerScript } from '../live/page-channel.js'
 import { ticketAnswerScript } from '../live/page-ticket.js'
 import { pageTokenScript } from '../live/page-token.js'
-import { AwaitLivePlane } from '../live/AwaitLivePlane.js'
+import { AwaitProtocol } from '../live/AwaitProtocol.js'
 import { useWallLive } from './use-wall-live.js'
 import { useRunningWork } from '../lib/running-work.js'
 import { useAudioClaim } from '../audio/use-audio-claim.js'
@@ -140,9 +140,9 @@ interface GridLiveEmbedProps {
 
 export function GridLiveEmbed(props: GridLiveEmbedProps) {
   return (
-    <AwaitLivePlane>
+    <AwaitProtocol>
       <GridPage {...props} />
-    </AwaitLivePlane>
+    </AwaitProtocol>
   )
 }
 

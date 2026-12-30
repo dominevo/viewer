@@ -3510,6 +3510,7 @@
       "menu": "View options",
       "snapshot": "Snapshot",
       "pip": "Picture in picture",
+      "pipRefused": "The small window did not open. The picture stays here.",
       "fullscreen": "Fullscreen",
       "exitFullscreen": "Exit fullscreen"
     },

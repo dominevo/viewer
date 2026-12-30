@@ -3510,6 +3510,7 @@
       "menu": "Opzioni vista",
       "snapshot": "Istantanea",
       "pip": "Picture in picture",
+      "pipRefused": "La finestra piccola non si è aperta. L'immagine resta qui.",
       "fullscreen": "Schermo intero",
       "exitFullscreen": "Esci da schermo intero"
     },

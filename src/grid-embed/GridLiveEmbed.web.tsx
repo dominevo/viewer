@@ -37,8 +37,8 @@ import {
 import { useGridEmbedPlaybackSink } from './use-grid-embed-playback.js'
 import { createGridEmbedLogRouter } from './grid-embed-log.js'
 import { log } from '../lib/logger.js'
+import { AwaitProtocol } from '../live/AwaitProtocol.js'
 import { useEmbedIframe } from '../live/use-embed-iframe.js'
-import { AwaitLivePlane } from '../live/AwaitLivePlane.js'
 import { useWallLive } from './use-wall-live.js'
 import { useScreenWakeLock } from '../live/use-screen-wake-lock.js'
 
@@ -90,9 +90,9 @@ interface GridLiveEmbedProps {
 
 export function GridLiveEmbed(props: GridLiveEmbedProps) {
   return (
-    <AwaitLivePlane>
+    <AwaitProtocol>
       <GridPage {...props} />
-    </AwaitLivePlane>
+    </AwaitProtocol>
   )
 }
 

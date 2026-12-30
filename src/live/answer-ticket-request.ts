@@ -3,13 +3,14 @@
  * nothing else, and tells the page. A "no" is an answer too, and says which.
  *
  * A hub whose live connection is switched off gives tickets all the same and refuses the socket, which cannot tell a
- * page why. So a page that asks after a refused connection has the hub asked first (`live-plane.ts`).
+ * page why. So a page that asks after a refused connection, or before the hub said that it offers one, has the hub asked
+ * (`live-plane.ts`), while the ticket is fetched.
  */
 import type { System } from '@dominevo/sdk'
 
 import { log } from '../lib/logger.js'
 import { askLivePlaneAgain, LIVE_PLANE_WAIT_MS, LIVE_SOCKET, type LivePlane, useLivePlaneStore } from '../connection/live-plane/live-plane.js'
-import { SWITCHED_OFF, type TicketAnswer, type TicketRequest } from './page-ticket.js'
+import { OLD_HUB, SWITCHED_OFF, type TicketAnswer, type TicketRequest } from './page-ticket.js'
 
 export const TICKET_SCOPE = 'live:ticket'
 
@@ -56,9 +57,10 @@ export async function answerTicketRequest(
     send({ requestId, refused })
   }
   if (system === null) return refuse('no-hub')
-  const isDoubted = reason === 'reconnect' || useLivePlaneStore.getState().plane === 'off'
+  const isDoubted = reason === 'reconnect' || useLivePlaneStore.getState().plane !== 'offered'
   const [said, minted] = await Promise.all([isDoubted ? hubSays() : null, mint(system)])
   if (said === 'off') return refuse(SWITCHED_OFF)
+  if (said === 'missing') return refuse(OLD_HUB)
   if ('refused' in minted) return refuse(minted.refused === NO_ROUTE ? 'restarting' : minted.refused)
   send({ requestId, ticket: minted.ticket })
 }

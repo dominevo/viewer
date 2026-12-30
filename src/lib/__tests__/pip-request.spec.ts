@@ -30,6 +30,7 @@ interface Listener {
 interface FakeVideo {
   webkitPresentationMode?: string
   webkitSetPresentationMode?: (mode: string) => void
+  webkitSupportsPresentationMode?: (mode: string) => boolean
   requestPictureInPicture?: () => Promise<unknown>
   addEventListener: (type: string, fn: () => void) => void
   removeEventListener: (type: string, fn: () => void) => void
@@ -88,6 +89,16 @@ describe('PIP_REQUEST_SCRIPT', () => {
     video.webkitPresentationMode = 'picture-in-picture'
     listeners.filter((l) => l.type === 'webkitpresentationmodechanged').forEach((l) => l.fn())
     expect(parsePipReport(posted[0] ?? '')).toMatchObject({ active: true })
+  })
+
+  it('reports UNAVAILABLE at once for a video the platform says it cannot take', () => {
+    const asked: string[] = []
+    const { video } = fakeVideo({
+      webkitSetPresentationMode: (mode) => void asked.push(mode),
+      webkitSupportsPresentationMode: (mode) => mode !== 'picture-in-picture',
+    })
+    expect(parsePipReport(run(video)[0] ?? '')).toEqual({ active: false, reason: 'unsupported' })
+    expect(asked).toEqual([])
   })
 
   it('reports the REFUSAL when the presentation change lands back on inline', () => {

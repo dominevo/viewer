@@ -1,9 +1,10 @@
 /**
  * live-plane: whether the connected hub offers the live connection of its own (planning#1368), known before a view opens
- * and asked again when one is refused. A view opens there only on a hub that is known to offer it, and else on WebRTC.
+ * and asked again when one is refused. It never changes how a view is carried, only what is said of one without a picture.
  *
- * The hub answers a signed GET on the route of the socket: 204, or 404 with `{"reason":"switched-off"}`. Anything else
- * is no answer: the route is not there yet after a restart, or the hub is older. What is known then stays.
+ * The hub answers a signed GET on the route of the socket: 204, or 404 with `{"reason":"switched-off"}`. A hub that
+ * answers and has no such route is starting, or is older: which, only time tells. Anything else is no answer, and what is
+ * known then stays.
  */
 import { create } from 'zustand'
 
@@ -19,8 +20,11 @@ export const LIVE_PLANE_ASK_MAX_MS = 5_000
 /** How long a ticket waits for the hub's word. The page gives it 1.5 s in all. */
 export const LIVE_PLANE_WAIT_MS = 1_000
 
-/** `off`: the hub's own word. `unknown`: it did not say, as one that is starting, or older. */
-export type LivePlane = 'offered' | 'off' | 'unknown'
+/** A hub that starts has all of its routes by then. */
+const MISSING_AFTER_MS = 45_000
+
+/** `off`: the hub's own word. `missing`: it has none. `unknown`: it did not say, or it may be starting. */
+export type LivePlane = 'offered' | 'off' | 'missing' | 'unknown'
 
 interface LivePlaneState {
   readonly plane: LivePlane
@@ -37,15 +41,20 @@ let asking: Promise<LivePlane> | null = null
 /** What the hub said last, also where that does not change what is known. */
 let said: LivePlane = 'unknown'
 let withoutIt = 0
+/** Since when every answer is that there is no such route. */
+let missingSince: number | null = null
 let notBefore = 0
 let timer: ReturnType<typeof setTimeout> | null = null
 
 async function planeOf(response: Response): Promise<LivePlane> {
-  // Only 204: a hub without the route answers a page of its own, with 200.
   if (response.status === 204) return 'offered'
+  // A hub without the route answers a page of its own.
+  if (response.status === 200) return 'missing'
   if (response.status !== 404) return 'unknown'
-  const body: unknown = await response.json()
-  return Reflect.get(Object(body), 'reason') === 'switched-off' ? 'off' : 'unknown'
+  const body: unknown = await response.json().catch(() => null)
+  const reason: unknown = Reflect.get(Object(body), 'reason')
+  if (reason === undefined) return 'missing'
+  return reason === 'switched-off' ? 'off' : 'unknown'
 }
 
 export async function askLivePlane(
@@ -72,6 +81,19 @@ function stopWaiting(): void {
   timer = null
 }
 
+/** What an answer comes to, with the ones before it. */
+function believed(answer: LivePlane): LivePlane {
+  if (answer !== 'missing') {
+    missingSince = null
+    return answer
+  }
+  missingSince ??= Date.now()
+  const { plane } = useLivePlaneStore.getState()
+  if (plane === 'missing') return 'missing'
+  // A hub that offered it is not an older one.
+  return plane === 'offered' || Date.now() - missingSince < MISSING_AFTER_MS ? 'unknown' : 'missing'
+}
+
 function heard(plane: LivePlane): void {
   said = plane
   const pauseMs = PAUSES_MS[withoutIt] ?? PAUSE_MAX_MS
@@ -88,9 +110,10 @@ function heard(plane: LivePlane): void {
 function askNow(): Promise<LivePlane> {
   stopWaiting()
   if (question === null) return Promise.resolve(said)
-  const answer = question().then((plane) => {
+  const answer = question().then((word) => {
     if (asking !== answer) return said
     asking = null
+    const plane = believed(word)
     log.info(SCOPE, 'what the hub says of its live connection', { plane })
     heard(plane)
     return plane
@@ -103,6 +126,7 @@ function askNow(): Promise<LivePlane> {
 export function learnLivePlane(ask: () => Promise<LivePlane>): () => void {
   question = ask
   withoutIt = 0
+  missingSince = null
   void askNow()
   return () => {
     if (question !== ask) return
@@ -118,6 +142,7 @@ export function forgetLivePlane(): void {
   asking = null
   said = 'unknown'
   withoutIt = 0
+  missingSince = null
   notBefore = 0
   stopWaiting()
   useLivePlaneStore.setState({ plane: 'unknown' })

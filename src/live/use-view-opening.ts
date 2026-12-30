@@ -2,12 +2,11 @@
  * use-view-opening: what a view keeps from its opening until it shows another camera (planning#1368). The same for the
  * app's web view and for the browser's iframe.
  *
- * Which player: decided once, when the view opens. The hub's live connection only where the hub is known to offer it;
- * while it has not said so, WebRTC. What the hub says later is for the views opened later, so a page that has to be
- * loaded again comes back on the player it had.
+ * Which player: the one chosen in the settings. What the hub offers does not change it: a hub without a live connection
+ * of its own says so with the ticket (`answer-ticket-request.ts`), and the page shows it.
  *
  * Which quality: "auto" is another one at home and away. An open view on the hub's connection keeps the one it opened
- * with, or the network would move it to the other player.
+ * with.
  *
  * Who asked: a person opens a view, and that may wake a camera on battery, once: when the hub says that it wakes it, or
  * opens a stream. A page that is loaded again by its host alone after that, or some time after the person asked, must be
@@ -18,35 +17,13 @@ import { AppState } from 'react-native'
 
 import { useForgetSnapshots } from '../data/use-forget-snapshots.js'
 import { useDeviceSettingsStore } from '../store/device-settings-store.js'
-import { askLivePlaneAgain, useLivePlaneStore } from '../connection/live-plane/live-plane.js'
 import type { PlayerStateMessage } from './embed-player-messages.js'
-import type { LiveOpenReport, LiveTransportKind } from './live-open-report.js'
+import type { LiveOpenReport } from './live-open-report.js'
 import type { PlayerStatus } from './live-view-types.js'
 import type { WebrtcTarget } from './signaling-types.js'
 
-export interface MediaOffer {
-  /** The hub's live connection is the one set on this device. */
-  readonly isHubChosen: boolean
-  /** The page may use it for this view. */
-  readonly offersMedia: boolean
-}
-
-export function useMediaOffer(deviceId: number): MediaOffer {
-  const isHubChosen = useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
-  const plane = useLivePlaneStore((s) => s.plane)
-  const now = { deviceId, isHubChosen, offersMedia: isHubChosen && plane === 'offered' }
-  const [opened, setOpened] = useState(now)
-  const isNew = opened.deviceId !== deviceId || opened.isHubChosen !== isHubChosen
-  if (isNew) setOpened(now)
-  const { offersMedia } = isNew ? now : opened
-
-  useEffect(() => {
-    // For the views to come: this one does not wait for the answer.
-    if (isHubChosen && !offersMedia) void askLivePlaneAgain()
-  }, [deviceId, isHubChosen, offersMedia])
-
-  return { isHubChosen, offersMedia }
-}
+/** The live protocol chosen on this device is the hub's own. Nothing that happens to a view changes how it is carried. */
+export const useOffersMedia = (): boolean => useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
 
 export interface ViewTargetInput {
   readonly deviceId: number
@@ -55,29 +32,17 @@ export interface ViewTargetInput {
   readonly offersMedia: boolean
 }
 
-export interface ViewTarget {
-  readonly target: WebrtcTarget
-  /** The view was opened on the hub's live connection, and has not left it. */
-  readonly isOnMedia: boolean
-  readonly pageReported: (report: LiveOpenReport) => void
-}
-
-export function useViewTarget({ deviceId, target, targetChoice, offersMedia }: ViewTargetInput): ViewTarget {
-  const [carrier, setCarrier] = useState<{ deviceId: number; transport: LiveTransportKind } | null>(null)
-  const isOnWebrtc = !offersMedia || (carrier?.deviceId === deviceId && carrier.transport === 'webrtc')
+export function useViewTarget({ deviceId, target, targetChoice, offersMedia }: ViewTargetInput): WebrtcTarget {
   const now = { deviceId, targetChoice, target }
   const [opened, setOpened] = useState(now)
   const isAsked =
-    isOnWebrtc ||
+    !offersMedia ||
     targetChoice === undefined ||
     opened.deviceId !== deviceId ||
     opened.targetChoice !== targetChoice
   const isNew = opened.deviceId !== deviceId || opened.targetChoice !== targetChoice || opened.target !== target
   if (isAsked && isNew) setOpened(now)
-  const pageReported = useCallback((report: LiveOpenReport): void => {
-    if (report.step === 'transport') setCarrier({ deviceId: report.deviceId, transport: report.transport })
-  }, [])
-  return { target: isAsked ? target : opened.target, isOnMedia: !isOnWebrtc, pageReported }
+  return isAsked ? target : opened.target
 }
 
 export interface OpeningPass {

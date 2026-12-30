@@ -1,7 +1,7 @@
 /**
  * use-wall-live: what both hosts of a wall do for its tiles on the hub's media connection (planning#1368): the offer,
- * the two answers a page needs, and the measure of the openings. With WebRTC chosen, or a hub without that connection,
- * it does nothing: the page is told of nothing, and is not listened to.
+ * the two answers a page needs, and the measure of the openings. With WebRTC chosen it does nothing: the page is told of
+ * nothing, and is not listened to.
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { AppState } from 'react-native'
@@ -21,14 +21,11 @@ import { type ChannelAnswer, coerceChannelRequest } from '../live/page-channel.j
 import { coerceTicketRequest, type TicketAnswer } from '../live/page-ticket.js'
 import { LIVE_OPEN_SCOPE } from '../live/use-live-open.js'
 import { talkNoteTexts } from '../live/talk-notes.js'
-import { useMediaOffer } from '../live/use-view-opening.js'
+import { useOffersMedia } from '../live/use-view-opening.js'
 import type { GridQuality } from '../store/grid-store.js'
 import { knownHubFeatures, useHubWordStore } from '../store/hub-word-store.js'
 import type { WallMediaOffer } from './embed-config.js'
 import { createWallOpenings, type WallOpenings } from './wall-openings.js'
-
-/** A wall keeps its offer as one view does, whatever cameras come and go. */
-const THE_WALL = -1
 
 export interface WallLiveInput {
   readonly devices: readonly number[]
@@ -60,7 +57,7 @@ export function useWallLive(input: WallLiveInput): WallLive {
   const { devices, pausedIds } = input
   const { t } = useTranslation()
   const { controller } = useConnection()
-  const { offersMedia } = useMediaOffer(THE_WALL)
+  const offersMedia = useOffersMedia()
   const latest = useRef(input)
   useEffect(() => {
     latest.current = input
