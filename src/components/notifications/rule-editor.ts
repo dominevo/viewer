@@ -943,6 +943,11 @@ export function pruneMediaPolicy(media: NcMediaPolicy, kind: NcRuleKind): NcMedi
     ...(linkedCamerasApplies(kind) && image !== 'none' && media.linkedCameras !== undefined
       ? { linkedCameras: media.linkedCameras }
       : {}),
+    // The hub's editor writes it; the app has no control for it and only keeps it. Also with no picture: the live
+    // view and the controls follow that camera.
+    ...(linkedCamerasApplies(kind) && media.primaryCameras !== undefined
+      ? { primaryCameras: media.primaryCameras }
+      : {}),
     // Absent = wake (the hub's default); only the opt-out is ever written.
     ...(linkedCamerasApplies(kind) && image !== 'none' && media.wakeSleepingCamera === false
       ? { wakeSleepingCamera: false }

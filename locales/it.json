@@ -2445,6 +2445,7 @@
         "bytesRemainingGb": "Dati rimanenti (GB)",
         "rateGbPerDay": "Ritmo di svuotamento (GB/giorno)",
         "etaDate": "Data stimata di svuotamento",
+        "etaDay": "Giorno stimato di svuotamento, a parole",
         "reason": "Motivo",
         "severity": "Gravità dell'avviso",
         "category": "Categoria dell'avviso",

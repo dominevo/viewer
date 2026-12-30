@@ -36,6 +36,8 @@ import {
   NC_CONSUMABLE_LOW_PERCENT_MAX,
   NC_GROUPING_MAX_SEC,
   NC_GROUPING_MIN_SEC,
+  NC_PRIMARY_CAMERAS_MAX,
+  NcPrimaryCameraSchema,
   TimelapseRuleSchema,
   isSystemRuleKind,
   systemEventKindsOfFamily,
@@ -788,6 +790,8 @@ export const NcMediaPolicySchema = z.object({
   audio: z.boolean().optional(),
   /** Sensor rules only — see {@link NcLinkedCameraModeSchema}. */
   linkedCameras: NcLinkedCameraModeSchema.optional(),
+  /** Sensor rules only: the camera that leads for a device, chosen in the hub's editor. Kept here or a phone save strips it. */
+  primaryCameras: z.array(NcPrimaryCameraSchema).max(NC_PRIMARY_CAMERAS_MAX).optional(),
   /**
    * Sensor rules with a picture: may the hub wake a sleeping battery camera for
    * it. Absent = yes; only an explicit `false` opts out, so the field is

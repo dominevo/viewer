@@ -2445,6 +2445,7 @@
         "bytesRemainingGb": "Bytes remaining (GB)",
         "rateGbPerDay": "Drain rate (GB/day)",
         "etaDate": "Estimated empty date",
+        "etaDay": "Estimated empty day, in words",
         "reason": "Reason",
         "severity": "Alert severity",
         "category": "Alert category",

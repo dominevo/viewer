@@ -141,6 +141,7 @@ const EVERY_FIELD: Required<z.output<typeof HubMediaPolicySchema>> = {
   clipSpeed: 4,
   profile: 'high',
   linkedCameras: 'each',
+  primaryCameras: [{ deviceId: 7, cameraId: 3 }],
   wakeSleepingCamera: false,
 }
 
