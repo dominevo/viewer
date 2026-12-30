@@ -63,6 +63,7 @@ const status = (over: Partial<NativeCallStatus> = {}): NativeCallStatus => ({
   state: 'live',
   muted: true,
   needsPass: false,
+  tellsHub: false,
   microphoneDenied: false,
   sound: 'on',
   ...over,

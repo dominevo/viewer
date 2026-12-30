@@ -153,6 +153,13 @@ The app keeps this with the ring, not with a screen (`src/call/ring-pass.ts`): f
 end, over the connection once it is signed in to the server the ring was opened on. With several saved servers it waits
 for the answer, which says which hub rang.
 
+### The end of an answered call
+
+On the hub, a hang-up from the phone that answered ends the call. It is sent once, and only for a call that is over:
+by this module (`DELETE` on `call-live/<callId>`) when it has a pass of its own, and then the state says `tellsHub`;
+otherwise by the app (`declineCall`, `src/call/call-over.ts`). A call with native sound goes on without its page, and
+its audio claim with it; its end is heard with the ring.
+
 ### Security: what JavaScript may hand in
 
 - A pass got over the app's own signed-in connection, for the address of that connection and no other (never the pass's

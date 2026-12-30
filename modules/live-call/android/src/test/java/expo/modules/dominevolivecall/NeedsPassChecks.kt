@@ -180,4 +180,34 @@ internal fun checkNeedsPass() {
     expect("needs", true, desk.needsPass)
     expect("the first", false, desk.states.last { it.ring.callId == "cid-1" }.needsPass)
   }
+
+  test("only a phone with its own pass tells the hub the end itself") {
+    val own = Desk()
+    own.ringing()
+    expect("said before the end can be", true, own.states.last().tellsHub)
+    own.answer()
+    own.end(RingEnd.HUNG_UP)
+    expect("to the end", true, own.states.last().tellsHub)
+    expect("told", 1, own.hangUps)
+    val without = Desk()
+    without.ring(noCredential)
+    without.hand()
+    without.answer()
+    without.end(RingEnd.HUNG_UP)
+    expect("never", false, without.states.any { it.tellsHub })
+    expect("nothing told", 0, without.hangUps)
+  }
+
+  test("nothing that leaves the call on hangs it up") {
+    val desk = Desk()
+    desk.live()
+    val second = DoorbellRing("cid-2", 7, "slot")
+    desk.ring(second)
+    desk.end(RingEnd.HUNG_UP, second)
+    expect("the declined one only", listOf("hang_up cid-2"), desk.asked.filter { it.startsWith("hang_up") })
+    desk.deactivate()
+    desk.activate()
+    expect("still one", 1, desk.hangUps)
+    expect("on", null, desk.states.last { it.ring.callId == "cid-1" }.end)
+  }
 }

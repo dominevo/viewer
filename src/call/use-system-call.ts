@@ -1,11 +1,12 @@
 /**
  * The system's side of an answered doorbell call (planning#972, planning#909), from the first render of its place until
- * it goes: the one owner of the call's end, its audio claim, Android's talk service and what the hub is told.
+ * it goes: the owner of the call's end, its audio claim, Android's talk service and what the hub is told. A call with
+ * native sound goes on without this place: its end and its claim are then the ring follower's (planning#1756).
  * The screen, which another app draws and which loads on first use, only asks for the call to be closed.
  *
- * The hub is told ONE thing per call. `answer` stops every other phone and ends the ring on the hub, with no way back,
- * so it is sent when the screen is there and the visitor has somebody; with native sound, when native says the call is
- * live, screen or none. A call that is over before that is a `decline`: this phone is out, and the others keep ringing.
+ * `answer` stops every other phone and ends the ring on the hub, so it is sent when the screen is there and the visitor
+ * has somebody; with native sound, when native says the call is live, screen or none. `decline` is sent once when the
+ * call is over: before an answer only this phone is out, after it the call ends on the hub (`call-over.ts`).
  */
 import { router } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -15,11 +16,10 @@ import { Platform } from 'react-native'
 import { useAudioClaim } from '../audio/use-audio-claim.js'
 import { log } from '../lib/logger.js'
 import { useNotice } from '../components/ui/confirm.js'
-import { answeredCallServer, callSoundOf, isAnsweredCall } from './answered-ring.js'
+import { callSoundOf, isAnsweredCall } from './answered-ring.js'
+import { endOtherHeldCalls, holdAnsweredCall, releaseAnsweredCall, tellCallAnswered, tellCallOver } from './call-over.js'
 import { HUB_TOO_OLD, type NativeCallStatus } from './call-sound.js'
 import { endCall } from './end-call.js'
-import { ringReplyPorts } from './ring-reply-ports.js'
-import { replyToRing, type RingReply } from './ring-reply.js'
 import { useNativeCall, type NativeCall } from './use-native-call.js'
 
 export interface SystemCallInput {
@@ -56,7 +56,6 @@ export function leaveCallPage(): void {
 export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall {
   const [over, setOver] = useState(false)
   const ended = useRef(false)
-  const replied = useRef(false)
   const left = useRef(false)
   const toldHubTooOld = useRef(false)
   const notice = useNotice()
@@ -64,16 +63,16 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
   const [sound] = useState(() => callSoundOf(callId))
   // An answered call holds the app's audio claim from the answer until it ends, whoever carries its sound: speech stops
   // and a restart to update waits. The claim is a note in the app, it does not touch the phone's audio session.
-  useAudioClaim('call', sound !== 'needs-update' && isAnsweredCall(callId) && !over)
+  // A native call's claim outlives this page.
+  useAudioClaim('call', (sound === 'webrtc' || sound === 'page') && isAnsweredCall(callId) && !over)
   // The screen or its page listens and talks.
   const isOnScreen = sound === 'webrtc' || sound === 'page'
 
-  const reply = useCallback((what: RingReply): void => {
-    if (callId === undefined || replied.current || !isAnsweredCall(callId)) return
-    replied.current = true
-    log.info('ring', 'telling the hub what this phone did', { tags: { deviceId }, reply: what })
-    void replyToRing(what, { callId, serverId: answeredCallServer(callId) }, ringReplyPorts())
-  }, [callId, deviceId])
+  useEffect(() => {
+    if (callId === undefined || !isAnsweredCall(callId)) return
+    endOtherHeldCalls(callId)
+    if (sound === 'native') holdAnsweredCall(callId, deviceId)
+  }, [callId, deviceId, sound])
 
   /** False when it had already ended. */
   const finish = useCallback((cause: string, endSystemCall: boolean): boolean => {
@@ -81,13 +80,18 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
     ended.current = true
     setOver(true)
     log.info('ring', 'call closing', { tags: { deviceId }, cause })
-    // Nothing is sent for a call whose answer the hub already has.
-    reply('decline')
+    if (callId !== undefined) {
+      releaseAnsweredCall(callId)
+      tellCallOver(callId, deviceId)
+    }
     void endCall({ deviceId, callId, endSystemCall })
     return true
-  }, [callId, deviceId, reply])
+  }, [callId, deviceId])
 
-  const served = useCallback(() => { if (isOnScreen) reply('answer') }, [isOnScreen, reply])
+  const answered = useCallback((): void => {
+    if (callId !== undefined) tellCallAnswered(callId, deviceId)
+  }, [callId, deviceId])
+  const served = useCallback(() => { if (isOnScreen) answered() }, [isOnScreen, answered])
   const end = useCallback((cause: string): void => { finish(cause, true) }, [finish])
   const leave = useCallback((): void => {
     if (left.current) return
@@ -98,7 +102,7 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
   const close = useCallback((cause: string): void => { finish(cause, true); leave() }, [finish, leave])
 
   const onStatus = useCallback((status: NativeCallStatus, heard: boolean): void => {
-    if (status.state === 'live') reply('answer')
+    if (status.state === 'live') answered()
     if (status.state !== 'ended') return
     // Ended before anybody listened: no end event follows, and the page stays to say why.
     if (!heard) finish(status.end ?? 'ended', false)
@@ -106,7 +110,7 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
       toldHubTooOld.current = true
       notice({ title: t('v2.call.notOpenedTitle'), message: t('v2.call.endedHubOld') })
     }
-  }, [finish, notice, reply, t])
+  }, [answered, finish, notice, t])
   const native = useNativeCall({
     callId: sound === 'native' && callId !== undefined ? callId : null,
     deviceId,
@@ -138,8 +142,9 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
     }
   }, [callId, deviceId, finish, isOnScreen, leave])
 
-  // Leaving the page any other way (back, sign-out, another server) ends the call too.
-  useEffect(() => () => { finish('unmount', true) }, [finish])
+  // Leaving the page any other way (back, sign-out, another server) ends the call too, unless its sound is native: that
+  // call goes on, and the system's call screen ends it.
+  useEffect(() => () => { if (sound !== 'native') finish('unmount', true) }, [finish, sound])
 
   return { over, hearing, served, end, close }
 }

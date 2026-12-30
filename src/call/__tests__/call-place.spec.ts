@@ -9,6 +9,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import React from 'react'
 import { Platform } from 'react-native'
 
+import { resetCallEnds } from '../call-over.js'
 import { lazyBlock } from '../../lib/lazy-block.js'
 import { log } from '../../lib/logger.js'
 import { contribute, type CallScreenProps } from '../../shell/contributions.js'
@@ -30,7 +31,10 @@ async function hangsUp(): Promise<void> {
   expect(kit.stopRingTalkService).toHaveBeenCalledTimes(1)
 }
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  resetCallEnds()
+  vi.clearAllMocks()
+})
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 describe('the place of the answered call', () => {

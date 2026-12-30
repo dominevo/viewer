@@ -20,6 +20,8 @@ export interface NativeCallStatus {
   readonly sound: 'pending' | 'waking' | 'silent' | 'on'
   /** Native cannot serve the call with a pass of its own: the app is to hand one. */
   readonly needsPass: boolean
+  /** Native has a credential for the call: it tells the hub of the end itself. */
+  readonly tellsHub: boolean
   /** Why it is over, as native says it. */
   readonly end?: string
 }
@@ -39,6 +41,7 @@ export function parseCallStatus(raw: unknown): NativeCallStatus | null {
     microphoneDenied: Reflect.get(raw, 'microphoneDenied') === true,
     sound: heard === 'waking' || heard === 'silent' || heard === 'on' ? heard : 'pending',
     needsPass: Reflect.get(raw, 'needsPass') === true,
+    tellsHub: Reflect.get(raw, 'tellsHub') === true,
     ...(typeof end === 'string' ? { end } : {}),
   }
 }

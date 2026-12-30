@@ -56,6 +56,8 @@ public final class DoorbellCalls {
     var isAnswered = false
     var isFulfilled = false
     var didAsk = false
+    /// It got a pass of its own: the credential that tells the hub of the end.
+    var tellsHub = false
     var isSystemMuted = false
     var answer: ((Bool) -> Void)?
     /// What the hub said instead of a pass.
@@ -263,7 +265,12 @@ public final class DoorbellCalls {
   private func passed(_ call: Call, _ outcome: PassOutcome) {
     if case .pass(let pass) = outcome {
       call.need.own()
-      return use(call, pass, isOwn: true)
+      // Said at once: the system's screen can end the call before the next word of it.
+      let isNews = !call.tellsHub
+      call.tellsHub = true
+      use(call, pass, isOwn: true)
+      if isNews, let live = call.live { publish(call, live.status) }
+      return
     }
     log("call: no pass, \(outcome.word)", call.ring.camera)
     call.refusal = outcome
@@ -402,7 +409,7 @@ public final class DoorbellCalls {
     var end: String?
     if case .ended(let cause) = status.state { end = word(call, cause) }
     call.saidNeed = call.need.needs(now: queue.now)
-    system?.state(DoorbellState(ring: call.ring, status: status, end: end, needsPass: call.saidNeed))
+    system?.state(DoorbellState(ring: call.ring, status: status, end: end, needsPass: call.saidNeed, tellsHub: call.tellsHub))
   }
 
   private func word(_ call: Call, _ cause: LiveCallEnd) -> String {

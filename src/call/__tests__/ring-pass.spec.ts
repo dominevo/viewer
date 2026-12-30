@@ -6,6 +6,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { resetCallEnds } from '../call-over.js'
 import { noteAnsweredCall } from '../answered-ring.js'
 import type { CallPassAnswer } from '../call-pass.js'
 import { attachRingPassConnection, followRingPasses, isCallHubTooOld, resetRingPasses } from '../ring-pass.js'
@@ -47,6 +48,7 @@ const PASS: CallPassAnswer = { status: 'ok', deviceId: 7, talk: true, token: 'to
 const pause = (ms = 0): Promise<void> => vi.advanceTimersByTimeAsync(ms).then(() => undefined)
 
 beforeEach(() => {
+  resetCallEnds()
   vi.useFakeTimers()
   vi.setSystemTime(0)
   resetRingPasses()

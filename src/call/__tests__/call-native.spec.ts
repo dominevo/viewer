@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React from 'react'
 
+import { resetCallEnds } from '../call-over.js'
 import en from '../../../locales/en.json'
 import '../../app/i18n.js'
 import { audioOwners } from '../../audio/audio-owners.js'
@@ -112,6 +113,7 @@ async function open(state: Body = { state: 'connecting' }): Promise<{ readonly c
 }
 
 beforeEach(() => {
+  resetCallEnds()
   vi.clearAllMocks()
   listeners.clear()
   picture.dies = false
@@ -133,8 +135,9 @@ describe('a call with native sound', () => {
     expect(liveViews.mock.calls.length).toBeGreaterThan(0)
     for (const [props] of liveViews.mock.calls) expect(props).toMatchObject({ muted: true, isTile: true })
     expect(kit.startRingTalkService).not.toHaveBeenCalled()
+    // The sound goes on without the page, and so does its claim.
     view.unmount()
-    expect(audioOwners.held()).toEqual([])
+    expect(audioOwners.held()).toEqual(['call'])
   })
 
   it('answered before JS was up: the state is read at mount, and a live one counts as answered', async () => {
@@ -208,7 +211,7 @@ describe('a call with native sound', () => {
     mountScreen(React.createElement(Page))
     await waitFor(() => expect(replies()).toEqual(['answer']))
     fireEvent.click(screen.getByTestId('second-ring'))
-    await waitFor(() => expect(replies()).toEqual(['answer', 'answer']))
+    await waitFor(() => expect(replies()).toEqual(['answer', 'decline', 'answer']))
     await waitFor(() => expect(kit.endRingCall).toHaveBeenCalledWith('one'))
     emit('onRingCall', said('one', { state: 'ended', end: 'hung-up' }))
     expect(has('Call ended.')).toBe(false)
@@ -256,14 +259,14 @@ describe('a call with native sound', () => {
     contribute({ callScreen: CallScreen })
   })
 
-  it('hung up on the screen: the system call ends and the hub hears nothing twice', async () => {
+  it('hung up on the screen: the system call ends and the hub hears of it once', async () => {
     const { callId, view } = await open({ state: 'live' })
     fireEvent.click(screen.getByTestId('call-hangup'))
     emit('onRingEnded', { callId, cause: 'hangup' })
     view.unmount()
     await waitFor(() => expect(kit.endRingCall).toHaveBeenCalledWith(callId))
     expect(kit.endRingCall).toHaveBeenCalledTimes(1)
-    expect(replies()).toEqual(['answer'])
+    expect(replies()).toEqual(['answer', 'decline'])
   })
 
   it('a picture that dies ends nothing: the sound is not the page\'s', async () => {

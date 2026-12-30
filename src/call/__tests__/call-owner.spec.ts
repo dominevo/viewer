@@ -10,6 +10,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import React from 'react'
 import { Platform } from 'react-native'
 
+import { resetCallEnds } from '../call-over.js'
 import { audioOwners } from '../../audio/audio-owners.js'
 import { contribute, type CallScreenProps } from '../../shell/contributions.js'
 import { mountScreen } from '../../testing/mount.js'
@@ -74,6 +75,7 @@ async function answer(): Promise<{ readonly callId: string; readonly view: Retur
 }
 
 beforeEach(() => {
+  resetCallEnds()
   vi.clearAllMocks()
   ring.listeners.clear()
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -148,7 +150,7 @@ describe('an answered call whose screen does not load', () => {
 })
 
 describe('an answered call on its screen', () => {
-  it('tells the hub "answer" once, when the screen is there, and nothing more at the end', async () => {
+  it('tells the hub "answer" once, when the screen is there, and "decline" once at the end', async () => {
     const code = loadsLater()
     const { callId, view } = await answer()
     await code.arrive()
@@ -156,7 +158,7 @@ describe('an answered call on its screen', () => {
     expect(replyToRing).toHaveBeenCalledWith('answer', { callId, serverId: 'server-1' }, expect.anything())
     view.unmount()
     await waitFor(() => expect(kit.endRingCall).toHaveBeenCalledWith(callId))
-    expect(replies()).toEqual(['answer'])
+    expect(replies()).toEqual(['answer', 'decline'])
   })
 
   it('ended by the system: not ended again, at the end or on unmount', async () => {
@@ -169,7 +171,7 @@ describe('an answered call on its screen', () => {
     await waitFor(() => expect(kit.stopRingTalkService).toHaveBeenCalledTimes(1))
     await act(async () => undefined)
     expect(kit.endRingCall).not.toHaveBeenCalled()
-    expect(replies()).toEqual(['answer'])
+    expect(replies()).toEqual(['answer', 'decline'])
   })
 
   it('hung up on the screen: ended once and left once', async () => {
@@ -197,7 +199,7 @@ describe('an answered call on its screen', () => {
     await waitFor(() => expect(ended().size).toBe(1))
     fireEvent.click(screen.getByTestId('second-ring'))
     await waitFor(() => expect(kit.endRingCall).toHaveBeenCalledWith('first'))
-    expect(replies()).toEqual(['answer', 'answer'])
+    expect(replies()).toEqual(['answer', 'decline', 'answer'])
     expect(audioOwners.held()).toEqual(['call'])
     // The first call's end does not take the page away from the second.
     expect(left()).toBe(0)

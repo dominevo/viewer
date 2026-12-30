@@ -516,7 +516,7 @@ private fun checkScreens() {
     val phone = Handset()
     phone.live()
     expect(
-      "keys", setOf("callId", "deviceId", "state", "muted", "route", "microphoneDenied", "sound", "needsPass"), phone.last.keys,
+      "keys", setOf("callId", "deviceId", "state", "muted", "route", "microphoneDenied", "sound", "needsPass", "tellsHub"), phone.last.keys,
     )
   }
 

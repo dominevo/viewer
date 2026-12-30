@@ -60,6 +60,8 @@ public struct DoorbellState: Equatable, Sendable {
   public let end: String?
   /// The app has to hand in a pass (`PassNeed`).
   public let needsPass: Bool
+  /// This phone tells the hub the end of the call itself (`call-live`, its own credential): the app need not.
+  public let tellsHub: Bool
 }
 
 /// The system's call layer, as far as the owner needs it. Everything may be called on the calls' queue.

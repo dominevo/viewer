@@ -1,11 +1,12 @@
 /**
- * The passes of the doorbell calls, kept with the ring and not with a screen (planning#1756): from the first state
- * native publishes of a call until its end, one keeper for each. A call rings, and is answered, before there is a screen
+ * The doorbell calls, followed with the ring and not with a screen (planning#1756): from the first state native
+ * publishes of a call until its end, one pass keeper for each, and at the end what the hub is told. A call rings, and is answered, before there is a screen
  * or a connection, so the keeper waits for both the connection and the server the ring was opened on.
  */
 import { log } from '../lib/logger.js'
 import { getBoundHubServerId } from '../notifications/registration/runtime.js'
-import { answeredCallServer, isAnsweredCall } from './answered-ring.js'
+import { answeredCallServer, callSoundOf, isAnsweredCall } from './answered-ring.js'
+import { noteNativeTellsHub, releaseAnsweredCall, tellCallAnswered, tellCallOver } from './call-over.js'
 import { keepCallPass, type CallPassKeeper, type CallPassKeeping } from './call-pass.js'
 import { callPassPort, hubProofAt } from './call-pass-adapter.js'
 import { parseCallStatus } from './call-sound.js'
@@ -26,6 +27,7 @@ export interface RingPassKit {
 
 interface Kept {
   readonly keeper: CallPassKeeper
+  readonly deviceId: number
   /** An event was heard: what is read is older. */
   isHeard: boolean
 }
@@ -56,7 +58,9 @@ export function resetRingPasses(): void {
   connection = null
 }
 
-function end(callId: string): void {
+function end(callId: string, deviceId: number | undefined): void {
+  releaseAnsweredCall(callId)
+  tellCallOver(callId, deviceId ?? calls.get(callId)?.deviceId)
   over.add(callId)
   calls.get(callId)?.keeper.stop()
   calls.delete(callId)
@@ -92,7 +96,7 @@ function keep(callId: string, deviceId: number, kit: RingPassKit, savedServers: 
       },
     },
   )
-  const kept: Kept = { keeper, isHeard: false }
+  const kept: Kept = { keeper, deviceId, isHeard: false }
   calls.set(callId, kept)
   return kept
 }
@@ -108,8 +112,12 @@ export function followRingPasses(kit: RingPassKit, savedServers: () => number): 
   const heard = (raw: unknown, isEvent: boolean): void => {
     const status = parseCallStatus(raw)
     const deviceId: unknown = typeof raw === 'object' && raw !== null ? Reflect.get(raw, 'deviceId') : undefined
-    if (status === null || typeof deviceId !== 'number' || over.has(status.callId)) return
-    if (status.state === 'ended') return end(status.callId)
+    if (status === null || typeof deviceId !== 'number') return
+    if (status.tellsHub) noteNativeTellsHub(status.callId)
+    if (over.has(status.callId)) return
+    if (status.state === 'ended') return end(status.callId, deviceId)
+    // A native call goes live with a page or without one.
+    if (status.state === 'live' && callSoundOf(status.callId) === 'native') tellCallAnswered(status.callId, deviceId)
     const kept = keep(status.callId, deviceId, kit, savedServers)
     if (!isEvent && kept.isHeard) return
     kept.isHeard ||= isEvent
@@ -118,7 +126,8 @@ export function followRingPasses(kit: RingPassKit, savedServers: () => number): 
   const unsubscribes = [
     kit.onRingEvent('onRingCall', (body) => heard(body, true)),
     kit.onRingEvent('onRingEnded', (body) => {
-      if (typeof body['callId'] === 'string') end(body['callId'])
+      const deviceId = body['deviceId']
+      if (typeof body['callId'] === 'string') end(body['callId'], typeof deviceId === 'number' ? deviceId : undefined)
     }),
   ]
   return {

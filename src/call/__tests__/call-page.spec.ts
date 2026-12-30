@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import React from 'react'
 
+import { resetCallEnds } from '../call-over.js'
 import '../../app/i18n.js'
 import { audioOwners } from '../../audio/audio-owners.js'
 import { CallScreen } from '../../screens/CallScreen.js'
@@ -73,7 +74,10 @@ async function open(callId: string) {
   return view
 }
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  resetCallEnds()
+  vi.clearAllMocks()
+})
 afterEach(() => cleanup())
 
 describe('a call the live page carries', () => {

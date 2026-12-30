@@ -7,7 +7,7 @@ import { useNotice } from '../components/ui/confirm.js'
 import { noteLinkOpened } from '../apps/launch-acts.js'
 import { log } from '../lib/logger.js'
 import { findServerForRelayHub, syncPushRegistration } from '../notifications/registration/runtime.js'
-import { createRingDedupe, parseAnsweredRing } from './answered-ring.js'
+import { createRingDedupe, isAnsweredCall, parseAnsweredRing } from './answered-ring.js'
 import { callSoundAtAnswer } from './call-sound-at-answer.js'
 import { followLiveProtocol } from './live-protocol-mirror.js'
 import { followRingPasses, type RingPassFollowing } from './ring-pass.js'
@@ -120,6 +120,8 @@ export function CallRouting(): null {
 
 async function replyToDecline(body: Readonly<Record<string, unknown>>, ports: Pick<RingFlowPorts, 'activeServerId' | 'savedServerIds' | 'serverIdForHub'>): Promise<void> {
   if (body['cause'] !== 'declined' || typeof body['callId'] !== 'string') return
+  // An answered call's end is told by its follower (`call-over.ts`).
+  if (isAnsweredCall(body['callId'])) return
   const hubId = typeof body['hubId'] === 'string' ? body['hubId'] : undefined
   const target = await serverForReply(hubId, ports)
   if (!target.placed) {

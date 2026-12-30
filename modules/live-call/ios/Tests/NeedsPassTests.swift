@@ -201,4 +201,35 @@ final class NeedsPassTests: XCTestCase {
     XCTAssertEqual(needs(desk), true)
     XCTAssertEqual(desk.states.last { $0.ring.callId == "cid-1" }?.needsPass, false)
   }
+
+  func testOnlyAPhoneWithItsOwnPassTellsTheHubTheEndItself() {
+    let own = Desk()
+    own.ringing()
+    XCTAssertEqual(own.states.last?.tellsHub, true, "said before the end can be")
+    own.answer()
+    own.end(.hungUp)
+    XCTAssertEqual(own.states.last?.tellsHub, true)
+    XCTAssertEqual(own.hangUps, 1)
+    let without = Desk()
+    without.ring(noCredential)
+    hand(without)
+    without.answer()
+    without.end(.hungUp)
+    XCTAssertFalse(without.states.contains { $0.tellsHub })
+    XCTAssertEqual(without.hangUps, 0)
+  }
+
+  /// What leaves an answered call on: none of it is a hang-up.
+  func testNothingThatLeavesTheCallOnHangsItUp() {
+    let desk = Desk()
+    desk.live()
+    let second = DoorbellRing(uuid: UUID(), callId: "cid-2", camera: 7, hubKey: "slot")
+    desk.ring(second)
+    desk.end(.hungUp, second)
+    XCTAssertEqual(desk.asked.filter { $0.hasPrefix("hangUp") }, ["hangUp cid-2"], "the declined one only")
+    desk.deactivate()
+    desk.activate()
+    XCTAssertEqual(desk.hangUps, 1)
+    XCTAssertNil(desk.states.last { $0.ring.callId == "cid-1" }?.end)
+  }
 }

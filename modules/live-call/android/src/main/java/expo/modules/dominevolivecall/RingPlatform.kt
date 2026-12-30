@@ -104,6 +104,7 @@ internal fun ringStatePayload(state: DoorbellState, isListenOnly: Boolean): Map<
   put("microphoneDenied", status.isMicrophoneDenied || isListenOnly)
   put("sound", status.sound.word)
   put("needsPass", state.needsPass)
+  put("tellsHub", state.tellsHub)
   state.end?.let { put("end", it) }
   if (status.isMicrophoneSilenced) put("microphoneSilenced", true)
 }

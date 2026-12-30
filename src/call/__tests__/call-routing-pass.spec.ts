@@ -8,23 +8,30 @@ import { act, cleanup, render, waitFor } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { noteAnsweredCall } from '../answered-ring.js'
+import { resetCallEnds } from '../call-over.js'
 import type { CallPassAnswer } from '../call-pass.js'
 import { CallRouting } from '../CallRouting.js'
 import { attachRingPassConnection, resetRingPasses } from '../ring-pass.js'
 
 type Body = Readonly<Record<string, unknown>>
 
-const { askPass, listeners, kit } = vi.hoisted(() => {
+const { askPass, listeners, kit, replyToRing } = vi.hoisted(() => {
   const listeners = new Map<string, (body: Body) => void>()
+  const heard = new Map<string, ((body: Body) => void)[]>()
   return {
     listeners,
+    replyToRing: vi.fn(() => Promise.resolve(true)),
     askPass: vi.fn<(input: { readonly callId: string }) => Promise<CallPassAnswer>>(),
     kit: {
       isRingAvailable: true,
       onRingEvent: (event: string, listener: (body: Body) => void) => {
-        listeners.set(event, listener)
+        heard.set(event, [...(heard.get(event) ?? []), listener])
+        listeners.set(event, (body) => {
+          for (const one of heard.get(event) ?? []) one(body)
+        })
         return () => {
-          listeners.delete(event)
+          heard.set(event, (heard.get(event) ?? []).filter((one) => one !== listener))
         }
       },
       ringCallState: vi.fn<(callId: string) => Promise<Body | null>>(),
@@ -48,10 +55,12 @@ vi.mock('../../notifications/registration/runtime.js', () => ({
 }))
 vi.mock('../live-protocol-mirror.js', () => ({ followLiveProtocol: () => () => undefined }))
 vi.mock('../call-sound-at-answer.js', () => ({ callSoundAtAnswer: () => Promise.resolve('native') }))
+vi.mock('../ring-reply.js', () => ({ replyToRing }))
 vi.mock('../ring-reply-ports.js', () => ({ ringReplyPorts: () => ({}) }))
 vi.mock('../call-pass-adapter.js', () => ({ callPassPort: { ask: askPass }, hubProofAt: () => Promise.resolve('no-key') }))
 
 beforeEach(() => {
+  resetCallEnds()
   vi.stubGlobal('__DEV__', false)
   vi.clearAllMocks()
   resetRingPasses()
@@ -82,5 +91,14 @@ describe('the pass of a ring, from the call routing', () => {
     await route()
     await waitFor(() => expect(askPass).toHaveBeenCalledTimes(1))
     expect(askPass.mock.calls[0]?.[0].callId).toBe('cold')
+  })
+})
+
+describe('the hang-up of a ring, from the call routing', () => {
+  it('reaches the hub once for an answered call ended on the system screen', async () => {
+    noteAnsweredCall('sys', 'srv', 'native')
+    await route()
+    await act(async () => listeners.get('onRingEnded')?.({ callId: 'sys', deviceId: 7, cause: 'declined' }))
+    expect(replyToRing.mock.calls).toEqual([['decline', { callId: 'sys', serverId: 'srv' }, expect.anything()]])
   })
 })
