@@ -27,9 +27,28 @@ struct MicrophoneLaw {
     ask: { answered in AVCaptureDevice.requestAccess(for: .audio, completionHandler: answered) })
 }
 
+/// What is asked of the system's engine and notifications, so that a test can stand in.
+struct AudioSystem {
+  /// The rate the hardware gives the input node now.
+  var inputRate: (AVAudioInputNode) -> Double
+  var removeTap: (AVAudioInputNode) -> Void
+  /// The media services were reset.
+  var resetName: Notification.Name?
+
+  static let real: AudioSystem = {
+    var system = AudioSystem(
+      inputRate: { $0.inputFormat(forBus: 0).sampleRate }, removeTap: { $0.removeTap(onBus: 0) }, resetName: nil)
+    #if os(iOS)
+      system.resetName = AVAudioSession.mediaServicesWereResetNotification
+    #endif
+    return system
+  }()
+}
+
 /// One `AVAudioEngine` for both directions, with the system's voice processing, which is what cancels the echo of the
 /// speaker in the microphone. A new engine at every `start`: that is also how it is rebuilt after a change of route or
-/// of hardware. It never activates or configures the audio session (`CallAudioSession` does the latter).
+/// of hardware. It never activates the audio session, and configures it only after a reset of the media services, with
+/// what `CallAudioSession` set before.
 public final class EngineCallAudio: CallAudio {
   enum Mode {
     case device
@@ -41,6 +60,7 @@ public final class EngineCallAudio: CallAudio {
   private let queue: DispatchQueue
   private let mode: Mode
   private let access: MicrophoneLaw
+  private let system: AudioSystem
   private(set) var engine: AVAudioEngine?
   private var player = AVAudioPlayerNode()
   private var playerFormat: AVAudioFormat?
@@ -53,12 +73,14 @@ public final class EngineCallAudio: CallAudio {
   private(set) var hasTap = false
   /// Counts every open and close of the microphone: what was asked or heard before the last one is nobody's.
   private var microphone = 0
+  private var voice = TapVoice()
 
   public convenience init(queue: DispatchQueue) {
     self.init(queue: queue, mode: .device, access: .system)
   }
 
-  init(queue: DispatchQueue, mode: Mode, access: MicrophoneLaw) {
+  init(queue: DispatchQueue, mode: Mode, access: MicrophoneLaw, system: AudioSystem = .real) {
+    self.system = system
     self.queue = queue
     self.mode = mode
     self.access = access
@@ -82,9 +104,14 @@ public final class EngineCallAudio: CallAudio {
     playerFormat = format
     decoder = config.flatMap { AacDecoder($0, to: format) }
     observe(engine, rate: rate)
+    observeReset(engine)
     applyRoute()
     return true
   }
+
+  /// Dropped without `stop`: the engine, the tap and the observers go all the same. Nothing that could run beside
+  /// this holds the object, so it is safe on any thread.
+  deinit { stop() }
 
   public func stop() {
     closeMicrophone()
@@ -102,12 +129,16 @@ public final class EngineCallAudio: CallAudio {
     decoder = playerFormat.flatMap { AacDecoder(config, to: $0) }
   }
 
-  public func play(_ frame: Data) {
-    guard let engine, engine.isRunning, let pcm = decoder?.decode(frame) else { return }
+  @discardableResult
+  public func play(_ frame: Data) -> Bool {
+    guard let engine, engine.isRunning, let pcm = decoder?.decode(frame) else { return false }
     player.scheduleBuffer(pcm, completionHandler: nil)
+    return true
   }
 
   public func openMicrophone(_ opened: @escaping (MicrophoneStart) -> Void) {
+    // A tap that is there stays: a new count would leave it unheard.
+    guard !hasTap else { return opened(.open) }
     microphone += 1
     let asked = microphone
     switch access.status() {
@@ -126,7 +157,7 @@ public final class EngineCallAudio: CallAudio {
   public func closeMicrophone() {
     microphone += 1
     guard hasTap else { return }
-    engine?.inputNode.removeTap(onBus: 0)
+    if let node = engine?.inputNode { system.removeTap(node) }
     hasTap = false
   }
 
@@ -171,23 +202,44 @@ public final class EngineCallAudio: CallAudio {
     guard !hasTap else { return .open }
     // Without voice processing the visitor would hear themself.
     if case .device = mode, !isVoiceProcessing { return .failed }
-    let format = engine.inputNode.outputFormat(forBus: 0)
+    let node = engine.inputNode
+    let format = node.outputFormat(forBus: 0)
     // No input gives a format of nothing, and a tap with it ends the app.
-    guard format.sampleRate > 0, format.channelCount > 0, var converter = MicrophoneConverter(sampleRate: format.sampleRate)
-    else { return .failed }
+    guard format.sampleRate > 0, format.channelCount > 0 else { return .failed }
+    // The hardware changed its rate under this engine: a tap now raises an exception that Swift cannot catch.
+    guard system.inputRate(node) == format.sampleRate else {
+      events?(.changed)
+      return .failed
+    }
     let asked = microphone
-    let piece = AVAudioFrameCount(format.sampleRate / 50)
-    engine.inputNode.installTap(onBus: 0, bufferSize: piece, format: format) { [weak self, queue] buffer, _ in
+    voice = TapVoice()
+    // No format of our own: each piece says its own.
+    node.installTap(onBus: 0, bufferSize: Self.tapFrames(rate: format.sampleRate), format: nil) { [weak self, queue] buffer, when in
       // The audio thread copies the processed voice, which is the first channel, and leaves.
       guard let channel = buffer.floatChannelData?[0] else { return }
-      let samples = Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+      let samples = (0..<Int(buffer.frameLength)).map { channel[$0 * buffer.stride] }
+      let rate = buffer.format.sampleRate
+      let capturedAt = when.isHostTimeValid ? AVAudioTime.seconds(forHostTime: when.hostTime) : nil
       queue.async {
         guard let self, self.microphone == asked else { return }
-        self.events?(.microphone(converter.convert(samples)))
+        let now = AVAudioTime.seconds(forHostTime: mach_absolute_time())
+        let ageMs = Self.ageMs(capturedAt: capturedAt, now: now, frames: samples.count, rate: rate)
+        self.events?(.microphone(self.voice.convert(samples, rate: rate), ageMs: ageMs))
       }
     }
     hasTap = true
     return .open
+  }
+
+  /// 100 ms, the shortest piece `installTap` supports (it takes 100 to 400 ms). So a voice leaves the phone at least
+  /// that long after it was spoken, and the system may still hand over longer pieces.
+  static func tapFrames(rate: Double) -> AVAudioFrameCount { AVAudioFrameCount(rate / 10) }
+
+  /// How long ago the first sample of a piece was captured. Both times are host time, in seconds. Without a capture
+  /// time the piece is taken to be twice its length old.
+  static func ageMs(capturedAt: Double?, now: Double, frames: Int, rate: Double) -> Int {
+    let age = capturedAt.map { now - $0 } ?? 2 * Double(frames) / rate
+    return max(0, Int((age * 1000).rounded()))
   }
 
   /// The system's notifications come on threads of its own.
@@ -215,6 +267,21 @@ public final class EngineCallAudio: CallAudio {
           }
         })
     #endif
+  }
+
+  /// After a reset of the media services every audio object is dead, the category of the session too.
+  private func observeReset(_ engine: AVAudioEngine) {
+    guard let name = system.resetName else { return }
+    observers.append(
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self, weak engine, queue] _ in
+        queue.async {
+          guard let self, let engine, engine === self.engine else { return }
+          #if os(iOS)
+            if case .device = self.mode { try? CallAudioSession.prepare() }
+          #endif
+          self.events?(.changed)
+        }
+      })
   }
 
   /// A new engine finds the route as the system left it: the person's choice is made again, if it is gone.

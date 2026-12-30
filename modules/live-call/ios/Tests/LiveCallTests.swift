@@ -207,11 +207,10 @@ final class LiveCallTests: XCTestCase {
     let phone = Phone.live()
     phone.carrier.drop()
     phone.audio.events?(.changed)
-    phone.audio.isStartable = false
-    // The rebuild that fails and the next dial are both due.
-    phone.clock.jump(2000)
+    // The rebuild, the next dial and the longest call are all due.
+    phone.clock.jump(700_000)
     phone.call.setRoute(.speaker)
-    XCTAssertEqual(phone.call.status.state, .ended(.audioUnavailable))
+    XCTAssertEqual(phone.call.status.state, .ended(.tooLong))
     XCTAssertEqual(phone.hub.dials, 1)
     XCTAssertEqual(phone.audio.stops, 1)
   }

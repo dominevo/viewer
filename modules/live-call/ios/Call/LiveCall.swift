@@ -20,6 +20,13 @@ public final class LiveCall {
   static let settleMs = 300
   /// A frame is handed to the player so much before its moment, so that the player does not run dry between two.
   static let leadMs = 40
+  /// A rebuild that fails is tried again for so long, every `settleMs`.
+  static let rebuildMaxMs = 3000
+  /// The system took the audio and gave nothing back for so long: the call is over.
+  static let interruptedMaxMs = 60_000
+  /// The converter of the microphone holds a few samples back, so a sample is a little older than it is counted:
+  /// so much after an unmute is still cut.
+  static let unmuteGuardMs = 20
   /// Nothing happened for so long with sound waiting: the phone slept, and what waited is old.
   static let jumpMs = 1000
 
@@ -51,12 +58,20 @@ public final class LiveCall {
   private var dialledMs = 0
   private var redialAtMs: Int?
   private var rebuildAtMs: Int?
+  /// When the engine began to be built again, until it runs. `nil` for the first start, which may not fail.
+  private var rebuildSinceMs: Int?
+  private var deactivatedMs: Int?
 
   private var isMuted = true
   /// Unmuted at least once on this line: the tap is there whenever the audio is.
   private var usesMicrophone = false
   private var isMicrophoneOpen = false
   private var isMicrophoneDenied = false
+  private var unmutedMs = 0
+  /// The first open that failed with a rebuild pending, until one succeeds.
+  private var microphoneFailedMs: Int?
+  /// An unmute was not taken: the status is said again, also unchanged, so that a mute button outside follows.
+  private var isStatusOwed = false
   private var route = CallRoute.automatic
 
   private var lastMs: Int
@@ -86,6 +101,17 @@ public final class LiveCall {
     return isGreeted ? .ringing : .preparing
   }
 
+  /// A call dropped without `end` gives its audio and its carrier back. It can be dropped on any thread.
+  deinit {
+    let carrier = carrier
+    let audio = isAudioOn ? audio : nil
+    guard carrier != nil || audio != nil else { return }
+    clock.soon {
+      audio?.stop()
+      carrier?.close(code: LiveProtocol.CloseCode.normal)
+    }
+  }
+
   // MARK: - Inputs
 
   /// While it rings: the way to the hub is opened, and no sound is asked for.
@@ -113,6 +139,7 @@ public final class LiveCall {
     enter {
       self.isActivated = true
       self.wasActivated = true
+      self.deactivatedMs = nil
       self.startAudio()
     }
   }
@@ -121,22 +148,29 @@ public final class LiveCall {
   public func systemDeactivated() {
     enter {
       self.isActivated = false
+      if self.wasActivated { self.deactivatedMs = self.deactivatedMs ?? self.clock.now }
       self.stopAudio()
     }
   }
 
+  /// An unmute that is not taken is answered with a status that says muted.
   public func setMuted(_ muted: Bool) {
     enter {
       // While the link is lost the microphone stays closed.
-      guard self.lostMs == nil else { return }
+      guard self.lostMs == nil else { return self.isStatusOwed = !muted }
       if muted {
-        self.isMuted = true
-        self.onLine { $0.setMuted(true, now: $1) }
+        self.mute()
+        self.isStatusOwed = false
       } else if self.canTalk == false {
         self.refused(.noRight)
       } else {
+        if self.isMuted {
+          self.unmutedMs = self.clock.now
+          self.framer.clear()
+        }
         self.isMuted = false
         self.usesMicrophone = true
+        self.microphoneFailedMs = nil
         self.openMicrophone()
       }
     }
@@ -174,7 +208,8 @@ public final class LiveCall {
 
   private func publish() {
     let status = status
-    if status != said {
+    if status != said || isStatusOwed {
+      isStatusOwed = false
       said = status
       news(.status(status))
     }
@@ -189,6 +224,7 @@ public final class LiveCall {
       if !wasLive { all.append((answeredMs + Self.firstSoundMaxMs, .failed)) }
     }
     if let lostMs, wasLive { all.append((lostMs + Self.reconnectMaxMs, .connectionLost)) }
+    if let deactivatedMs { all.append((deactivatedMs + Self.interruptedMaxMs, .interrupted)) }
     return all
   }
 
@@ -198,7 +234,9 @@ public final class LiveCall {
     if let due = deadlines.first(where: { $0.atMs <= now }) { return finish(due.end) }
     if let rebuildAtMs, rebuildAtMs <= now {
       self.rebuildAtMs = nil
+      let since = rebuildSinceMs ?? now
       stopAudio()
+      rebuildSinceMs = since
       startAudio()
     }
     if let redialAtMs, redialAtMs <= now { dial() }
@@ -324,8 +362,15 @@ public final class LiveCall {
     }
   }
 
-  private func refused(_ reason: TalkRefusal) {
+  /// Here and on the line, which may be waiting to ask for the talk.
+  private func mute() {
     isMuted = true
+    onLine { $0.setMuted(true, now: $1) }
+  }
+
+  private func refused(_ reason: TalkRefusal) {
+    mute()
+    isStatusOwed = true
     framer.clear()
     refusals.append(reason)
   }
@@ -380,13 +425,18 @@ public final class LiveCall {
       guard let self else { return }
       self.enter { self.heard(event) }
     }
-    guard isStarted else { return finish(.audioUnavailable) }
+    guard isStarted else {
+      guard let since = rebuildSinceMs, clock.now - since < Self.rebuildMaxMs else { return finish(.audioUnavailable) }
+      return rebuildAtMs = clock.now + Self.settleMs
+    }
+    rebuildSinceMs = nil
     isAudioOn = true
     if usesMicrophone { openMicrophone() }
   }
 
   private func stopAudio() {
     rebuildAtMs = nil
+    rebuildSinceMs = nil
     guard isAudioOn else { return }
     isAudioOn = false
     isMicrophoneOpen = false
@@ -398,9 +448,14 @@ public final class LiveCall {
   private func heard(_ event: CallAudioEvent) {
     switch event {
     case .changed: rebuildAtMs = clock.now + Self.settleMs
-    case .microphone(let samples):
+    case .microphone(let samples, let ageMs):
       guard isMicrophoneOpen else { return }
-      for frame in framer.add(samples, endedAtMs: clock.now) {
+      let perMs = VoiceRate.samplesPerSecond / 1000
+      let spokenMs = clock.now - ageMs
+      // What was spoken before the unmute is never sent. While muted all of it goes on to the line, which sends
+      // silence in its place.
+      let cut = isMuted ? 0 : min(samples.count, max(0, unmutedMs + Self.unmuteGuardMs - spokenMs) * perMs)
+      for frame in framer.add(Array(samples.dropFirst(cut)), endedAtMs: spokenMs + samples.count / perMs) {
         let waiting = carrier?.waitingBytes ?? 0
         onLine { $0.voice(frame, now: $1, waitingBytes: waiting) }
       }
@@ -420,13 +475,21 @@ public final class LiveCall {
     guard isAudioOn, usesMicrophone else { return }
     switch result {
     case .open:
+      microphoneFailedMs = nil
       isMicrophoneOpen = true
       isMicrophoneDenied = false
       unmuteLine()
     case .denied, .failed:
+      // The audio said that it no longer fits: the wish is kept for the new engine, for so long.
+      if result == .failed, rebuildAtMs != nil {
+        let since = microphoneFailedMs ?? clock.now
+        microphoneFailedMs = since
+        if clock.now - since < Self.rebuildMaxMs { return }
+      }
       isMicrophoneDenied = result == .denied
       usesMicrophone = false
-      isMuted = true
+      mute()
+      isStatusOwed = true
     }
   }
 
@@ -445,8 +508,7 @@ public final class LiveCall {
 
   private func play() {
     guard isAudioOn else { return }
-    for frame in buffer.due(now: clock.now + Self.leadMs) {
-      audio.play(frame.payload)
+    for frame in buffer.due(now: clock.now + Self.leadMs) where audio.play(frame.payload) {
       wasLive = true
     }
   }

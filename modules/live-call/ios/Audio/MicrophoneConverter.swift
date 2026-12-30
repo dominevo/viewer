@@ -40,3 +40,17 @@ struct MicrophoneConverter {
     return Array(UnsafeBufferPointer(start: made, count: Int(output.frameLength)))
   }
 }
+
+/// The pieces of a tap, whatever their rate: a converter for the rate they come at, built again when that changes.
+struct TapVoice {
+  private var rate = 0.0
+  private var converter: MicrophoneConverter?
+
+  mutating func convert(_ samples: [Float], rate next: Double) -> [Int16] {
+    if converter == nil || rate != next {
+      rate = next
+      converter = MicrophoneConverter(sampleRate: next)
+    }
+    return converter?.convert(samples) ?? []
+  }
+}

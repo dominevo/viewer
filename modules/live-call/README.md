@@ -30,16 +30,61 @@ For whoever uses `LiveCall`, the one owner of an answered call:
 - Nothing is played or recorded before both the answer and the activation.
 - It ends the call by itself: no activation 2 s after the answer, no sound 3 s after it, a link that does not come back
   in 10 s, 10 minutes, or a word of the hub. A call that came back after a lost link is muted.
+- The microphone and the mute button:
+  - Nothing spoken before an unmute is sent (counted by the capture time of each piece, and 20 ms more); after a mute
+    only silence goes.
+  - An unmute while the engine is being built again is kept and applied to the new one. While the link is lost it is not
+    taken.
+  - Whenever an unmute is not taken, or the microphone does not open, a `status` that says muted follows, also when
+    nothing changed.
+- An engine that does not come back after a change is tried every 300 ms for 3 s; the first start is not tried again.
+  A deactivation with no activation for 60 s ends the call (`interrupted`).
+- A call dropped without `end` stops its audio and closes its carrier.
 - `route` is the person's choice (`automatic`: a headset, else the speaker), not what the system plays on.
 
 For whoever uses `EngineCallAudio`:
 
-- It never activates an audio session and never sets a category. `CallAudioSession.prepare()` sets the category when the
+- It never activates an audio session, and sets a category only after a reset of the media services. `CallAudioSession.prepare()` sets the category when the
   call is answered; `start` is called once the system says the session is active.
+- `start` enables voice processing (not when the person has said no); it installs no tap and asks for nothing.
+- A piece of the microphone is 100 ms or longer (`installTap` takes 100 to 400 ms), so a voice is at least that late.
 - The microphone tap exists from the first `openMicrophone` to `closeMicrophone` or `stop`.
 - Its tests run the real engine in manual rendering mode: no speaker and no microphone is opened. That mode has no voice
   processing, so echo cancelling, routes and the system's microphone indicator are seen only on a phone.
 - Sound is decoded as AAC-LC.
+
+### What the CallKit layer does with each status
+
+`news(.status)` carries the state, `isMuted`, `route` and `isMicrophoneDenied`. The layer that owns CallKit:
+
+| What it gets | What it does |
+| --- | --- |
+| `preparing`, `ringing` | nothing: the call is reported as incoming and rings |
+| `connecting` | nothing: the answer action is already fulfilled |
+| `live` | nothing to tell CallKit; the screen may say that the call is on |
+| `reconnecting` | nothing to tell CallKit, the call stays; the screen says it |
+| `isMuted` differs from the system's mute button | request `CXSetMutedCallAction` with `isMuted`; `setMuted` of the same value is harmless |
+| `isMicrophoneDenied` | keep the call; the app says how to allow the microphone |
+| `route` | nothing: it is the person's own choice |
+| `ended(hungUp)` | the person's own end: request `CXEndCallAction` if the system did not ask for it |
+| `ended(cancelled)` | `reportCall(with:endedAt:reason: .remoteEnded)` (`.answeredElsewhere` if it knows that) |
+| `ended(audioUnavailable)`, `ended(failed)`, `ended(connectionLost)`, `ended(interrupted)` | report `.failed` |
+| `ended(tooLong)` | report `.remoteEnded` |
+| `ended(hub(goodbye))`, `ended(hub(ended))` | report `.remoteEnded` |
+| `ended(hub(hubTooOld))`, `ended(hub(refused))` | report `.failed`; the app says why |
+| `talkRefused` | nothing to tell CallKit (a muted `status` comes too); the app says why |
+
+`hub(hungUp)`, `hub(noAnswer)` and `hub(connectionLost)` never end a call: the owner turns them into `hungUp` or dials
+again.
+
+### To check on a phone
+
+- When the microphone indicator appears and when the permission is asked, between the answer and the first unmute.
+- That the first words after an unmute arrive, and none of what was said while muted, with the speaker and with a
+  Bluetooth headset.
+- How long the pieces of the tap are: over 300 ms the hub would play nothing of them.
+- A change of headset while talking, a phone call in between, and a reset of the media services (Settings, Developer).
+- That the engine starts again after that reset with the category set once more.
 
 Limits of this module's own, over those of the protocol:
 
@@ -54,7 +99,7 @@ Limits of this module's own, over those of the protocol:
 
 ```bash
 HUB_DIR=… node modules/live-call/scripts/generate-vectors.mjs --check   # the vectors are what the hub's code gives
-HUB_DIR=… node modules/live-call/scripts/check-swift.mjs                # with HUB_DIR also a whole call to the bench
+HUB_DIR=… node modules/live-call/scripts/check-swift.mjs                # with HUB_DIR also a whole call to the bench; then the iPhone typecheck
 node modules/live-call/scripts/check-kotlin.mjs --webrtc <libwebrtc.jar>
 HUB_DIR=… node modules/live-call/scripts/bench.mjs --out <dir>          # the fake hub: no login, only for a trial
 node modules/live-call/scripts/build-trial-app.mjs --webrtc <WebRTC.framework> --out <dir>

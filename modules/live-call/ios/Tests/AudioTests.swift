@@ -56,11 +56,12 @@ final class AudioTests: XCTestCase {
       audio.sound(aac.config)
       audio.play(aac.packets[0])
       XCTAssertTrue(audio.start { _ in })
-      audio.play(Data())
+      XCTAssertFalse(audio.play(Data()))
+      XCTAssertFalse(audio.play(aac.packets[0].prefix(0)))
       audio.play(Data([1, 2, 3]))
       audio.stop()
       audio.stop()
-      audio.play(aac.packets[0])
+      XCTAssertFalse(audio.play(aac.packets[0]))
     }
   }
 
@@ -85,7 +86,7 @@ final class AudioTests: XCTestCase {
     let audio = EngineCallAudio(
       queue: queue, mode: .manual(output: format, input: feed.block), access: access.law)
     var heard: [Int16] = []
-    XCTAssertTrue(queue.sync { audio.start { if case .microphone(let samples) = $0 { heard += samples } } })
+    XCTAssertTrue(queue.sync { audio.start { if case .microphone(let samples, _) = $0 { heard += samples } } })
     XCTAssertFalse(queue.sync { audio.hasTap })
     var result: MicrophoneStart?
     queue.sync { audio.openMicrophone { result = $0 } }
@@ -163,7 +164,95 @@ final class AudioTests: XCTestCase {
     XCTAssertEqual(queue.sync { changes }, 1)
   }
 
+  func testAnInputThatNoLongerFitsTheHardwareGetsNoTapAndIsSaidAsAChange() throws {
+    var system = AudioSystem.real
+    system.inputRate = { _ in 16_000 }
+    let audio = try makeFedAudio(system: system)
+    var changes = 0
+    XCTAssertTrue(queue.sync { audio.start { if $0 == .changed { changes += 1 } } })
+    var result: MicrophoneStart?
+    queue.sync { audio.openMicrophone { result = $0 } }
+    XCTAssertEqual(queue.sync { result }, .failed)
+    XCTAssertFalse(queue.sync { audio.hasTap })
+    XCTAssertEqual(queue.sync { changes }, 1)
+    queue.sync { audio.stop() }
+  }
+
+  func testTheConverterFollowsTheRateOfThePieces() {
+    var voice = TapVoice()
+    var counts: [Int] = []
+    for rate in [48_000.0, 16_000, 48_000] {
+      var out = 0
+      for _ in 0..<10 { out += voice.convert([Float](repeating: 0.1, count: Int(rate / 10)), rate: rate).count }
+      counts.append(out)
+    }
+    // The converter holds back some 11 ms of its first piece.
+    for count in counts { XCTAssertEqual(count, 8000, accuracy: 120, "\(counts)") }
+  }
+
+  func testTheTapAsksForTheShortestPieceTheSystemSupports() {
+    XCTAssertEqual(EngineCallAudio.tapFrames(rate: 48_000), 4800)
+    XCTAssertEqual(EngineCallAudio.tapFrames(rate: 16_000), 1600)
+  }
+
+  func testTheAgeOfAPieceComesFromItsCaptureTime() {
+    XCTAssertEqual(EngineCallAudio.ageMs(capturedAt: 10, now: 10.25, frames: 4800, rate: 48_000), 250)
+    // No capture time: it is taken for older than it can be, so that nothing of a mute gets through.
+    XCTAssertEqual(EngineCallAudio.ageMs(capturedAt: nil, now: 10, frames: 4800, rate: 48_000), 200)
+  }
+
+  func testASecondOpenKeepsTheTapThatIsThere() throws {
+    let audio = try makeFedAudio()
+    var heard = 0
+    XCTAssertTrue(queue.sync { audio.start { if case .microphone(let samples, _) = $0 { heard += samples.count } } })
+    var results: [MicrophoneStart] = []
+    queue.sync { audio.openMicrophone { results.append($0) } }
+    queue.sync { audio.openMicrophone { results.append($0) } }
+    XCTAssertEqual(queue.sync { results }, [.open, .open])
+    try render(audio, seconds: 1)
+    queue.sync {}
+    XCTAssertGreaterThan(queue.sync { heard }, 6000)
+    queue.sync { audio.stop() }
+  }
+
+  func testAnAudioThatIsDroppedStopsItsEngineAndRemovesItsTap() throws {
+    var removed = 0
+    var system = AudioSystem.real
+    system.removeTap = { removed += 1; $0.removeTap(onBus: 0) }
+    var audio: EngineCallAudio? = try makeFedAudio(system: system)
+    XCTAssertTrue(queue.sync { audio!.start { _ in } })
+    queue.sync { audio!.openMicrophone { _ in } }
+    let engine = try XCTUnwrap(queue.sync { audio!.engine })
+    queue.sync {}
+    weak let released = audio
+    audio = nil
+    XCTAssertNil(released)
+    XCTAssertEqual(removed, 1)
+    XCTAssertFalse(engine.isRunning)
+  }
+
+  func testAResetOfTheMediaServicesIsSaidAsAChange() throws {
+    var system = AudioSystem.real
+    system.resetName = Notification.Name("live-call.test-reset")
+    let audio = try makeFedAudio(system: system)
+    var changes = 0
+    XCTAssertTrue(queue.sync { audio.start { if $0 == .changed { changes += 1 } } })
+    NotificationCenter.default.post(name: system.resetName!, object: nil)
+    queue.sync {}
+    XCTAssertEqual(queue.sync { changes }, 1)
+    queue.sync { audio.stop() }
+    NotificationCenter.default.post(name: system.resetName!, object: nil)
+    queue.sync {}
+    XCTAssertEqual(queue.sync { changes }, 1)
+  }
+
   // MARK: -
+
+  private func makeFedAudio(system: AudioSystem = .real) throws -> EngineCallAudio {
+    let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: Self.outputRate, channels: 1))
+    let feed = Feed(format: format, hz: 600)
+    return EngineCallAudio(queue: queue, mode: .manual(output: format, input: feed.block), access: access.law, system: system)
+  }
 
   private func makeAudio() -> EngineCallAudio {
     let format = AVAudioFormat(standardFormatWithSampleRate: Self.outputRate, channels: 1)!
@@ -173,7 +262,7 @@ final class AudioTests: XCTestCase {
   /// Every frame is handed over, and then the engine gives what they last. The player takes a buffer on a thread of its
   /// own: rendering right after one hand-over could run ahead of it.
   private func play(_ aac: Aac, on audio: EngineCallAudio) throws -> [Float] {
-    queue.sync { aac.packets.forEach(audio.play) }
+    queue.sync { aac.packets.forEach { audio.play($0) } }
     Thread.sleep(forTimeInterval: 0.05)
     return try render(audio, frames: aac.packets.count * 1024 * Int(Self.outputRate) / aac.config.sampleRate)
   }

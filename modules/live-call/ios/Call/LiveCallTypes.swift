@@ -26,6 +26,8 @@ public enum LiveCallEnd: Equatable, Sendable {
   case failed
   case connectionLost
   case tooLong
+  /// The system took the audio and did not give it back.
+  case interrupted
   /// The hub's own word: too old, goodbye, refused or ended.
   case hub(CallEnd)
 }

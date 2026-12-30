@@ -90,14 +90,20 @@ final class FakeAudio: CallAudio {
   var isStartable = true
   var microphone = MicrophoneStart.open
   private(set) var starts = 0
+  private(set) var attempts = 0
+  private(set) var opens = 0
+  /// Runs before the answer to an open, as the real audio says `changed` for an input that no longer fits.
+  var beforeOpened: (() -> Void)?
   private(set) var stops = 0
   private(set) var hasTap = false
   private(set) var played: [Data] = []
+  var isPlayable = true
   private(set) var rates: [Int] = []
 
   init(log: Log) { self.log = log }
 
   func start(_ events: @escaping (CallAudioEvent) -> Void) -> Bool {
+    attempts += 1
     guard isStartable else { return false }
     self.events = events
     starts += 1
@@ -114,12 +120,16 @@ final class FakeAudio: CallAudio {
 
   func sound(_ config: SoundConfig) { rates.append(config.sampleRate) }
 
-  func play(_ frame: Data) {
+  func play(_ frame: Data) -> Bool {
+    guard isPlayable else { return false }
     played.append(frame)
     log.lines.append("play \(frame.first ?? 0)")
+    return true
   }
 
   func openMicrophone(_ opened: @escaping (MicrophoneStart) -> Void) {
+    opens += 1
+    beforeOpened?()
     if microphone == .open {
       hasTap = true
       log.lines.append("mic open")
@@ -225,6 +235,8 @@ final class Phone {
   var voices: [[UInt8]] { hub.carriers.flatMap(\.voices) }
   var refusals: [TalkRefusal] { news.compactMap { if case .talkRefused(let why) = $0 { return why } else { return nil } } }
 
+  var statuses: [LiveCallStatus] { news.compactMap { if case .status(let status) = $0 { return status } else { return nil } } }
+
   /// The states the call said, one after another.
   var states: [LiveCallState] {
     news.compactMap { if case .status(let status) = $0 { return status.state } else { return nil } }
@@ -297,12 +309,19 @@ final class Phone {
     clock.settle()
     hub.answerTalk(.granted(Secret("s3cr3t-session")))
     hubSays(#"{"t":"talk.started","stream":1}"#)
+    // Past the little that is still cut after an unmute.
+    clock.advance(LiveCall.unmuteGuardMs)
   }
 
-  /// 40 ms from the microphone.
+  /// 40 ms from the microphone, just spoken.
   func speak() {
     clock.advance(40)
-    audio.events?(.microphone([Int16](repeating: 9000, count: 320)))
+    hear(ms: 40, endedAgoMs: 0)
+  }
+
+  /// A piece of the microphone that was spoken until `endedAgoMs` ago, and arrives now.
+  func hear(ms: Int, endedAgoMs: Int, level: Int16 = 9000) {
+    audio.events?(.microphone([Int16](repeating: level, count: ms * 8), ageMs: ms + endedAgoMs))
     clock.settle()
   }
 
