@@ -44,7 +44,8 @@ import { TimelineFloatingTools, type TimelineFloatingToolsProps } from './Timeli
 import { TimelineFaultNotice } from './TimelineFaultNotice.js'
 import { TimelineClipIncompleteNotice } from './TimelineClipIncompleteNotice.js'
 import { TimelineNoticeBand } from './TimelineNoticeBand.js'
-import { VideoOff, VolumeX } from '../../../lib/icons.js'
+import { Clock, VideoOff, VolumeX } from '../../../lib/icons.js'
+import type { UnplayedNote } from '../../../live/use-live-notes.js'
 import { TimelineHistoryNotice } from './TimelineHistoryNotice.js'
 import { TimelineScopeNotice } from './TimelineScopeNotice.js'
 import type { ScopeNoticeInput } from './timeline-scope-notice.js'
@@ -153,8 +154,8 @@ export interface TimelineViewProps {
   readonly clipIncomplete?: ClipIncompleteNotice
   /** Why the live picture is not heard although its sound is on. */
   readonly silence?: string
-  /** Why the recording that was asked for is not shown. */
-  readonly unplayed?: string
+  /** Why the recording or the clip that was asked for is not shown. */
+  readonly unplayed?: UnplayedNote
   /**
    * The cameras this timeline could NOT read — see `TimelineScopeNotice`.
    *
@@ -300,7 +301,13 @@ export function TimelineView({
           must not offer one (D623). */}
       <TimelineClipIncompleteNotice notice={clipIncomplete} />
       {silence === undefined ? null : <TimelineNoticeBand icon={VolumeX} tone="warning" title={silence} />}
-      {unplayed === undefined ? null : <TimelineNoticeBand icon={VideoOff} tone="warning" title={unplayed} />}
+      {unplayed === undefined ? null : (
+        <TimelineNoticeBand
+          icon={unplayed.isWaiting ? Clock : VideoOff}
+          tone={unplayed.isWaiting ? 'foregroundMuted' : 'warning'}
+          title={unplayed.title}
+        />
+      )}
 
       {/* Directly under the fault band: "history did not load" and "more
           history exists, not loaded yet" are different facts and get

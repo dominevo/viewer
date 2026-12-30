@@ -88,12 +88,11 @@ import type { PageMedia } from '../live-media/page-media'
 import type { EmbedPlayerState, PlayerStateMessage } from '../../../src/live/embed-player-messages'
 import { LIVE_NOTES_MESSAGE, type LiveNotes, qualityNoteOf } from '../../../src/live/live-notes'
 import { isDeniedWord } from '../../../src/live/live-refusal-text'
-import { type PlayerStateReport, stateReportOf } from '../live-media/state-report'
-import { commandsTo } from '../live-media/carried-commands'
+import type { PlayerStateReport } from '../live-media/state-report'
 import { isSameTarget } from '../live-media/use-held-target'
 import { useLiveTransport } from '../live-media/use-live-transport'
+import { usePagePlayback } from '../live-media/use-page-playback'
 import { usePageTalk } from '../live-media/use-page-talk'
-import { usePageTimeline } from '../live-media/use-page-timeline'
 
 // ── Outbound state contract (page → WebView) ───────────────────────────────
 
@@ -172,6 +171,8 @@ declare global {
         // The host makes sure of the clip it holds, which is not a tap: said to the hub only if this connection has
         // not said it. The host cannot know: the page opens on its clip by itself, before or after the picture plays.
         onlyIfMissing?: boolean,
+        // The host's own loop, and no press: the media connection opens no clip for it.
+        isLoop?: boolean,
       ) => void
       seek: (epochMs: number, stepId?: string) => void
       // `dragId` names the scrub gesture this call belongs to (optional — see
@@ -477,12 +478,11 @@ function EmbedPlayer({
     media,
     hubUrl: system.serverUrl,
     hostOpensChannels: attachment.config.mediaChannel === true,
-    opensOnClip: initialClipId !== undefined,
     target,
     video: () => videoElRef.current,
     run: ({ what, run }) => commandRouterRef.current.run(what, run),
     standing: () =>
-      commandsTo(timeline.place(), deviceId, resolvePlaybackProfile(targetRef.current, liveProfileRef.current)),
+      timeline.standing(deviceId, resolvePlaybackProfile(targetRef.current, liveProfileRef.current)),
     onTransport: (kind, reason, { detail, opening }) => {
       liveOpen.transport(kind, reason)
       if (reason === null) return
@@ -617,9 +617,15 @@ function EmbedPlayer({
         post: emitHost,
       }),
   )
-  const timeline = usePageTimeline({
+  const initialClip =
+    initialClipId === undefined || initialClipProvider === undefined
+      ? null
+      : { clipId: initialClipId, provider: initialClipProvider, profile: initialClipProfile }
+  const timeline = usePagePlayback({
     deviceId,
     startMs: initialSeekMs,
+    startClip: initialClip,
+    isOnMedia: transportControls.isMedia,
     post: emitHost,
     overlay: overlayFeed,
     gestures: gestureWatch,
@@ -712,15 +718,7 @@ function EmbedPlayer({
   const initialSeekRef = useRef<number | null>(onWebrtc ? (initialSeekMs ?? null) : null)
   // The clip half of the same idea. Fired from the same place, once, and
   // cleared so a later reload cannot replay a stale file.
-  const initialClipRef = useRef<{ clipId: string; provider: string; profile?: string } | null>(
-    initialClipId === undefined || initialClipProvider === undefined
-      ? null
-      : {
-          clipId: initialClipId,
-          provider: initialClipProvider,
-          ...(initialClipProfile === undefined ? {} : { profile: initialClipProfile }),
-        },
-  )
+  const initialClipRef = useRef(onWebrtc ? initialClip : null)
 
   /** Something newer was asked for: neither the clip the page was opened on nor a held one may be asserted later. */
   const dropWaitingClips = useCallback((): void => {
@@ -913,11 +911,13 @@ function EmbedPlayer({
       setMic: (on: boolean) => {
         setActiveMic(on ? deviceId : null)
       },
-      pictureInPictureRefused: () => transportControls.leave('picture-in-picture'),
+      // In a clip neither this nor a capture moves the view: the other player would open the clip once more.
+      pictureInPictureRefused: () => (timeline.isClip() ? undefined : transportControls.leave('picture-in-picture')),
       fit: fitBox,
       reconnect: (byItself = false) => {
         stepWatchRef.current.note('reconnect', { via: 'host' })
         reconnectPlayer(byItself)
+        if (!byItself) timeline.again()
       },
       // Recorded-playback timeline control (D42): every command is a pointer
       // move on the per-viewer session — the track is the only surface.
@@ -931,17 +931,9 @@ function EmbedPlayer({
           current.playRecorded(devId, epochMs, profile),
         )
       },
-      playClip: (devId, clipId, provider, offsetMs, profile, onlyIfMissing) => {
-        // THE place where a clip leaves the media connection, which plays recordings and no clip files yet. A clip of
-        // the hub's own recordings never comes here: the host asks for its moment (`resolveClipTap`).
-        //
-        // Every outcome of this call is reported, including the two that used
-        // to be silent. A clip that does not play is the operator's report of
-        // 2026-09-21, and the app could not tell whether the command had even
-        // ARRIVED here: the host injects it into `window.__dominevoEmbed`, and
-        // when the local embed does not start the app falls back to the hub's
-        // copy, which may be a different build entirely.
-        //
+      playClip: (devId, clipId, provider, offsetMs, profile, onlyIfMissing, isLoop) => {
+        // Every outcome of this call is reported: when the local embed does not start, the app falls back to the hub's
+        // copy, which may be a different build.
         // Defensive, exactly as the seek above: a malformed command is a
         // NO-OP, never a guess. An id is the only thing that addresses the
         // file, so an empty one has nothing to play.
@@ -959,6 +951,9 @@ function EmbedPlayer({
             data: { deviceId: devId, clipId: String(clipId).slice(0, 120), provider, offsetMs },
           })
           return
+        }
+        if (transportControls.isMedia()) {
+          return timeline.playClip(clipId, provider, offsetMs, isLoop ? 'loop' : onlyIfMissing ? 'host-makes-sure' : 'press')
         }
         emitHost({
           type: 'log',
@@ -999,7 +994,7 @@ function EmbedPlayer({
         if (!Number.isFinite(epochMs)) return
         // A ±jog press (planning#1295): its id opens the same watch a frame step does.
         if (stepId !== undefined) stepWatchRef.current.beginSeek(stepId, epochMs)
-        overlayFeed.seek(epochMs)
+        if (!timeline.isClip()) overlayFeed.seek(epochMs)
         if (transportControls.isMedia()) return timeline.seek(epochMs)
         // A bare seek (heatmap tap, date change) is "play from here": send it
         // as playRecorded so it carries the PLAYBACK profile — a plain seek
@@ -1020,7 +1015,7 @@ function EmbedPlayer({
       },
       scrubCommit: (epochMs, dragId) => {
         if (!Number.isFinite(epochMs)) return
-        overlayFeed.seek(epochMs)
+        if (!timeline.isClip()) overlayFeed.seek(epochMs)
         if (transportControls.isMedia()) return timeline.scrubCommit(epochMs, dragId)
         releaseScrub(epochMs, dragId)
       },
@@ -1040,7 +1035,7 @@ function EmbedPlayer({
         if (!Number.isFinite(epochMs)) return
         const isOnMedia = transportControls.isMedia()
         if (!isOnMedia && transportControls.ignores('scrubTo')) return
-        overlayFeed.seek(epochMs)
+        if (!timeline.isClip()) overlayFeed.seek(epochMs)
         // Both halves or neither: a mode without its velocity would put a
         // guessed number into the hub's per-drag percentiles (the server
         // drops half-hints the same way).
@@ -1102,7 +1097,7 @@ function EmbedPlayer({
       },
       measureGesture: (id) => gestureWatch.announce(id),
       startLiveCapture: () => {
-        if (!transportControls.isMedia()) return capture.start()
+        if (!transportControls.isMedia() || timeline.isClip()) return capture.start()
         // A recording has the camera's sound, also while the view is muted.
         captureWaitsRef.current = true
         transportControls.leave('command', 'capture')
@@ -1194,7 +1189,7 @@ function EmbedPlayer({
             break
           case 'playClip': {
             // The browser host's way to the same call the app injects; a field of the wrong type is refused there or here.
-            const { deviceId, clipId, provider, offsetMs, profile, onlyIfMissing } = command
+            const { deviceId, clipId, provider, offsetMs, profile, onlyIfMissing, isLoop } = command
             if (
               typeof deviceId !== 'number' ||
               typeof clipId !== 'string' ||
@@ -1211,6 +1206,7 @@ function EmbedPlayer({
               offsetMs,
               typeof profile === 'string' ? profile : undefined,
               onlyIfMissing === true,
+              isLoop === true,
             )
             break
           }
@@ -1573,12 +1569,13 @@ function EmbedPlayer({
           media={media}
           controls={transportControls}
           timeline={timeline}
+          onClip={timeline.clipNews}
           talk={intercom.plane}
           deviceId={deviceId}
           target={target}
           token={probeAuthToken}
           reconnectSignal={reconnectNonce}
-          isAsked={isAsked}
+          isAsked={isAsked && timeline.mayOpen()}
           isMuted={muted}
           {...(snapshot === undefined || isDenied ? {} : { posterUrl: snapshot })}
           onVideoElement={holdVideoElement}
@@ -1587,7 +1584,7 @@ function EmbedPlayer({
             mediaSinceRef.current = performance.now()
           }}
           onState={(s) => {
-            const report = stateReportOf(s)
+            const report = timeline.stateReport(s)
             if (report.message !== undefined && isDeniedWord(report.message)) {
               setDenied(true)
               setSnapshot(undefined)
@@ -1620,8 +1617,9 @@ function EmbedPlayer({
             const connectedMs = mediaSessionRef.current?.opening.connectedMs ?? null
             if (connectedMs !== null) liveOpen.connected(mediaSinceRef.current + connectedMs)
             if (served !== 'high' && served !== 'mid' && served !== 'low') return
-            liveProfileRef.current = served
             liveOpen.servedProfile(served)
+            if (timeline.isClip()) return
+            liveProfileRef.current = served
             setServedProfile(served)
           }}
           onSoundNote={(sound) => tellNotes({ sound })}

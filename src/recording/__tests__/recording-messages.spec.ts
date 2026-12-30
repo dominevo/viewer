@@ -247,6 +247,11 @@ describe('parseRecordingHostMessage — the clip duration report', () => {
     expect(parseRecordingHostMessage(JSON.stringify({ type: 'clipDuration', clipId: '', durationMs: 5 }))).toBeNull()
     expect(parseRecordingHostMessage(JSON.stringify({ type: 'clipDuration', durationMs: 5 }))).toBeNull()
   })
+  it('takes a report that says there is no sentence: the hub gave none, and the heading says it', () => {
+    const report = { type: 'clipIncomplete', clipId: 'c1', code: 'stream-short', reason: null }
+    expect(coerceRecordingHostMessage(report)).toEqual(report)
+  })
+
   it('coerces the same message from an already-parsed object (the web host path)', () => {
     expect(coerceRecordingHostMessage({ type: 'clipDuration', clipId: 'c', durationMs: 5 })).toEqual({
       type: 'clipDuration',

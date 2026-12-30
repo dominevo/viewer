@@ -124,7 +124,7 @@ export interface ClipIncompleteReport {
    * Non-empty or refused — there is no generic fallback string for this
    * anywhere, so a report without a sentence says nothing at all.
    */
-  readonly reason: string
+  readonly reason: string | null
 }
 
 export interface ServedProfileReport {
@@ -215,6 +215,8 @@ export function coerceRecordingHostMessage(data: unknown): RecordingHostMessage 
     // The sentence IS the message. Nothing downstream has words of its own to
     // fall back to, so a report without one is not a quieter report — it is
     // an empty band.
+    // The hub's own live connection has a word and no sentence, and says so: the heading stands alone then.
+    if (m.reason === null) return { type: 'clipIncomplete', clipId: m.clipId, code, reason: null }
     if (typeof m.reason !== 'string' || m.reason.trim().length === 0) return null
     return { type: 'clipIncomplete', clipId: m.clipId, code, reason: m.reason }
   }

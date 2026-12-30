@@ -951,7 +951,7 @@
         "hub": "Dominevo",
         "webrtc": "WebRTC"
       },
-      "liveProtocolHint": "How the picture reaches you, live or recorded. Clips stored on the camera, recording the live picture, talking in an answered call and, on some devices, picture in picture still use WebRTC. This device only.",
+      "liveProtocolHint": "How the picture reaches you, live or recorded. Recording the live picture, talking in an answered call and, on some devices, picture in picture still use WebRTC. This device only.",
       "hubUpdatesState": "Source: {{source}} · {{launch}} · update {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "embedded build",
       "hubUpdatesDownloaded": "downloaded update",
@@ -2831,6 +2831,8 @@
         "recordedNotOffered": "This hub cannot send recordings this way yet: update it",
         "recordedNotAllowed": "You do not have access to the recordings of this camera",
         "recordedFailed": "The recording cannot be played right now",
+        "clipOpening": "Opening the clip. This can take up to 45 seconds.",
+        "clipWaking": "The camera is waking up to send the clip.",
         "soundUnplayable": "No sound: its format cannot be played here",
         "soundFailed": "No sound for now. Trying again."
       },
@@ -2840,6 +2842,13 @@
         "camera": "You cannot talk through this camera, or you may not.",
         "live": "Talking needs the live picture. Try again when it plays.",
         "ended": "Talking has stopped. Press again to go on."
+      },
+      "clip": {
+        "oldHub": "This hub cannot send this clip over the Dominevo protocol yet. Update the hub.",
+        "unavailable": "Not available: this clip may have been removed, or you may not have access to it.",
+        "busy": "The hub or the camera is busy. Press play to try again.",
+        "stopped": "The clip was interrupted. Press play to go on from there.",
+        "notAsked": "Press play to open the clip."
       },
       "changeProtocol": "Change live protocol"
     },

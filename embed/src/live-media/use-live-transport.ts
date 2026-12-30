@@ -28,8 +28,6 @@ export interface LiveTransportInput<S> {
   readonly hubUrl: string
   /** The host opens data channels for the page (`src/live/page-channel.ts`). */
   readonly hostOpensChannels: boolean
-  /** On a clip that the media connection does not play. */
-  readonly opensOnClip: boolean
   /** The quality of the view now. */
   readonly target: EmbedTarget
   readonly video: () => HTMLVideoElement | null
@@ -72,16 +70,15 @@ export interface LiveTransportControls<S> {
   readonly left: (reason: HandOverReason, detail: string | null, opening: OpeningReport | null) => void
   /** Whether the command means nothing now: nothing at all may come of it. */
   readonly ignores: (what: string) => boolean
-  /** @returns whether the command waits here. `false`: hand it to the control channel, as always. */
+  /** On WebRTC. @returns whether the command waits here. `false`: hand it to the control channel, as always. */
   readonly carry: (command: CarriedCommand<S>) => boolean
   readonly channelUp: (channel: Pick<RTCDataChannel, 'readyState' | 'addEventListener'>) => void
 }
 
 function openingChoice<S>(input: LiveTransportInput<S>): Choice {
-  const { media, hubUrl, hostOpensChannels, opensOnClip, target } = input
+  const { media, hubUrl, hostOpensChannels, target } = input
   const webrtc = (why: HandOverReason | null): Choice => ({ kind: 'webrtc', link: null, why, still: null })
   if (media === null) return webrtc(null)
-  if (opensOnClip) return webrtc('command')
   const why = media.limit(hubUrl, hostOpensChannels) ?? missingForQuality(target, media.hub.of(hubUrl))
   if (why !== null) return webrtc(why)
   return { kind: 'media', link: media.linkTo(hubUrl, hostOpensChannels), why: null, still: null }
@@ -132,7 +129,6 @@ export function useLiveTransport<S>(input: LiveTransportInput<S>): LiveTransport
       carry: (command) => {
         if (held === null) return false
         held = withCommand(held, command)
-        leave('command', command.what)
         return true
       },
       channelUp: (channel) => {

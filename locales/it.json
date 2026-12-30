@@ -951,7 +951,7 @@
         "hub": "Dominevo",
         "webrtc": "WebRTC"
       },
-      "liveProtocolHint": "Come arriva l'immagine, dal vivo o registrata. Clip salvate sulla telecamera, registrazione del live, conversazione in una chiamata a cui hai risposto e, su alcuni dispositivi, picture in picture usano ancora WebRTC. Solo su questo dispositivo.",
+      "liveProtocolHint": "Come arriva l'immagine, dal vivo o registrata. Registrazione del live, conversazione in una chiamata a cui hai risposto e, su alcuni dispositivi, picture in picture usano ancora WebRTC. Solo su questo dispositivo.",
       "hubUpdatesState": "Fonte: {{source}} · {{launch}} · aggiornamento {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "build incorporata",
       "hubUpdatesDownloaded": "aggiornamento scaricato",
@@ -2831,6 +2831,8 @@
         "recordedNotOffered": "Questo hub non può ancora inviare le registrazioni in questo modo: aggiornalo",
         "recordedNotAllowed": "Non hai accesso alle registrazioni di questa telecamera",
         "recordedFailed": "La registrazione non è riproducibile in questo momento",
+        "clipOpening": "Sto aprendo la clip. Possono volerci fino a 45 secondi.",
+        "clipWaking": "La telecamera si sta svegliando per inviare la clip.",
         "soundUnplayable": "Nessun audio: formato non riproducibile qui",
         "soundFailed": "Audio assente per ora. Nuovo tentativo."
       },
@@ -2840,6 +2842,13 @@
         "camera": "Non si può parlare da questa telecamera, o non ne hai il permesso.",
         "live": "Per parlare serve l'immagine dal vivo. Riprova quando è in riproduzione.",
         "ended": "La conversazione si è interrotta. Premi di nuovo per continuare."
+      },
+      "clip": {
+        "oldHub": "Questo hub non può ancora inviare questa clip con il protocollo Dominevo. Aggiorna l'hub.",
+        "unavailable": "Non disponibile: questa clip potrebbe essere stata rimossa, o potresti non avere accesso.",
+        "busy": "L'hub o la telecamera sono occupati. Premi play per riprovare.",
+        "stopped": "La clip si è interrotta. Premi play per continuare da lì.",
+        "notAsked": "Premi play per aprire la clip."
       },
       "changeProtocol": "Cambia protocollo live"
     },

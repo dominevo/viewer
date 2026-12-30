@@ -12,8 +12,11 @@ const SOUND_NOTES = ['sound-blocked', 'sound-not-offered', 'sound-unplayable', '
 /** Why nothing is heard although it was asked for. `sound-blocked`: the browser waits for a touch. */
 export type SoundNote = (typeof SOUND_NOTES)[number]
 
-const RECORDED_NOTES = ['recorded-not-offered', 'recorded-not-allowed', 'recorded-failed'] as const
-/** Why the recording that was asked for is not shown. */
+/** Said of a clip that is still being opened: nothing is wrong. */
+const WAITING_NOTES = ['clip-opening', 'clip-waking'] as const
+
+const RECORDED_NOTES = ['recorded-not-offered', 'recorded-not-allowed', 'recorded-failed', ...WAITING_NOTES] as const
+/** Why the recording or the clip that was asked for is not shown, or not yet. */
 export type RecordedNote = (typeof RECORDED_NOTES)[number]
 
 export interface LiveNotes {
@@ -41,6 +44,8 @@ const RECORDED_KEYS: Readonly<Record<RecordedNote, string>> = {
   'recorded-not-offered': 'v2.live.note.recordedNotOffered',
   'recorded-not-allowed': 'v2.live.note.recordedNotAllowed',
   'recorded-failed': 'v2.live.note.recordedFailed',
+  'clip-opening': 'v2.live.note.clipOpening',
+  'clip-waking': 'v2.live.note.clipWaking',
 }
 /** Why the player has no sound, as the hub and the player spell it. What is not here passes, or is as it should be. */
 const SILENT_BECAUSE: ReadonlyMap<string | null, SoundNote> = new Map([
@@ -78,6 +83,8 @@ export function recordedNoteOf(word: string): RecordedNote {
   // The hub says no more than this to a person without the right to recordings.
   return word === 'not-found' || word === 'scope' ? 'recorded-not-allowed' : 'recorded-failed'
 }
+
+export const isWaitingNote = (note: RecordedNote): boolean => WAITING_NOTES.some((known) => known === note)
 
 export const recordedNoteKey = (note: RecordedNote): string => RECORDED_KEYS[note]
 

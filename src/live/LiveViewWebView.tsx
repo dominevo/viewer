@@ -840,7 +840,7 @@ go();})(); true;`
       },
       playRecorded: (epochMs: number, profile: string): void =>
         inject({ kind: 'playRecorded', deviceId, epochMs, profile }),
-      playClip: (clipId: string, provider: string, offsetMs: number, profile?: string, onlyIfMissing = false): void => {
+      playClip: (clipId: string, provider: string, offsetMs: number, profile?: string, onlyIfMissing = false, isLoop = false): void => {
         // The last app-side hop before the page. The embed reports its own
         // side (`clip:play`); this line is what tells the two apart when the
         // command is injected and nothing answers — which is the case the
@@ -854,6 +854,7 @@ go();})(); true;`
           offsetMs,
           ...(profile === undefined ? {} : { profile }),
           ...(onlyIfMissing ? { onlyIfMissing } : {}),
+          ...(isLoop ? { isLoop } : {}),
         })
       },
       seek: (epochMs: number, stepId?: string): void =>

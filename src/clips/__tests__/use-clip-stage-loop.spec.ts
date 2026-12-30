@@ -74,10 +74,10 @@ function harness(loop: boolean) {
 }
 
 describe('a clip that reaches its end, with the loop ON', () => {
-  it('is dialled again from its first sample, by FILE id', () => {
+  it('is dialled again from its first sample, by FILE id, and said to be the loop', () => {
     const { report, loopDials } = harness(true)
     report('ended')
-    expect(loopDials()).toEqual([['file-1', 'provider-hikvision', 0, undefined]])
+    expect(loopDials()).toEqual([['file-1', 'provider-hikvision', 0, undefined, false, true]])
   })
 
   it('is dialled ONCE however many times the player repeats the end', () => {

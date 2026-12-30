@@ -161,6 +161,7 @@ export interface ClipStagePorts {
     offsetMs: number,
     profile?: string,
     onlyIfMissing?: boolean,
+    isLoop?: boolean,
   ) => boolean
   /**
    * The STAGE clip now asserted to the live player.
@@ -393,6 +394,13 @@ export function useClipStage(
     ports.playClip(last.fileClipId, last.provider, 0, last.profile, true)
   }, [ports])
 
+  /** {@link replay} from the start, said to be the loop's: over the hub's live connection only a press opens a clip. */
+  const loopAgain = useCallback((): void => {
+    const last = lastDispatchRef.current
+    if (last === null) return
+    ports.playClip(last.fileClipId, last.provider, 0, last.profile, false, true)
+  }, [ports])
+
   const reportPlayerState = useCallback(
     (state: EmbedPlaybackMode): void => {
       setLoadingClipId((prev) => reduceClipLoading(prev, { kind: 'player', state }))
@@ -408,9 +416,9 @@ export function useClipStage(
         loop,
       })
       loopMemoRef.current = decision.memo
-      if (decision.replay) replay()
+      if (decision.replay) loopAgain()
     },
-    [stage, loop, replay],
+    [stage, loop, loopAgain],
   )
 
   // The provider of whatever is on the stage, so prev/next stays inside the

@@ -20,6 +20,8 @@ export type PlaybackCommand =
       profile?: string
       /** See `LiveViewHandle.playClip`. */
       onlyIfMissing?: boolean
+      /** See `LiveViewHandle.playClip`. */
+      readonly isLoop?: boolean
     }
   // `stepId`: set when the seek IS a ±jog press (`lib/step-trace.ts`), so the page
   // logs what follows under the press's id, as `stepFrame` does.
@@ -121,6 +123,9 @@ export function playbackCommandToScript(cmd: PlaybackCommand): string {
         // The id is JSON-quoted, not interpolated bare: a real one is
         // `native:reolink:onboard:0:<base64>` — colons, `+`, `=` — and
         // unquoted it is a syntax error that kills the tap in silence.
+        if (cmd.isLoop === true) {
+          return `window.__dominevoEmbed.playClip(${cmd.deviceId},${JSON.stringify(cmd.clipId)},${JSON.stringify(cmd.provider)},${Math.max(0, Math.round(cmd.offsetMs))},${JSON.stringify(cmd.profile)},false,true)`
+        }
         if (cmd.onlyIfMissing === true) {
           return `window.__dominevoEmbed.playClip(${cmd.deviceId},${JSON.stringify(cmd.clipId)},${JSON.stringify(cmd.provider)},${Math.max(0, Math.round(cmd.offsetMs))},${JSON.stringify(cmd.profile)},true)`
         }
@@ -184,6 +189,8 @@ export type PlaybackCommandMessage =
       readonly offsetMs: number
       readonly profile?: string
       readonly onlyIfMissing?: boolean
+      /** See `LiveViewHandle.playClip`. */
+      readonly isLoop?: boolean
     }
   | { readonly kind: 'seek'; readonly value: number; readonly stepId?: string }
   | { readonly kind: 'scrubStart'; readonly dragId?: string }
@@ -211,6 +218,7 @@ export function playbackCommandToMessage(cmd: PlaybackCommand): PlaybackCommandM
         provider: cmd.provider,
         offsetMs: Math.max(0, Math.round(cmd.offsetMs)),
         ...(cmd.onlyIfMissing === true ? { onlyIfMissing: true } : {}),
+        ...(cmd.isLoop === true ? { isLoop: true } : {}),
       } as const
       return cmd.profile !== undefined ? { ...base, profile: cmd.profile } : base
     }

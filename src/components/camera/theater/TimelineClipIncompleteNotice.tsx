@@ -83,7 +83,7 @@ export function TimelineClipIncompleteNotice({
       icon={TriangleAlert}
       tone="danger"
       title={t(TITLE_KEY[notice.kind])}
-      detail={notice.reason}
+      {...(notice.reason === null ? {} : { detail: notice.reason })}
     />
   )
 }

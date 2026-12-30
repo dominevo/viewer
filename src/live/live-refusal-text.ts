@@ -27,6 +27,14 @@ const KEYS: Readonly<Record<string, string>> = {
   refused: 'v2.live.trouble.noPicture',
   frozen: 'v2.live.trouble.frozen',
   'buffer-error': 'v2.live.trouble.decoder',
+
+  // Of a clip (`embed/src/live-media/clip-end-word.ts`). Nothing tries again: a person does.
+  'clip-old-hub': 'v2.live.clip.oldHub',
+  'clip-unavailable': 'v2.live.clip.unavailable',
+  'clip-busy': 'v2.live.clip.busy',
+  'clip-stopped': 'v2.live.clip.stopped',
+  'clip-not-asked': 'v2.live.clip.notAsked',
+  'clip-failed': 'v2.clips.playFailed',
 }
 
 /** The hub's words for a camera the person may not see. `not-found` is said for that as for one that was removed. */

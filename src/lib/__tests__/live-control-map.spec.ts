@@ -47,6 +47,14 @@ describe('playbackCommandToScript', () => {
     expect(playbackCommandToMessage(repeated)).toMatchObject({ onlyIfMissing: true })
   })
 
+  it('says that it is the loop, and no press, on BOTH serialisations', () => {
+    const looped = { kind: 'playClip', deviceId: 7, clipId: 'c', provider: 'p', offsetMs: 0, isLoop: true } as const
+    expect(playbackCommandToScript(looped)).toContain('playClip(7,"c","p",0,undefined,false,true)')
+    expect(playbackCommandToScript({ ...looped, profile: 'mid' })).toContain('playClip(7,"c","p",0,"mid",false,true)')
+    expect(playbackCommandToMessage(looped)).toMatchObject({ isLoop: true })
+    expect(playbackCommandToMessage({ ...looped, isLoop: false })).not.toHaveProperty('isLoop')
+  })
+
   it('QUOTES the clip id, which carries colons and base64 padding', () => {
     // A real one: `native:reolink:onboard:0:L21udC9zZGEv…`. Unquoted it is a
     // syntax error in the injected script and the tap dies silently.

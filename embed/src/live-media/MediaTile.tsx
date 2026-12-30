@@ -111,7 +111,6 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
     media,
     hubUrl,
     hostOpensChannels,
-    opensOnClip: false,
     target,
     video: () => videoRef.current,
     run: props.run,

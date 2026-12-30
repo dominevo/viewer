@@ -120,6 +120,7 @@ import {
 } from '../../../recording/record-control.js'
 import { log } from '../../../lib/logger.js'
 import { withTimelineHand } from '../../../live/timeline-hand.js'
+import type { UnplayedNote } from '../../../live/use-live-notes.js'
 import {
   MAX_LOOKBACK_DAYS,
   autoWalkVerdict,
@@ -556,8 +557,8 @@ export interface TheaterTimelineProps {
   readonly clipIncomplete?: ClipIncompleteNotice
   /** Why the live picture is not heard although its sound is on (`live/use-live-notes.ts`). */
   readonly silence?: string
-  /** Why the recording that was asked for is not shown (`live/use-live-notes.ts`). */
-  readonly unplayed?: string
+  /** Why the recording or the clip that was asked for is not shown (`live/use-live-notes.ts`). */
+  readonly unplayed?: UnplayedNote
   /**
    * WHICH clip holds the frame, by id — what {@link clipHeld} leaves out.
    *

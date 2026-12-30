@@ -9,7 +9,8 @@
 import { readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
-import { assertionAfterPlayerChange, shouldAssertClip } from '../clip-assert-on-player.js'
+import { clipConfigOf } from '../../live/embed-player-config.js'
+import { assertionAfterPlayerChange, isSameSeed, playerHearing, shouldAssertClip, spentClip } from '../clip-assert-on-player.js'
 
 const input = (patch: Partial<Parameters<typeof shouldAssertClip>[0]> = {}) => ({
   heldClipId: 'native:reolink:onboard:0:abc',
@@ -122,6 +123,25 @@ describe('CameraDetailScreen runs the re-assertion', () => {
     // connecting; an effect that only watches the stage never fires again.
     const at = src.indexOf('shouldAssertClip({')
     expect(at).toBeGreaterThan(-1)
-    expect(src.slice(at, at + 600)).toContain('playerStatus.state')
+    expect(src.slice(at, at + 600)).toContain('clipHearing')
+  })
+})
+
+describe("a page on the hub's live connection (planning#1368)", () => {
+  it('hears without a picture, also after an error; the other one does not', () => {
+    expect(playerHearing({ state: 'error', retry: 'never' })).toBe('playing')
+    expect(playerHearing({ state: 'connecting', retry: 'page' })).toBe('playing')
+    expect(playerHearing({ state: 'error' })).toBe('error')
+  })
+
+  it('a clip that a page had is not asked for by the next one', () => {
+    const seed = { clipId: 'c', provider: 'p' }
+    expect(clipConfigOf(seed)).not.toHaveProperty('unasked')
+    expect(clipConfigOf(spentClip(seed))).toMatchObject({ initialClipId: 'c', unasked: true })
+    expect(spentClip(undefined)).toBeUndefined()
+    // The same object: a state that does not change draws nothing.
+    const spent = { ...seed, isSpent: true }
+    expect(spentClip(spent)).toBe(spent)
+    expect([isSameSeed(seed, spent), isSameSeed(spent, { ...spent })]).toEqual([false, true])
   })
 })

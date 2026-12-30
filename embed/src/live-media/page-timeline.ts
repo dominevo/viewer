@@ -1,10 +1,9 @@
 /**
- * usePageTimeline: the timeline of the page of one camera while the media connection draws it (planning#1368), with its
+ * page-timeline: the timeline of the page of one camera while the media connection draws it (planning#1368), with its
  * news as the messages the host has always had from the WebRTC player: `recState`, `position`, `presented`,
  * `servedProfile`, `scrubDrawn`. Why a recording is not shown goes with the other notes of the picture.
  */
 import type { OpenedPicture } from '@dominevo/ui-library/media-player'
-import { useState } from 'react'
 import type { LiveNotes } from '../../../src/live/live-notes'
 import type { EmbedTarget } from '../embed/set-device-command'
 import type { StepWatch } from '../playback/step-watch'
@@ -20,6 +19,7 @@ export interface PageTimelineInput {
   readonly overlay: OverlayPlaybackFeedApi
   readonly gestures: TimelineGestureWatch
   readonly steps: () => StepWatch
+  /** Heard again with each picture: whoever is told passes on what is new. */
   readonly tellNotes: (changed: Pick<LiveNotes, 'recorded'>) => void
 }
 
@@ -28,15 +28,8 @@ export interface PageTimeline extends MediaTimeline {
   served(picture: Pick<OpenedPicture, 'served'>, target: EmbedTarget): void
 }
 
-/** Made once: what it is given must be good for the life of the player. */
-export function usePageTimeline(input: PageTimelineInput): PageTimeline {
-  const [timeline] = useState(() => createPageTimeline(input))
-  return timeline
-}
-
 export function createPageTimeline(input: PageTimelineInput): PageTimeline {
   const { deviceId, startMs, post, overlay, gestures, steps, tellNotes } = input
-  let noted: LiveNotes['recorded'] = null
   let servedSaid: string | null = null
   const timeline = createMediaTimeline({
     startMs: startMs ?? null,
@@ -58,11 +51,7 @@ export function createPageTimeline(input: PageTimelineInput): PageTimeline {
       },
       scrubDrawn: () => post({ type: 'scrubDrawn' }),
       stepRefused: () => steps().refused('the player did not take the step'),
-      note: (recorded) => {
-        if (recorded === noted) return
-        noted = recorded
-        tellNotes({ recorded })
-      },
+      note: (recorded) => tellNotes({ recorded }),
       notDone: (what, reason, data) =>
         post({ type: 'log', scope: 'recorded:session', msg: 'recording not shown', data: { deviceId, what, reason, ...data } }),
     },

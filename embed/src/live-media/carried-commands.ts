@@ -1,11 +1,11 @@
 /**
  * carried-commands: what the viewer asked of the timeline while the player that can do it is being opened
- * (planning#1368). The media connection plays recordings itself (`media-timeline.ts`), but not every clip: such a clip
- * moves the view to WebRTC, and this keeps what was asked until the control channel there is open. A recording that was
- * on the screen is asked for again there, where it stood. Only what still counts is kept: a new position makes an older
- * one pointless.
+ * (planning#1368). The media connection plays recordings and clips itself, so this is for a view that moves to WebRTC
+ * for another reason: what is asked meanwhile is kept until the control channel there is open, and what was on the screen
+ * is asked for again there, where it stood. Only what still counts is kept: a new position makes an older one pointless.
  */
 import type { RecordedTrackSession } from '../playback/recorded-track-session'
+import type { ClipPlace } from './media-clip'
 import type { RecordingPlace } from './media-timeline'
 
 type Plays = Pick<RecordedTrackSession, 'playRecorded' | 'setRate'>
@@ -25,6 +25,20 @@ export function commandsTo(
   const { atMs, rate } = place
   const plays = { what: 'playRecorded', run: (session: Plays) => session.playRecorded(deviceId, atMs, profile) }
   return rate === 1 ? [plays] : [plays, { what: 'setRate', run: (session: Plays) => session.setRate(rate) }]
+}
+
+/** The same for a clip. The media connection never asked the hub for it: it leaves a clip only for what it cannot do here. */
+export function commandsToClip(
+  { clip, offsetMs, rate }: ClipPlace,
+  deviceId: number,
+): readonly CarriedCommand<Pick<RecordedTrackSession, 'playClip' | 'setRate'>>[] {
+  const { clipId, provider } = clip
+  const plays = {
+    what: 'playClip',
+    run: (session: Pick<RecordedTrackSession, 'playClip'>) => session.playClip(deviceId, clipId, provider, offsetMs),
+  }
+  if (rate === 1) return [plays]
+  return [plays, { what: 'setRate', run: (session: Pick<RecordedTrackSession, 'setRate'>) => session.setRate(rate) }]
 }
 
 /** They say what is played, and end whatever was. */

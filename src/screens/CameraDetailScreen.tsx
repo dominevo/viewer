@@ -94,7 +94,13 @@
 import type { ServedProfileReport } from '../recording/recording-messages.js'
 import { resolveAutoProfileBadge } from '../components/camera/theater/auto-profile-badge.js'
 import { useStreamDebugStore } from '../store/stream-debug-store.js'
-import { assertionAfterPlayerChange, shouldAssertClip } from '../clips/clip-assert-on-player.js'
+import {
+  assertionAfterPlayerChange,
+  isSameSeed,
+  playerHearing,
+  shouldAssertClip,
+  spentClip,
+} from '../clips/clip-assert-on-player.js'
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { useClipStage, type ClipStagePorts } from '../clips/use-clip-stage.js'
@@ -180,7 +186,7 @@ import { useHostBattery } from '../data/use-host-battery.js'
 import { useHostNetwork } from '../data/use-host-network.js'
 import { useDateLocale } from '../lib/date-locale.js'
 import { useLiveNotes } from '../live/use-live-notes.js'
-import type { PlayerStatus } from '../live/live-view-types.js'
+import type { InitialClip, PlayerStatus } from '../live/live-view-types.js'
 import {
   resolvePlayRecovery,
   resolveRecordedProfileForReconnect,
@@ -671,6 +677,10 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   const assertedClipRef = useRef<string | null>(null)
   const playerStateRef = useRef<string>(playerStatus.state)
   playerStateRef.current = playerStatus.state
+  /** A page on the hub's live connection speaks here, and hears also without a picture: `playerHearing`. */
+  const isOnMediaRef = useRef(false)
+  isOnMediaRef.current = playerStatus.retry !== undefined
+  const clipHearing = playerHearing(playerStatus)
   // Toggles the RESOLVED value, so the first press on a battery camera's hold
   // is an unambiguous "play" rather than a flip of a state that was never
   // false. Re-derived inside the updater from primitives, not closed over
@@ -750,9 +760,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
    * wakes nothing: the bytes are a file the hub serves, and the page enters it
    * on its first channel without ever dialling live.
    */
-  const [embedInitialClip, setEmbedInitialClip] = useState<
-    { readonly clipId: string; readonly provider: string; readonly profile?: string } | undefined
-  >(undefined)
+  const [embedInitialClip, setEmbedInitialClip] = useState<InitialClip | undefined>(undefined)
 
   // The step trace's view of this screen (planning#1295): the camera the lines
   // are tagged with, and how many pointer seeks the machine has actually driven.
@@ -782,6 +790,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
     (status: PlayerStatus): void => {
       timelineMeasure.playerState(status.state)
       setPlayerStatus(status)
+      // The page has the clip it was opened on: one built after it opens that clip for a new press only.
+      if (status.retry !== undefined) setEmbedInitialClip(spentClip)
     },
     [setPlayerStatus, timelineMeasure],
   )
@@ -867,6 +877,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
         offsetMs: number,
         profile?: string,
         onlyIfMissing?: boolean,
+        isLoop?: boolean,
       ): boolean => {
         // The second silent hop: `liveRef` is null whenever the player is not
         // mounted — a battery camera held, a screen still warming — and `?.`
@@ -878,7 +889,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
         // ANSWER below must agree with that rule or the record would claim an
         // assertion that never landed.
         const canHear =
-          playerStateRef.current !== 'connecting' && playerStateRef.current !== 'error'
+          isOnMediaRef.current || (playerStateRef.current !== 'connecting' && playerStateRef.current !== 'error')
         noteClipOpenStep('port', {
           clipId,
           provider,
@@ -895,13 +906,17 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
           setEmbedInitialClip({ clipId, provider, ...(profile === undefined ? {} : { profile }) })
           return false
         }
-        // A page built again opens on the clip asked for last, never on the one before it.
-        setEmbedInitialClip((seed) =>
+        // A page built again opens on the clip asked for last, never on the one before it. Over the hub's live
+        // connection it always knows the clip, or it would take this side's making sure for a press.
+        if (isOnMediaRef.current) {
+          const seed: InitialClip = { clipId, provider, ...(profile === undefined ? {} : { profile }), isSpent: true }
+          setEmbedInitialClip((before) => (isSameSeed(before, seed) ? before : seed))
+        } else setEmbedInitialClip((seed) =>
           seed === undefined || (seed.clipId === clipId && seed.provider === provider && seed.profile === profile)
             ? seed
             : { clipId, provider, ...(profile === undefined ? {} : { profile }) },
         )
-        player.playClip(clipId, provider, offsetMs, profile, onlyIfMissing)
+        player.playClip(clipId, provider, offsetMs, profile, onlyIfMissing, isLoop)
         return true
       },
       // Written by whoever SENT, which is the whole point: this record had one
@@ -1026,13 +1041,13 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
     assertedClipRef.current = assertionAfterPlayerChange(
       assertedClipRef.current,
       playerPresent,
-      playerStatus.state,
+      clipHearing,
     )
     if (
       !shouldAssertClip({
         heldClipId: clipHoldingFrame,
         playerPresent,
-        playerState: playerStatus.state,
+        playerState: clipHearing,
         assertedClipId: assertedClipRef.current,
       })
     ) {
@@ -1050,7 +1065,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
     // "Only if missing": a page opened on this clip has said it to the hub itself, before or after this moment, and a
     // second one makes the hub start the file again.
     clipStage.ensure()
-  }, [clipHoldingFrame, playerStatus.state, clipStage])
+  }, [clipHoldingFrame, clipHearing, clipStage])
   /** The held clip's own start, for every label around the picture. */
   const clipEpochOnFrame = clipStartOnFrame(frameClips, clipStage.stage)
   const mountLiveView = shouldMountLiveView({
@@ -1339,7 +1354,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   const servedTierRef = useRef<ServedProfileReport | null>(null)
   servedTierRef.current = servedTier
   // What the page says of a live picture on the hub's own connection. With the other protocol chosen nobody says it.
-  const liveNotes = useLiveNotes(deviceId, playback.state.mode === 'live')
+  const liveNotes = useLiveNotes(deviceId, playback.state.mode === 'live' && !clipHeld)
   const streamDebugSample = useStreamDebugStore((state) => state.samples[deviceId] ?? null)
   const autoProfile = resolveAutoProfileBadge({
     quality,

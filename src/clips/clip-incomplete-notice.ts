@@ -73,8 +73,8 @@ import type { ClipIncompleteCode, ClipIncompleteReport } from '../recording/reco
  */
 export type ClipIncompleteNotice = {
   readonly kind: ClipIncompleteCode
-  /** The hub's sentence, verbatim. */
-  readonly reason: string
+  /** The hub's sentence, verbatim. `null`: it gave none, and the heading says it. */
+  readonly reason: string | null
 } | null
 
 /**
@@ -102,6 +102,6 @@ export function resolveClipIncompleteNotice(
   // so a blank one would draw an empty band that says a clip failed without
   // saying anything. The validator refuses this too; it is checked again here
   // because this module is what the surface actually asks.
-  if (report.reason.trim().length === 0) return null
+  if (report.reason?.trim().length === 0) return null
   return { kind: report.code, reason: report.reason }
 }

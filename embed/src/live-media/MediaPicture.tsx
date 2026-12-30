@@ -4,6 +4,7 @@
  */
 import {
   type ClimbReport,
+  type ClipNews,
   type HubLink,
   type LiveSession,
   type LiveViewState,
@@ -30,8 +31,10 @@ interface MediaPictureProps<S> {
   readonly hubUrl: string
   readonly media: PageMedia
   readonly controls: LiveTransportControls<S>
-  /** Live or a recording: where the view starts, what is asked of it, and its news. */
+  /** Live, a recording or a clip: where the view starts, what is asked of it, and its news. */
   readonly timeline: MediaTimeline
+  /** A clip that a provider keeps. A wall has none. */
+  readonly onClip?: (news: ClipNews) => void
   readonly talk: MediaTalkPlane
   readonly deviceId: number
   readonly target: EmbedTarget
@@ -105,6 +108,7 @@ export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
       camera={deviceId}
       start={timeline.start()}
       onTimeline={timeline.news}
+      {...(props.onClip === undefined ? {} : { onClip: props.onClip })}
       quality={target.kind === 'adaptive' ? 'auto' : target.profile}
       measureLink={() => measureLink(hubUrl, token)}
       answers={media.answers}

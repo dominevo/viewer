@@ -50,6 +50,15 @@ export interface PlayerStatus {
   readonly isDenied?: boolean
 }
 
+/** A clip a page opens on. */
+export interface InitialClip {
+  readonly clipId: string
+  readonly provider: string
+  readonly profile?: string
+  /** A page on the hub's live connection had it already: another one opens it only for a new press (planning#1368). */
+  readonly isSpent?: boolean
+}
+
 export interface LiveViewProps {
   readonly deviceId: number
   readonly target?: WebrtcTarget
@@ -92,11 +101,7 @@ export interface LiveViewProps {
    * would wake a sleeping camera, which is the whole reason the gate keeps it
    * down. With this the page enters the FILE on its first channel.
    */
-  readonly initialClip?: {
-    readonly clipId: string
-    readonly provider: string
-    readonly profile?: string
-  }
+  readonly initialClip?: InitialClip
   /** Recorded-playback state reported by the embed (page → host). Only the iOS
    *  WebView player drives this today; other variants never call it. */
   readonly onPlaybackState?: (mode: PlaybackMode) => void
@@ -242,8 +247,11 @@ export interface LiveViewHandle {
    *
    * `onlyIfMissing`: not a person's tap but this side making sure. The page, which may have been opened on this very
    * clip, says it to the hub only if the connection it has now has not heard it (planning#1368).
+   *
+   * `isLoop`: the loop, and no tap either. Over the hub's live connection it never opens a clip again: that may wake a
+   * camera on battery.
    */
-  playClip(clipId: string, provider: string, offsetMs: number, profile?: string, onlyIfMissing?: boolean): void
+  playClip(clipId: string, provider: string, offsetMs: number, profile?: string, onlyIfMissing?: boolean, isLoop?: boolean): void
   /** Seek recorded playback to `epochMs`. `stepId` names the ±jog press that
    *  caused it (`lib/step-trace.ts`) so the page logs under that id. */
   seek(epochMs: number, stepId?: string): void

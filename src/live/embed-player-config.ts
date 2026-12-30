@@ -4,6 +4,7 @@
  * `embedConfigSchema`. Pure. Used by `LiveViewWebView.tsx` (native) and
  * `LiveView.web.tsx` (web).
  */
+import type { InitialClip } from './live-view-types.js'
 import type { WebrtcTarget } from './signaling-types.js'
 import type { GridHighlightEmbedConfig, TileOverlayEmbedConfig } from '../grid-embed/embed-config.js'
 
@@ -40,13 +41,15 @@ export interface EmbedConfig {
 
 /** The clip a player is asked to open on, as the page's configuration names it. */
 export function clipConfigOf(
-  clip: { readonly clipId: string; readonly provider: string; readonly profile?: string } | undefined,
-): Pick<EmbedConfig, 'initialClipId' | 'initialClipProvider' | 'initialClipProfile'> {
+  clip: InitialClip | undefined,
+): Pick<EmbedConfig, 'initialClipId' | 'initialClipProvider' | 'initialClipProfile' | 'unasked'> {
   if (clip === undefined) return {}
   return {
     initialClipId: clip.clipId,
     initialClipProvider: clip.provider,
     ...(clip.profile === undefined ? {} : { initialClipProfile: clip.profile }),
+    // Nobody pressed for this page: it shows that there is a clip, and waits for the person.
+    ...(clip.isSpent === true ? { unasked: true } : {}),
   }
 }
 

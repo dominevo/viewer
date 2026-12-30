@@ -5,14 +5,17 @@
  * itself, so what this screen repeats must be told apart from a person's tap; and the clip a new page would open on is
  * the last one asked for, on this camera.
  */
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { act, cleanup } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, screen } from '@testing-library/react'
 import React from 'react'
 
 import '../../../app/i18n.js'
 import type { Clip } from '../../../clips/clip-model.js'
 import type { TheaterTimelineProps } from '../../../components/camera/theater/TheaterTimeline.js'
 import type { LiveViewProps } from '../../../live/live-view-types.js'
+import { forgetLivePlane, learnLivePlane } from '../../../connection/live-plane/live-plane.js'
+import { useDeviceSettingsStore } from '../../../store/device-settings-store.js'
+import { deliverLayout } from '../../../testing/layout-control.js'
 import { mountScreen } from '../../../testing/mount.js'
 import { emitWebViewMessage, injectedWebViewScripts, resetWebViewStub } from '../../../testing/webview-control.js'
 import { CameraDetailScreen } from '../../CameraDetailScreen.js'
@@ -24,7 +27,7 @@ vi.mock('../../../connection/ConnectionProvider.js', async () =>
 interface Seen {
   openClip: TheaterTimelineProps['onOpenClipInFrame']
   /** What a player page built now would open on. */
-  opensOn: { readonly deviceId: number; readonly clipId: string | null } | null
+  opensOn: { readonly deviceId: number; readonly clipId: string | null; readonly isSpent?: boolean } | null
 }
 const seen = vi.hoisted((): Seen => ({ openClip: undefined, opensOn: null }))
 
@@ -45,7 +48,7 @@ vi.mock('../../../live/LiveView.js', async (original) => {
   return {
     ...real,
     LiveView: react.forwardRef<import('../../../live/live-view-types.js').LiveViewHandle, LiveViewProps>((props, ref) => {
-      seen.opensOn = { deviceId: props.deviceId, clipId: props.initialClip?.clipId ?? null }
+      seen.opensOn = { deviceId: props.deviceId, clipId: props.initialClip?.clipId ?? null, isSpent: props.initialClip?.isSpent }
       return react.createElement(real.LiveView, { ...props, ref })
     }),
   }
@@ -116,4 +119,53 @@ it('another camera is never asked for the clip of the one before', async () => {
   await player('connecting', 2)
   await player('playing', 2)
   expect(clipsSaid().slice(before)).toEqual([])
+})
+
+describe('on the live connection of the hub, where a page says who tries again', () => {
+  const said = async (state: string, retry: 'page' | 'never'): Promise<void> =>
+    act(async () => emitWebViewMessage({ type: 'state', state, deviceId: 1, retry }))
+  const TEXT = 'Opening the clip. This can take up to 45 seconds.'
+
+  beforeEach(async () => {
+    cleanup()
+    resetWebViewStub()
+    useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol: 'hub' } }))
+    learnLivePlane(async () => 'offered')
+    await act(async () => undefined)
+    mountScreen(React.createElement(App), { hub: HUB })
+    await screen.findByTestId('timeline-chrome')
+    deliverLayout(document.body, { width: 390, height: 600 })
+  })
+  afterEach(() => {
+    forgetLivePlane()
+    useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol: 'webrtc' } }))
+  })
+
+  it('a page built after the one that had the clip does not open it by itself', async () => {
+    await tap('file-1')
+    expect(seen.opensOn).toEqual({ deviceId: 1, clipId: 'file-1' })
+    await said('connecting', 'page')
+    expect(seen.opensOn).toEqual({ deviceId: 1, clipId: 'file-1', isSpent: true })
+  })
+
+  it('a press reaches the page while it opens and after it ended in an error, and only a press is a press', async () => {
+    await tap('file-1')
+    await said('connecting', 'page')
+    await tap('file-2')
+    await said('error', 'never')
+    await tap('file-2')
+    await said('connecting', 'page')
+    await said('playing', 'page')
+    const presses = clipsSaid().filter((args) => !args.endsWith(',true'))
+    expect(presses).toEqual(['1,"file-2","recorder",0', '1,"file-2","recorder",0'])
+  })
+
+  it('says that it opens, in the band the timeline has for such things', async () => {
+    await tap('file-1')
+    await said('connecting', 'page')
+    await act(async () =>
+      emitWebViewMessage({ type: 'liveNotes', deviceId: 1, quality: null, sound: null, recorded: 'clip-opening' }),
+    )
+    expect(screen.getByText(TEXT)).toBeTruthy()
+  })
 })

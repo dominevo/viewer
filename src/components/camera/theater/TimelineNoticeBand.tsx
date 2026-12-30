@@ -12,7 +12,7 @@ import { useTimelineScale } from './TimelineScaleProvider.js'
 
 export interface TimelineNoticeBandProps {
   readonly icon: LucideIcon
-  readonly tone: Extract<keyof ColorTokens, 'danger' | 'warning'>
+  readonly tone: Extract<keyof ColorTokens, 'danger' | 'warning' | 'foregroundMuted'>
   readonly title: string
   /** More of it, up to three lines. */
   readonly detail?: string

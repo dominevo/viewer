@@ -36,6 +36,7 @@
  *
  * Pure: no React, no refs, no network.
  */
+import type { InitialClip, PlayerStatus } from '../live/live-view-types.js'
 
 /** What the stage holds, as far as this rule cares. */
 export interface ClipAssertionInput {
@@ -89,3 +90,20 @@ export function assertionAfterPlayerChange(
   if (playerState === 'connecting' || playerState === 'error') return null
   return previous
 }
+
+/**
+ * The player's state, for the two rules above. A page on the hub's live connection says who tries again (`retry`), and
+ * takes a command as soon as it speaks: it opens a clip without a picture before it, and also after one that is over.
+ */
+export const playerHearing = ({ state, retry }: Pick<PlayerStatus, 'state' | 'retry'>): PlayerStatus['state'] =>
+  retry === undefined ? state : 'playing'
+
+/** The clip a new page would open on, once a page has it: that one shows it, and waits for a press. */
+export const spentClip = (clip: InitialClip | undefined): InitialClip | undefined =>
+  clip === undefined || clip.isSpent === true ? clip : { ...clip, isSpent: true }
+
+export const isSameSeed = (one: InitialClip | undefined, other: InitialClip): boolean =>
+  one?.clipId === other.clipId &&
+  one.provider === other.provider &&
+  one.profile === other.profile &&
+  one.isSpent === other.isSpent

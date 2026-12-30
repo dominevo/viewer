@@ -169,7 +169,6 @@ describe('a page that was offered it', () => {
   })
 
   it.each([
-    ['command', { initialClipId: 'c1', initialClipProvider: 'camera' }],
     ['insecure-address', { serverUrl: 'http://hub.test' }],
     ['automatic-quality', { target: { kind: 'adaptive' }, hubFeatures: [] }],
   ])('opens on WebRTC from the start: %s', async (reason, more) => {
