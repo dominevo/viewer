@@ -8,6 +8,7 @@ and no app links it yet: it has no podspec, no `build.gradle` and no `expo-modul
 | Rules: messages, voice framing, jitter buffer, order of talk, `CallLine` | `ios/Core` | `android/src/main` |
 | Carriers: `wss`, and a data channel for an http address | `ios/Carriers` | `Carrier.kt`, `SocketCarrier.kt`, `ChannelCarrier.kt` |
 | The data channel of libwebrtc | `ios/WebRTC` | `WebrtcChannelPeer.kt` |
+| The audio of an answered call: engine, decoder, microphone | `ios/Audio`, behind `CallAudio` of `ios/Core` | |
 | Trial apps, no part of the app | `ios/Trial` | `android/src/trial` |
 
 Everything is called on one serial queue that is not the main one. The rules hold no clock and no timer: they are given
@@ -19,6 +20,15 @@ For whoever uses `CallLine`:
   `sessionGranted` or `sessionRefused`; a reply to a retired ask does nothing, also one of an earlier line.
 - `carrierEnded` ends the line and its talk (`connection-lost`), with nothing to send. To get the call back, open another
   carrier with a new `CallLine`, which begins muted. Nothing here retries.
+
+For whoever uses `EngineCallAudio`:
+
+- It never activates an audio session and never sets a category. `CallAudioSession.prepare()` sets the category when the
+  call is answered; `start` is called once the system says the session is active.
+- The microphone tap exists from the first `openMicrophone` to `closeMicrophone` or `stop`.
+- Its tests run the real engine in manual rendering mode: no speaker and no microphone is opened. That mode has no voice
+  processing, so echo cancelling, routes and the system's microphone indicator are seen only on a phone.
+- Sound is decoded as AAC-LC.
 
 Limits of this module's own, over those of the protocol:
 
