@@ -4,6 +4,8 @@ enum DownloadError: Error, Equatable {
   case notDownloadable
   /// The hub (or whatever answered) refused: a 404/410 is `gone`, a 401 carries the credential's reason.
   case refused(HubRefusal)
+  /// 425: the hub is still making it. Neither the bytes nor a refusal.
+  case making(MediaMaking)
   case tooLarge
   case timeout
   case cancelled
@@ -17,6 +19,7 @@ enum DownloadError: Error, Equatable {
     switch self {
     case .notDownloadable: return "not-downloadable"
     case .refused(let refusal): return refusal.logReason
+    case .making: return "making"
     case .tooLarge: return "byte-cap-exceeded"
     case .timeout: return "timeout"
     case .cancelled: return "cancelled"
@@ -27,6 +30,14 @@ enum DownloadError: Error, Equatable {
 }
 
 extension DownloadError {
+  /// What an answer that is not a 2xx means.
+  static func of(response: HTTPURLResponse?, body: Data) -> DownloadError {
+    guard let response, response.statusCode == MediaMaking.status else {
+      return .refused(HubRefusal.of(status: response?.statusCode ?? 0, body: body))
+    }
+    return .making(MediaMaking(response: response, body: body))
+  }
+
   /// A 401 the hub answered a download with acts on the slot like any other hub call.
   func reportRefusal(token: String, to handler: CredentialRefusedHandler?) {
     if case .refused(let refusal) = self { refusal.reportRefusal(token: token, to: handler) }
@@ -93,11 +104,11 @@ final class Downloader: NSObject, URLSessionDownloadDelegate {
   }
 
   func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-    let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
-    guard (200..<300).contains(status) else {
-      // The error body is a few bytes of JSON; only its `reason` is read.
+    let response = downloadTask.response as? HTTPURLResponse
+    guard (200..<300).contains(response?.statusCode ?? 0) else {
+      // The error body is a few bytes of JSON; only its `reason`, or how long the item is still made, is read.
       let body = (try? FileHandle(forReadingFrom: location).read(upToCount: 4096)) ?? Data()
-      return finish(.failure(DownloadError.refused(HubRefusal.of(status: status, body: body))))
+      return finish(.failure(DownloadError.of(response: response, body: body)))
     }
     // The system deletes `location` when this method returns: move it now.
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(

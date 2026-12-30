@@ -55,6 +55,9 @@ final class MediaStrip: UIScrollView {
     }
   }
 
+  /// The tile of an item that will never come; the others keep what they show.
+  func remove(_ id: String) { tiles.removeValue(forKey: id)?.removeFromSuperview() }
+
   func setState(_ state: TileState, for id: String) { tiles[id]?.setState(state) }
   func setPicture(_ image: UIImage?, for id: String) { tiles[id]?.setPicture(image) }
 

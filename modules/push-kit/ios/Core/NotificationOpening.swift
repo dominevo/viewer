@@ -28,6 +28,8 @@ public struct NotificationOpening: Equatable {
   public let first: String?
   /// The chosen tile while it may still fail; nil when the notification opens as today, after a tap, and after the way back.
   public private(set) var onTrial: String?
+  /// The person tapped a tile: nothing that arrives later takes the pane from them.
+  public private(set) var picked = false
 
   public init(_ choice: OpensOn?, in model: MediaTileModel) {
     let chosen = choice.flatMap { model.tileID(opening: $0) }
@@ -35,7 +37,10 @@ public struct NotificationOpening: Equatable {
     onTrial = chosen
   }
 
-  public mutating func tapped() { onTrial = nil }
+  public mutating func tapped() {
+    onTrial = nil
+    picked = true
+  }
 
   /// `tile` could not be shown. The tile to go to, once, or nil when the failure stays where it is.
   public mutating func failed(_ tile: String, in model: MediaTileModel, review: ReviewPhase) -> String? {

@@ -135,6 +135,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
     controls?.resume()
+    session?.resume()
   }
 
   override func viewDidDisappear(_ animated: Bool) {
@@ -613,6 +614,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     if let own = legacyStill, model.tile(id: MediaTileModel.attachmentTileID) != nil { preloaded[MediaTileModel.attachmentTileID] = own.url }
     let session = MediaSession(model: model, preloaded: preloaded, prefetcher: prefetcher, log: log)
     session.onStateChange = { [weak self] id in self?.stateChanged(id) }
+    session.onArrival = { [weak self] id in self?.itemArrived(id) }
+    session.onLoss = { [weak self] id in self?.itemLost(id) }
     self.session = session
     log.info("media opened", ["tiles": model.tiles.count, "preloaded": preloaded.count])
 
@@ -688,8 +691,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     case .video: wanted = .video
     case .audio, .live: return nil
     }
-    if wanted == .image, let still = model.tiles.first(where: { $0.kind == .still }) { return still.id }
-    return model.tiles.first { $0.item?.kind == wanted }?.id
+    // The attachment is a file: it never stands for an item the hub is still making.
+    let there = model.tiles.filter { $0.item?.pending != true }
+    if wanted == .image, let still = there.first(where: { $0.kind == .still }) { return still.id }
+    return there.first { $0.item?.kind == wanted }?.id
   }
 
   /// The review's read ended or started again: its tile says so, and the pane does what the model decided.
@@ -801,6 +806,21 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     refreshSize()
   }
 
+  /// An item the hub was still making came: it is shown by itself unless the person picked another tile.
+  private func itemArrived(_ id: String) {
+    guard let session, session.model.arrivalTakesPane(id, selected: session.selectedID, picked: opening.picked) else { return }
+    choose(id)
+  }
+
+  /// It will never come: its tile goes, and the pane goes back to the picture when it was waiting there.
+  private func itemLost(_ id: String) {
+    guard let session else { return }
+    strip.remove(id)
+    strip.isHidden = !session.model.showsStrip
+    if session.selectedID == id, !leaveChosen(id), let target = session.model.usualFirstID { choose(target) }
+    refreshSize()
+  }
+
   /// The still file of the notification, the poster of whatever is not loaded.
   private func posterFile() -> URL? {
     guard let session else { return legacyStill?.url }
@@ -858,7 +878,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       mediaView.showNotice(MediaText.text(.unavailable))
     case .gone?:
       mediaView.showLoading(posterFileURL: tile.posterID == nil ? nil : poster)
-      mediaView.showNotice(MediaText.text(.gone))
+      // It was waited for with the loading sign up: the wait is over.
+      mediaView.showNotice(MediaText.text(.gone), ended: item.pending)
     default:
       mediaView.showLoading(posterFileURL: tile.posterID == nil ? nil : poster)
     }

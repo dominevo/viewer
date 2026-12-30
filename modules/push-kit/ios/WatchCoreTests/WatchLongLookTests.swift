@@ -345,7 +345,7 @@ final class WatchLongLookTests: XCTestCase {
     XCTAssertEqual(WatchLongLook.cameraSource(userInfo: [:], delivery: .unknown, kindOf: kindOf), .none)
     let withGrant = info([("IMAGE", "artifact:art_s")], grant: true)
     XCTAssertTrue(WatchLongLook.model(userInfo: withGrant).tiles.contains { $0.kind == .live })
-    XCTAssertFalse(WatchLongLook.model(userInfo: withGrant, live: false).tiles.contains { $0.kind == .live })
+    XCTAssertFalse(WatchLongLook.model(userInfo: withGrant).withoutLive().tiles.contains { $0.kind == .live })
   }
 
   func testTheExchangeRequestAndAnswerOfTheCameraLookup() throws {

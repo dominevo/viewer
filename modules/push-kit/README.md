@@ -54,6 +54,18 @@ An intent with no response to match is dropped on purpose: every writer (the ext
 - The answers of the `ask` block (`content/<dlv>/answers`) are always read from the hub and never kept here. When the hub says there that the delivery is over (404 `unknown` or `expired`) the block is closed; after any other failure it opens and its answers are queued.
 - **Measure.** `content prefetch` (service extension) carries `outcome`, `bytes` and `ms`; `content shown` (content extension) carries `source` (`file` or `hub`) and the `ms` from the opening. Both name the delivery, so the two lines of one notification can be matched. An `outcome` of `not-awaited` is a read the delivery did not wait for any longer.
 
+## Media still being made (planning#1754)
+
+A push can leave before its GIF is made. `att` then carries `GIF_PENDING:artifact:<id>` (or `IMAGE_PENDING:artifact:<id>`) in the usual place of the list, and the sealed `media` sizes have no entry for it.
+
+- The service extension hands it over in `pushKitMedia` with that kind and neither downloads it nor waits for it. Alone, it still gets the category of the expanded view. A reader that does not know the kind drops the entry.
+- The expanded view asks for it from the opening (`PendingMediaRun`, `ios/Core/PendingMedia.swift`), its tile loading in the strip. `GET /addon/artifacts/a/<id>` answers 200 (the bytes), 425 (`MediaMaking`: ask again after `Retry-After`), 410 or 404 (never). 425 is `DownloadError.making`, neither bytes nor a refusal.
+- When to stop is `PendingMediaWait`: the hub's `giveUpAtMs`, measured from the `Date` of the same answer, so the phone's clock does not count; 60 s when nothing usable says until when; never more than 300 s. A hub that fails three times before its first 425 is a failure with a retry, like any other picture.
+- When it comes, the tile is the one it would have been from the start (`MediaTileModel.arrived`), and it is shown by itself only over a picture, and only when nobody tapped a tile (`arrivalTakesPane`): a live view, a clip or a review the notification opened on stays. A picture takes the place of the still.
+- When it never comes its tile goes (`losing`). With only a live view or a review beside it, the tile stays and says that it is gone, because neither may take the pane by itself.
+- The watch's long look does the same with its own tile states (`WatchPendingMedia`, `WatchTileBoard.endPending`), at the width and within the budget of any other GIF.
+- Log: `pending media started` and `pending media ended` with `outcome` (`ready`, `gone`, `gave-up`, `failed`, `refused`, `closed`), `tries` and `ms`.
+
 ## Live attachment
 
 A `LIVE:<https url>` attachment is a hub web page (live camera view over WebRTC), not bytes: the service extension never downloads it and applies no byte cap. Keeping the page watch-only is the hub page's job; the extension does not enforce it (it only denies capture prompts and new windows). The service extension validates the URL (`AttachmentPolicy.liveURL`, https only) and hands it to the content extension in `userInfo[pushKitLiveURL]` (`LiveHandOver`). The still image under the page is the first `IMAGE`/`GIF` attachment, never a video; with no still, a failed load collapses the stage. The content extension hosts the page in a 16:9 `WKWebView` (inline playback, non-persistent data store, navigation limited to the page's own origin), shows the still until the page has loaded, falls back to it if the load fails, and tears the web view down once the notification has closed. A native build is needed (no OTA).

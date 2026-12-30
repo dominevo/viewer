@@ -81,6 +81,12 @@ final class LongLookModel: ObservableObject {
   private var opened = false
 
   private var fetches: [String: Task<Void, Never>] = [:]
+  /// The items the hub is still making, each asked for until it comes or never will (planning#1754).
+  private var waits: [String: PendingMediaRun<PendingFetch>] = [:]
+  /// The person chose a tile: nothing that arrives later takes the pane from them.
+  private var picked = false
+  /// The tile the pane went to without a tap or a swipe: no click is played for it.
+  private(set) var movedItselfTo: String?
   /// Strip thumbnails (96 px) being replaced by a pane picture; a failure keeps the thumbnail.
   private var upgrading: Set<String> = []
 
@@ -146,13 +152,14 @@ final class LongLookModel: ObservableObject {
     }
     switch WatchLongLook.cameraSource(userInfo: snapshot.userInfo, delivery: delivery, kindOf: { known?.device($0)?.kind }) {
     case .sealed(let camera): attach(camera: camera, hasLive: model.tiles.contains { $0.kind == .live })
-    case .exchange(let path): cameraTask = Task { await resolveCamera(path: path, userInfo: snapshot.userInfo) }
-    case .none: dropLive(userInfo: snapshot.userInfo)
+    case .exchange(let path): cameraTask = Task { await resolveCamera(path: path) }
+    case .none: dropLive()
     }
     // The one open question of the design: does a mirrored notification carry the phone's attachment and `userInfo`?
     let keys = snapshot.userInfo.keys.compactMap { $0 as? String }.sorted().joined(separator: ",")
     log.notice("long look attachments=\(snapshot.attachmentURLs.count, privacy: .public) tiles=\(model.tiles.count, privacy: .public) keys=\(keys, privacy: .public)")
     task = Task { await open(model, attachments: snapshot.attachmentURLs) }
+    waitForPending()
     // A GIF that is selected from the start gets no selection change: start it here.
     if let id = WatchTilePolicy.selectedAtOpenFetch(model) { upgradePane(id) }
   }
@@ -173,7 +180,7 @@ final class LongLookModel: ObservableObject {
   }
 
   /// A push with no sealed device id: the watch asks the hub which camera the delivery is about, with its own credential.
-  private func resolveCamera(path: String, userInfo: [AnyHashable: Any]) async {
+  private func resolveCamera(path: String) async {
     let result = await WatchHub.shared.authorized(hub: hub, maxBody: 16 * 1024) { base, token in
       WatchHubWire.liveGrantRequest(hub: base, token: token, path: path)
     }
@@ -189,14 +196,21 @@ final class LongLookModel: ObservableObject {
       attach(camera: camera, hasLive: tiles.tiles.contains { $0.kind == .live })
     } else {
       log.notice("long look camera not resolved; live tile dropped")
-      dropLive(userInfo: userInfo)
+      dropLive()
     }
   }
 
-  private func dropLive(userInfo: [AnyHashable: Any]) {
+  private func dropLive() {
     guard tiles.tiles.contains(where: { $0.kind == .live }) else { return }
-    tiles = WatchLongLook.model(userInfo: userInfo, live: false)
+    tiles = tiles.withoutLive()
     if selected == "live" { selected = tiles.defaultID }
+  }
+
+  /// The person's own choice of a tile, by a tap on the strip or a swipe on the pane.
+  func pick(_ id: String) {
+    picked = true
+    movedItselfTo = nil
+    selected = id
   }
 
   /// Leaving the Live page stops the session: it is closed within the hub's idle window at the latest.
@@ -214,8 +228,11 @@ final class LongLookModel: ObservableObject {
     talk?.sceneEnded()
   }
 
-  /// On screen again: a read of the content that `sceneEnded` cut starts over. Safe to call at every appearance.
-  func sceneActive() { content.sceneActive() }
+  /// On screen again: a read of the content, or the wait for an item, that `sceneEnded` cut starts over. Safe to call at every appearance.
+  func sceneActive() {
+    content.sceneActive()
+    waitForPending()
+  }
 
   func sceneEnded() {
     live?.stop()
@@ -229,6 +246,8 @@ final class LongLookModel: ObservableObject {
     cameraTask = nil
     fetches.values.forEach { $0.cancel() }
     fetches = [:]
+    waits.values.forEach { $0.close() }
+    waits = [:]
     gifFrames = [:]
   }
 
@@ -237,6 +256,7 @@ final class LongLookModel: ObservableObject {
   func retry(_ id: String) {
     guard let tile = tiles.tile(id: id), WatchTilePolicy.startsOnTap(tile.kind, state: state(of: id)), board.begin(id)
     else { return }
+    if tile.item?.pending == true { return waitForPending() }
     fetches[id] = Task { [weak self] in
       await self?.request(tile)
       self?.fetches[id] = nil
@@ -349,6 +369,83 @@ final class LongLookModel: ObservableObject {
       board.finish(tile.id, .body(status: http.statusCode, decodable: !frames.isEmpty))
       log.notice("media gif status \(http.statusCode, privacy: .public) frames \(frames.count, privacy: .public)")
     }
+  }
+
+  // MARK: an item the hub is still making
+
+  /// One fetch of such an item: what the board makes of it, and the pictures when it came.
+  private struct PendingFetch {
+    let result: WatchFetchResult
+    var still: DecodedStill?
+    var frames: [CGImage] = []
+  }
+
+  /// Asks for every pending item that is loading and that nobody is asking for.
+  private func waitForPending() {
+    for tile in tiles.pendingTiles where waits[tile.id] == nil && state(of: tile.id) == .loading {
+      guard let item = tile.item else { continue }
+      let run = PendingMediaRun<PendingFetch>(
+        kind: item.kind,
+        ports: .init(
+          ask: { [weak self] in
+            guard let self else { return PendingMediaReply(answer: .failed(final: true), value: PendingFetch(result: .unreachable), reason: "") }
+            return await self.requestPending(item)
+          },
+          log: { [log] line, fields in
+            let text = fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+            log.notice("\(line, privacy: .public) \(text, privacy: .public)")
+          }))
+      waits[tile.id] = run
+      run.start { [weak self] outcome, fetched in self?.waitEnded(tile.id, outcome, fetched) }
+    }
+  }
+
+  /// At the pane width, like the still and the GIF of any other notification, and decoded within the same budget.
+  private func requestPending(_ item: MediaItem) async -> PendingMediaReply<PendingFetch> {
+    let path = item.path
+    let result = await WatchHub.shared.authorized(hub: hub, maxBody: item.byteCap) { base, token in
+      WatchHubWire.mediaRequest(
+        hub: base, token: token, path: path, mediaType: item.kind.rawValue, width: WatchHubWire.StillWidth.pane)
+    }
+    var fetched: PendingFetch
+    var making: MediaMaking?
+    var reason = ""
+    switch result {
+    case .unpaired: (fetched, reason) = (PendingFetch(result: .unpaired), "unpaired")
+    case .unreachable: (fetched, reason) = (PendingFetch(result: .unreachable), "unreachable")
+    case .oversize: (fetched, reason) = (PendingFetch(result: .oversize), "oversize")
+    case .response(let data, let http):
+      var still: DecodedStill?
+      var frames: [CGImage] = []
+      if (200..<300).contains(http.statusCode) {
+        if item.kind == .gif { frames = await Self.decodeGif(data) } else { still = await Self.decode(data) }
+      }
+      fetched = PendingFetch(result: .body(status: http.statusCode, decodable: still != nil || !frames.isEmpty), still: still, frames: frames)
+      making = MediaMaking(response: http, body: data)
+      reason = "http-\(http.statusCode)"
+    }
+    return PendingMediaReply(answer: WatchPendingMedia.answer(fetched.result, making: making), value: fetched, reason: reason)
+  }
+
+  private func waitEnded(_ id: String, _ outcome: PendingMediaOutcome, _ fetched: PendingFetch) {
+    waits[id] = nil
+    if outcome == .gone || outcome == .gaveUp, let rest = tiles.losing(id) {
+      tiles = rest
+      if selected == id { moveItself(to: rest.defaultID) }
+      return
+    }
+    if outcome == .ready {
+      tiles = tiles.arrived(id)
+      if let still = fetched.still { show(still, for: id) }
+      if !fetched.frames.isEmpty { gifFrames[id] = fetched.frames }
+    }
+    board.endPending(id, outcome, last: fetched.result)
+    if state(of: id) == .ready, tiles.arrivalTakesPane(id, selected: selected, picked: picked) { moveItself(to: id) }
+  }
+
+  private func moveItself(to id: String?) {
+    movedItselfTo = id
+    selected = id
   }
 
   nonisolated private static func decode(_ data: Data) async -> DecodedStill? { LongLookImages.decode(data) }

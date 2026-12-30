@@ -122,7 +122,7 @@ struct NotificationBody: View {
         // The live pane pans a zoomed picture with its own drag, so there the strip alone changes the tile.
         .simultaneousGesture(swipe(over: tiles), including: tile.kind == .live ? .subviews : .all)
         .onChange(of: model.selected) { _, id in
-          WKInterfaceDevice.current().play(.click)
+          if id != model.movedItselfTo { WKInterfaceDevice.current().play(.click) }
           model.selectionChanged(to: id)
           if let id { model.upgradePane(id) }
         }
@@ -141,7 +141,7 @@ struct NotificationBody: View {
         guard abs(dx) > Self.swipeThreshold, abs(dx) > abs(value.translation.height) else { return }
         let current = tiles.firstIndex { $0.id == model.selected } ?? 0
         let target = min(max(current + (dx < 0 ? 1 : -1), 0), tiles.count - 1)
-        if target != current { model.selected = tiles[target].id }
+        if target != current { model.pick(tiles[target].id) }
       }
   }
 }
@@ -232,7 +232,7 @@ private struct LongLookStrip: View {
             LongLookThumbnail(model: model, tile: tile, isSelected: model.selected == tile.id)
               .id(tile.id)
               .onTapGesture {
-                model.selected = tile.id
+                model.pick(tile.id)
                 // The LIVE thumbnail is an explicit Live tap; any other tile just selects (or retries).
                 if tile.kind == .live { model.live?.tap() } else { model.retry(tile.id) }
               }

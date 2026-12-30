@@ -26,7 +26,8 @@ public enum PushKitUserInfo {
   /// `Bool`: the text only says that content again (`ContentHandOver.bodyRepeats`).
   public static let bodyRepeatsContent = "pushKitBodyRepeatsContent"
   /// `[[String: String]]`, the ordered media of the push: `{"kind": "IMAGE|GIF|VIDEO|AUDIO", "path": "artifact:<id>"}` (see
-  /// `MediaHandOver`). The first still is also the notification attachment.
+  /// `MediaHandOver`), `GIF_PENDING|IMAGE_PENDING` for one the hub is still making. The first still is also the notification
+  /// attachment.
   public static let media = "pushKitMedia"
   /// `[String: Any]`, what the hub said about the delivery itself (see `DeliveryHandOver`): `sentAt`, `ttl`, `kind`,
   /// `asleep`, `deviceId`, each present only when the payload carried it.

@@ -202,7 +202,7 @@ final class WatchContentTests: XCTestCase {
     let hub = try XCTUnwrap(model.range(of: "    hub = WatchHub.shared.resolvedTarget(", range: received..<end))
     XCTAssertNotNil(
       model.range(of: "\n    content.start(userInfo: snapshot.userInfo, hub: hub)\n", range: hub.upperBound..<end), "after the hub is known")
-    XCTAssertTrue(model.contains("func sceneActive() { content.sceneActive() }"))
+    XCTAssertTrue(model.contains("func sceneActive() {\n    content.sceneActive()\n    waitForPending()\n  }"))
     let loader = try source("Watch/WatchContentLoader.swift")
     XCTAssertTrue(loader.contains("func sceneActive() { read?.sceneActive() }"))
     XCTAssertTrue(loader.contains("func sceneEnded() { read?.sceneEnded() }"))

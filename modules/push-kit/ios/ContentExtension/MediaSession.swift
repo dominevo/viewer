@@ -3,7 +3,8 @@ import Foundation
 /// What the content extension knows about the media of the notification on screen: which tile is selected,
 /// which files are ready, loading or failed. It opens by fetching the stills that are not on disk yet, in
 /// parallel; a GIF, a clip or audio is fetched when its tile is selected (`select`), and a failed one is fetched again
-/// only when the viewer asks (`retry`). No polling, no timers.
+/// only when the viewer asks (`retry`). An item the hub is still making is the one thing asked for again by itself, from the
+/// opening until it comes or never will (`PendingMediaRun`, planning#1754).
 @MainActor
 final class MediaSession {
   enum State: Equatable {
@@ -14,15 +15,20 @@ final class MediaSession {
     case gone
   }
 
-  let model: MediaTileModel
+  private(set) var model: MediaTileModel
   private(set) var selectedID: String?
   private(set) var states: [String: State] = [:]
   private let prefetcher: MediaPrefetcher
   private let log: PushKitLog
   private var tasks: [String: Task<Void, Never>] = [:]
+  private var waits: [String: PendingMediaRun<Result<URL, Error>>] = [:]
 
   /// A tile's state changed (also called for the first state of each tile).
   var onStateChange: ((String) -> Void)?
+  /// An item the hub was still making came; its tile is `ready` already.
+  var onArrival: ((String) -> Void)?
+  /// An item the hub was still making will never come, and its tile left the model.
+  var onLoss: ((String) -> Void)?
 
   /// `preloaded`: tiles whose file is already on disk (the notification attachment).
   init(model: MediaTileModel, preloaded: [String: URL], prefetcher: MediaPrefetcher, log: PushKitLog) {
@@ -62,11 +68,53 @@ final class MediaSession {
         for await (id, result) in group { self?.finish(id, result) }
       }
     }
+    resume()
+  }
+
+  /// Asks for every item still being made that nobody is asking for: at the opening, and when the view comes back.
+  func resume() {
+    for tile in model.pendingTiles where waits[tile.id] == nil && (states[tile.id] == nil || states[tile.id] == .loading) {
+      if let item = tile.item { wait(tile.id, item) }
+    }
   }
 
   func retry(_ id: String) {
     guard let item = model.tile(id: id)?.item, states[id] == .failed else { return }
-    fetch(id, item)
+    if item.pending { wait(id, item) } else { fetch(id, item) }
+  }
+
+  private func wait(_ id: String, _ item: MediaItem) {
+    set(id, .loading)
+    let (prefetcher, log) = (self.prefetcher, self.log)
+    let run = PendingMediaRun<Result<URL, Error>>(
+      kind: item.kind,
+      ports: .init(
+        ask: {
+          do { return PendingMediaReply(answer: .ready, value: .success(try await prefetcher.fetch(item)), reason: "") } catch {
+            return PendingMediaReply(answer: PendingMediaAnswer(error: error), value: .failure(error), reason: Self.category(of: error))
+          }
+        },
+        log: { log.info($0, $1) }))
+    waits[id] = run
+    run.start { [weak self] outcome, result in self?.waitEnded(id, outcome, result) }
+  }
+
+  private func waitEnded(_ id: String, _ outcome: PendingMediaOutcome, _ result: Result<URL, Error>) {
+    waits[id] = nil
+    switch outcome {
+    case .ready:
+      guard case .success(let url) = result else { return set(id, .failed) }
+      model = model.arrived(id)
+      set(id, .ready(url))
+      onArrival?(id)
+    case .gone, .gaveUp:
+      guard let rest = model.losing(id) else { return set(id, .gone) }
+      model = rest
+      states[id] = nil
+      onLoss?(id)
+    case .refused, .failed: set(id, .failed)
+    case .closed: break
+    }
   }
 
   private func fetch(_ id: String, _ item: MediaItem) {
@@ -82,6 +130,8 @@ final class MediaSession {
   func cancel() {
     tasks.values.forEach { $0.cancel() }
     tasks = [:]
+    waits.values.forEach { $0.close() }
+    waits = [:]
   }
 
   private func finish(_ id: String, _ result: Result<URL, Error>) {

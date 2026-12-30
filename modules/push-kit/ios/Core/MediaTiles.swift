@@ -8,6 +8,16 @@ public struct MediaItem: Equatable {
     case gif = "GIF"
     case video = "VIDEO"
     case audio = "AUDIO"
+
+    /// The suffix of a still or a GIF the hub is still making (`GIF_PENDING`, planning#1754).
+    private static let pendingSuffix = "_PENDING"
+    var pendingWire: String { rawValue + Kind.pendingSuffix }
+
+    /// The kind a type of the push names, and whether the hub is still making it. No other kind is ever pending.
+    static func of(wire type: String) -> (kind: Kind, pending: Bool)? {
+      if let kind = Kind(rawValue: type) { return (kind, false) }
+      return [.image, .gif].first { $0.pendingWire == type }.map { ($0, true) }
+    }
   }
 
   public let kind: Kind
@@ -16,12 +26,18 @@ public struct MediaItem: Equatable {
   /// The size of the original, when the hub said (never 0). A hint only: nothing is refused on it unless the bytes
   /// would come back unresized.
   public let bytes: Int?
+  /// The hub is still making it: never downloaded by the service extension, asked for until it comes by whoever shows it.
+  public let pending: Bool
 
-  public init(kind: Kind, path: String, bytes: Int? = nil) {
+  public init(kind: Kind, path: String, bytes: Int? = nil, pending: Bool = false) {
     self.kind = kind
     self.path = path
     self.bytes = bytes
+    self.pending = pending
   }
+
+  /// The same item once the hub has it.
+  var ready: MediaItem { MediaItem(kind: kind, path: path, bytes: bytes) }
 
   /// The request for the bytes: a GET of the artifact with the Bearer header, at the original size.
   public func request(credentials: ApiCredentials, timeout: TimeInterval) -> URLRequest? {
@@ -66,7 +82,7 @@ public enum MediaHandOver {
 
   public static func parse(for payload: PushPayload) -> Parsed {
     // The hub's `media` list is in `att` order with the live entries left out: its index counts only the four media
-    // kinds. A hint whose kind disagrees with the attachment is ignored.
+    // kinds. A hint whose kind disagrees with the attachment is ignored. An item still being made has no entry in it.
     var index = 0
     let entries: [Entry] = payload.attachments.map { attachment in
       let type = attachment.mediaType.uppercased()
@@ -83,7 +99,7 @@ public enum MediaHandOver {
     let list = items(for: payload)
     guard !list.isEmpty else { return nil }
     return list.map { item in
-      var entry = ["kind": item.kind.rawValue, "path": item.path]
+      var entry = ["kind": item.pending ? item.kind.pendingWire : item.kind.rawValue, "path": item.path]
       if let bytes = item.bytes { entry["bytes"] = String(bytes) }
       return entry
     }
@@ -123,7 +139,7 @@ public enum MediaHandOver {
       let (type, raw) = (entry.type, entry.raw)
       let upper = type.uppercased()
       if nonMediaTypes.contains(upper) { continue }
-      guard let kind = MediaItem.Kind(rawValue: upper) else {
+      guard let (kind, pending) = MediaItem.Kind.of(wire: upper) else {
         drops.append(Drop(kind: "other", reason: .unknownKind))
         continue
       }
@@ -135,7 +151,7 @@ public enum MediaHandOver {
         drops.append(Drop(kind: kind.rawValue, reason: .overLimit))
         continue
       }
-      result.append(MediaItem(kind: kind, path: raw, bytes: entry.bytes))
+      result.append(MediaItem(kind: kind, path: raw, bytes: entry.bytes, pending: pending))
     }
     return Parsed(items: result, drops: drops)
   }
@@ -168,6 +184,8 @@ public struct MediaTile: Equatable {
   public let posterID: String?
   /// The camera's name on a live tile, when the push has two live cameras and names this one (planning#1249).
   public var name: String?
+  /// The picture the hub is still making: when it comes it takes the place of the still (`arrived`).
+  var takesStillPlace = false
 }
 
 /// What the strip under the main pane shows, and what the pane shows first.
@@ -181,7 +199,7 @@ public struct MediaTileModel: Equatable {
   }
 
   /// What the pane shows first in a notification with no review.
-  private var usualFirstID: String? {
+  var usualFirstID: String? {
     let usual = tiles.filter { $0.kind != .review }
     return usual.first { $0.kind == .still }?.id ?? usual.first { $0.kind != .live }?.id ?? usual.first?.id
   }
@@ -201,9 +219,10 @@ public struct MediaTileModel: Equatable {
   func openingID(review: ReviewPhase) -> String? { review.canBeSelected ? defaultID : usualFirstID }
 
   /// The tiles fetched when the notification opens: the stills only. A GIF, a clip or audio is fetched when its tile is
-  /// selected (planning#1432), so opening a notification never costs more than the pictures.
+  /// selected (planning#1432), so opening a notification never costs more than the pictures. One still being made is asked for
+  /// on its own (`pendingTiles`).
   public var fetchedAtOpen: [MediaTile] {
-    tiles.filter { $0.item?.kind == .image }
+    tiles.filter { $0.item?.kind == .image && $0.item?.pending != true }
   }
 
   /// One item is the pane itself: a strip of one tile would only repeat it.
@@ -298,7 +317,9 @@ public struct MediaTileModel: Equatable {
   /// `liveNames` has one entry per live camera, the primary first; past `LiveCameras.maximum` they are ignored. Only the
   /// primary borrows the still: it is that camera's picture.
   public static func build(items: [MediaItem], liveNames: [String?]) -> MediaTileModel {
-    let stillIndex = items.firstIndex { $0.kind == .image }
+    // A picture that is there is shown before one still being made.
+    let lateIndex = items.firstIndex { $0.kind == .image && $0.pending }
+    let stillIndex = items.firstIndex { $0.kind == .image && !$0.pending } ?? lateIndex
     let stillID = stillIndex.map { "m\($0)" }
     var media: [(rank: Int, index: Int, tile: MediaTile)] = []
     for (index, item) in items.enumerated() {
@@ -306,7 +327,9 @@ public struct MediaTileModel: Equatable {
       switch item.kind {
       case .image:
         let isStill = index == stillIndex
-        media.append((isStill ? 0 : 4, index, MediaTile(id: id, kind: isStill ? .still : .otherStill, item: item, posterID: nil)))
+        let tile = MediaTile(
+          id: id, kind: isStill ? .still : .otherStill, item: item, posterID: nil, takesStillPlace: index == lateIndex)
+        media.append((isStill ? 0 : 4, index, tile))
       case .gif:
         media.append((1, index, MediaTile(id: id, kind: .gif, item: item, posterID: stillID)))
       case .video:

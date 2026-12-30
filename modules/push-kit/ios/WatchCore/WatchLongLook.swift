@@ -83,7 +83,8 @@ public enum WatchTilePolicy {
   /// The tile a freshly opened long look fetches at once because it is selected from the start, or nil. A GIF that is
   /// the default (or the only) tile never gets a pager selection change, so the open itself starts it.
   public static func selectedAtOpenFetch(_ model: MediaTileModel) -> String? {
-    guard let id = model.defaultID, let tile = model.tile(id: id), fetchesOnSelection(tile.kind) else { return nil }
+    guard let id = model.defaultID, let tile = model.tile(id: id), fetchesOnSelection(tile.kind), tile.item?.pending != true
+    else { return nil }
     return id
   }
 
@@ -106,15 +107,19 @@ public enum WatchTilePolicy {
     return bytes > item.byteCap
   }
 
-  /// A tile that is fetched when the long look opens, given what the payload said about it.
-  public static func fetchesAtOpen(_ tile: MediaTile) -> Bool { fetchesAtOpen(tile.kind) && !exceedsCap(tile) }
+  /// A tile that is fetched when the long look opens, given what the payload said about it. One the hub is still making is
+  /// asked for on its own (`PendingMediaRun`).
+  public static func fetchesAtOpen(_ tile: MediaTile) -> Bool {
+    fetchesAtOpen(tile.kind) && !exceedsCap(tile) && tile.item?.pending != true
+  }
 
   public static func initialState(for kind: MediaTileKind) -> WatchTileState {
     isShownOnWatch(kind) ? .idle : .disabled
   }
 
   public static func initialState(for tile: MediaTile) -> WatchTileState {
-    exceedsCap(tile) ? .disabled : initialState(for: tile.kind)
+    if tile.item?.pending == true { return .loading }
+    return exceedsCap(tile) ? .disabled : initialState(for: tile.kind)
   }
 
   /// The width a tile is first fetched at: the default still is the pane; any other still is a strip thumbnail until it
@@ -180,11 +185,10 @@ public enum WatchLongLook {
 
   /// The tile model of a forwarded notification: the same list the phone's strip is built from, and live only when the
   /// payload carried a live grant.
-  /// `live: false` is the same list once no camera could be found: the Live tile is dropped, not left dead.
-  public static func model(userInfo: [AnyHashable: Any], live: Bool = true) -> MediaTileModel {
+  public static func model(userInfo: [AnyHashable: Any]) -> MediaTileModel {
     MediaTileModel.build(
       items: MediaHandOver.items(fromUserInfo: userInfo),
-      hasLive: live && userInfo[PushKitUserInfo.liveGrantPath] != nil)
+      hasLive: userInfo[PushKitUserInfo.liveGrantPath] != nil)
   }
 
   /// Where the camera of a long look comes from.
@@ -307,6 +311,21 @@ public enum WatchFetchResult: Equatable {
   case oversize
 }
 
+/// What a fetch of an item the hub is still making means (planning#1754).
+public enum WatchPendingMedia {
+  public static func answer(_ result: WatchFetchResult, making: MediaMaking?) -> PendingMediaAnswer {
+    switch result {
+    case .unpaired, .body(status: 401, _): return .refused
+    case .unreachable: return .failed(final: false)
+    case .oversize: return .failed(final: true)
+    case .body(status: 200..<300, _): return .ready
+    case .body(let status, _):
+      if status == MediaMaking.status, let making { return .making(making) }
+      return PendingMediaAnswer.refusal(status: status)
+    }
+  }
+}
+
 /// The per-tile states of one long look and every transition between them, so the view model only performs effects.
 public struct WatchTileBoard: Equatable {
   public private(set) var states: [String: WatchTileState]
@@ -341,6 +360,17 @@ public struct WatchTileBoard: Equatable {
     case .unpaired:
       // Every tile still waiting on the hub reads "Pair this watch": the credential is gone, nothing asks again.
       for other in fetchable where state(of: other) != .ready { states[other] = .notPaired }
+    }
+  }
+
+  /// The wait for an item the hub was making is over; `last` is the fetch that ended it.
+  public mutating func endPending(_ id: String, _ outcome: PendingMediaOutcome, last: WatchFetchResult) {
+    switch outcome {
+    case .gone, .gaveUp: states[id] = .gone
+    case .ready, .refused, .failed:
+      finish(id, last)
+      if last == .unpaired { states[id] = .notPaired }
+    case .closed: break
     }
   }
 }
