@@ -129,14 +129,14 @@ public final class TrialCall {
     }.resume()
   }
 
-  private func askTalk(_ session: Secret?) {
+  private func askTalk(_ session: Secret?, _ ask: TalkAsk) {
     // The talk plane of today takes the number of a session in the address.
     let query = session.map { "?sid=\($0.exposed)" } ?? ""
     post("addon/stream-broker/talk/\(camera)/session\(query)") { [self] status, body in
       if status == 201, let sid = body["sid"] {
-        act(line.sessionGranted(Secret(sid), now: now))
+        act(line.sessionGranted(Secret(sid), ask: ask, now: now))
       } else {
-        act(line.sessionRefused(status: status, reason: body["reason"], now: now))
+        act(line.sessionRefused(status: status, reason: body["reason"], ask: ask, now: now))
       }
     }
   }
@@ -152,8 +152,8 @@ public final class TrialCall {
         carrier?.send(message)
       case .closeCarrier(let code):
         if let carrier { carrier.close(code: code) } else { over("") }
-      case .askTalkSession: askTalk(nil)
-      case .renewTalkSession(let session): askTalk(session)
+      case .askTalkSession(let ask): askTalk(nil, ask)
+      case .renewTalkSession(let session, let ask): askTalk(session, ask)
       case .soundConfig(let config):
         report.sampleRate = config.sampleRate
         decoder = SoundDecoder(config)

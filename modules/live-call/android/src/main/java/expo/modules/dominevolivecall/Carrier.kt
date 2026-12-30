@@ -44,13 +44,17 @@ enum class CarrierRoute {
   ;
 
   companion object {
+    private val UNDERSCORE_HOST = Regex("[A-Za-z0-9.-]*_[A-Za-z0-9._-]*(:[0-9]*)?")
+
     fun of(address: String): CarrierRoute? {
       val uri = try {
         URI(address)
       } catch (_: URISyntaxException) {
         return null
       }
-      if (uri.host.isNullOrEmpty() || uri.rawUserInfo != null) return null
+      // `java.net.URI` names no host that has an underscore, which a home network may give the hub.
+      val hasHost = !uri.host.isNullOrEmpty() || UNDERSCORE_HOST.matches(uri.rawAuthority.orEmpty())
+      if (!hasHost || uri.rawUserInfo != null) return null
       return when (uri.scheme?.lowercase()) {
         "https" -> SOCKET
         "http" -> CHANNEL

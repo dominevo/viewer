@@ -37,6 +37,9 @@ public final class SocketCarrier: NSObject, Carrier {
     self.anchor = anchor
     var request = URLRequest(url: url)
     request.setValue(LiveProtocol.subprotocol, forHTTPHeaderField: "Sec-WebSocket-Protocol")
+    // In place of the system's offer to have messages compressed: the limit of a message is then one of what arrives.
+    // A name no server knows is ignored.
+    request.setValue("x-uncompressed", forHTTPHeaderField: "Sec-WebSocket-Extensions")
     self.request = request
   }
 
@@ -145,7 +148,8 @@ extension SocketCarrier: URLSessionWebSocketDelegate {
     _ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol chosen: String?
   ) {
     guard !isOver else { return }
-    guard chosen == LiveProtocol.subprotocol else { return end(.refused) }
+    let extensions = (webSocketTask.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Sec-WebSocket-Extensions")
+    guard chosen == LiveProtocol.subprotocol, extensions == nil else { return end(.refused) }
     isOpen = true
     events?(.opened)
     let first = before

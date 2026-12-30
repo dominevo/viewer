@@ -190,7 +190,7 @@ private fun checkFrames() {
 private fun checkSecret() {
   val secret = Secret("s3cr3t")
   val effect = CallEffect.Send(PageMessage.TalkStart(1, secret))
-  for (text in listOf("$secret", "$effect", "${listOf(secret)}", "${CallEffect.RenewTalkSession(secret)}", "${TalkEffect.Start(secret)}")) {
+  for (text in listOf("$secret", "$effect", "${listOf(secret)}", "${CallEffect.RenewTalkSession(secret, TalkAsk(Any(), 1))}", "${TalkEffect.Start(secret)}")) {
     expect("a secret says nothing of itself", false, "s3cr3t" in text)
   }
 }
@@ -206,7 +206,7 @@ fun main(arguments: Array<String>) {
   checkFrames()
   checkSecret()
   checkScenarios(file(folder, "scenarios.json"))
-  checkCarriers(server, File(authority))
+  checkCarriers(File(folder), server, File(authority))
   println("$checks checks, $failures failed")
   // The libraries of the carriers keep threads.
   exitProcess(if (failures == 0) 0 else 1)

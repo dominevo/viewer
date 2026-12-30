@@ -8,6 +8,8 @@ public enum LiveProtocol {
   public static let messageMaxBytes = 60 * 1024
   /// In UTF-16 units, as the hub counts.
   public static let textMaxChars = 16 * 1024
+  /// Arrays and objects inside one another. The phone's own limit, far over any message.
+  public static let textMaxDepth = 64
   public static let offerMaxChars = 8192
   /// From the offer to the open channel: the hub drops a set-up that takes longer.
   public static let channelOpenMaxMs = 10_000

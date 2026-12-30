@@ -27,6 +27,59 @@ enum JsonValue: Decodable {
   }
 }
 
+extension JsonValue {
+  /// The text as Foundation's reader can take it. `nil`: nested deeper than `LiveProtocol.textMaxDepth`: the reader
+  /// goes down one call for each level, and a queue's thread has 512 KB of stack. It also refuses a number that no
+  /// double holds, which the hub reads as `Infinity` or 0: such a 0 stays a 0, and such an infinity becomes an empty
+  /// object, which no field that wants a number or a word takes. Anything that is not JSON stays as it is.
+  static func readable(_ text: String) -> Data? {
+    var read: [UInt8] = []
+    var run: [UInt8] = []
+    var depth = 0
+    var isInText = false
+    var isEscaped = false
+    func endRun() {
+      if !run.isEmpty { read += number(run) }
+      run = []
+    }
+    for byte in text.utf8 {
+      if isInText {
+        read.append(byte)
+        if !isEscaped && byte == UInt8(ascii: "\"") { isInText = false }
+        isEscaped = !isEscaped && byte == UInt8(ascii: "\\")
+        continue
+      }
+      if numberBytes.contains(byte) {
+        run.append(byte)
+        continue
+      }
+      endRun()
+      switch byte {
+      case UInt8(ascii: "\""): isInText = true
+      case UInt8(ascii: "["), UInt8(ascii: "{"):
+        depth += 1
+        if depth > LiveProtocol.textMaxDepth { return nil }
+      case UInt8(ascii: "]"), UInt8(ascii: "}"): depth -= 1
+      default: break
+      }
+      read.append(byte)
+    }
+    endRun()
+    return Data(read)
+  }
+
+  private static let numberBytes = Set("0123456789+-.eE".utf8)
+  private static let numberForm = #"^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$"#
+
+  private static func number(_ run: [UInt8]) -> [UInt8] {
+    let text = String(decoding: run, as: UTF8.self)
+    guard let value = Double(text), value.isInfinite || value == 0,
+      text.range(of: numberForm, options: .regularExpression) != nil
+    else { return run }
+    return Array((value == 0 ? "0" : "{}").utf8)
+  }
+}
+
 /// The fields of a message, each read by the rule of the protocol. `nil`: not there, or not what it must be.
 struct JsonFields {
   private let fields: [String: JsonValue]

@@ -45,7 +45,8 @@ public struct JitterBuffer: Sendable {
     return first.timeMs + offsetMs
   }
 
-  /// `false`: it came too late, or the clock moved past what waited.
+  /// `false`: this frame came too late and was thrown away. Waiting frames that a moved clock has passed are thrown
+  /// away without a word: the answer is about this one alone.
   @discardableResult
   public mutating func arrived(_ frame: SoundFrame, now: Int) -> Bool {
     if isNewClock(frame) { clear() }

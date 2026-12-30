@@ -897,12 +897,82 @@
    "refused": "too-large"
   },
   {
-   "name": "nested deeper than any message",
-   "text": "{\"t\":\"pong\",\"id\":1,\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+   "name": "a number too large for a field nobody reads",
+   "text": "{\"t\":\"pong\",\"id\":1,\"x\":1e400}",
    "message": {
     "t": "pong",
     "id": 1
    }
+  },
+  {
+   "name": "such numbers deep in a field nobody reads",
+   "text": "{\"t\":\"pong\",\"id\":1,\"x\":[-1e400,{\"y\":1e-400}]}",
+   "message": {
+    "t": "pong",
+    "id": 1
+   }
+  },
+  {
+   "name": "a number too large for a count",
+   "text": "{\"t\":\"pong\",\"id\":1e400}",
+   "refused": "invalid"
+  },
+  {
+   "name": "a number too small for a double is 0",
+   "text": "{\"t\":\"pong\",\"id\":1e-400}",
+   "message": {
+    "t": "pong",
+    "id": 0
+   }
+  },
+  {
+   "name": "a number too large for a word",
+   "text": "{\"t\":\"audio\",\"stream\":1,\"on\":false,\"reason\":1e400}",
+   "refused": "invalid"
+  },
+  {
+   "name": "a number too large that is none",
+   "text": "{\"t\":\"pong\",\"id\":1,\"x\":1e400e}",
+   "refused": "not-json"
+  },
+  {
+   "name": "digits of such a number in a text",
+   "text": "{\"t\":\"pong\",\"id\":1,\"x\":\"a\\\" 1e400\"}",
+   "message": {
+    "t": "pong",
+    "id": 1
+   }
+  },
+  {
+   "name": "as deep as a text may be nested",
+   "text": "{\"t\":\"pong\",\"id\":1,\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+   "message": {
+    "t": "pong",
+    "id": 1
+   }
+  },
+  {
+   "name": "one level deeper",
+   "text": "{\"t\":\"pong\",\"id\":1,\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+   "refused": "not-json"
+  },
+  {
+   "name": "one level deeper in objects",
+   "text": "{\"t\":\"pong\",\"id\":1,\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{\"x\":{}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}",
+   "refused": "not-json"
+  },
+  {
+   "name": "brackets in a text do not count",
+   "text": "{\"t\":\"pong\",\"id\":1,\"x\":\"\\\"[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{[{\"}",
+   "message": {
+    "t": "pong",
+    "id": 1
+   }
+  },
+  {
+   "name": "a text that ends in a backslash hides no bracket",
+   "text": "{\"t\":\"pong\",\"id\":1,\"a\":\"\\\\\",\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+   "refused": "not-json"
   }
  ],
  "pageText": [
@@ -951,6 +1021,76 @@
   {
    "t": "bye",
    "reason": "protocol-error"
+  }
+ ],
+ "routes": [
+  {
+   "address": "https://hub.example",
+   "route": "socket"
+  },
+  {
+   "address": "HTTPS://hub.example:4443/base/",
+   "route": "socket"
+  },
+  {
+   "address": "https://my_hub.local:4443",
+   "route": "socket"
+  },
+  {
+   "address": "https://my_hub",
+   "route": "socket"
+  },
+  {
+   "address": "http://192.0.2.7:4443",
+   "route": "channel"
+  },
+  {
+   "address": "http://my_hub:4443/base",
+   "route": "channel"
+  },
+  {
+   "address": "ws://hub.example",
+   "route": null
+  },
+  {
+   "address": "wss://hub.example",
+   "route": null
+  },
+  {
+   "address": "ftp://hub.example",
+   "route": null
+  },
+  {
+   "address": "hub.example",
+   "route": null
+  },
+  {
+   "address": "https://",
+   "route": null
+  },
+  {
+   "address": "https://:4443",
+   "route": null
+  },
+  {
+   "address": "https://a:b@hub.example",
+   "route": null
+  },
+  {
+   "address": "https://a:b@my_hub",
+   "route": null
+  },
+  {
+   "address": "https://a@my_hub",
+   "route": null
+  },
+  {
+   "address": "https://my_hub:port",
+   "route": null
+  },
+  {
+   "address": "https://a b",
+   "route": null
   }
  ],
  "muLaw": {

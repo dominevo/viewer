@@ -41,7 +41,10 @@ class JitterBuffer {
       return waiting.firstOrNull()?.let { it.timeMs + offset }
     }
 
-  /** `false`: it came too late, or the clock moved past what waited. */
+  /**
+   * `false`: this frame came too late and was thrown away. Waiting frames that a moved clock has passed are thrown away
+   * without a word: the answer is about this one alone.
+   */
   fun arrived(frame: SoundFrame, now: Long): Boolean {
     if (isNewClock(frame)) clear()
     last = frame

@@ -34,8 +34,9 @@ sealed interface CallEffect {
   data class Send(val message: PageMessage) : CallEffect
   class SendVoice(val message: ByteArray) : CallEffect
   data class CloseCarrier(val code: Int) : CallEffect
-  data object AskTalkSession : CallEffect
-  data class RenewTalkSession(val session: Secret) : CallEffect
+  /** Answered with `sessionGranted` or `sessionRefused`, with the `ask` it came with. */
+  data class AskTalkSession(val ask: TalkAsk) : CallEffect
+  data class RenewTalkSession(val session: Secret, val ask: TalkAsk) : CallEffect
   /** Everything after it is decoded with it. */
   class Config(val config: SoundConfig) : CallEffect
   class Sound(val frame: SoundFrame) : CallEffect
@@ -90,17 +91,17 @@ class CallLine(private val camera: Int) {
   }
 
   fun voice(frame: VoiceFrame, now: Long, waitingBytes: Long): List<CallEffect> =
-    told(talk.voice(frame, now, waitingBytes))
+    if (phase == Phase.OPEN) told(talk.voice(frame, now, waitingBytes)) else emptyList()
 
   fun hangUp(now: Long): List<CallEffect> = end(CallEnd.HungUp, now)
 
   // ── The talk session, over HTTP ────────────────────────────────────────────
 
-  fun sessionGranted(session: Secret, now: Long): List<CallEffect> =
-    if (phase == Phase.OVER) emptyList() else told(talk.sessionGranted(session, now))
+  fun sessionGranted(session: Secret, ask: TalkAsk, now: Long): List<CallEffect> =
+    if (phase == Phase.OVER) emptyList() else told(talk.sessionGranted(session, ask, now))
 
-  fun sessionRefused(status: Int?, reason: String?, now: Long): List<CallEffect> =
-    if (phase == Phase.OVER) emptyList() else told(talk.sessionRefused(status, reason, now))
+  fun sessionRefused(status: Int?, reason: String?, ask: TalkAsk, now: Long): List<CallEffect> =
+    if (phase == Phase.OVER) emptyList() else told(talk.sessionRefused(status, reason, ask, now))
 
   // ── The carrier ────────────────────────────────────────────────────────────
 
@@ -111,10 +112,14 @@ class CallLine(private val camera: Int) {
     return listOf(CallEffect.Send(PageMessage.Hello))
   }
 
-  fun carrierEnded(): List<CallEffect> {
+  /**
+   * The end of this line, with nothing to send. Whoever wants the call back opens another carrier with a new `CallLine`,
+   * which begins muted.
+   */
+  fun carrierEnded(now: Long): List<CallEffect> {
     if (phase == Phase.OVER) return emptyList()
     phase = Phase.OVER
-    return listOf(CallEffect.Told(CallNews.Ended(CallEnd.ConnectionLost)))
+    return told(talk.lost(now)) + CallEffect.Told(CallNews.Ended(CallEnd.ConnectionLost))
   }
 
   fun text(text: String, now: Long): List<CallEffect> {
@@ -236,8 +241,8 @@ class CallLine(private val camera: Int) {
 
   private fun told(effects: List<TalkEffect>): List<CallEffect> = effects.mapNotNull { effect ->
     when (effect) {
-      is TalkEffect.AskSession -> CallEffect.AskTalkSession
-      is TalkEffect.RenewSession -> CallEffect.RenewTalkSession(effect.session)
+      is TalkEffect.AskSession -> CallEffect.AskTalkSession(effect.ask)
+      is TalkEffect.RenewSession -> CallEffect.RenewTalkSession(effect.session, effect.ask)
       is TalkEffect.Start -> CallEffect.Send(PageMessage.TalkStart(STREAM, effect.session))
       is TalkEffect.Stop -> CallEffect.Send(PageMessage.TalkStop(STREAM))
       is TalkEffect.Voice ->

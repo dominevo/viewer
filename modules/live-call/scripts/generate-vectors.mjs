@@ -159,6 +159,20 @@ const shortened = (text) => {
   const [run = ''] = /x{100,}/.exec(text) ?? []
   return run === '' ? { text } : { text: text.replace(run, '§'), x: run.length }
 }
+/** A phone reads on a thread with a small stack, so it refuses a text that is nested deeper than this. */
+const TEXT_DEPTH_MAX = 64
+/** A pong with arrays inside, `levels` deep with its own braces. */
+const nested = (levels, first = '') =>
+  `{"t":"pong","id":1,${first}"x":${'['.repeat(levels - 1)}${']'.repeat(levels - 1)}}`
+const depthOf = (text) => {
+  let depth = 0
+  let deepest = 0
+  for (const [token] of text.matchAll(/"(?:\\.|[^"\\])*"|[[\]{}]/g)) {
+    if (token === '[' || token === '{') deepest = Math.max(deepest, ++depth)
+    if (token === ']' || token === '}') depth -= 1
+  }
+  return deepest
+}
 const hubText = [
   ['a welcome', { t: 'welcome', limits: { streams: 16 }, features: ['auto', 'sound', 'talk'] }],
   ['a welcome with sound alone', { t: 'welcome', limits: { streams: 4 }, features: ['sound', 'a-later-word', 'sound-only', 'talk'] }],
@@ -215,10 +229,23 @@ const hubText = [
   ['a name that is escaped', '{"t":"\\u0070ong","id":1}', true],
   ['the largest text', longText(hub.MEDIA_TEXT_MAX_CHARS), true],
   ['a text that is too long', longText(hub.MEDIA_TEXT_MAX_CHARS + 1), true],
-  ['nested deeper than any message', `{"t":"pong","id":1,"x":${'['.repeat(400)}${']'.repeat(400)}}`, true],
+  // `JSON.parse` takes a number no double holds: it is `Infinity`, or 0.
+  ['a number too large for a field nobody reads', '{"t":"pong","id":1,"x":1e400}', true],
+  ['such numbers deep in a field nobody reads', '{"t":"pong","id":1,"x":[-1e400,{"y":1e-400}]}', true],
+  ['a number too large for a count', '{"t":"pong","id":1e400}', true],
+  ['a number too small for a double is 0', '{"t":"pong","id":1e-400}', true],
+  ['a number too large for a word', '{"t":"audio","stream":1,"on":false,"reason":1e400}', true],
+  ['a number too large that is none', '{"t":"pong","id":1,"x":1e400e}', true],
+  ['digits of such a number in a text', '{"t":"pong","id":1,"x":"a\\" 1e400"}', true],
+  ['as deep as a text may be nested', nested(TEXT_DEPTH_MAX), true],
+  ['one level deeper', nested(TEXT_DEPTH_MAX + 1), true],
+  ['one level deeper in objects', `{"t":"pong","id":1,"x":${'{"x":'.repeat(TEXT_DEPTH_MAX - 1)}{}${'}'.repeat(TEXT_DEPTH_MAX - 1)}}`, true],
+  ['brackets in a text do not count', `{"t":"pong","id":1,"x":"\\"${'[{'.repeat(TEXT_DEPTH_MAX)}"}`, true],
+  ['a text that ends in a backslash hides no bracket', nested(TEXT_DEPTH_MAX + 1, '"a":"\\\\",'), true],
 ].map(([name, message, isText = false]) => {
   const text = isText ? message : JSON.stringify(message)
-  const answer = hub.decodeHubMessage(text)
+  // The depth is the phone's own limit: the hub has none.
+  const answer = depthOf(text) > TEXT_DEPTH_MAX ? { ok: false, reason: 'not-json' } : hub.decodeHubMessage(text)
   const sent = { name, ...shortened(text) }
   if (!answer.ok) return { ...sent, refused: answer.reason }
   const used = USED[answer.value.t]
@@ -247,6 +274,29 @@ const pageText = [
   if (!answer.ok) throw new Error(`the hub does not take ${text}: ${answer.reason} ${answer.field ?? ''}`)
   return JSON.parse(text)
 })
+
+// ── Which carrier an address gets ────────────────────────────────────────────
+
+/** A rule of the phone, not of the hub: both platforms read this one list. */
+const routes = [
+  ['https://hub.example', 'socket'],
+  ['HTTPS://hub.example:4443/base/', 'socket'],
+  ['https://my_hub.local:4443', 'socket'],
+  ['https://my_hub', 'socket'],
+  ['http://192.0.2.7:4443', 'channel'],
+  ['http://my_hub:4443/base', 'channel'],
+  ['ws://hub.example', null],
+  ['wss://hub.example', null],
+  ['ftp://hub.example', null],
+  ['hub.example', null],
+  ['https://', null],
+  ['https://:4443', null],
+  ['https://a:b@hub.example', null],
+  ['https://a:b@my_hub', null],
+  ['https://a@my_hub', null],
+  ['https://my_hub:port', null],
+  ['https://a b', null],
+].map(([address, route]) => ({ address, route }))
 
 // ── Mu-law ───────────────────────────────────────────────────────────────────
 
@@ -292,7 +342,7 @@ const words = {
   talkEnd: wordsOf('talk.ended', 'reason'),
 }
 
-const text = `${JSON.stringify({ limits, words, voice, read, audioConfig, hubText, pageText, muLaw }, null, 1)
+const text = `${JSON.stringify({ limits, words, voice, read, audioConfig, hubText, pageText, routes, muLaw }, null, 1)
   // A list of numbers on one line.
   .replace(/\[[\s\d,-]+\]/g, (list) => list.replace(/\s+/g, ''))}\n`
 if (args.check) {
@@ -303,5 +353,5 @@ if (args.check) {
   console.log('the vectors are up to date')
 } else {
   writeFileSync(FILE, text)
-  console.log(`${voice.length + read.length + audioConfig.length + hubText.length + pageText.length} vectors, ${text.length} characters`)
+  console.log(`${voice.length + read.length + audioConfig.length + hubText.length + pageText.length + routes.length} vectors, ${text.length} characters`)
 }

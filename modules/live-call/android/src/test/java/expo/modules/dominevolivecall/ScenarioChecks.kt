@@ -13,10 +13,49 @@ private class Event(line: String) {
 }
 
 internal fun checkScenarios(file: Fields) {
-  run(file, "talk", ::TalkOrder, ::talk)
+  run(file, "talk", { Asking(TalkOrder()) }) { talk, event -> talk(talk.subject, talk.asks, event) }
   run(file, "jitter", ::JitterBuffer, ::jitter)
-  run(file, "call", { CallLine(42) }, ::call)
+  run(file, "call", { Asking(CallLine(42)) }) { call, event -> call(call.subject, call.asks, event) }
+  checkTheNextLine()
 }
+
+/** A reply to the line that was lost is not taken by the next one. */
+private fun checkTheNextLine() {
+  val (lost, old) = lineAtTheFirstAsk()
+  lost.carrierEnded(200)
+  val (next, new) = lineAtTheFirstAsk()
+  expect("both lines begin at 1", old.number, new.number)
+  expect("an old grant", emptyList<CallEffect>(), next.sessionGranted(Secret("old"), old, 300))
+  expect("an old refusal", emptyList<CallEffect>(), next.sessionRefused(409, "busy", old, 300))
+  expect(
+    "the new grant", listOf(CallEffect.Send(PageMessage.TalkStart(1, Secret("new")))), next.sessionGranted(Secret("new"), new, 300),
+  )
+}
+
+private fun lineAtTheFirstAsk(): Pair<CallLine, TalkAsk> {
+  val line = CallLine(42)
+  line.answer()
+  line.carrierOpened(0)
+  line.text("""{"t":"welcome","limits":{"streams":4},"features":["sound","talk","sound-only"]}""", 10)
+  line.text("""{"t":"opened","stream":1,"audio":true,"talk":true}""", 20)
+  return line to (line.setMuted(false, 30).last() as CallEffect.AskTalkSession).ask
+}
+
+/** The requests a subject has made, by their number. A reply names the newest, or with `#2` that one. */
+private class Asks {
+  private val made = mutableMapOf<Int, TalkAsk>()
+  private var newest = 0
+
+  fun take(ask: TalkAsk) {
+    made[ask.number] = ask
+    newest = ask.number
+  }
+
+  fun of(event: Event): TalkAsk =
+    made.getValue(event.words.lastOrNull { it.startsWith("#") }?.drop(1)?.toInt() ?: newest)
+}
+
+private class Asking<T>(val subject: T, val asks: Asks = Asks())
 
 private fun <T> run(file: Fields, part: String, make: () -> T, step: (T, Event) -> List<String>) {
   for (scenario in file[part] as List<*>) {
@@ -43,14 +82,14 @@ private fun jitter(buffer: JitterBuffer, event: Event): List<String> = when (eve
   else -> next(buffer.nextAtMs)
 }
 
-private fun talk(talk: TalkOrder, event: Event): List<String> {
+private fun talk(talk: TalkOrder, asks: Asks, event: Event): List<String> {
   val now = event.now
   return when (event.name) {
     "unmute" -> talk.setMuted(false, now)
     "mute" -> talk.setMuted(true, now)
     "hang-up" -> talk.hangUp(now)
-    "granted" -> talk.sessionGranted(Secret(event.words[0]), now)
-    "refused" -> talk.sessionRefused(event.word(0)?.toInt(), event.word(1), now)
+    "granted" -> talk.sessionGranted(Secret(event.words[0]), asks.of(event), now)
+    "refused" -> talk.sessionRefused(event.word(0)?.toInt(), event.word(1), asks.of(event), now)
     "started" -> talk.heard(TalkWord.Started, now)
     "ack" -> talk.heard(TalkWord.Heard(event.number(0)), now)
     "hub-refused" -> talk.heard(TalkWord.Refused(event.words[0]), now)
@@ -59,7 +98,11 @@ private fun talk(talk: TalkOrder, event: Event): List<String> {
     "tick" -> talk.tick(now)
     "voices" -> return voices(talk, now, event.number(0))
     else -> return next(talk.nextMs)
-  }.map(::said)
+  }.map {
+    if (it is TalkEffect.AskSession) asks.take(it.ask)
+    if (it is TalkEffect.RenewSession) asks.take(it.ask)
+    said(it)
+  }
 }
 
 /** One frame every 40 ms. Two or more that went one after the other are one entry. */
@@ -102,23 +145,27 @@ private fun said(state: TalkState): String = when (state) {
   is TalkState.Ended -> "ended ${state.reason.word}"
 }
 
-private fun call(call: CallLine, event: Event): List<String> {
+private fun call(call: CallLine, asks: Asks, event: Event): List<String> {
   val now = event.now
   return when (event.name) {
     "opened" -> call.carrierOpened(now)
-    "lost" -> call.carrierEnded()
+    "lost" -> call.carrierEnded(now)
     "answer" -> call.answer()
     "unmute" -> call.setMuted(false, now)
     "mute" -> call.setMuted(true, now)
     "hang-up" -> call.hangUp(now)
-    "granted" -> call.sessionGranted(Secret(event.words[0]), now)
+    "granted" -> call.sessionGranted(Secret(event.words[0]), asks.of(event), now)
     "voice" -> call.voice(frame(event.number(0)), now, event.number(1))
     "text" -> call.text(event.rest, now)
     "bytes" -> call.binary(fromHex(event.words.joinToString("")))
     "tick" -> call.tick(now)
     "skipped" -> return listOf("${call.skipped}")
     else -> return next(call.nextMs)
-  }.map(::said)
+  }.map {
+    if (it is CallEffect.AskTalkSession) asks.take(it.ask)
+    if (it is CallEffect.RenewTalkSession) asks.take(it.ask)
+    said(it)
+  }
 }
 
 private fun said(effect: CallEffect): String = when (effect) {

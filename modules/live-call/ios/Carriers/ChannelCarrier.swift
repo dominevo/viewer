@@ -88,7 +88,8 @@ public final class ChannelCarrier: Carrier {
     guard phase == .open else { return end(.closed(code: nil)) }
     phase = .closing
     peer.closeChannel()
-    after(closeGraceMs) { [weak self] in self?.end(.closed(code: nil)) }
+    // Held until then: the owner may let go now, and the end and `peer.close` are still due.
+    after(closeGraceMs) { self.end(.closed(code: nil)) }
   }
 
   /// One section, and it is a data channel. Anything else would be media.

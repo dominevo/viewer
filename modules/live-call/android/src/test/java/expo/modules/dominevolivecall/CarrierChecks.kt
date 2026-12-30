@@ -62,18 +62,21 @@ private class Heard {
   }
 }
 
-internal fun checkCarriers(server: String, authority: File) {
-  checkRoutes()
+internal fun checkCarriers(vectors: File, server: String, authority: File) {
+  checkRoutes(vectors)
   checkSocket(server, trusting(authority))
   checkChannel()
 }
 
-private fun checkRoutes() {
-  expect("https", CarrierRoute.SOCKET, CarrierRoute.of("https://hub.example"))
-  expect("https in capitals", CarrierRoute.SOCKET, CarrierRoute.of("HTTPS://hub.example:4443/base/"))
-  expect("http", CarrierRoute.CHANNEL, CarrierRoute.of("http://192.0.2.7:4443"))
-  for (other in listOf("ws://hub.example", "wss://hub.example", "ftp://hub.example", "hub.example", "https://", "https://a:b@hub.example", "https://a b")) {
-    expect(other, null, CarrierRoute.of(other))
+private fun checkRoutes(vectors: File) {
+  val file = Json.parse(File(vectors, "protocol.json").readText())?.value as Map<*, *>
+  val routes = file["routes"] as List<*>
+  expect("there are routes", true, routes.isNotEmpty())
+  for (vector in routes.map { it as Map<*, *> }) {
+    val address = vector["address"] as String
+    expect("route of $address", vector["route"], CarrierRoute.of(address)?.name?.lowercase())
+    // A socket route is one that is dialled.
+    expect("dialled: $address", vector["route"] == "socket", SocketCarrier.url(address, Secret(TICKET)) != null)
   }
   val query = "/addon/stream-broker/live-ws?ticket=echo%20s3cr3t%2B%2F%3D%26x"
   // The library writes `https` for a WebSocket over TLS.
@@ -145,6 +148,12 @@ private fun checkSocket(server: String, client: OkHttpClient) {
   val asked = client.newCall(Request.Builder().url(server).build()).execute().use { it.body?.string() }
   expect("the plain port was never asked", "0", asked)
   expect("another protocol", listOf("ended Refused"), events("no-protocol"))
+  val asked2 = Heard()
+  val asksExtensions = carrier("compression", asked2)
+  asked2.on { asksExtensions.open(asked2::take) }
+  expect("no compression is asked for", listOf("opened", "text false"), asked2.wait { it.size == 2 })
+  asked2.on { asksExtensions.close(1000) }
+  expect("a compression nobody offered", listOf("ended Refused"), events("deflates-unasked"))
   expect("a certificate nobody trusts", listOf("ended Failed"), events(TICKET, with = OkHttpClient()))
   val began = System.nanoTime()
   expect("it opens in time or not at all", listOf("ended Late"), events("silent", openMaxMs = 300))

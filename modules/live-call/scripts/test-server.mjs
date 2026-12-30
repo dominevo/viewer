@@ -34,6 +34,9 @@ export async function startTestServer() {
   const behaviours = {
     // This version hands text over as a string.
     echo: (socket) => socket.on('message', (data) => socket.send(typeof data === 'string' ? `heard ${data}` : data)),
+    // Whether the phone offered to have messages compressed.
+    compression: (socket, request) => socket.send(String(request.headers['sec-websocket-extensions']?.includes('deflate') ?? false)),
+    'deflates-unasked': () => undefined,
     closes: (socket) => socket.close(4001, 'a word nobody reads'),
     drops: (socket) => socket.terminate(),
     large: (socket) => socket.send(Buffer.alloc(200 * 1024)),
@@ -44,6 +47,10 @@ export async function startTestServer() {
   let closedWith = 0
   const sockets = new WebSocket.Server({ noServer: true, handleProtocols: (offered) => [...offered].includes(PROTOCOL) && PROTOCOL })
   const wrong = new WebSocket.Server({ noServer: true, handleProtocols: () => false })
+  // A hub that answers with a compression nobody offered.
+  sockets.on('headers', (headers, request) => {
+    if (request.url.includes('ticket=deflates-unasked')) headers.push('Sec-WebSocket-Extensions: permessage-deflate')
+  })
   server.on('upgrade', (request, socket, head) => {
     const url = new URL(request.url, 'https://127.0.0.1')
     const ticket = url.searchParams.get('ticket') ?? ''

@@ -105,6 +105,32 @@ final class ProtocolTests: XCTestCase {
   }
 
   func testTextOfTheHub() throws {
+    try onASmallStack { try Self.checkTextOfTheHub() }
+  }
+
+  /// Far deeper than any message, up to the largest text: the reader says no before it goes down. Foundation has a limit
+  /// of its own at 512, which is already past the end of a queue's stack.
+  func testATextNestedDeeperThanAStackTakesIsRefused() throws {
+    for levels in [500, (LiveProtocol.textMaxChars - 26) / 2] {
+      let text = #"{"t":"pong","id":1,"x":"# + String(repeating: "[", count: levels) + String(repeating: "]", count: levels) + "}"
+      try onASmallStack { XCTAssertEqual(HubMessage.read(text), .failure(.notJson), "\(levels)") }
+    }
+  }
+
+  /// A queue's thread has 512 KB of stack, as the one a call reads on; XCTest's main thread has 8 MB.
+  private func onASmallStack(_ run: @escaping () throws -> Void) throws {
+    let done = expectation(description: "read")
+    var thrown: Error?
+    DispatchQueue(label: "live-call.test.stack").async {
+      XCTAssertFalse(Thread.isMainThread)
+      do { try run() } catch { thrown = error }
+      done.fulfill()
+    }
+    wait(for: [done], timeout: 30)
+    if let thrown { throw thrown }
+  }
+
+  private static func checkTextOfTheHub() throws {
     for vector in try Vectors.list(Vectors.protocolFile(), "hubText") {
       let name = try XCTUnwrap(vector["name"] as? String)
       let filler = String(repeating: "x", count: vector["x"] as? Int ?? 0)
@@ -113,7 +139,7 @@ final class ProtocolTests: XCTestCase {
       case .failure(let refusal): XCTAssertEqual(refusal.rawValue, vector["refused"] as? String, name)
       case .success(let message):
         let expected = try XCTUnwrap(vector["message"] as? [String: Any], name)
-        XCTAssertEqual(NSDictionary(dictionary: Self.fields(message)), NSDictionary(dictionary: expected), name)
+        XCTAssertEqual(NSDictionary(dictionary: fields(message)), NSDictionary(dictionary: expected), name)
       }
     }
   }

@@ -100,7 +100,7 @@ class TrialActivity : Activity() {
         is CarrierEvent.Bytes -> act(line.binary(event.bytes))
         is CarrierEvent.Ended -> {
           news += "carrier ${event.reason}"
-          act(line.carrierEnded())
+          act(line.carrierEnded(now))
           after(500) { over() }
         }
       }
@@ -122,14 +122,14 @@ class TrialActivity : Activity() {
     executor.execute { answered(status, (Json.parse(text)?.value as? Map<*, *>)?.let(::JsonFields)) }
   }
 
-  private fun askTalk(session: Secret?) {
+  private fun askTalk(session: Secret?, ask: TalkAsk) {
     // The talk plane of today takes the number of a session in the address.
     val query = session?.let { "?sid=${it.exposed}" } ?: ""
     post("addon/stream-broker/talk/$CAMERA/session$query", "") { status, body ->
       val sid = body?.text("sid", LiveProtocol.TEXT_MAX_CHARS)
       act(
-        if (status == 201 && sid != null) line.sessionGranted(Secret(sid), now)
-        else line.sessionRefused(status, body?.text("reason", 100), now),
+        if (status == 201 && sid != null) line.sessionGranted(Secret(sid), ask, now)
+        else line.sessionRefused(status, body?.text("reason", 100), ask, now),
       )
     }
   }
@@ -143,8 +143,8 @@ class TrialActivity : Activity() {
           carrier?.send(effect.message)
         }
         is CallEffect.CloseCarrier -> carrier?.close(effect.code)
-        CallEffect.AskTalkSession -> askTalk(null)
-        is CallEffect.RenewTalkSession -> askTalk(effect.session)
+        is CallEffect.AskTalkSession -> askTalk(null, effect.ask)
+        is CallEffect.RenewTalkSession -> askTalk(effect.session, effect.ask)
         is CallEffect.Config -> news += "sound ${effect.config.sampleRate}"
         is CallEffect.Sound -> {
           mark("first sound")

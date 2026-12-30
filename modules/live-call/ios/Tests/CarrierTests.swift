@@ -36,12 +36,15 @@ private final class Heard {
 
 final class CarrierRouteTests: XCTestCase {
   func testWhichCarrierAnAddressGets() throws {
-    func route(_ text: String) throws -> CarrierRoute? { CarrierRoute.of(try XCTUnwrap(URL(string: text))) }
-    XCTAssertEqual(try route("https://hub.example"), .socket)
-    XCTAssertEqual(try route("HTTPS://hub.example:4443/base/"), .socket)
-    XCTAssertEqual(try route("http://192.0.2.7:4443"), .channel)
-    for other in ["ws://hub.example", "wss://hub.example", "ftp://hub.example", "hub.example", "https://", "https://a:b@hub.example"] {
-      XCTAssertNil(try route(other), other)
+    for vector in try Vectors.list(Vectors.protocolFile(), "routes") {
+      let text = try XCTUnwrap(vector["address"] as? String)
+      let expected = vector["route"] as? String
+      let address = URL(string: text)
+      let route = address.flatMap(CarrierRoute.of)
+      XCTAssertEqual(route.map { "\($0)" }, expected, text)
+      // A socket route is one that is dialled.
+      let dialled = address.flatMap { SocketCarrier.url(address: $0, ticket: Secret(ticket)) }
+      XCTAssertEqual(dialled?.host, route == .socket ? address?.host : nil, text)
     }
   }
 
@@ -178,6 +181,19 @@ final class SocketCarrierTests: XCTestCase {
     XCTAssertEqual(asked, "0")
   }
 
+  func testNoCompressionIsAskedFor() throws {
+    let heard = Heard()
+    let carrier = try carrier("compression", heard)
+    heard.queue.sync { carrier.open(heard.take) }
+    heard.wait { $0.count == 2 }
+    XCTAssertEqual(heard.all, [.opened, .text("false")])
+    heard.queue.sync { carrier.close(code: 1000) }
+  }
+
+  func testACompressionNobodyOfferedIsRefused() throws {
+    XCTAssertEqual(try events("deflates-unasked"), [.ended(.refused)])
+  }
+
   func testAnotherProtocolIsNoCarrier() throws {
     XCTAssertEqual(try events("no-protocol"), [.ended(.refused)])
   }
@@ -280,6 +296,24 @@ final class ChannelCarrierTests: XCTestCase {
     heard.queue.sync { carrier.send(.ping(id: 2)) }
     XCTAssertEqual(peer.log, ["offer", "accept", "text \(PageMessage.hello.text)", "bytes 07", "text \(PageMessage.ping(id: 2).text)"])
     XCTAssertEqual(heard.all, [.opened, .text("a"), .bytes(Data([1]))])
+  }
+
+  /// The owner may drop a carrier as soon as it closed it.
+  func testACarrierThatIsDroppedAfterCloseStillEndsAndIsThenReleased() {
+    weak var dropped: ChannelCarrier?
+    autoreleasepool {
+      let carrier = ChannelCarrier(peer: peer, queue: heard.queue, openMaxMs: 5000, closeGraceMs: 100) { $1(Secret(offerText)) }
+      dropped = carrier
+      open(carrier)
+      settle()
+      peer.events?(.opened)
+      settle()
+      heard.queue.sync { carrier.close(code: 1000) }
+    }
+    XCTAssertEqual(heard.waitForEnd(), [.opened, .ended(.closed(code: nil))])
+    XCTAssertEqual(peer.log.suffix(2), ["close channel", "close"])
+    settle()
+    XCTAssertNil(dropped)
   }
 
   func testAnOfferThatIsNotOneChannelIsNeverAsked() {

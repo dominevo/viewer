@@ -27,6 +27,7 @@ class SocketCarrier internal constructor(
     private const val OPEN_MAX_MS = 3000L
     private const val CLOSE_GRACE_MS = 3000L
     private const val SWITCHING_PROTOCOLS = 101
+    private const val EXTENSIONS = "Sec-WebSocket-Extensions"
 
     /** `null`: not an https address. */
     fun to(address: String, ticket: Secret, executor: ScheduledExecutorService): SocketCarrier? =
@@ -44,6 +45,8 @@ class SocketCarrier internal constructor(
         .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
         // The ticket works once.
         .retryOnConnectionFailure(false)
+        // The library offers to have messages compressed, and holds a whole one, inflated, before its size is seen.
+        .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().removeHeader(EXTENSIONS).build()) }
         .build()
       return SocketCarrier(request, executor, strict, openMaxMs)
     }
@@ -104,9 +107,9 @@ class SocketCarrier internal constructor(
     if (isGiven != true) end(CarrierEnd.Failed)
   }
 
-  private fun opened(protocol: String?) {
+  private fun opened(protocol: String?, extensions: String?) {
     if (isOver) return
-    if (protocol != LiveProtocol.SUBPROTOCOL) return end(CarrierEnd.Refused)
+    if (protocol != LiveProtocol.SUBPROTOCOL || extensions != null) return end(CarrierEnd.Refused)
     isOpen = true
     events?.invoke(CarrierEvent.Opened)
     val first = before
@@ -135,7 +138,8 @@ class SocketCarrier internal constructor(
   private inner class Listener : WebSocketListener() {
     override fun onOpen(webSocket: WebSocket, response: Response) {
       val protocol = response.header("Sec-WebSocket-Protocol")
-      executor.execute { opened(protocol) }
+      val extensions = response.header(EXTENSIONS)
+      executor.execute { opened(protocol, extensions) }
     }
 
     override fun onMessage(webSocket: WebSocket, text: String) {

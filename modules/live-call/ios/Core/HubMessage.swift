@@ -41,7 +41,9 @@ extension HubMessage {
   /// carries it must not be lost with it.
   public static func read(_ text: String) -> Result<HubMessage, TextRefusal> {
     guard text.utf16.count <= LiveProtocol.textMaxChars else { return .failure(.tooLarge) }
-    guard let json = try? JSONDecoder().decode(JsonValue.self, from: Data(text.utf8)) else { return .failure(.notJson) }
+    guard let data = JsonValue.readable(text), let json = try? JSONDecoder().decode(JsonValue.self, from: data) else {
+      return .failure(.notJson)
+    }
     guard case .object(let fields) = json, case .text(let name)? = fields["t"], !name.isEmpty else {
       return .failure(.invalid)
     }

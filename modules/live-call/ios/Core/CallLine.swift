@@ -32,8 +32,9 @@ public enum CallEffect: Equatable, Sendable {
   case send(PageMessage)
   case sendVoice(Data)
   case closeCarrier(code: Int)
-  case askTalkSession
-  case renewTalkSession(Secret)
+  /// Answered with `sessionGranted` or `sessionRefused`, with the `ask` it came with.
+  case askTalkSession(TalkAsk)
+  case renewTalkSession(Secret, TalkAsk)
   /// Everything after it is decoded with it.
   case soundConfig(SoundConfig)
   case sound(SoundFrame)
@@ -86,19 +87,19 @@ public struct CallLine: Sendable {
   }
 
   public mutating func voice(_ frame: VoiceFrame, now: Int, waitingBytes: Int) -> [CallEffect] {
-    told(talk.voice(frame, now: now, waitingBytes: waitingBytes))
+    phase == .open ? told(talk.voice(frame, now: now, waitingBytes: waitingBytes)) : []
   }
 
   public mutating func hangUp(now: Int) -> [CallEffect] { end(.hungUp, now: now) }
 
   // MARK: - The talk session, over HTTP
 
-  public mutating func sessionGranted(_ session: Secret, now: Int) -> [CallEffect] {
-    phase == .over ? [] : told(talk.sessionGranted(session, now: now))
+  public mutating func sessionGranted(_ session: Secret, ask: TalkAsk, now: Int) -> [CallEffect] {
+    phase == .over ? [] : told(talk.sessionGranted(session, ask: ask, now: now))
   }
 
-  public mutating func sessionRefused(status: Int?, reason: String?, now: Int) -> [CallEffect] {
-    phase == .over ? [] : told(talk.sessionRefused(status: status, reason: reason, now: now))
+  public mutating func sessionRefused(status: Int?, reason: String?, ask: TalkAsk, now: Int) -> [CallEffect] {
+    phase == .over ? [] : told(talk.sessionRefused(status: status, reason: reason, ask: ask, now: now))
   }
 
   // MARK: - The carrier
@@ -110,10 +111,12 @@ public struct CallLine: Sendable {
     return [.send(.hello)]
   }
 
+  /// The end of this line, with nothing to send. Whoever wants the call back opens another carrier with a new
+  /// `CallLine`, which begins muted.
   public mutating func carrierEnded(now: Int) -> [CallEffect] {
     guard phase != .over else { return [] }
     phase = .over
-    return [.told(.ended(.connectionLost))]
+    return told(talk.lost(now: now)) + [.told(.ended(.connectionLost))]
   }
 
   public mutating func text(_ text: String, now: Int) -> [CallEffect] {
@@ -230,8 +233,8 @@ public struct CallLine: Sendable {
   private func told(_ effects: [TalkEffect]) -> [CallEffect] {
     effects.compactMap { effect in
       switch effect {
-      case .askSession: return .askTalkSession
-      case .renewSession(let session): return .renewTalkSession(session)
+      case .askSession(let ask): return .askTalkSession(ask)
+      case .renewSession(let session, let ask): return .renewTalkSession(session, ask)
       case .start(let session): return .send(.talkStart(stream: Self.stream, session: session))
       case .stop: return .send(.talkStop(stream: Self.stream))
       case .voice(let seq, let timeMs, let payload):

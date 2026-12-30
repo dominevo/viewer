@@ -13,6 +13,22 @@ and no app links it yet: it has no podspec, no `build.gradle` and no `expo-modul
 Everything is called on one serial queue that is not the main one. The rules hold no clock and no timer: they are given
 `now`, answer with effects, and say with `nextMs` when they want a `tick`.
 
+For whoever uses `CallLine`:
+
+- A talk session is asked for with a `TalkAsk` (`askTalkSession`, `renewTalkSession`). Give it back with the reply to
+  `sessionGranted` or `sessionRefused`; a reply to a retired ask does nothing, also one of an earlier line.
+- `carrierEnded` ends the line and its talk (`connection-lost`), with nothing to send. To get the call back, open another
+  carrier with a new `CallLine`, which begins muted. Nothing here retries.
+
+Limits of this module's own, over those of the protocol:
+
+- A text of the hub nested deeper than 64 arrays and objects is refused (`not-json`): it is read on a queue with a small
+  stack.
+- No socket offers compression of messages (`permessage-deflate`), and an answer that has an extension is refused. On
+  iPhone the offer is replaced by a header of a name no server knows.
+- A message over 60 KB ends the carrier. On iPhone the system's WebSocket is given that limit. On Android OkHttp has no
+  such setting: it holds a whole message before the carrier sees its size and ends.
+
 `HUB_DIR` is a server checkout that has `packages/types/src/media-protocol`.
 
 ```bash

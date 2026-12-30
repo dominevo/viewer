@@ -129,6 +129,48 @@
     ["5100 unmute", "told asking", "ask"], ["5200 granted s2", "start s2"],
     ["5300 hub-ended stopped"],
     ["5400 started", "told talking"]
+  ]},
+  { "name": "a late refusal of a renewal of a talk that is over does not end the next one", "steps": [
+    ["0 unmute", "told asking", "ask"], ["0 granted s1", "start s1"], ["0 started", "told talking"],
+    ["15000 tick", "renew s1"],
+    ["15100 hang-up", "stop", "told ended hung-up"],
+    ["15200 hub-ended stopped"],
+    ["15300 unmute", "told asking", "ask"],
+    ["15400 refused 410 session-gone #2"],
+    ["15500 granted s2", "start s2"]
+  ]},
+  { "name": "a late grant of such a renewal is not taken for the next talk", "steps": [
+    ["0 unmute", "told asking", "ask"], ["0 granted s1", "start s1"], ["0 started", "told talking"],
+    ["15000 tick", "renew s1"],
+    ["15100 hang-up", "stop", "told ended hung-up"],
+    ["15300 unmute", "told asking", "ask"],
+    ["15400 granted s1 #2"],
+    ["15500 granted s2", "start s2"]
+  ]},
+  { "name": "a late grant of such a renewal is nothing while no talk is on", "steps": [
+    ["0 unmute", "told asking", "ask"], ["0 granted s1", "start s1"], ["0 started", "told talking"],
+    ["15000 tick", "renew s1"],
+    ["15100 hang-up", "stop", "told ended hung-up"],
+    ["15200 granted s1 #2"]
+  ]},
+  { "name": "the grant of a talk that is over is not taken for the next one", "steps": [
+    ["0 unmute", "told asking", "ask"], ["10 hang-up", "told ended hung-up"],
+    ["20 unmute", "told asking", "ask"],
+    ["30 granted s1 #1"],
+    ["40 granted s2", "start s2"]
+  ]},
+  { "name": "a grant is given back once", "steps": [
+    ["0 unmute", "told asking", "ask"], ["10 hang-up", "told ended hung-up"],
+    ["20 granted s1", "start s1", "stop"],
+    ["30 granted s1"]
+  ]},
+  { "name": "the answer to a renewal that counted as lost is not taken", "steps": [
+    ["0 unmute", "told asking", "ask"], ["0 granted s1", "start s1"], ["0 started", "told talking"],
+    ["15000 tick", "renew s1"],
+    ["23000 tick"],
+    ["27000 tick", "renew s1"],
+    ["27100 refused 410 session-gone #2"],
+    ["27200 next", "35000"]
   ]}
  ],
  "jitter": [
@@ -165,6 +207,9 @@
   ]},
   { "name": "a time that goes back more than a second is another clock", "steps": [
     ["0 frame 9000", "kept"], ["200 due", "9000"], ["210 frame 8000", "dropped"], ["220 frame 6999", "kept"], ["220 next", "320"]
+  ]},
+  { "name": "a clock that moves past what waited keeps the frame that moved it, and only that one", "steps": [
+    ["0 frame 0", "kept"], ["0 frame 32", "kept"], ["0 frame 700", "kept"], ["0 next", "100"], ["100 due", "700"]
   ]}
  ],
  "call": [
@@ -255,6 +300,46 @@
     ["5 text {\"t\":\"audio\",\"stream\":1,\"on\":false,\"reason\":\"no-track\"}", "told silent no-track"],
     ["6 text {\"t\":\"audio\",\"stream\":1,\"on\":true,\"reason\":null}"],
     ["9 text {\"t\":\"ended\",\"stream\":1,\"reason\":\"source-lost\"}", "send close", "send bye", "close 1000", "told ended ended source-lost"]
+  ]},
+  { "name": "the carrier is lost while talking", "steps": [
+    ["0 opened", "send hello"], ["0 answer"], ["50 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready", "send open"],
+    ["90 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}", "told opened true true"],
+    ["100 unmute", "told talk asking", "ask"],
+    ["200 granted s1", "send talk.start"],
+    ["210 text {\"t\":\"talk.started\",\"stream\":1}", "told talk talking"],
+    ["250 voice 240 0", "voice 0 40"],
+    ["300 lost", "told talk ended connection-lost", "told ended connection-lost"],
+    ["320 voice 320 0"], ["321 mute"], ["322 unmute"], ["323 voice 323 0"], ["324 lost"], ["325 hang-up"], ["326 tick"], ["327 next", "-"],
+    ["328 granted s1"], ["329 text {\"t\":\"talk.ended\",\"stream\":1,\"reason\":\"stopped\"}"]
+  ]},
+  { "name": "the carrier is lost while muted in a talk", "steps": [
+    ["0 opened", "send hello"], ["0 answer"], ["50 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready", "send open"],
+    ["90 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}", "told opened true true"],
+    ["100 unmute", "told talk asking", "ask"],
+    ["200 granted s1", "send talk.start"],
+    ["210 text {\"t\":\"talk.started\",\"stream\":1}", "told talk talking"],
+    ["250 voice 240 0", "voice 0 40"],
+    ["260 mute"],
+    ["300 lost", "told talk ended connection-lost", "told ended connection-lost"],
+    ["320 voice 320 0"], ["321 mute"], ["322 unmute"], ["323 voice 323 0"], ["324 lost"], ["325 hang-up"], ["326 tick"], ["327 next", "-"],
+    ["328 granted s1"], ["329 text {\"t\":\"talk.ended\",\"stream\":1,\"reason\":\"stopped\"}"]
+  ]},
+  { "name": "the carrier is lost while the talk session is asked for, and the grant comes later", "steps": [
+    ["0 opened", "send hello"], ["0 answer"], ["50 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready", "send open"],
+    ["90 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}", "told opened true true"],
+    ["100 unmute", "told talk asking", "ask"],
+    ["300 lost", "told talk ended connection-lost", "told ended connection-lost"],
+    ["320 voice 320 0"], ["321 mute"], ["322 unmute"], ["323 voice 323 0"], ["324 lost"], ["325 hang-up"], ["326 tick"], ["327 next", "-"],
+    ["328 granted s1"], ["329 text {\"t\":\"talk.ended\",\"stream\":1,\"reason\":\"stopped\"}"]
+  ]},
+  { "name": "the carrier is lost while the hub has not said that the talk started", "steps": [
+    ["0 opened", "send hello"], ["0 answer"], ["50 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready", "send open"],
+    ["90 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}", "told opened true true"],
+    ["100 unmute", "told talk asking", "ask"],
+    ["200 granted s1", "send talk.start"],
+    ["300 lost", "told talk ended connection-lost", "told ended connection-lost"],
+    ["320 voice 320 0"], ["321 mute"], ["322 unmute"], ["323 voice 323 0"], ["324 lost"], ["325 hang-up"], ["326 tick"], ["327 next", "-"],
+    ["328 granted s1"], ["329 text {\"t\":\"talk.ended\",\"stream\":1,\"reason\":\"stopped\"}"]
   ]}
  ]
 }

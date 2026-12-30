@@ -1,3 +1,5 @@
+import Foundation
+
 /// Why a talk did not begin.
 public enum TalkRefusal: String, Equatable, Sendable {
   /// Somebody else talks through this camera.
@@ -27,12 +29,20 @@ public enum TalkState: Equatable, Sendable {
   case ended(TalkEnd)
 }
 
+/// One request for a talk session. Its reply hands it back, so a late one is not taken for a later talk, of this
+/// `TalkOrder` or of another one.
+public struct TalkAsk: Hashable, Sendable {
+  let talk: UUID
+  /// Counts from 1 in each `TalkOrder`.
+  public let number: Int
+}
+
 /// What the owner of a talk must do, in this order.
 public enum TalkEffect: Equatable, Sendable {
   /// Ask the hub over HTTP for a talk session, and answer with `sessionGranted` or `sessionRefused`.
-  case askSession
+  case askSession(TalkAsk)
   /// The same request once more, with the number of the session.
-  case renewSession(Secret)
+  case renewSession(Secret, TalkAsk)
   case start(Secret)
   case stop
   case voice(seq: Int, timeMs: Int, payload: [UInt8])
@@ -64,6 +74,12 @@ public struct TalkOrder: Sendable {
   private var window = VoiceWindow()
   /// Talks this side stopped and the hub has not ended yet: its words belong to them, not to the next one.
   private var owed = 0
+  private let id = UUID()
+  private var asks = 0
+  /// The request that is on its way for the talk that is on. A reply to any other is to a retired one.
+  private var ask: TalkAsk?
+  /// Requests for a new session that had no reply. A session that one of them still brings has to be given back.
+  private var opening: Set<TalkAsk> = []
 
   public private(set) var isMuted = true
 
@@ -78,11 +94,15 @@ public struct TalkOrder: Sendable {
     isMuted = muted
     guard !muted, phase == .idle else { return [] }
     enter(.session, now: now)
-    requestMs = now
-    return [.told(.asking), .askSession]
+    let ask = request(now: now)
+    opening.insert(ask)
+    return [.told(.asking), .askSession(ask)]
   }
 
   public mutating func hangUp(now: Int) -> [TalkEffect] { phase == .idle ? [] : over(.ended(.hungUp), now: now) }
+
+  /// The carrier is gone: there is nothing to send on, and the hub ends what it had by itself.
+  public mutating func lost(now: Int) -> [TalkEffect] { hubOver(.ended(.connectionLost), now: now) }
 
   /// The microphone gives frames for as long as the talk is on, muted too: the hub ends a talk that says nothing.
   public mutating func voice(_ frame: VoiceFrame, now: Int, waitingBytes: Int) -> [TalkEffect] {
@@ -99,14 +119,19 @@ public struct TalkOrder: Sendable {
 
   // MARK: - The hub
 
-  public mutating func sessionGranted(_ granted: Secret, now: Int) -> [TalkEffect] {
-    let askedMs = requestMs ?? now
-    requestMs = nil
-    switch phase {
-    case .idle:
-      // Nobody wants it any more. A stream takes it and ends it.
+  public mutating func sessionGranted(_ granted: Secret, ask reply: TalkAsk, now: Int) -> [TalkEffect] {
+    let isNewSession = opening.remove(reply) != nil
+    guard reply == ask else {
+      // Nobody wants it any more. A stream that carries no talk takes it and ends it.
+      guard isNewSession, phase == .idle else { return [] }
       owed += 1
       return [.start(granted), .stop]
+    }
+    let askedMs = requestMs ?? now
+    ask = nil
+    requestMs = nil
+    switch phase {
+    case .idle: return []
     case .session:
       session = granted
       startMs = now
@@ -122,7 +147,10 @@ public struct TalkOrder: Sendable {
   }
 
   /// `status`: of the HTTP answer, `nil` when there was none. `reason`: the word in its body.
-  public mutating func sessionRefused(status: Int?, reason: String?, now: Int) -> [TalkEffect] {
+  public mutating func sessionRefused(status: Int?, reason: String?, ask reply: TalkAsk, now: Int) -> [TalkEffect] {
+    opening.remove(reply)
+    guard reply == ask else { return [] }
+    ask = nil
     requestMs = nil
     switch phase {
     case .idle: return []
@@ -174,16 +202,24 @@ public struct TalkOrder: Sendable {
     if phase == .asked, now >= phaseMs + Self.hubWordMaxMs { return over(.refused(.noAnswer), now: now) }
     guard phase == .asked || phase == .talking, let renewMs, now >= renewMs, let session else { return [] }
     if requestMs != nil {
+      ask = nil
       requestMs = nil
       renewAtMs = now + Self.renewAgainMs
       return []
     }
-    requestMs = now
-    return [.renewSession(session)]
+    return [.renewSession(session, request(now: now))]
   }
 
   /// When the next request goes, or when the one on its way counts as lost.
   private var renewMs: Int? { requestMs.map { $0 + Self.renewMaxMs } ?? renewAtMs }
+
+  private mutating func request(now: Int) -> TalkAsk {
+    asks += 1
+    let next = TalkAsk(talk: id, number: asks)
+    ask = next
+    requestMs = now
+    return next
+  }
 
   // MARK: - The end
 
@@ -203,6 +239,7 @@ public struct TalkOrder: Sendable {
     guard phase != .idle else { return [] }
     enter(.idle, now: now)
     session = nil
+    ask = nil
     requestMs = nil
     renewAtMs = nil
     isMuted = true

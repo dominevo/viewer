@@ -14,8 +14,6 @@ internal class Json private constructor(private val text: String) {
   private var at = 0
 
   companion object {
-    /** Deeper than any message, and far from the end of a thread's stack. */
-    private const val DEPTH_MAX = 512
     private val NUMBER = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
     private val WORDS = mapOf("true" to true, "false" to false, "null" to null)
     private val ESCAPES = mapOf(
@@ -42,11 +40,10 @@ internal class Json private constructor(private val text: String) {
   }
 
   private fun value(depth: Int): Any? {
-    if (depth > DEPTH_MAX) throw NotJson()
     space()
     return when (peek()) {
-      '{' -> members(depth)
-      '[' -> items(depth)
+      '{' -> members(opened(depth))
+      '[' -> items(opened(depth))
       '"' -> string()
       else -> word()
     }
@@ -59,12 +56,15 @@ internal class Json private constructor(private val text: String) {
       val name = string()
       space()
       take(':')
-      members[name] = value(depth + 1)
+      members[name] = value(depth)
     }
     return members
   }
 
-  private fun items(depth: Int): List<Any?> = mutableListOf<Any?>().also { listed(']') { it.add(value(depth + 1)) } }
+  private fun items(depth: Int): List<Any?> = mutableListOf<Any?>().also { listed(']') { it.add(value(depth)) } }
+
+  /** How deep the inside of one more array or object is. */
+  private fun opened(depth: Int): Int = if (depth < LiveProtocol.TEXT_MAX_DEPTH) depth + 1 else throw NotJson()
 
   private fun listed(end: Char, one: () -> Unit) {
     at += 1

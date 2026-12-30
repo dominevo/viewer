@@ -10,6 +10,8 @@ object LiveProtocol {
   const val MESSAGE_MAX_BYTES = 60 * 1024
   /** In UTF-16 units, as the hub counts. */
   const val TEXT_MAX_CHARS = 16 * 1024
+  /** Arrays and objects inside one another. The phone's own limit, far over any message. */
+  const val TEXT_MAX_DEPTH = 64
   const val OFFER_MAX_CHARS = 8192
   /** From the offer to the open channel: the hub drops a set-up that takes longer. */
   const val CHANNEL_OPEN_MAX_MS = 10_000

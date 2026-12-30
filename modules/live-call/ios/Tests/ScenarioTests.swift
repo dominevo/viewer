@@ -5,7 +5,10 @@ import XCTest
 /// `vectors/scenarios.json`: the same steps and the same outcomes as in Kotlin.
 final class ScenarioTests: XCTestCase {
   func testTalk() throws {
-    try run("talk") { TalkOrder() } step: { talk, event in Self.talk(&talk, event) }
+    try run("talk") { Asking(TalkOrder()) } step: { talk, event in
+      let said = Self.talk(&talk.subject, &talk.asks, event)
+      return said
+    }
   }
 
   func testJitter() throws {
@@ -23,7 +26,28 @@ final class ScenarioTests: XCTestCase {
   }
 
   func testCall() throws {
-    try run("call") { CallLine(camera: 42) } step: { call, event in Self.call(&call, event) }
+    try run("call") { Asking(CallLine(camera: 42)) } step: { call, event in Self.call(&call.subject, &call.asks, event) }
+  }
+
+  func testAReplyToTheLineThatWasLostIsNotTakenByTheNextOne() throws {
+    var (lost, old) = Self.lineAtTheFirstAsk()
+    _ = lost.carrierEnded(now: 200)
+    var (next, new) = Self.lineAtTheFirstAsk()
+    XCTAssertEqual(old.number, new.number)
+    XCTAssertEqual(next.sessionGranted(Secret("old"), ask: old, now: 300), [])
+    XCTAssertEqual(next.sessionRefused(status: 409, reason: "busy", ask: old, now: 300), [])
+    XCTAssertEqual(next.sessionGranted(Secret("new"), ask: new, now: 300), [.send(.talkStart(stream: 1, session: Secret("new")))])
+  }
+
+  private static func lineAtTheFirstAsk() -> (CallLine, TalkAsk) {
+    var line = CallLine(camera: 42)
+    _ = line.answer(now: 0)
+    _ = line.carrierOpened(now: 0)
+    _ = line.text(#"{"t":"welcome","limits":{"streams":4},"features":["sound","talk","sound-only"]}"#, now: 10)
+    _ = line.text(#"{"t":"opened","stream":1,"audio":true,"talk":true}"#, now: 20)
+    let effects = line.setMuted(false, now: 30)
+    guard case .askTalkSession(let ask)? = effects.last else { fatalError("\(effects)") }
+    return (line, ask)
   }
 
   func testTheBufferHoldsNoMoreThanItMust() {
@@ -75,26 +99,52 @@ final class ScenarioTests: XCTestCase {
     }
   }
 
+  /// The requests a subject has made, by their number. A reply names the newest, or with `#2` that one.
+  private struct Asks {
+    private var made: [Int: TalkAsk] = [:]
+    private var newest = 0
+
+    mutating func take(_ ask: TalkAsk) {
+      made[ask.number] = ask
+      newest = ask.number
+    }
+
+    func of(_ event: Event) -> TalkAsk { made[event.words.last { $0.hasPrefix("#") }.map { Int($0.dropFirst())! } ?? newest]! }
+  }
+
+  private struct Asking<Subject> {
+    var subject: Subject
+    var asks = Asks()
+    init(_ subject: Subject) { self.subject = subject }
+  }
+
   private static func frame(_ spokenAtMs: Int) -> VoiceFrame {
     VoiceFrame(payload: [UInt8](repeating: 0x11, count: 320), spokenAtMs: spokenAtMs)
   }
 
-  private static func talk(_ talk: inout TalkOrder, _ event: Event) -> [String] {
+  private static func talk(_ talk: inout TalkOrder, _ asks: inout Asks, _ event: Event) -> [String] {
     let now = event.now
+    func said(_ effects: [TalkEffect]) -> [String] {
+      effects.map { effect in
+        if case .askSession(let ask) = effect { asks.take(ask) }
+        if case .renewSession(_, let ask) = effect { asks.take(ask) }
+        return Self.said(effect)
+      }
+    }
     switch event.name {
-    case "unmute": return talk.setMuted(false, now: now).map(said)
-    case "mute": return talk.setMuted(true, now: now).map(said)
-    case "hang-up": return talk.hangUp(now: now).map(said)
-    case "granted": return talk.sessionGranted(Secret(event.words[0]), now: now).map(said)
+    case "unmute": return said(talk.setMuted(false, now: now))
+    case "mute": return said(talk.setMuted(true, now: now))
+    case "hang-up": return said(talk.hangUp(now: now))
+    case "granted": return said(talk.sessionGranted(Secret(event.words[0]), ask: asks.of(event), now: now))
     case "refused":
-      return talk.sessionRefused(status: event.word(0).flatMap(Int.init), reason: event.word(1), now: now).map(said)
-    case "started": return talk.heard(.started, now: now).map(said)
-    case "ack": return talk.heard(.heard(seq: event.number(0)), now: now).map(said)
-    case "hub-refused": return talk.heard(.refused(reason: event.words[0]), now: now).map(said)
-    case "hub-ended": return talk.heard(.ended(reason: event.words[0]), now: now).map(said)
-    case "voice": return talk.voice(frame(event.number(0)), now: now, waitingBytes: event.number(1)).map(said)
+      return said(talk.sessionRefused(status: event.word(0).flatMap(Int.init), reason: event.word(1), ask: asks.of(event), now: now))
+    case "started": return said(talk.heard(.started, now: now))
+    case "ack": return said(talk.heard(.heard(seq: event.number(0)), now: now))
+    case "hub-refused": return said(talk.heard(.refused(reason: event.words[0]), now: now))
+    case "hub-ended": return said(talk.heard(.ended(reason: event.words[0]), now: now))
+    case "voice": return said(talk.voice(frame(event.number(0)), now: now, waitingBytes: event.number(1)))
     case "voices": return voices(&talk, from: now, to: event.number(0))
-    case "tick": return talk.tick(now: now).map(said)
+    case "tick": return said(talk.tick(now: now))
     default: return [talk.nextMs.map(String.init) ?? "-"]
     }
   }
@@ -126,7 +176,7 @@ final class ScenarioTests: XCTestCase {
   private static func said(_ effect: TalkEffect) -> String {
     switch effect {
     case .askSession: return "ask"
-    case .renewSession(let session): return "renew \(session.exposed)"
+    case .renewSession(let session, _): return "renew \(session.exposed)"
     case .start(let session): return "start \(session.exposed)"
     case .stop: return "stop"
     case .voice(let seq, let timeMs, let payload): return "voice \(seq) \(timeMs) \(Data(payload.prefix(1)).hex)"
@@ -143,20 +193,27 @@ final class ScenarioTests: XCTestCase {
     }
   }
 
-  private static func call(_ call: inout CallLine, _ event: Event) -> [String] {
+  private static func call(_ call: inout CallLine, _ asks: inout Asks, _ event: Event) -> [String] {
     let now = event.now
+    func said(_ effects: [CallEffect]) -> [String] {
+      effects.map { effect in
+        if case .askTalkSession(let ask) = effect { asks.take(ask) }
+        if case .renewTalkSession(_, let ask) = effect { asks.take(ask) }
+        return Self.said(effect)
+      }
+    }
     switch event.name {
-    case "opened": return call.carrierOpened(now: now).map(said)
-    case "lost": return call.carrierEnded(now: now).map(said)
-    case "answer": return call.answer(now: now).map(said)
-    case "unmute": return call.setMuted(false, now: now).map(said)
-    case "mute": return call.setMuted(true, now: now).map(said)
-    case "hang-up": return call.hangUp(now: now).map(said)
-    case "granted": return call.sessionGranted(Secret(event.words[0]), now: now).map(said)
-    case "voice": return call.voice(frame(event.number(0)), now: now, waitingBytes: event.number(1)).map(said)
-    case "text": return call.text(event.rest, now: now).map(said)
-    case "bytes": return call.binary(Data(hex: event.words.joined()), now: now).map(said)
-    case "tick": return call.tick(now: now).map(said)
+    case "opened": return said(call.carrierOpened(now: now))
+    case "lost": return said(call.carrierEnded(now: now))
+    case "answer": return said(call.answer(now: now))
+    case "unmute": return said(call.setMuted(false, now: now))
+    case "mute": return said(call.setMuted(true, now: now))
+    case "hang-up": return said(call.hangUp(now: now))
+    case "granted": return said(call.sessionGranted(Secret(event.words[0]), ask: asks.of(event), now: now))
+    case "voice": return said(call.voice(frame(event.number(0)), now: now, waitingBytes: event.number(1)))
+    case "text": return said(call.text(event.rest, now: now))
+    case "bytes": return said(call.binary(Data(hex: event.words.joined()), now: now))
+    case "tick": return said(call.tick(now: now))
     case "skipped": return ["\(call.skipped)"]
     default: return [call.nextMs.map(String.init) ?? "-"]
     }
@@ -172,7 +229,7 @@ final class ScenarioTests: XCTestCase {
       return "voice \(read.header.seq) \(read.header.timeMs)"
     case .closeCarrier(let code): return "close \(code)"
     case .askTalkSession: return "ask"
-    case .renewTalkSession(let session): return "renew \(session.exposed)"
+    case .renewTalkSession(let session, _): return "renew \(session.exposed)"
     case .soundConfig(let config): return "config \(config.sampleRate) \(config.channels)"
     case .sound(let frame): return "sound \(frame.timeMs)"
     case .told(let news): return "told \(said(news))"

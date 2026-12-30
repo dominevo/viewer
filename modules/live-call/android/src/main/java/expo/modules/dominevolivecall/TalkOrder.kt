@@ -32,12 +32,18 @@ sealed interface TalkState {
   data class Ended(val reason: TalkEnd) : TalkState
 }
 
+/**
+ * One request for a talk session. Its reply hands it back, so a late one is not taken for a later talk, of this
+ * `TalkOrder` or of another one. `number` counts from 1 in each `TalkOrder`.
+ */
+data class TalkAsk(private val talk: Any, val number: Int)
+
 /** What the owner of a talk must do, in this order. */
 sealed interface TalkEffect {
   /** Ask the hub over HTTP for a talk session, and answer with `sessionGranted` or `sessionRefused`. */
-  data object AskSession : TalkEffect
+  data class AskSession(val ask: TalkAsk) : TalkEffect
   /** The same request once more, with the number of the session. */
-  data class RenewSession(val session: Secret) : TalkEffect
+  data class RenewSession(val session: Secret, val ask: TalkAsk) : TalkEffect
   data class Start(val session: Secret) : TalkEffect
   data object Stop : TalkEffect
   class Voice(val seq: Long, val timeMs: Long, val payload: ByteArray) : TalkEffect
@@ -73,6 +79,12 @@ class TalkOrder {
   private var window = VoiceWindow()
   /** Talks this side stopped and the hub has not ended yet: its words belong to them, not to the next one. */
   private var owed = 0
+  private val id = Any()
+  private var asks = 0
+  /** The request that is on its way for the talk that is on. A reply to any other is to a retired one. */
+  private var ask: TalkAsk? = null
+  /** Requests for a new session that had no reply. A session that one of them still brings has to be given back. */
+  private val opening = mutableSetOf<TalkAsk>()
 
   var isMuted = true
     private set
@@ -86,12 +98,16 @@ class TalkOrder {
     isMuted = muted
     if (muted || phase != Phase.IDLE) return emptyList()
     enter(Phase.SESSION, now)
-    requestMs = now
-    return listOf(TalkEffect.Told(TalkState.Asking), TalkEffect.AskSession)
+    val ask = request(now)
+    opening += ask
+    return listOf(TalkEffect.Told(TalkState.Asking), TalkEffect.AskSession(ask))
   }
 
   fun hangUp(now: Long): List<TalkEffect> =
     if (phase == Phase.IDLE) emptyList() else over(TalkState.Ended(TalkEnd.HUNG_UP), now)
+
+  /** The carrier is gone: there is nothing to send on, and the hub ends what it had by itself. */
+  fun lost(now: Long): List<TalkEffect> = hubOver(TalkState.Ended(TalkEnd.CONNECTION_LOST), now)
 
   /** The microphone gives frames for as long as the talk is on, muted too: the hub ends a talk that says nothing. */
   fun voice(frame: VoiceFrame, now: Long, waitingBytes: Long): List<TalkEffect> {
@@ -105,15 +121,19 @@ class TalkOrder {
 
   // ── The hub ────────────────────────────────────────────────────────────────
 
-  fun sessionGranted(granted: Secret, now: Long): List<TalkEffect> {
+  fun sessionGranted(granted: Secret, reply: TalkAsk, now: Long): List<TalkEffect> {
+    val isNewSession = opening.remove(reply)
+    if (reply != ask) {
+      // Nobody wants it any more. A stream that carries no talk takes it and ends it.
+      if (!isNewSession || phase != Phase.IDLE) return emptyList()
+      owed += 1
+      return listOf(TalkEffect.Start(granted), TalkEffect.Stop)
+    }
     val askedMs = requestMs ?: now
+    ask = null
     requestMs = null
     return when (phase) {
-      Phase.IDLE -> {
-        // Nobody wants it any more. A stream takes it and ends it.
-        owed += 1
-        listOf(TalkEffect.Start(granted), TalkEffect.Stop)
-      }
+      Phase.IDLE -> emptyList()
       Phase.SESSION -> {
         session = granted
         startMs = now
@@ -131,7 +151,10 @@ class TalkOrder {
   }
 
   /** `status`: of the HTTP answer, `null` when there was none. `reason`: the word in its body. */
-  fun sessionRefused(status: Int?, reason: String?, now: Long): List<TalkEffect> {
+  fun sessionRefused(status: Int?, reason: String?, reply: TalkAsk, now: Long): List<TalkEffect> {
+    opening -= reply
+    if (reply != ask) return emptyList()
+    ask = null
     requestMs = null
     return when (phase) {
       Phase.IDLE -> emptyList()
@@ -189,12 +212,17 @@ class TalkOrder {
     val session = session
     if (phase == Phase.SESSION || session == null || renewMs == null || now < renewMs) return emptyList()
     if (requestMs != null) {
+      ask = null
       requestMs = null
       renewAtMs = now + RENEW_AGAIN_MS
       return emptyList()
     }
+    return listOf(TalkEffect.RenewSession(session, request(now)))
+  }
+
+  private fun request(now: Long): TalkAsk {
     requestMs = now
-    return listOf(TalkEffect.RenewSession(session))
+    return TalkAsk(id, ++asks).also { ask = it }
   }
 
   /** When the next request goes, or when the one on its way counts as lost. */
@@ -218,6 +246,7 @@ class TalkOrder {
     if (phase == Phase.IDLE) return emptyList()
     enter(Phase.IDLE, now)
     session = null
+    ask = null
     requestMs = null
     renewAtMs = null
     isMuted = true
