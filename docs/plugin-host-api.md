@@ -39,7 +39,7 @@ useCapQuery<T = unknown>(cap: string, method: string, input?: object, opts?: { e
   // deadlineMs: a call the hub never answers errors after that long; keepPrevious: keep the last answer while the input changes
 useCapMutation<TIn extends object = Record<string, unknown>, TOut = unknown>(cap: string, method: string): UseMutationResult<TOut, Error, TIn>
   // TIn / TOut are the plugin's own declaration of the cap (PluginCaps in the plugin's types); the host only carries them
-useCapClient(): { query(cap, method, input?, opts?: { deadlineMs?: number }): Promise<unknown>; mutate(cap, method, input?): Promise<unknown> }   // for useQueries / fan-out / writers
+useCapClient(): { query(cap, method, input?, opts?: { deadlineMs?: number }): Promise<unknown>; mutate(cap, method, input?, opts?): Promise<unknown> }   // for useQueries / fan-out / writers; `opts` of mutate is host API 37
 useHubUrl(): (path: string) => string                       // absolute URL on the connected hub
 useAuthHeaders(): (url: string) => Record<string, string> | undefined   // for Image / Video `source.headers` and requests; the connected hub and `useKitMediaOrigin().origin` only (see below)
 Icon(props: { name: string; size?: number; color?: string })   // icon-catalog key, e.g. 'film'
@@ -1194,6 +1194,24 @@ ClimateDialValue = { kind: 'target'; target: number } | { kind: 'band'; low: num
 **Theme**: `useKitTheme()` gains `radius.tile` (24), and `sky.clearTop` / `sky.clearBottom`, a clear sky that is the same in both themes. A blind is drawn with tokens that were there: the slats in `foregroundSubtle`, the lines between them in `neutralFill`, over that sky.
 
 **`KitScreenScroll`** stands still while a control on it is being dragged.
+
+**A command, now or not at all** (`useCapClient().mutate`): a tile that switches, unlocks or arms.
+
+```
+mutate(cap, method, input?, opts?: { signal?: AbortSignal; deadlineMs?: number }): Promise<unknown>
+// rejects with an Error that also has: failure: 'not-sent' | 'refused' | 'unknown'; code?: string
+```
+
+| `error.failure` | What happened | What the app may say |
+| --- | --- | --- |
+| `not-sent` | No connection, no such method here, or cancelled or timed out before it left. It will never run. | Not sent; ask again. |
+| `refused` | The hub answered with an error; `error.code` is its code (`FORBIDDEN`, `BAD_REQUEST`, …), or `MESSAGE_TOO_LARGE`. A code such as `TIMEOUT` or `INTERNAL_SERVER_ERROR` does not prove the device did nothing. | Not done, with the reason; read the state. |
+| `unknown` | It left and no answer came: the deadline, the abort or a link lost. It may have run. | Read the state before asking again. |
+
+- A command is never sent again, by the viewer or the SDK. One that finds no open socket waits at most 5 seconds for it, then is `not-sent`; a shorter `deadlineMs` takes it back sooner.
+- An answer that arrives after the deadline or the abort changes nothing.
+- A hub that took the command and did not carry it out answers without an error (`accepted: false`): read the answer as before.
+- `useCapMutation` is as it was. The options and `failure` are host API 37 and have no export of their own: an older host ignores `opts` and sets no `failure`, so read one that is absent as `unknown`, and decide once with `typeof kit.useKitDeviceChanges === 'function'`, which came with them.
 
 **A device that changed** (`useKitDeviceChanges`): an app reads it again at once instead of at its next interval. `typeof kit.useKitDeviceChanges === 'function'`.
 

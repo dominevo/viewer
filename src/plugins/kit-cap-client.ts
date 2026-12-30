@@ -7,6 +7,9 @@ import { useMemo } from 'react'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capMutateOrThrowUntyped, capQueryUntyped, isCapClient } from '../data/cap-query.js'
+import { notConnected, sendCommand, type KitCommandOptions } from './kit-command.js'
+
+export type { KitCommandError, KitCommandFailure, KitCommandOptions } from './kit-command.js'
 
 type PluginCapClientArg = Parameters<typeof capQueryUntyped>[0]
 
@@ -16,14 +19,15 @@ export function pluginCapQuery(client: PluginCapClientArg, cap: string, method: 
   return capQueryUntyped(client, cap, method, input, { rethrow: true, ...(deadlineMs !== undefined ? { deadlineMs } : {}) })
 }
 
-export function pluginCapMutate(client: PluginCapClientArg, cap: string, method: string, input: object): Promise<unknown> {
-  return capMutateOrThrowUntyped(client, cap, method, input)
+export function pluginCapMutate(client: PluginCapClientArg, cap: string, method: string, input: object, signal?: AbortSignal): Promise<unknown> {
+  return capMutateOrThrowUntyped(client, cap, method, input, signal)
 }
 
 export interface KitCapClient {
   /** A read, like `useCapQuery`'s: `null` when the hub has no such cap/method, a thrown error on failure or deadline. */
   query: (cap: string, method: string, input?: object, opts?: { readonly deadlineMs?: number }) => Promise<unknown>
-  mutate: (cap: string, method: string, input?: object) => Promise<unknown>
+  /** A command, sent now or not at all (host API 37): it rejects with a `KitCommandError`. */
+  mutate: (cap: string, method: string, input?: object, opts?: KitCommandOptions) => Promise<unknown>
 }
 
 /** The same calls as imperative functions, for `useQueries`, fan-out and writers that are not one hook per call. */
@@ -37,7 +41,11 @@ export function useCapClient(): KitCapClient {
     }
     return {
       query: async (cap, method, input, opts) => pluginCapQuery(live(), cap, method, input, opts?.deadlineMs),
-      mutate: async (cap, method, input) => pluginCapMutate(live(), cap, method, input ?? {}),
+      mutate: async (cap, method, input, opts) => {
+        const client = controller.getSystem()?.trpcClient
+        if (!isCapClient(client)) throw notConnected()
+        return sendCommand((signal) => pluginCapMutate(client, cap, method, input ?? {}, signal), opts)
+      },
     }
   }, [controller])
 }

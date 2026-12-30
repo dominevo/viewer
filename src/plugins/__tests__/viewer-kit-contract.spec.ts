@@ -906,6 +906,11 @@ describe('host API 37 (planning#1696)', () => {
     for (const word of ["typeof kit.useKitDeviceChanges === 'function'", 'useKitDeviceChanges(ids: readonly number[], changed: (ids: readonly number[]) => void): void', 'all of them', '300 ms', '`audio-metrics`', 'keep the interval']) expect(section, word).toContain(word)
   })
 
+  it('sends a command now or not at all, and says which', () => {
+    expect(kit).toMatch(/export \{[^}]*\btype KitCommandError, type KitCommandFailure, type KitCommandOptions\b[^}]*\} from '.\/kit-cap-client.js'/)
+    for (const word of ['mutate(cap, method, input?, opts?: { signal?: AbortSignal; deadlineMs?: number })', '`not-sent`', '`refused`', '`unknown`', 'error.failure', 'never sent again', '5 seconds', "typeof kit.useKitDeviceChanges === 'function'"]) expect(section, word).toContain(word)
+  })
+
   it('names the module of this step in the list of the ids a bundle may ask for', () => {
     expect(doc.slice(0, doc.indexOf('## `@dominevo/viewer-kit` v2'))).toContain('(API 37) `react-native-svg`')
   })

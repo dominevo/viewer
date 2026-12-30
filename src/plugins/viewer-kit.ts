@@ -146,7 +146,7 @@ export function useCapMutation<TInput extends object = Record<string, unknown>, 
   })
 }
 
-export { useCapClient, type KitCapClient } from './kit-cap-client.js'
+export { useCapClient, type KitCapClient, type KitCommandError, type KitCommandFailure, type KitCommandOptions } from './kit-cap-client.js'
 
 export { useHubUrl, useAuthHeaders } from './kit-hub-url.js'
 
