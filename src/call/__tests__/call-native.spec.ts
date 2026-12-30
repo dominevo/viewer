@@ -19,14 +19,17 @@ import { routerCalls } from '../../testing/native-stubs/expo-router.js'
 import { noteAnsweredCall } from '../answered-ring.js'
 import type { CallPassAnswer } from '../call-pass.js'
 import { CallPlace } from '../CallPlace.js'
+import { attachRingPassConnection, followRingPasses, resetRingPasses } from '../ring-pass.js'
+import { restartBlocker } from '../../activity/busy-work.js'
 
 type Body = Readonly<Record<string, unknown>>
 type Listener = (body: Body) => void
 
-const { listeners, kit, replyToRing, intercom, liveViews, pinned, askPass, notice } = vi.hoisted(() => {
+const { listeners, kit, replyToRing, intercom, liveViews, pinned, askPass, notice, picture } = vi.hoisted(() => {
   const listeners = new Map<string, Set<Listener>>()
   return {
     listeners,
+    picture: { dies: false },
     replyToRing: vi.fn(() => Promise.resolve(true)),
     intercom: vi.fn(() => ({ talking: false, busy: false, error: null, toggle: () => undefined })),
     liveViews: vi.fn<(props: Record<string, unknown>) => void>(),
@@ -62,6 +65,7 @@ vi.mock('../../live/LiveView.js', async () => {
     LiveView: (props: Record<string, unknown>) => {
       liveViews(props)
       pinned(react.useContext(Pinned))
+      if (picture.dies) throw new Error('the picture died')
       return null
     },
   }
@@ -83,6 +87,7 @@ vi.mock('../../connection/ConnectionProvider.js', async () =>
 )
 
 contribute({ callScreen: CallScreen })
+let follow: ReturnType<typeof followRingPasses>
 
 const emit = (event: string, body: Body): void =>
   act(() => {
@@ -100,6 +105,7 @@ async function open(state: Body = { state: 'connecting' }): Promise<{ readonly c
   noteAnsweredCall(callId, null, 'native')
   kit.ringCallState.mockResolvedValue(said(callId, state))
   const view = mountScreen(React.createElement(CallPlace, { deviceId: 7, callId }))
+  await act(() => follow.read(callId))
   await waitFor(() => expect(kit.ringCallState).toHaveBeenCalledWith(callId))
   await act(async () => undefined)
   return { callId, view }
@@ -108,18 +114,27 @@ async function open(state: Body = { state: 'connecting' }): Promise<{ readonly c
 beforeEach(() => {
   vi.clearAllMocks()
   listeners.clear()
+  picture.dies = false
+  resetRingPasses()
+  // What the shell does for every call: the screen keeps no pass of its own.
+  follow = followRingPasses(kit, () => 1)
+  attachRingPassConnection({ address: () => 'https://hub.example', person: () => 1 })
   askPass.mockResolvedValue({ status: 'refused', reason: 'unknown' })
 })
 afterEach(() => cleanup())
 
 describe('a call with native sound', () => {
-  it('opens no talk and takes no audio, and its picture is muted and asks for no microphone', async () => {
-    await open()
+  it('opens no talk, holds the audio as a call, and its picture is muted and asks for no microphone', async () => {
+    const { view } = await open()
     expect(intercom).not.toHaveBeenCalled()
-    expect(audioOwners.held()).not.toContain('call')
+    // The speech engine stops and refuses, and a restart to update waits.
+    expect(audioOwners.held()).toEqual(['call'])
+    expect(restartBlocker()).toBe('call')
     expect(liveViews.mock.calls.length).toBeGreaterThan(0)
     for (const [props] of liveViews.mock.calls) expect(props).toMatchObject({ muted: true, isTile: true })
     expect(kit.startRingTalkService).not.toHaveBeenCalled()
+    view.unmount()
+    expect(audioOwners.held()).toEqual([])
   })
 
   it('answered before JS was up: the state is read at mount, and a live one counts as answered', async () => {
@@ -252,10 +267,33 @@ describe('a call with native sound', () => {
   })
 
   it('a picture that dies ends nothing: the sound is not the page\'s', async () => {
-    await open({ state: 'live' })
-    const [props] = liveViews.mock.calls.at(-1) ?? []
-    expect(props?.['onPlayerState']).toBeUndefined()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    picture.dies = true
+    const { callId } = await open({ state: 'live' })
+    expect(liveViews).toHaveBeenCalled()
     expect(kit.endRingCall).not.toHaveBeenCalled()
+    expect(left()).toBe(0)
+    expect(audioOwners.held()).toEqual(['call'])
+    fireEvent.click(screen.getByTestId('call-mic'))
+    await waitFor(() => expect(kit.setRingMuted).toHaveBeenCalledWith(callId, false))
+    expect(screen.getByTestId('call-hangup')).toBeTruthy()
+    logged.mockRestore()
+  })
+
+  it('a screen that cannot be drawn ends nothing either, and keeps the hang up', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    contribute({
+      callScreen: () => {
+        throw new Error('no screen')
+      },
+    })
+    const { callId } = await open({ state: 'live' })
+    expect(kit.endRingCall).not.toHaveBeenCalled()
+    expect(has(en.v2.call.notDrawnGoesOn)).toBe(true)
+    fireEvent.click(screen.getByTestId('call-hangup'))
+    await waitFor(() => expect(kit.endRingCall).toHaveBeenCalledWith(callId))
+    contribute({ callScreen: CallScreen })
+    logged.mockRestore()
   })
 
   it('a binary that cannot carry the sound says so, and does not fall back to WebRTC', async () => {

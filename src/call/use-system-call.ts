@@ -43,6 +43,7 @@ export interface SystemCall {
 
 export type CallHearing =
   | { readonly sound: 'webrtc' }
+  | { readonly sound: 'page' }
   | { readonly sound: 'needs-update' }
   | ({ readonly sound: 'native' } & NativeCall)
 
@@ -61,9 +62,11 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
   const notice = useNotice()
   const { t } = useTranslation()
   const [sound] = useState(() => callSoundOf(callId))
-  // An answered call holds the audio from the answer until it ends, whichever way it ends. Not one whose sound is
-  // native: the system's call has the audio there, and the app asks for none.
-  useAudioClaim('call', sound === 'webrtc' && isAnsweredCall(callId) && !over)
+  // An answered call holds the app's audio claim from the answer until it ends, whoever carries its sound: speech stops
+  // and a restart to update waits. The claim is a note in the app, it does not touch the phone's audio session.
+  useAudioClaim('call', sound !== 'needs-update' && isAnsweredCall(callId) && !over)
+  // The screen or its page listens and talks.
+  const isOnScreen = sound === 'webrtc' || sound === 'page'
 
   const reply = useCallback((what: RingReply): void => {
     if (callId === undefined || replied.current || !isAnsweredCall(callId)) return
@@ -84,7 +87,7 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
     return true
   }, [callId, deviceId, reply])
 
-  const served = useCallback(() => { if (sound === 'webrtc') reply('answer') }, [reply, sound])
+  const served = useCallback(() => { if (isOnScreen) reply('answer') }, [isOnScreen, reply])
   const end = useCallback((cause: string): void => { finish(cause, true) }, [finish])
   const leave = useCallback((): void => {
     if (left.current) return
@@ -107,7 +110,6 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
   const native = useNativeCall({
     callId: sound === 'native' && callId !== undefined ? callId : null,
     deviceId,
-    serverId: callId === undefined ? null : answeredCallServer(callId),
     onStatus,
   })
   const hearing: CallHearing = sound === 'native' ? { sound, ...native } : { sound }
@@ -125,7 +127,7 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
           if (finish(typeof body['cause'] === 'string' ? body['cause'] : 'ended', false)) leave()
         })
         // Not after the end: nothing would stop it.
-        if (Platform.OS === 'android' && sound === 'webrtc' && !ended.current) await kit.startRingTalkService(callId, deviceId, null)
+        if (Platform.OS === 'android' && isOnScreen && !ended.current) await kit.startRingTalkService(callId, deviceId, null)
       } catch (e) {
         log.warn('ring', 'the call could not reach the ring module', { tags: { deviceId }, error: e instanceof Error ? e.message : String(e) })
       }
@@ -134,7 +136,7 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
       gone = true
       unsubscribe()
     }
-  }, [callId, deviceId, finish, leave, sound])
+  }, [callId, deviceId, finish, isOnScreen, leave])
 
   // Leaving the page any other way (back, sign-out, another server) ends the call too.
   useEffect(() => () => { finish('unmount', true) }, [finish])

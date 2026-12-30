@@ -43,6 +43,12 @@ describe('who carries the sound, at the answer', () => {
     expect(await callSoundAtAnswer('c')).toBe('native')
   })
 
+  it("is the page's, on the hub's protocol, when that is chosen and native knows no call after all tries: never WebRTC", async () => {
+    choose('hub')
+    expect(await callSoundAtAnswer('c')).toBe('page')
+    expect(kit.ringCallState).toHaveBeenCalledTimes(4)
+  })
+
   it('a binary that cannot carry it needs an update with the hub chosen, and is as before without', async () => {
     kit.hasRingSound = false
     choose('hub')

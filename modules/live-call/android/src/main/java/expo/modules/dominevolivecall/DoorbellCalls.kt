@@ -137,15 +137,17 @@ class DoorbellCalls(
 
   /**
    * A pass the app's JavaScript got for a ring, over its own signed-in connection to `address`. `livesMs`: how long it
-   * is good for. It is used only while the call says `needsPass`. `null`: nothing against the address, else why it is
-   * refused (`HandedAddress`).
+   * is good for, held to an hour. It is used only while the call says `needsPass`. `null`: nothing against it, else why
+   * it is refused: `expired` or a word of `HandedAddress`.
    */
   fun handPass(callId: String, address: String, token: Secret, camera: Int, livesMs: Long): String? {
     HandedAddress.refusal(address)?.let { return it.word }
+    if (livesMs <= 0) return "expired"
+    val lives = minOf(livesMs, PassNeed.LIVES_MAX_MS)
     queue.soon {
       val call = calls[callId]
       if (call != null && call.ring.camera == camera && call.need.needs(queue.now)) {
-        call.need.handed(queue.now + livesMs)
+        call.need.handed(queue.now + lives)
         use(call, CallPass(address, camera, token), isOwn = false)
         watchNeed(call)
       }

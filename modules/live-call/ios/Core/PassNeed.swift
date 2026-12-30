@@ -3,6 +3,8 @@
 public struct PassNeed: Sendable {
   /// So long before its end a handed pass is wanted again.
   static let renewBeforeMs = 60_000
+  /// The longest a handed pass is believed to be good.
+  public static let livesMaxMs = 3_600_000
 
   private enum Source { case none, own, handed(endsMs: Int) }
 

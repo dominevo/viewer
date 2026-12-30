@@ -10,6 +10,7 @@ import { findServerForRelayHub, syncPushRegistration } from '../notifications/re
 import { createRingDedupe, parseAnsweredRing } from './answered-ring.js'
 import { callSoundAtAnswer } from './call-sound-at-answer.js'
 import { followLiveProtocol } from './live-protocol-mirror.js'
+import { followRingPasses, type RingPassFollowing } from './ring-pass.js'
 import { openAnsweredRing, serverForReply, type RingFlowPorts } from './ring-flow.js'
 import { ringReplyPorts } from './ring-reply-ports.js'
 import { replyToRing } from './ring-reply.js'
@@ -41,6 +42,7 @@ export function CallRouting(): null {
     let cancelled = false
     const unsubscribes: Array<() => void> = []
     const isNew = createRingDedupe()
+    let passes: RingPassFollowing | null = null
     const open = (raw: unknown, door: string): void => {
       const ring = parseAnsweredRing(raw)
       if (ring === null) {
@@ -49,6 +51,8 @@ export function CallRouting(): null {
       }
       if (!isNew(ring)) return
       log.info('ring', 'answered; opening the call screen', { door, deviceId: ring.deviceId, hub: ring.hubId ?? 'none' })
+      // An app opened by the answer heard nothing of the call yet.
+      void passes?.read(ring.callId)
       void openAnsweredRing(ring, {
         activeServerId: () => live.current.activeId,
         savedServerIds: () => live.current.savedIds,
@@ -72,6 +76,9 @@ export function CallRouting(): null {
       try {
         const kit = await import('dominevo-push-kit')
         if (cancelled || !kit.isRingAvailable) return
+        // Before the answer is heard: the pass of a ring does not wait for a screen.
+        passes = followRingPasses(kit, () => live.current.savedIds.length)
+        unsubscribes.push(passes.stop)
         unsubscribes.push(
           kit.onRingEvent('onRingAnswered', (body) => open(body, 'event')),
           // A new or rotated call token reaches the hub and the relay on the registration's own path.

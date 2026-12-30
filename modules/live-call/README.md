@@ -146,13 +146,19 @@ CallKit says, on the main thread; it works on the calls' queue and answers there
 | any, after the end of the call, `unknown` or `no-access` | false |
 
 "No address leads to the hub": every one failed before the hub's greeting, or none got there within 3 s. A pass handed in
-while `needsPass` is false is not used.
+while `needsPass` is false is not used. Its end is believed for an hour at most; one that is not ahead is refused
+(`expired`), and so is a pass for another camera than the call's (`camera`).
+
+The app keeps this with the ring, not with a screen (`src/call/ring-pass.ts`): from the first state of a call until its
+end, over the connection once it is signed in to the server the ring was opened on. With several saved servers it waits
+for the answer, which says which hub rang.
 
 ### Security: what JavaScript may hand in
 
 - A pass got over the app's own signed-in connection, for the address of that connection and no other (never the pass's
   `hubBase`). That connection already carries the session, which is worth more than a pass for one camera for 10 minutes.
-- The address is read again after the answer. Connected elsewhere by then, the pass is dropped and asked anew.
+- The address and the signed-in person are read again after the answer. Either changed, the pass is dropped and asked
+  anew.
 - Over `http`: with a hub key kept in the app, a proof that fails means nothing is asked and nothing handed. With no key
   kept (none is yet), the address of the live connection is allowed; the pass then travels unencrypted on that network.
 - This module checks no proof. An `http` address is taken only for a `.local` name or an address of a private network or

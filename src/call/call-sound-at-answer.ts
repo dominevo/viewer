@@ -22,7 +22,9 @@ export async function callSoundAtAnswer(callId: string): Promise<CallSound> {
     if (!kit.hasRingSound) return chosen ? 'needs-update' : 'webrtc'
     for (let tried = 1; ; tried += 1) {
       if ((await kit.ringCallState(callId)) !== null) return 'native'
-      if (!chosen || tried === STATE_TRIES) return 'webrtc'
+      if (!chosen) return 'webrtc'
+      // Never WebRTC with the hub's protocol chosen.
+      if (tried === STATE_TRIES) return 'page'
       await wait(STATE_RETRY_MS)
     }
   } catch (e) {

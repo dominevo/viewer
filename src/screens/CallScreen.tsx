@@ -9,26 +9,25 @@
  * shared `ScreenHeader` and the kit `Button`. The route draws it through `call/CallPlace.tsx`, which
  * owns the call itself: its end, its audio claim and what the hub is told.
  *
- * With the hub's live protocol the sound is the system call's, not this screen's (`NativeSoundCall.tsx`).
+ * With the hub's live protocol the sound is the system call's, not this screen's (`NativeSoundCall.tsx`), or the live
+ * page's where native knows no call (`PageSoundCall.tsx`).
  */
-import React, { useEffect, useRef } from 'react'
+import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { log } from '../lib/logger.js'
 import { talkErrorKey } from '../live/talk-notes.js'
 import { useIntercom } from '../live/use-intercom.js'
 import type { CallScreenProps } from '../shell/contributions.js'
 import { isAnsweredCall } from '../call/answered-ring.js'
-import { ringMuteToAssert, systemMuteNeedsToggle } from '../live/talk-toggle.js'
 import { CallFrame, useCallCamera } from './CallFrame.js'
 import { NativeSoundCall } from './NativeSoundCall.js'
+import { PageSoundCall } from './PageSoundCall.js'
+import { useSystemMute } from './use-system-mute.js'
 
 export function CallScreen(props: CallScreenProps): React.JSX.Element {
-  // Which of the two is fixed for the call: neither ever turns into the other.
-  return props.hearing === undefined || props.hearing.sound === 'webrtc' ? (
-    <OwnSoundCall {...props} />
-  ) : (
-    <NativeSoundCall {...props} hearing={props.hearing} />
-  )
+  // Which one is fixed for the call: none ever turns into another.
+  if (props.hearing === undefined || props.hearing.sound === 'webrtc') return <OwnSoundCall {...props} />
+  if (props.hearing.sound === 'page') return <PageSoundCall {...props} />
+  return <NativeSoundCall {...props} hearing={props.hearing} />
 }
 
 /** The screen listens and talks itself, over WebRTC. */
@@ -39,44 +38,7 @@ function OwnSoundCall({ deviceId, callId, close }: CallScreenProps): React.JSX.E
 
   const { talking, busy, error: talkError, toggle } = useIntercom(deviceId, isAnsweredCall(callId))
 
-  // The live state of the talk session, readable from a callback that must not re-subscribe.
-  const talkingRef = useRef(talking)
-  const toggleRef = useRef(toggle)
-  useEffect(() => {
-    talkingRef.current = talking
-    toggleRef.current = toggle
-  }, [talking, toggle])
-
-  // The mute button of the system call UI. The rest of the system's side is the place's (`call/use-system-call.ts`).
-  useEffect(() => {
-    let gone = false
-    let unsubscribe = (): void => undefined
-    void import('dominevo-push-kit')
-      .then((kit) => {
-        if (gone || !kit.isRingAvailable) return
-        unsubscribe = kit.onRingEvent('onRingMuted', (body) => {
-          if (callId === undefined || body['callId'] !== callId || typeof body['muted'] !== 'boolean') return
-          if (systemMuteNeedsToggle({ micLive: talkingRef.current, systemMuted: body['muted'] })) toggleRef.current()
-        })
-      })
-      .catch((e: unknown) => log.warn('ring', 'call screen could not reach the ring module', { deviceId, error: e instanceof Error ? e.message : String(e) }))
-    return () => {
-      gone = true
-      unsubscribe()
-    }
-  }, [callId, deviceId])
-
-  // The microphone is off at the answer: listen only, talk on demand with the mic button (or the system mute).
-  // The system call UI is told the app's mute state, so its button always shows the truth; an echo is ignored above.
-  // It re-asserts when a start settles (busy true to false): a system report swallowed while starting, or a start
-  // that failed, would otherwise leave the system UI unmuted over a dead microphone.
-  const muteToAssert = ringMuteToAssert({ talking, busy })
-  useEffect(() => {
-    if (callId === undefined || !isAnsweredCall(callId) || muteToAssert === null) return
-    void import('dominevo-push-kit')
-      .then((kit) => kit.setRingMuted(callId, muteToAssert))
-      .catch((e: unknown) => log.warn('ring', 'mute sync failed', { deviceId, error: e instanceof Error ? e.message : String(e) }))
-  }, [callId, deviceId, muteToAssert, talkError])
+  useSystemMute(deviceId, callId, { talking, busy, error: talkError, toggle })
 
   const status = talkError
     ? t(talkErrorKey(talkError))

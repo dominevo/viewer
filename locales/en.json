@@ -595,7 +595,8 @@
       "notOpenedMessage": "The doorbell call could not be opened on the right server. Open the app to see who rang.",
       "notAvailable": "The app that shows the camera has not loaded. Hang up, then open the app again.",
       "notDrawn": "The call screen could not be shown, so the call was ended on this phone. Open the camera to see who rang.",
-      "notDrawnWeb": "The call screen could not be shown, so the call was ended on this phone. Reload the page, then open the camera to see who rang."
+      "notDrawnWeb": "The call screen could not be shown, so the call was ended on this phone. Reload the page, then open the camera to see who rang.",
+      "notDrawnGoesOn": "The call screen could not be shown. The call goes on; you can hang up here."
     },
     "cameraDetail": {
       "fallbackName": "Camera #{{id}}",

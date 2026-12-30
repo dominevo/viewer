@@ -60,12 +60,17 @@ function OneCall({ deviceId, callId }: SystemCallInput): React.JSX.Element {
       action={{ label: t('v2.common.close'), onPress: leaveCallPage, testID: 'call-close' }}
     />
   )
+  // A call whose sound is native goes on without its screen.
+  const isHeardElsewhere = call.hearing.sound === 'native'
+  const goesOn = (
+    <CallMessage body={t('v2.call.notDrawnGoesOn')} action={{ label: t('v2.call.hangUp'), onPress: () => call.close('hangup'), testID: 'call-hangup' }} />
+  )
   const onError = (error: Error): void => {
     log.warn('ring', 'the call screen could not be drawn', { tags: { deviceId }, error: error.message })
-    call.end('not-drawn')
+    if (!isHeardElsewhere) call.end('not-drawn')
   }
   return (
-    <RenderErrorBoundary fallback={failed} onError={onError}>
+    <RenderErrorBoundary fallback={isHeardElsewhere ? goesOn : failed} onError={onError}>
       <Suspense fallback={loading}>
         {call.over && !drawn && !(call.hearing.sound === 'native' && call.hearing.status?.state === 'ended') ? loading : (
           <>

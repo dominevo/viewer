@@ -33,6 +33,8 @@ public final class DoorbellCalls {
   // Of the system's thread. The protocol of a ring is the one of the moment it rang.
   private var native: Set<UUID> = []
   private var others: Set<UUID> = []
+  /// The calls a pass can be handed to, to refuse another camera's at once.
+  private var handable: [UUID: DoorbellRing] = [:]
   private var owners = AudioOwners()
 
   // Of the calls' queue.
@@ -94,6 +96,7 @@ public final class DoorbellCalls {
       return false
     }
     native.insert(ring.uuid)
+    handable[ring.uuid] = ring
     queue.soon { self.begin(ring) }
     return true
   }
@@ -110,6 +113,7 @@ public final class DoorbellCalls {
     owners.ended(uuid)
     others.remove(uuid)
     guard native.remove(uuid) != nil else { return }
+    handable[uuid] = nil
     queue.soon {
       guard let call = self.calls[uuid] else { return }
       self.close(call, how.cause, hangsUp: how.hangsUp)
@@ -169,18 +173,21 @@ public final class DoorbellCalls {
   }
 
   /// A pass the app's JavaScript got for a ring, over its own signed-in connection to `address`. `livesMs`: how long it
-  /// is good for. It is used only while the call says `needsPass`. `nil`: nothing against the address, else why it is
-  /// refused (`HandedAddress`).
+  /// is good for, held to an hour. It is used only while the call says `needsPass`. `nil`: nothing against it, else why it
+  /// is refused: `expired`, `camera` (not the call's) or a word of `HandedAddress`.
   @discardableResult
   public func handPass(callId: String, address: String, token: Secret, camera: Int, livesMs: Int) -> String? {
     switch HandedAddress.read(address) {
     case .failure(let why): return why.rawValue
     case .success(let url):
+      guard livesMs > 0 else { return "expired" }
+      let lives = min(livesMs, PassNeed.livesMaxMs)
+      if let own = handable.values.first(where: { $0.callId == callId }), own.camera != camera { return "camera" }
       queue.soon {
         guard let call = self.calls.values.first(where: { $0.ring.callId == callId }), call.ring.camera == camera
         else { return }
         guard call.need.needs(now: self.queue.now) else { return }
-        call.need.handed(endsMs: self.queue.now + livesMs)
+        call.need.handed(endsMs: self.queue.now + lives)
         self.use(call, CallPass(address: url, camera: camera, token: token), isOwn: false)
         self.watchNeed(call)
       }

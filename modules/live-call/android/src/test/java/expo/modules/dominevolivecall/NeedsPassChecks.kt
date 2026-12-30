@@ -13,6 +13,28 @@ private fun Desk.hand(address: String = "http://192.168.1.5", token: String = "h
 private fun Desk.unreachableOwn() = reply(status = null, body = ByteArray(0))
 
 internal fun checkNeedsPass() {
+  test("a life that is not one is refused") {
+    val desk = Desk()
+    desk.ring(noCredential)
+    for (livesMs in listOf(0L, -1L, Long.MIN_VALUE)) {
+      expect("$livesMs", "expired", desk.calls.handPass("cid-1", "https://hub.test", Secret("t"), 42, livesMs))
+    }
+    desk.clock.settle()
+    expect("still needed", true, desk.needsPass)
+    expect("no line", 0, desk.carriers.size)
+  }
+
+  test("a far end is held to an hour") {
+    val desk = Desk()
+    desk.ring(noCredential)
+    desk.hand(livesMs = Long.MAX_VALUE)
+    desk.carriers[0].pongs = true
+    desk.greet()
+    expect("served", false, desk.needsPass)
+    desk.clock.advance(PassNeed.LIVES_MAX_MS - PassNeed.RENEW_BEFORE_MS + 1)
+    expect("again", true, desk.needsPass)
+  }
+
   test("a phone with a working own pass never takes one from the app") {
     val desk = Desk()
     desk.live()

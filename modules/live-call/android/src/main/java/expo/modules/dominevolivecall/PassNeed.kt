@@ -5,9 +5,11 @@ package expo.modules.dominevolivecall
  * that cannot serve.
  */
 class PassNeed {
-  private companion object {
+  internal companion object {
     /** So long before its end a handed pass is wanted again. */
     const val RENEW_BEFORE_MS = 60_000L
+    /** The longest a handed pass is believed to be good. */
+    const val LIVES_MAX_MS = 3_600_000L
   }
 
   private sealed interface Source {

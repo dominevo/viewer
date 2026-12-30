@@ -15,7 +15,8 @@ const PASS: Granted = { status: 'ok', deviceId: 7, talk: true, token: 'pass-toke
 const next = <T>(list: T[]): T => (list.length > 1 ? (list.shift() as T) : (list[0] as T))
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
-function setup(options: { answers?: CallPassAnswer[]; addresses?: (string | null)[]; proofs?: HubProofWord[] } = {}) {
+function setup(options: { answers?: CallPassAnswer[]; addresses?: (string | null)[]; proofs?: HubProofWord[]; people?: number[] } = {}) {
+  const people = [...(options.people ?? [1])]
   const answers = [...(options.answers ?? [PASS])]
   const addresses = [...(options.addresses ?? ['https://hub.example'])]
   const proofs = [...(options.proofs ?? (['no-key'] as HubProofWord[]))]
@@ -27,6 +28,7 @@ function setup(options: { answers?: CallPassAnswer[]; addresses?: (string | null
   const ports: CallPassKeeping = {
     port: { ask },
     address: () => next(addresses),
+    person: () => next(people),
     proof,
     hand,
     now: () => 0,
@@ -141,6 +143,44 @@ describe('the pass of a call', () => {
     await settle()
     expect(t.ask).toHaveBeenCalledTimes(2)
     expect(t.hand.mock.calls).toEqual([['c-1', 'http://b.local', 'of-b', 7, 600_000]])
+  })
+
+  it('another person signs in between the ask and the answer: that pass is dropped and asked anew', async () => {
+    const t = setup({ people: [1, 2], answers: [PASS, { ...PASS, token: 'of-the-next' }] })
+    t.keeping.need(true)
+    await settle()
+    expect(t.hand.mock.calls.map((call) => call[2])).toEqual(['of-the-next'])
+  })
+
+  it.each<[string, number]>([
+    ['past', -1],
+    ['now', 0],
+    ['not whole', 600_000.5],
+    ['not a number', Number.NaN],
+    ['without end', Number.POSITIVE_INFINITY],
+  ])('an end that is %s counts as no pass: asked again a bounded number of times', async (_name, expiresAt) => {
+    const t = setup({ answers: [{ ...PASS, expiresAt }] })
+    t.keeping.need(true)
+    await settle()
+    expect(t.hand).not.toHaveBeenCalled()
+    expect(t.ask).toHaveBeenCalledTimes(PASS_TRIES)
+  })
+
+  it('a far end is held to an hour', async () => {
+    const t = setup({ answers: [{ ...PASS, expiresAt: Number.MAX_SAFE_INTEGER }] })
+    t.keeping.need(true)
+    await settle()
+    expect(t.hand.mock.calls.map((call) => call[4])).toEqual([3_600_000])
+  })
+
+  it('a pass refused for another camera is logged with the word and without the pass', async () => {
+    const t = setup()
+    t.hand.mockResolvedValue('camera')
+    t.keeping.need(true)
+    await settle()
+    const warned = vi.mocked(t.ports.warn).mock.calls
+    expect(warned).toEqual([['call pass: not taken', { tags: { deviceId: 7 }, reason: 'camera' }]])
+    expect(JSON.stringify(warned)).not.toContain('pass-token')
   })
 
   it('over http with no kept hub key is handed for the address it was asked on, never for another', async () => {

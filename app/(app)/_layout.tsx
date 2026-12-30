@@ -14,6 +14,7 @@ import { useServer } from "../../src/app/ServerProvider";
 import { PendingLinkSpent, useStashAtGate } from "../../src/navigation/PendingLinkLanding";
 import { HubParamOffer } from "../../src/navigation/HubParamOffer";
 import { ConnectionProvider } from "../../src/connection/ConnectionProvider";
+import { RingPassConnection } from "../../src/call/RingPassConnection";
 import { HubConnectionOverlay } from "../../src/components/HubConnectionOverlay";
 import { FirstConnectOverlay } from "../../src/components/FirstConnectOverlay";
 import { PaletteUnknownNote } from "../../src/components/PaletteUnknownNote";
@@ -198,6 +199,8 @@ export default function AppLayout() {
       <WatchPairingBridge />
       <LivePlaneBridge />
       <PushHubClientBridge />
+      {/* A doorbell call's pass is asked over this connection (planning#1756). */}
+      <RingPassConnection />
       <PersonalDeviceBridge />
       <ShareIntakeBridge />
       <AppBuildsBridge />

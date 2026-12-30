@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 
 import LiveCallCarriers
-import LiveCallCore
+@testable import LiveCallCore
 
 @testable import LiveCallOwner
 
@@ -19,6 +19,40 @@ final class NeedsPassTests: XCTestCase {
 
   private func unreachableOwn(_ desk: Desk) {
     desk.reply(status: nil, body: Data())
+  }
+
+  func testALifeThatIsNotOneIsRefused() {
+    let desk = Desk()
+    desk.ring(noCredential)
+    for livesMs in [0, -1, Int.min] {
+      XCTAssertEqual(
+        desk.calls.handPass(callId: "cid-1", address: "https://hub.test", token: Secret("t"), camera: 42, livesMs: livesMs),
+        "expired")
+    }
+    desk.clock.settle()
+    XCTAssertEqual(needs(desk), true)
+    XCTAssertEqual(desk.carriers.count, 0)
+  }
+
+  func testAFarEndIsHeldToAnHour() {
+    let desk = Desk()
+    desk.ring(noCredential)
+    hand(desk, livesMs: Int.max)
+    desk.carriers[0].pongs = true
+    desk.greet()
+    XCTAssertEqual(needs(desk), false)
+    desk.clock.advance(PassNeed.livesMaxMs - PassNeed.renewBeforeMs + 1)
+    XCTAssertEqual(needs(desk), true)
+  }
+
+  func testAPassOfAnotherCameraIsRefusedToTheApp() {
+    let desk = Desk()
+    desk.ring(noCredential)
+    XCTAssertEqual(
+      desk.calls.handPass(callId: "cid-1", address: "https://hub.test", token: Secret("t"), camera: 7, livesMs: 600_000),
+      "camera")
+    desk.clock.settle()
+    XCTAssertEqual(desk.carriers.count, 0)
   }
 
   func testAnIPhoneWithAWorkingOwnPassNeverTakesOneFromTheApp() {

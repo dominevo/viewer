@@ -530,6 +530,15 @@ private fun checkScreens() {
     expect("no line", 0, phone.carriers.size)
   }
 
+  test("a handed pass of another camera is refused to the app") {
+    val phone = Handset()
+    phone.host.ring(door)
+    phone.settle()
+    expect("camera", "camera", phone.host.handPass("cid-1", "https://hub.test", "t", 7, 600_000))
+    phone.settle()
+    expect("no line", 0, phone.carriers.size)
+  }
+
   test("no pass ticket talk session or offer is in an event, a log or a notification") {
     val phone = Handset()
     phone.live()

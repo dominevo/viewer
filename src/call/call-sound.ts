@@ -2,10 +2,11 @@
  * The sound of an answered ring call: who carries it, what native says of it, and the words for that (planning#1756).
  *
  * `webrtc`: the screen listens and talks itself. `native`: the phone's own call does, over the hub's live protocol,
- * and the screen only shows the picture. `needs-update`: that protocol is chosen and this binary cannot carry it;
- * there is no way back to WebRTC.
+ * and the screen only shows the picture. `page`: that protocol is chosen and native knows no call (Android below 8, a
+ * ring before the app first told native the choice): the live page plays the sound and talks, on that protocol.
+ * `needs-update`: the binary has no native sound at all. With that protocol chosen there is no way back to WebRTC.
  */
-export type CallSound = 'webrtc' | 'native' | 'needs-update'
+export type CallSound = 'webrtc' | 'native' | 'page' | 'needs-update'
 
 const STATES = ['preparing', 'ringing', 'connecting', 'live', 'reconnecting', 'ended'] as const
 export type NativeCallState = (typeof STATES)[number]

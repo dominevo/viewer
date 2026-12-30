@@ -4,7 +4,7 @@
  *
  * The rule: a pass is asked over the app's own signed-in connection and handed for THAT address alone, which carries
  * the session already. The address is read again after the answer: connected elsewhere, the pass is dropped and asked
- * anew. Over http, a kept hub key whose proof fails means nothing is asked and nothing handed; with no key kept, the
+ * anew, as it is when another person signed in meanwhile. Over http, a kept hub key whose proof fails means nothing is asked and nothing handed; with no key kept, the
  * address of the live connection is allowed, and no other (never the pass's `hubBase`).
  */
 
@@ -36,6 +36,8 @@ export interface CallPassKeeping {
   readonly port: CallPassPort
   /** The address the app is connected to `serverId` on; null while it is not (a switch still connecting, signed out). */
   address(serverId: string | null): string | null
+  /** Which person is signed in: another number is another person. */
+  person(): number
   /** Asked for an http address only. */
   proof(address: string, serverId: string | null): Promise<HubProofWord>
   hand(callId: string, address: string, token: string, deviceId: number, livesMs: number): Promise<string | null>
@@ -49,6 +51,8 @@ export interface CallPassKeeping {
 export const PASS_RETRY_MS = 750
 /** So many times is a pass asked for one need: about the time native waits for one. */
 export const PASS_TRIES = 10
+/** The longest a pass is believed to be good. */
+const PASS_LIVES_MAX_MS = 60 * 60_000
 
 interface KeptCall {
   readonly callId: string
@@ -84,6 +88,7 @@ export function keepCallPass(call: KeptCall, ports: CallPassKeeping): CallPassKe
   const attempt = async (address: string): Promise<Next> => {
     if (!(await trusted(address))) return 'done'
     if (!isLive()) return 'done'
+    const asker = ports.person()
     const answer = await ports.port.ask({ callId: call.callId, serverId: call.serverId })
     if (!isLive()) return 'done'
     if (answer.status === 'unreachable') return 'later'
@@ -96,10 +101,15 @@ export function keepCallPass(call: KeptCall, ports: CallPassKeeping): CallPassKe
       ports.warn('call pass: refused', { tags, reason: answer.reason })
       return answer.reason === 'unavailable' ? 'later' : 'give-up'
     }
-    if (ports.address(call.serverId) !== address) return 'now'
+    if (ports.address(call.serverId) !== address || ports.person() !== asker) return 'now'
     if (!(await trusted(address)) || !isLive()) return 'done'
+    const livesMs = answer.expiresAt - ports.now()
+    if (!Number.isInteger(answer.expiresAt) || livesMs <= 0) {
+      ports.warn('call pass: it came with an end that cannot be used', { tags })
+      return 'later'
+    }
     const handedFor = needs
-    const refusal = await ports.hand(call.callId, address, answer.token, answer.deviceId, answer.expiresAt - ports.now())
+    const refusal = await ports.hand(call.callId, address, answer.token, answer.deviceId, Math.min(livesMs, PASS_LIVES_MAX_MS))
     // Needed anew while handing: what was handed does not answer that need.
     if (refusal === null) return needs === handedFor ? 'done' : 'now'
     ports.warn('call pass: not taken', { tags, reason: refusal })

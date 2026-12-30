@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { ScreenHeader } from '../components/ScreenHeader.js'
 import { Button } from '../components/ui/Button.js'
+import { RenderErrorBoundary } from '../components/ui/RenderErrorBoundary.js'
+import { log } from '../lib/logger.js'
 import { FEATURE, useCameras } from '../data/use-cameras.js'
 import { LiveView } from '../live/LiveView.js'
 import { useTheme } from '../theme/theme-provider.js'
@@ -42,16 +44,23 @@ export function CallFrame({ deviceId, view, status, muted, mic, close }: CallFra
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
   const { camera, name } = view
+  const picture = (
+    <LiveView
+      deviceId={deviceId}
+      power={camera === null ? undefined : camera.features.includes(FEATURE.battery) ? 'battery' : 'mains'}
+      muted={muted}
+      isTile={muted}
+    />
+  )
+  const lost = (error: Error): void => {
+    log.warn('ring', 'the picture of the call failed', { tags: { deviceId }, error: error.message })
+  }
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
       <ScreenHeader title={name} subtitle={status} onBack={() => close('back')} />
       <View style={styles.stage}>
-        <LiveView
-          deviceId={deviceId}
-          power={camera === null ? undefined : camera.features.includes(FEATURE.battery) ? 'battery' : 'mains'}
-          muted={muted}
-          isTile={muted}
-        />
+        {/* A muted picture carries no sound: losing it leaves the call and its buttons. */}
+        {muted ? <RenderErrorBoundary fallback={null} onError={lost}>{picture}</RenderErrorBoundary> : picture}
       </View>
       <View style={styles.actions}>
         {mic === null ? null : (
