@@ -932,3 +932,14 @@ describe('host API 37 (planning#1696)', () => {
     expect(doc.slice(0, doc.indexOf('## `@dominevo/viewer-kit` v2'))).toContain('(API 37) `react-native-svg`')
   })
 })
+
+describe('host API 37: the remote pad', () => {
+  it('exports KitRemotePad, and the doc names its props and every state', () => {
+    const doc = read('../../../docs/plugin-host-api.md')
+    const section = doc.slice(doc.indexOf('**The TV remote of a device**'), doc.indexOf('**Whether the hub is there**'))
+    expect(read('../viewer-kit.ts')).toMatch(/export \{ KitRemotePad,[^}]*\} from '.\/KitRemotePad.js'/)
+    const states = read('../../components/remote/remote-pad-status.ts').match(/export type RemotePadStatus = ([^\n]+)/)?.[1]?.split(' | ') ?? []
+    expect(states).toHaveLength(6)
+    for (const word of ["typeof kit.KitRemotePad === 'function'", 'deviceId: number', 'maxWidth?: number', 'onStatusChange?:', ...states]) expect(section, word).toContain(word)
+  })
+})

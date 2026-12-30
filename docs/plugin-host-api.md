@@ -1219,6 +1219,20 @@ KIT_MAX_LIVE_PICTURES: number             // 4
 - `unavailable` is also a device that is not a camera, was removed, is disabled or may not be seen: there is no picture then, except for a disabled camera and a failed start.
 - The stream is the camera's low one while the box is small, as on the camera wall.
 
+**The TV remote of a device** (`KitRemotePad`): the pad of the viewer's remote sheet. `typeof kit.KitRemotePad === 'function'`.
+
+```
+KitRemotePad(props: {
+  deviceId: number
+  maxWidth?: number                       // 320, as in the viewer's sheet
+  onStatusChange?: (status: 'loading' | 'ready' | 'no-remote' | 'no-layout' | 'unavailable' | 'failed') => void
+})
+```
+
+- It brings no sheet, title or scroll: the app places it. It draws the device's saved remote layout, repeats a held arrow, volume, channel or seek key, opens the source picker and says why a press did not land.
+- `onStatusChange` is told at the start and on each change. `no-remote` and `no-layout` are said only after the hub answered; before that the state is `loading`, and a read that failed is `failed`, with a retry. `unavailable` is a device the hub refuses to this person, or a person without the remote feature. The pad names no device and shows no error text of a read.
+- **A held key stops** when the hub is lost, the app goes to the background, another app or page covers it, the pad is unmounted or `deviceId` changes; the source picker closes then too. A refused command also stops it and shows the reason. A command nobody answered is said as that, not as refused.
+
 **Whether the hub is there** (`useKitHubConnection`): the link to the hub, where `useKitNetwork` is the link of the phone. `typeof kit.useKitHubConnection === 'function'`.
 
 ```

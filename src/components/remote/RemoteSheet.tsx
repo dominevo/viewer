@@ -1,22 +1,22 @@
 /**
  * The remote of a media player (an infrared TV) in a sheet: the device's saved
- * remote layout, drawn by {@link RemoteKeyPad}, where a press sends that
+ * remote layout, drawn by {@link RemotePad}, where a press sends that
  * button's command (`remote.sendCommand`). The header opens the same layout
  * full screen. The admin hero opens the same layout in a modal.
  */
 import React from 'react'
-import { ScrollView, StyleSheet, Text, useWindowDimensions } from 'react-native'
+import { ScrollView, StyleSheet, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
 import { RemoteControl } from '../../lib/icons.js'
 import { SheetHeader } from '../ui/SheetHeader.js'
 import { SheetModal } from '../ui/SheetModal.js'
-import { useMediaPlayerStatus } from '../../data/use-accessory-controls-ext.js'
-import { remoteFailureText, useRemoteDescription, useRemoteLayout, useRemotePress } from '../../data/use-remote.js'
 import { fullScreenBottomPad } from '../FullScreenFrame.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
-import { RemoteKeyPad, REMOTE_SHEET_MAX_WIDTH } from './RemoteKeyPad.js'
+import { RADIUS, SPACING } from '../../theme/tokens.js'
+import { REMOTE_SHEET_MAX_WIDTH } from './RemoteKeyPad.js'
+import { RemotePad, useRemoteReads } from './RemotePad.js'
+import { RemoteNote } from './RemotePadView.js'
 
 export interface RemoteSheetProps {
   readonly deviceId: number
@@ -34,12 +34,8 @@ export function RemoteSheet({ deviceId, deviceName, onClose }: RemoteSheetProps)
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
   const { height: windowHeight } = useWindowDimensions()
-  const commands = useRemoteDescription(deviceId, true)
-  const layout = useRemoteLayout(deviceId, true)
-  const { press, selectSource, failure, detail, unanswered } = useRemotePress(deviceId)
-  const status = useMediaPlayerStatus(deviceId, true)
-  const bound = new Set(commands.data?.roles ?? [])
-  const answered = !commands.isLoading && !layout.isLoading
+  const reads = useRemoteReads(deviceId)
+  const answered = !reads.commands.isLoading && !reads.layout.isLoading
   return (
     <SheetModal
       visible
@@ -59,25 +55,12 @@ export function RemoteSheet({ deviceId, deviceName, onClose }: RemoteSheetProps)
         contentContainerStyle={[styles.scrollContent, { paddingBottom: fullScreenBottomPad(insets.bottom) - SPACING.xl }]}
         showsVerticalScrollIndicator={false}
       >
-        {layout.data != null ? (
-          <RemoteKeyPad
-            layout={layout.data}
-            bound={bound}
-            names={commands.data?.names}
-            maxWidth={REMOTE_SHEET_MAX_WIDTH}
-            sources={commands.data?.sources}
-            currentSource={status.data?.source ?? null}
-            onSelectSource={(name) => void selectSource(name)}
-            onPress={press}
-          />
-        ) : answered ? (
-          <Text style={[styles.note, { color: colors.foregroundMuted }]}>{t('v2.remote.noLayout')}</Text>
-        ) : null}
-        {failure !== null ? (
-          <Text accessibilityRole="alert" style={[styles.note, { color: colors.danger }]}>
-            {unanswered !== null ? t(unanswered) : remoteFailureText(t(`v2.remote.failure.${failure}`), detail)}
-          </Text>
-        ) : null}
+        <RemotePad
+          deviceId={deviceId}
+          reads={reads}
+          maxWidth={REMOTE_SHEET_MAX_WIDTH}
+          empty={answered ? <RemoteNote text={t('v2.remote.noLayout')} /> : null}
+        />
       </ScrollView>
     </SheetModal>
   )
@@ -92,5 +75,4 @@ const styles = StyleSheet.create({
   },
   scroll: { flexShrink: 1 },
   scrollContent: { alignItems: 'center', gap: SPACING.md },
-  note: { fontSize: TYPOGRAPHY.size.sm, textAlign: 'center' },
 })
