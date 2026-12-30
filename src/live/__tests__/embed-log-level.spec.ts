@@ -37,6 +37,10 @@ describe('embed diagnostics actually leave the device', () => {
     expect(shouldShip('info', 'embed:adaptive', false)).toBe(true)
   })
 
+  it('ships the one line of each talk', () => {
+    expect(embedInfoScopes()).toContain('talk')
+  })
+
   it('does NOT ship a scope that was never promoted', () => {
     // Guards the assertion above from passing vacuously: `shouldShip` must be
     // capable of returning false for an unlisted embed scope at info.

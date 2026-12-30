@@ -7,6 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { MediaPicture } from '../MediaPicture'
 import { createMediaTimeline } from '../media-timeline'
 import { createPageMedia } from '../page-media'
+import { MediaTalks } from '../media-talks'
+import { createTalkSessionRequest } from '../talk-session-request'
 import type { LiveTransportControls } from '../use-live-transport'
 
 const nothing = (): void => undefined
@@ -50,6 +52,11 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLVideoElement.prototype, 'getVideoPlaybackQuality')
 })
 
+const talk = {
+  talks: new MediaTalks(nothing),
+  options: { askForSession: createTalkSessionRequest({ hubUrl: 'https://hub.test', token: () => 't' }) },
+}
+
 function onPage() {
   const media = createPageMedia(nothing)
   const link = media.linkTo('https://hub.test', false)
@@ -61,6 +68,7 @@ function onPage() {
       media={media}
       controls={controls}
       timeline={timeline}
+      talk={talk}
       deviceId={7}
       target={{ kind: 'adaptive' }}
       token="t"

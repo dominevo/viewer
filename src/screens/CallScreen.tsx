@@ -18,6 +18,7 @@ import { Button } from '../components/ui/Button.js'
 import { FEATURE, useCameras } from '../data/use-cameras.js'
 import { log } from '../lib/logger.js'
 import { LiveView } from '../live/LiveView.js'
+import { talkErrorKey } from '../live/talk-notes.js'
 import { useIntercom } from '../live/use-intercom.js'
 import type { CallScreenProps } from '../shell/contributions.js'
 import { useTheme } from '../theme/theme-provider.js'
@@ -77,7 +78,7 @@ export function CallScreen({ deviceId, callId, close }: CallScreenProps): React.
   }, [callId, deviceId, muteToAssert, talkError])
 
   const status = talkError
-    ? t('v2.cameraDetail.talkFailed')
+    ? t(talkErrorKey(talkError))
     : camera !== null && !hasTwoWayAudio
       ? t('v2.call.listenOnly')
       : talking

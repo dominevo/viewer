@@ -21,6 +21,7 @@ import type { MediaTimeline } from './media-timeline'
 import type { PageMedia } from './page-media'
 import { createSoundLines, type SoundLines } from './sound-lines'
 import type { LiveTransportControls } from './use-live-transport'
+import type { MediaTalkPlane } from './use-page-talk'
 
 const SAMPLE_EVERY_MS = 1_000
 
@@ -31,6 +32,7 @@ interface MediaPictureProps<S> {
   readonly controls: LiveTransportControls<S>
   /** Live or a recording: where the view starts, what is asked of it, and its news. */
   readonly timeline: MediaTimeline
+  readonly talk: MediaTalkPlane
   readonly deviceId: number
   readonly target: EmbedTarget
   /** For the measurement of the link only. */
@@ -55,7 +57,7 @@ interface MediaPictureProps<S> {
 }
 
 export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
-  const { link, hubUrl, media, controls, timeline, deviceId, target, token, posterUrl, reconnectSignal, isAsked } = props
+  const { link, hubUrl, media, controls, timeline, talk, deviceId, target, token, posterUrl, reconnectSignal, isAsked } = props
   const { isMuted, onVideoElement, onSession, onState, onServed, onClimb, onTrouble, onSoundNote } = props
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const sessionRef = useRef<LiveSession | null>(null)
@@ -106,6 +108,8 @@ export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
       quality={target.kind === 'adaptive' ? 'auto' : target.profile}
       measureLink={() => measureLink(hubUrl, token)}
       answers={media.answers}
+      talk={talk.options}
+      onTalk={(news) => talk.talks.news(deviceId, news)}
       reconnectSignal={reconnectSignal}
       isAsked={isAsked}
       isMuted={isMuted}
@@ -119,6 +123,7 @@ export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
         sessionRef.current = session
         controls.holdSession(session)
         timeline.hold(session)
+        talk.talks.hold(deviceId, session?.talk ?? null)
         onSession(session)
       }}
       onState={onState}

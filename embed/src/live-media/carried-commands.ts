@@ -1,9 +1,9 @@
 /**
  * carried-commands: what the viewer asked of the timeline while the player that can do it is being opened
  * (planning#1368). The media connection plays recordings itself (`media-timeline.ts`), but not every clip: such a clip
- * moves the view to WebRTC, as talk does, and this keeps what was asked until the control channel there is open. A
- * recording that was on the screen is asked for again there, where it stood. Only what still counts is kept: a new
- * position makes an older one pointless.
+ * moves the view to WebRTC, and this keeps what was asked until the control channel there is open. A recording that was
+ * on the screen is asked for again there, where it stood. Only what still counts is kept: a new position makes an older
+ * one pointless.
  */
 import type { RecordedTrackSession } from '../playback/recorded-track-session'
 import type { RecordingPlace } from './media-timeline'

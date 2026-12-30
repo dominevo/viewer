@@ -24,6 +24,23 @@ vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
 )
 
+/** A login that the app renews while the wall is up. */
+const login = vi.hoisted((): { token: string; listeners: Set<() => void> } => ({ token: 'login-1', listeners: new Set() }))
+vi.mock('../../app/ServerProvider.js', async (original) => {
+  const real = await original<typeof import('../../app/ServerProvider.js')>()
+  const react = await import('react')
+  const subscribe = (cb: () => void): (() => void) => {
+    login.listeners.add(cb)
+    return () => void login.listeners.delete(cb)
+  }
+  return { ...real, useServer: () => ({ ...real.useServer(), token: react.useSyncExternalStore(subscribe, () => login.token) }) }
+})
+const renews = (token: string): void =>
+  act(() => {
+    login.token = token
+    login.listeners.forEach((cb) => cb())
+  })
+
 interface Surface {
   readonly injectedJavaScriptBeforeContentLoaded?: string
   readonly onMessage?: (event: { nativeEvent: { data: string } }) => void
@@ -164,6 +181,24 @@ describe.each([app, browser])('the $name host of a wall', (host) => {
     const on = await host.config()
     expect(on).toEqual({ ...Object(off), media: true, mediaChannel: true, mediaWords: expect.any(Object) })
     expect(at(at(on, 'mediaWords'), 'busy')).toBe('The hub is busy. Trying again shortly.')
+    expect(at(at(on, 'mediaWords'), 'talk-busy')).toBe('Someone else is talking')
+  })
+
+  it('gives the page a login that was renewed, with which it asks for a talk; never the one it was loaded with', async () => {
+    const tokens = (): unknown[] =>
+      host === browser
+        ? host.given('setToken')
+        : view.scripts.flatMap((script) => /setToken\("(.*)"\); true;$/.exec(script)?.[1] ?? [])
+    renews('login-1')
+    mount(host)
+    renews('login-2')
+    expect(tokens()).toEqual([])
+    cleanup()
+    await choosesHub()
+    mount(host)
+    expect(tokens()).toEqual([])
+    renews('login-3')
+    expect(tokens()).toEqual(['login-3'])
   })
 
   it('keeps what the hub says that it can do, and tells the next page', async () => {

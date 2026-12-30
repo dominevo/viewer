@@ -67,7 +67,6 @@ import {
 import { parsePlayerPageConfig } from '../embed/player-config'
 import type { PlayerAttachment } from '../embed/player-attachment'
 import { PAGE_CAPABILITIES, usePageCamera } from '../embed/use-page-camera'
-import { useExclusiveIntercom } from '../embed/use-exclusive-intercom'
 import { readSound, SOUND_REPORT_DELAY_MS } from '../embed/sound-report'
 import { RecordedTrackSession } from '../playback/recorded-track-session'
 import { createRecordedCommandRouter } from '../playback/recorded-command-router'
@@ -91,7 +90,9 @@ import { LIVE_NOTES_MESSAGE, type LiveNotes, qualityNoteOf } from '../../../src/
 import { isDeniedWord } from '../../../src/live/live-refusal-text'
 import { type PlayerStateReport, stateReportOf } from '../live-media/state-report'
 import { commandsTo } from '../live-media/carried-commands'
+import { isSameTarget } from '../live-media/use-held-target'
 import { useLiveTransport } from '../live-media/use-live-transport'
+import { usePageTalk } from '../live-media/use-page-talk'
 import { usePageTimeline } from '../live-media/use-page-timeline'
 
 // ── Outbound state contract (page → WebView) ───────────────────────────────
@@ -231,10 +232,6 @@ function toReportState(state: PlayerConnectionState): EmbedPlayerState {
       return 'connecting'
   }
 }
-
-const profileOf = (target: EmbedTarget): string | null => (target.kind === 'profile' ? target.profile : null)
-const isSameTarget = (one: EmbedTarget, other: EmbedTarget): boolean =>
-  one.kind === other.kind && profileOf(one) === profileOf(other)
 
 /** The profile recorded playback ENTERS at. Adaptive always starts on `low`
  *  so the first picture is the cheapest available; a bandwidth probe then
@@ -426,12 +423,6 @@ function EmbedPlayer({
 
   const highlightType = useTileHighlight(system, deviceId, highlight)
 
-  // Single-camera intercom (talk-back) — reuses the grid's exclusive-intercom
-  // controller driven by this one device. setMic(on) maps to setActiveMic.
-  const intercom = useExclusiveIntercom()
-  const setActiveMicRef = useRef(intercom.setActiveMic)
-  setActiveMicRef.current = intercom.setActiveMic
-
   // Real client-offer signaling — the SAME hook the admin shell uses. No
   // hand-rolled WebRTC anywhere; the hook talks to the `webrtc-session` cap
   // over the token-authenticated tRPC client.
@@ -508,6 +499,9 @@ function EmbedPlayer({
     },
   })
   const { controls: transportControls } = transport
+  // The host's talk button: the wall's controller, driven by this one camera.
+  const intercom = usePageTalk({ hubUrl: system.serverUrl, token: probeAuthToken, isOnMedia: transportControls.isMedia })
+  const { setActiveMic } = intercom
   /** When the media connection's view began, on the page's clock. */
   const mediaSinceRef = useRef(0)
   /** Attempts of the media connection that failed since its last picture. */
@@ -917,8 +911,7 @@ function EmbedPlayer({
       setDeviceInfo: (next) => setDeviceInfo(parseDeviceInfo(next)),
       setSnapshot: (next) => setSnapshot(next),
       setMic: (on: boolean) => {
-        if (on) transportControls.leave('talk')
-        setActiveMicRef.current(on ? deviceId : null)
+        setActiveMic(on ? deviceId : null)
       },
       pictureInPictureRefused: () => transportControls.leave('picture-in-picture'),
       fit: fitBox,
@@ -1129,12 +1122,13 @@ function EmbedPlayer({
       if (window.__dominevoEmbed) delete window.__dominevoEmbed
     }
     // deviceId is stable for the lifetime of this player; fitBox is stable.
-  }, [deviceId, fitBox, gestureWatch, dropWaitingClips, transportControls, timeline])
+  }, [deviceId, fitBox, gestureWatch, dropWaitingClips, transportControls, timeline, setActiveMic])
 
   // Report the intercom (talk-back) state to the host whenever it changes.
+  const { micState, trouble: talkTrouble } = intercom
   useEffect(() => {
-    emitHost({ type: 'micState', state: intercom.micState })
-  }, [intercom.micState])
+    emitHost({ type: 'micState', state: micState, ...(talkTrouble === null ? {} : { reason: talkTrouble.word }) })
+  }, [micState, talkTrouble])
 
   // Web (iframe) command channel: route `embed-command` messages to the SAME
   // handlers the native host drives via injected JS. Dormant on native (no
@@ -1579,6 +1573,7 @@ function EmbedPlayer({
           media={media}
           controls={transportControls}
           timeline={timeline}
+          talk={intercom.plane}
           deviceId={deviceId}
           target={target}
           token={probeAuthToken}

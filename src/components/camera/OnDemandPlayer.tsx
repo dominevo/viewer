@@ -124,6 +124,7 @@ import {
   type OnDemandRequest,
 } from '../../lib/ondemand-player.js'
 import { useLiveNotes } from '../../live/use-live-notes.js'
+import { talkErrorKey } from '../../live/talk-notes.js'
 import { useIntercom } from '../../live/use-intercom.js'
 import { useSystemPip } from '../../live/use-system-pip.js'
 import type { PlayerConnectionState } from '../../live/live-view-types.js'
@@ -395,7 +396,7 @@ export function OnDemandPlayer({
     if (talkError) {
       notice({
         title: t('v2.cameraDetail.talk'),
-        message: t('v2.cameraDetail.talkFailed'),
+        message: t(talkErrorKey(talkError)),
       })
     }
   }, [talkError, t, notice])

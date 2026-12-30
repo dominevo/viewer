@@ -57,6 +57,8 @@ export interface ViewTargetInput {
 
 export interface ViewTarget {
   readonly target: WebrtcTarget
+  /** The view was opened on the hub's live connection, and has not left it. */
+  readonly isOnMedia: boolean
   readonly pageReported: (report: LiveOpenReport) => void
 }
 
@@ -75,7 +77,7 @@ export function useViewTarget({ deviceId, target, targetChoice, offersMedia }: V
   const pageReported = useCallback((report: LiveOpenReport): void => {
     if (report.step === 'transport') setCarrier({ deviceId: report.deviceId, transport: report.transport })
   }, [])
-  return { target: isAsked ? target : opened.target, pageReported }
+  return { target: isAsked ? target : opened.target, isOnMedia: !isOnWebrtc, pageReported }
 }
 
 export interface OpeningPass {

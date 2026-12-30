@@ -196,6 +196,7 @@ import { DOUBLE_TAP_MAX_DELAY_MS, DOUBLE_TAP_MAX_DISTANCE } from '../lib/zoom-to
 import { zoomBoxHeight, type ZoomBoxParams } from './camera-detail/zoom-box.js'
 import { useDeviceCapNames } from '../data/use-device-cap-names.js'
 import { useExportSelection } from '../recording/use-export-selection.js'
+import { talkErrorKey } from '../live/talk-notes.js'
 import { useIntercom } from '../live/use-intercom.js'
 import { StreamOverlayControls } from '../components/camera/StreamOverlayControls.js'
 import { DriveOverlay } from '../components/camera/navigation/DriveOverlay.js'
@@ -1905,7 +1906,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   // denied-mic / unsupported-camera failure visible instead of silent.
   const { talking, error: talkError, toggle: onToggleTalk } = useIntercom(deviceId)
   useEffect(() => {
-    if (talkError) notice({ title: t('v2.cameraDetail.talk'), message: t('v2.cameraDetail.talkFailed') })
+    if (talkError) notice({ title: t('v2.cameraDetail.talk'), message: t(talkErrorKey(talkError)) })
   }, [talkError, t, notice])
 
   // ONE layout decision, resolved by a pure function (`detail-layout.ts`):

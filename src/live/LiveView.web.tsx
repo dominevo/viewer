@@ -278,7 +278,7 @@ const LiveViewFrame = forwardRef<LiveViewHandle, LiveViewProps>(function LiveVie
         setStatus(next)
         heard(next)
         if (msg.state === 'playing') setHasPlayed(true)
-      } else if (msg.type === 'micState') channelRef.current.setMicState(msg.state)
+      } else if (msg.type === 'micState') channelRef.current.setMicState(msg.state, msg.reason ?? null)
       else if (msg.type === 'highlightVibrate') hapticAlert(msg.intensity) // web: a no-op in the driver
       // highlightSound: the web build has no host; the page plays the tone itself
       return

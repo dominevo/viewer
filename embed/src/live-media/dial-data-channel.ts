@@ -99,6 +99,9 @@ export function dialDataChannel({ ask, onOpen }: ChannelDial, events: CarrierEve
 
   return {
     kind: 'datachannel',
+    get waitingBytes() {
+      return channel.bufferedAmount
+    },
     send: (data) => {
       if (isOver) return
       if (channel.readyState === 'connecting') waiting = [...waiting, data]

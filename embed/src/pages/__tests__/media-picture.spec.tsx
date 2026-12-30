@@ -182,7 +182,6 @@ describe('a page that was offered it', () => {
   })
 
   it.each([
-    ['talk', () => controls().setMic(true)],
     ['picture-in-picture', () => controls().pictureInPictureRefused()],
     ['command', () => controls().startLiveCapture()],
   ])('goes to WebRTC once, and stays: %s', async (reason, ask) => {
@@ -268,7 +267,7 @@ describe('a page that was offered it', () => {
     act(() => player().onServed({ served: 'mid', reduced: null }))
     expect(notes().at(-1)).toEqual([A, null])
     act(() => player().onServed({ served: 'low', reduced: 'detection-busy' }))
-    act(() => controls().setMic(true))
+    act(() => controls().pictureInPictureRefused())
     await settle()
     expect(notes().at(-1)).toEqual([A, null])
   })
@@ -318,7 +317,7 @@ describe('a page that was offered it', () => {
     expect(said.filter((m) => m.type === 'liveNotes').at(-1)).toMatchObject({ quality: 'link-slow', sound: 'sound-not-offered' })
     await settle(5_000)
     expect(isMedia()).toBe(true)
-    act(() => controls().setMic(true))
+    act(() => controls().pictureInPictureRefused())
     await settle()
     expect(said.filter((m) => m.type === 'liveNotes').at(-1)).toMatchObject({ quality: null, sound: null })
   })
@@ -415,7 +414,7 @@ describe('a page that was offered it', () => {
     act(() => player().onState({ state: 'connecting', waitingFor: null }))
     act(() => controls().setSnapshot(OLD))
     expect(player().posterUrl).toBeUndefined()
-    act(() => controls().setMic(true))
+    act(() => controls().pictureInPictureRefused())
     await settle()
     expect(isMedia()).toBe(false)
     expect(isDrawn()).toBe(false)
@@ -529,7 +528,7 @@ describe('a page that was offered it', () => {
   it('gives the next camera a chance of its own', async () => {
     await openPage(media())
     shows()
-    act(() => controls().setMic(true))
+    act(() => controls().pictureInPictureRefused())
     await playing()
     act(() => controls().setMuted(true))
     host.takeCamera({ request: 'r1', config: media(B) })

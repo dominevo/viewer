@@ -14,6 +14,7 @@ import {
 import type { ChannelAnswerCommand } from './page-channel.js'
 import type { TicketAnswerCommand } from './page-ticket.js'
 import type { WebrtcTarget } from './signaling-types.js'
+import { type TalkNote, talkNoteOf } from './talk-notes.js'
 import type { GridHighlightEmbedConfig, TileOverlayEmbedConfig } from '../grid-embed/embed-config.js'
 import type { DeviceInfoEmbed, ReservedSlotsEmbed } from './overlay-bridge.js'
 
@@ -65,9 +66,16 @@ export interface PlayerStateMessage {
   readonly deviceId?: number
 }
 
+export interface MicStateMessage {
+  readonly type: 'micState'
+  readonly state: MicState
+  /** Why it is an `error` (`talk-notes.ts`). Absent: the page does not say. */
+  readonly reason?: TalkNote
+}
+
 export type PlayerHostMessage =
   | PlayerStateMessage
-  | { readonly type: 'micState'; readonly state: MicState }
+  | MicStateMessage
   /** A highlight trigger fired its vibration action (planning#861); the host plays the haptic. */
   | { readonly type: 'highlightVibrate'; readonly intensity: HighlightVibrationIntensity }
   /** A highlight trigger fired its sound action (planning#936); the host plays the tone. */
@@ -103,8 +111,10 @@ export function coercePlayerHostMessage(data: unknown): PlayerHostMessage | null
   if (typeof data !== 'object' || data === null) return null
   const m = data as Record<string, unknown>
   if (m.type === 'state') return coercePlayerState(m)
-  if (m.type === 'micState' && typeof m.state === 'string' && MIC_STATES.includes(m.state as MicState)) {
-    return { type: 'micState', state: m.state as MicState }
+  if (m.type === 'micState') {
+    const state = MIC_STATES.find((known) => known === m.state)
+    const reason = talkNoteOf(m.reason)
+    return state === undefined ? null : { type: 'micState', state, ...(reason === null ? {} : { reason }) }
   }
   if (m.type === 'highlightVibrate') {
     const intensity = HIGHLIGHT_VIBRATION_INTENSITIES.find((i) => i === m.intensity)
@@ -130,6 +140,19 @@ export function parsePlayerVibrate(raw: string): HighlightVibrationIntensity | n
   }
   const msg = coercePlayerHostMessage(data)
   return msg !== null && msg.type === 'highlightVibrate' ? msg.intensity : null
+}
+
+/** What the page says of its microphone, in the native host's JSON string form, else null. */
+export function parseMicState(raw: string): MicStateMessage | null {
+  if (!raw.includes('"micState"')) return null
+  let data: unknown
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  const msg = coercePlayerHostMessage(data)
+  return msg !== null && msg.type === 'micState' ? msg : null
 }
 
 /** The sound request in the native host's JSON string form, else null. */

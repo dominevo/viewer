@@ -49,6 +49,15 @@ it('keeps what is said before it is open, and gives both kinds of message', asyn
   expect(heard).toEqual(['welcome', new Uint8Array([1, 2])])
 })
 
+it('says how much has not left yet, so that a voice is not queued behind it', async () => {
+  const { carrier, channel } = dial()
+  await settle()
+  channel.opens()
+  expect(carrier.waitingBytes).toBe(0)
+  channel.bufferedAmount = 5_000
+  expect(carrier.waitingBytes).toBe(5_000)
+})
+
 it('says how long each step took, once it is open', async () => {
   const { channel, onOpen } = dial(async () => {
     await vi.advanceTimersByTimeAsync(40)

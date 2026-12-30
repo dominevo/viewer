@@ -38,6 +38,8 @@ import { useAutoReceiverDiagnostics } from '../embed/use-auto-receiver-diagnosti
 import { nextEnlarged, wallTileStream, withLowFallback } from '../embed/wall-tile-target'
 import { createTilePlayback, type WallPlayback } from '../playback/grid-tile-playback'
 import { MediaTile, type TakenOver, type TileTransport } from '../live-media/MediaTile'
+import { TileNote } from '../live-media/TileNote'
+import type { MediaTalkPlane } from '../live-media/use-page-talk'
 import type { WallMedia } from '../live-media/use-wall-media'
 
 /** How long the in-tile control overlay stays up after a tap (ms). */
@@ -134,6 +136,9 @@ interface GridTilePlayerProps {
   readonly playback?: WallPlayback
   /** The hub's media connection, where the host offered it. `null`: the WebRTC player, and nothing else of it. */
   readonly wallMedia?: WallMedia | null
+  readonly talk?: MediaTalkPlane | null
+  /** Why talking through this camera came to nothing just now, in the viewer's language. */
+  readonly talkNote?: string | null
 }
 
 export function GridTilePlayer({
@@ -177,6 +182,8 @@ export function GridTilePlayer({
   probeAuthToken,
   playback,
   wallMedia = null,
+  talk = null,
+  talkNote = null,
 }: GridTilePlayerProps) {
   const {
     handleOffer,
@@ -511,8 +518,9 @@ export function GridTilePlayer({
             }}
           >
             <PlayIcon size={28} />
+            {talkNote === null ? null : <TileNote text={talkNote} />}
           </div>
-        ) : wallMedia === null ? (
+        ) : wallMedia === null || talk === null ? (
           webrtcPlayer(null)
         ) : (
           <MediaTile
@@ -523,6 +531,9 @@ export function GridTilePlayer({
             deviceId={deviceId}
             target={stream.target}
             isMuted={muted}
+            talk={talk}
+            isTalking={micActive}
+            talkNote={talkNote}
             onSoundBlocked={setSoundBlocked}
             posterUrl={effectivePoster}
             reconnectSignal={(reconnectSignal ?? 0) + selfReconnect}

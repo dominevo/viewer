@@ -50,6 +50,9 @@ const EMBED_INFO_SCOPES: ReadonlySet<string> = new Set([
   // The media connection (planning#1368): a view that is on WebRTC and why, each attempt that failed and the picture
   // coming back, and the one climb of "Automatic". Attempts are 30 seconds apart when a failure lasts.
   'transport',
+  // One line for each talk over the media connection that ended or did not begin, with the words that no person is
+  // shown (planning#1368).
+  'talk',
 ])
 
 /** The level `embed:<scope>` must be logged at by the native host bridge. */

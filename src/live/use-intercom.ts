@@ -14,6 +14,10 @@
  *
  * react-native-webrtc is native-only, so this module has a `.web` stub.
  *
+ * That is the way of a camera whose picture comes over WebRTC, and of an answered
+ * ring call. A picture on the hub's media connection is talked over by its page
+ * (`use-page-intercom.ts`, planning#1368), and this opens nothing.
+ *
  * Audio routing: talk-back captures the mic via react-native-webrtc, which
  * flips the shared AVAudioSession to a record category. On the iOS WebView
  * player the live video+audio plays in a SEPARATE WKWebView audio engine, so we
@@ -35,6 +39,8 @@ import {
 import { captureMicStream } from './mic-capture.js'
 import { useAudioClaim } from '../audio/use-audio-claim.js'
 import { decideTalkToggle, isMicLive, restoresPlayback } from './talk-toggle.js'
+import { usePageIntercom } from './use-page-intercom.js'
+import { usePageTalkAudio } from './use-page-talk-audio.js'
 
 /** Diagnostic tag for the native-captured logs. */
 const LOG = '[intercom]'
@@ -44,7 +50,7 @@ export interface IntercomController {
   readonly talking: boolean
   /** True while starting/stopping (toggle is a no-op until it settles). */
   readonly busy: boolean
-  /** Last error message, or null. */
+  /** Why the last press failed, or null. For a person: `t(talkErrorKey(error))`. */
   readonly error: string | null
   /** Toggle the talk session on/off. */
   readonly toggle: () => void
@@ -235,5 +241,7 @@ export function useIntercom(deviceId: number, ringCall = false): IntercomControl
     }
   }, [stop, ringCall])
 
-  return { talking, busy, error, toggle }
+  const page = usePageIntercom(deviceId, usePageTalkAudio(deviceId))
+  // A session of its own that is open is closed by the button that opened it.
+  return page.isThere && !ringCall && !sessionOpen && !busy ? page.controller : { talking, busy, error, toggle }
 }

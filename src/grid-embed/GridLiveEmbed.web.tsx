@@ -129,6 +129,7 @@ function GridPage(props: GridLiveEmbedProps) {
     quality,
     giveTicket: (value) => postCommand({ kind: 'ticketAnswer', value }),
     giveChannel: (value) => postCommand({ kind: 'channelAnswer', value }),
+    giveToken: (value) => postCommand({ kind: 'setToken', value }),
   })
 
   // The route the app actually resolved, never the saved profile URL (which can be a dead domain).

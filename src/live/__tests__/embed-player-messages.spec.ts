@@ -26,6 +26,12 @@ describe('coercePlayerHostMessage', () => {
     expect(coercePlayerHostMessage({ type: 'state', state: 'playing' })).toEqual({ type: 'state', state: 'playing' })
     expect(coercePlayerHostMessage({ type: 'state', state: 'connecting' })).toEqual({ type: 'state', state: 'connecting' })
   })
+  it('keeps the word for why a talk failed, and only one that it knows', () => {
+    const said = (reason: unknown): unknown => coercePlayerHostMessage({ type: 'micState', state: 'error', reason })
+    expect(said('talk-busy')).toEqual({ type: 'micState', state: 'error', reason: 'talk-busy' })
+    for (const reason of ['words of the hub', 7]) expect(said(reason)).toEqual({ type: 'micState', state: 'error' })
+  })
+
   it('parses a micState message object', () => {
     expect(coercePlayerHostMessage({ type: 'micState', state: 'talking' })).toEqual({ type: 'micState', state: 'talking' })
   })

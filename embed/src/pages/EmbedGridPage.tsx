@@ -48,7 +48,6 @@ import { readGridUrlConfig } from '../embed/embed-url-config'
 import { resolveWall, type CellSpan, type WallAspects, type WallSpans } from '../embed/grid-layout'
 import { resolveTileLabels } from '../embed/tile-labels'
 import { tokenAllowsTalk } from '../embed/token-talk'
-import { useExclusiveIntercom } from '../embed/use-exclusive-intercom'
 import { useActiveDevices } from '../embed/use-active-devices'
 import {
   audioToggleMsg,
@@ -71,6 +70,7 @@ import { GridWallSurface } from '../components/GridWallSurface'
 import type { TileOverlayConfig } from '../embed/embed-grid-config'
 import { useHostBox } from '../embed/use-host-box.js'
 import { createWallPlayback } from '../playback/grid-tile-playback'
+import { usePageTalk } from '../live-media/use-page-talk'
 import { useWallMedia } from '../live-media/use-wall-media'
 import { GRID_PLAYBACK_COMMANDS } from '../embed/grid-playback-commands'
 
@@ -175,12 +175,15 @@ function Grid({ system, config }: GridProps) {
   // Every tile registers its recorded-playback verbs here; the page applies a
   // timeline command to all of them.
   const wallPlayback = useMemo(() => createWallPlayback(), [])
+  /** The login the wall was loaded with, until the host pushes a renewed one. */
+  const [wallToken, setWallToken] = useState(config.token ?? '')
   const wallMedia = useWallMedia({
     hubUrl: system.serverUrl,
     isOffered: config.media === true,
     hostOpensChannels: config.mediaChannel === true,
     words: config.mediaWords,
     hubFeatures: config.hubFeatures,
+    onToken: setWallToken,
   })
   // The wall's cameras. Seeded from the injected config, then replaced in place
   // by `setDevices`. Identical ids resolve to the SAME array so a re-pushed set
@@ -194,8 +197,15 @@ function Grid({ system, config }: GridProps) {
     () => new Set(config.audioOnIds ?? []),
   )
   // Exclusive mic (intercom) — at most one camera talking, managed by the
-  // controller (getUserMedia + intercom cap WebRTC session).
-  const intercom = useExclusiveIntercom()
+  // controller, over the connection the camera's picture comes on.
+  const intercom = usePageTalk({
+    hubUrl: system.serverUrl,
+    token: wallToken,
+    isOnMedia: (deviceId) => wallMedia?.isOnMedia(deviceId) ?? false,
+  })
+  const { trouble: talkTrouble } = intercom
+  // A host older than these words gets no raw one on its wall.
+  const talkNote = talkTrouble === null ? null : (config.mediaWords?.[talkTrouble.word] ?? null)
   // Decided once: the extension defines its handler before the page loads.
   const [notificationHost] = useState(isNotificationExtensionHost)
   // The notification extension owns the audio session: it is told while a voice goes out, and when it stops.
@@ -512,6 +522,8 @@ function Grid({ system, config }: GridProps) {
             notificationHost={notificationHost}
             audioActive={audioOnIds.has(deviceId)}
             micActive={intercom.activeMicId === deviceId}
+            talk={intercom.plane}
+            talkNote={talkTrouble?.deviceId === deviceId ? talkNote : null}
             talkAllowed={tokenAllowsTalk(config.token)}
             onTogglePause={(id) => postToHost(pauseToggleMsg(id))}
             onToggleAudio={(id) => {

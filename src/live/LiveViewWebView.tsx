@@ -91,6 +91,7 @@ import { usePipForeground, type PipForegroundHandle } from './use-pip-foreground
 import { markBoot } from '../connection/boot-timeline.js'
 import { useNativeEmbedSource } from './use-native-embed-source.js'
 import { embedCallScript } from './overlay-bridge.js'
+import { useEmbedMicChannel } from './use-embed-mic-channel.js'
 import { answerChannelRequest } from './answer-channel-request.js'
 import { answerTicketRequest } from './answer-ticket-request.js'
 import { isAbout, useDeniedView, useMediaOffer, useOpeningPass, useViewTarget } from './use-view-opening.js'
@@ -259,7 +260,7 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   // The hub's media connection (`page-ticket.ts`). Read when a page is loaded or takes a camera, like the rest of its configuration.
   const { isHubChosen, offersMedia } = useMediaOffer(deviceId)
   const openingPass = useOpeningPass(deviceId)
-  const { target, pageReported } = useViewTarget({ deviceId, target: wantedTarget, targetChoice, offersMedia })
+  const { target, isOnMedia, pageReported } = useViewTarget({ deviceId, target: wantedTarget, targetChoice, offersMedia })
   /** What an own page is loaded with, and how often it was loaded again. */
   const [ownPage, setOwnPage] = useState({ isUnasked: false, reloads: 0 })
   // The page this player draws in: its own web view, or the app's ready one (`ready-view/`).
@@ -1055,6 +1056,12 @@ go();})(); true;`
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overlayKey, state, readyAnswers])
 
+  const heardMic = useEmbedMicChannel({
+    deviceId,
+    isOnMedia,
+    inject: (script) => webViewRef.current?.injectJavaScript(script),
+  })
+
   const handleRaw = useCallback((raw: string): void => {
     // Any message is proof the page's own script is running — the only
     // evidence there is when a WebView declines a load without reporting it.
@@ -1177,6 +1184,7 @@ go();})(); true;`
       hapticAlert(vibrate)
       return
     }
+    if (heardMic(raw)) return
     const sound = parsePlayerSound(raw)
     if (sound !== null) {
       playHighlightSoundOnHost(sound.deviceId, sound.tone, sound.volume)
@@ -1284,7 +1292,7 @@ go();})(); true;`
         onPlaybackState?.(mode)
       }
     }
-  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, t, openingPass, pageReported, heard, onLiveNotes])
+  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, t, openingPass, pageReported, heard, onLiveNotes, heardMic])
   const handleMessage = useCallback((event: WebViewMessageEvent): void => handleRaw(event.nativeEvent.data), [handleRaw])
 
   useLayoutEffect(() => {
@@ -1399,6 +1407,8 @@ go();})(); true;`
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
         allowsPictureInPictureMediaPlayback
+        // The page has the microphone while a person talks (planning#1368); the system asks them once, not the page.
+        mediaCapturePermissionGrantType="grant"
         // Transparent style background so the black container shows through
         // before first paint (WKWebView inherits the view's bg color).
         style={[styles.web, { backgroundColor: colors.mediaBlack }, videoStyle]}

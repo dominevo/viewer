@@ -24,16 +24,13 @@ import { WAITING_PAGE_CONFIG } from '../../lib/page-camera.js'
 import { parseHubWord } from '../../lib/hub-word.js'
 import { channelAnswerScript, parseChannelRequest } from '../page-channel.js'
 import { parseTicketRequest, ticketAnswerScript } from '../page-ticket.js'
+import { pageTokenScript } from '../page-token.js'
 import { audioOwners } from '../../audio/audio-owners.js'
 import { useAudioClaim } from '../../audio/use-audio-claim.js'
 import { useNativeEmbedSource } from '../use-native-embed-source.js'
 import { readyView } from './ready-view.js'
 
 const BOOT_SCRIPT = `window.__DOMINEVO_EMBED__ = ${JSON.stringify(WAITING_PAGE_CONFIG)}; true;`
-
-function tokenScript(token: string): string {
-  return `window.__dominevoEmbedPage&&window.__dominevoEmbedPage.setToken&&window.__dominevoEmbedPage.setToken(${JSON.stringify(token)}); true;`
-}
 
 export function ReadyViewHost(): React.JSX.Element | null {
   const on = useDeviceSettingsStore((s) => s.settings.readyLiveView)
@@ -72,7 +69,7 @@ function Host(): React.JSX.Element | null {
     }
   }, [])
   useEffect(() => {
-    if (token !== null && token.length > 0) readyView.renewToken(tokenScript(token))
+    if (token !== null && token.length > 0) readyView.renewToken(pageTokenScript(token))
   }, [token])
 
   if (!mounted || serverUrl === null) return null
@@ -149,6 +146,7 @@ function ReadyPage({ serverUrl }: { readonly serverUrl: string }): React.JSX.Ele
                   allowsInlineMediaPlayback
                   mediaPlaybackRequiresUserAction={false}
                   allowsPictureInPictureMediaPlayback
+                  mediaCapturePermissionGrantType="grant"
                   style={[styles.fill, black]}
                   containerStyle={[styles.fill, black]}
                 />

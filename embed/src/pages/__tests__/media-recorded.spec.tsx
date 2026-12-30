@@ -180,12 +180,12 @@ describe('the timeline on the media connection', () => {
     expect(heard('recState').at(-1)).toEqual(['recState', 'live'])
   })
 
-  it('a view that leaves for talk goes on in the recording, where it stood', async () => {
+  it('a view that leaves for WebRTC goes on in the recording, where it stood', async () => {
     await opens()
     act(() => controls().seek(AT))
     says({ kind: 'state', state: 'playing' }, { kind: 'position', atMs: AT + 700 })
     act(() => controls().setRate(0))
-    act(() => controls().setMic(true))
+    act(() => controls().pictureInPictureRefused())
     const channel = await playing()
     const sent = channel.sent.join('\n')
     expect(sent).toContain(String(AT + 700))

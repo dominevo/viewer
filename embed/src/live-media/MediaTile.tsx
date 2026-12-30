@@ -17,7 +17,10 @@ import { createMediaTimeline, type MediaTimeline } from './media-timeline'
 import { MediaPicture } from './MediaPicture'
 import { createTileOpening } from './tile-opening'
 import { tileWord } from './tile-word'
+import { TileNote } from './TileNote'
+import { useHeldTarget } from './use-held-target'
 import { type LiveTransportControls, useLiveTransport } from './use-live-transport'
+import type { MediaTalkPlane } from './use-page-talk'
 import { useWallSeat, type WallMedia } from './use-wall-media'
 
 export interface TileTransport extends LiveTransportControls<RecordedTrackSession> {
@@ -42,6 +45,11 @@ export interface MediaTileProps {
   readonly deviceId: number
   readonly target: EmbedTarget
   readonly isMuted: boolean
+  readonly talk: MediaTalkPlane
+  /** A person talks through this camera. */
+  readonly isTalking: boolean
+  /** Why talking came to nothing just now, in the viewer's language. */
+  readonly talkNote: string | null
   /** The browser waits for a touch before it lets the sound out. */
   readonly onSoundBlocked: (isBlocked: boolean) => void
   readonly posterUrl: string | undefined
@@ -65,7 +73,8 @@ export function MediaTile(props: MediaTileProps): ReactElement {
 }
 
 function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): ReactElement {
-  const { wall, hubUrl, token, deviceId, target, isMuted, posterUrl, reconnectSignal, transportRef } = props
+  const { wall, hubUrl, token, deviceId, isMuted, posterUrl, reconnectSignal, transportRef, talk, talkNote } = props
+  const target = useHeldTarget(props.target, props.isTalking)
   const { media, seats, hostOpensChannels, words } = wall
   const latest = useRef(props)
   useLayoutEffect(() => {
@@ -139,6 +148,11 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
   useLayoutEffect(() => {
     if (kind === 'media') latest.current.onMedia()
   }, [kind])
+  const { onTransport } = wall
+  useLayoutEffect(() => {
+    onTransport(deviceId, kind)
+    return () => onTransport(deviceId, null)
+  }, [onTransport, deviceId, kind])
 
   // Kept: the WebRTC player begins again when it is given another function.
   const [taken] = useState(
@@ -162,6 +176,8 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
   if (kind === 'webrtc') return props.renderWebrtc({ ...taken, posterUrl: still ?? posterUrl })
 
   const word = tileWord(state, seat, seats.isHubThere, note, soundNote, recordedNote)
+  // The person has just pressed for it.
+  const text = talkNote ?? (word === null ? null : (words[word] ?? word))
   return (
     <div className="relative w-full h-full">
       {seat.kind === 'link' ? (
@@ -171,6 +187,7 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
           media={media}
           controls={controls}
           timeline={timeline}
+          talk={talk}
           deviceId={deviceId}
           target={target}
           token={token}
@@ -210,17 +227,7 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
       ) : posterUrl === undefined ? null : (
         <img src={posterUrl} alt="" className="absolute inset-0 w-full h-full object-contain pointer-events-none" />
       )}
-      {word === null ? null : <TileNote text={words[word] ?? word} />}
-    </div>
-  )
-}
-
-function TileNote({ text }: { readonly text: string }): ReactElement {
-  return (
-    <div className="absolute inset-0 z-10 transform-gpu flex items-end justify-center p-2 pointer-events-none">
-      <span role="status" className="cs-chip rounded px-2 py-1 text-caption text-center line-clamp-3">
-        {text}
-      </span>
+      {text === null ? null : <TileNote text={text} />}
     </div>
   )
 }

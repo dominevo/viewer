@@ -65,6 +65,7 @@ import { createGridEmbedLogRouter } from './grid-embed-log.js'
 import { log } from '../lib/logger.js'
 import { channelAnswerScript } from '../live/page-channel.js'
 import { ticketAnswerScript } from '../live/page-ticket.js'
+import { pageTokenScript } from '../live/page-token.js'
 import { AwaitLivePlane } from '../live/AwaitLivePlane.js'
 import { useWallLive } from './use-wall-live.js'
 import { useRunningWork } from '../lib/running-work.js'
@@ -224,6 +225,7 @@ function GridPage({
     quality,
     giveTicket: (answer) => webViewRef.current?.injectJavaScript(ticketAnswerScript(answer)),
     giveChannel: (answer) => webViewRef.current?.injectJavaScript(channelAnswerScript(answer)),
+    giveToken: (value) => webViewRef.current?.injectJavaScript(pageTokenScript(value)),
   })
 
   // The injected config seeds the INITIAL grid state; later changes flow in as

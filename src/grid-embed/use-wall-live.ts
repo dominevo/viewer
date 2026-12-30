@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { AppState } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
+import { useServer } from '../app/ServerProvider.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { networkPathOf } from '../connection/route-channel.js'
 import { log } from '../lib/logger.js'
@@ -19,6 +20,7 @@ import { liveRefusalTexts } from '../live/live-refusal-text.js'
 import { type ChannelAnswer, coerceChannelRequest } from '../live/page-channel.js'
 import { coerceTicketRequest, type TicketAnswer } from '../live/page-ticket.js'
 import { LIVE_OPEN_SCOPE } from '../live/use-live-open.js'
+import { talkNoteTexts } from '../live/talk-notes.js'
 import { useMediaOffer } from '../live/use-view-opening.js'
 import type { GridQuality } from '../store/grid-store.js'
 import { knownHubFeatures, useHubWordStore } from '../store/hub-word-store.js'
@@ -34,6 +36,8 @@ export interface WallLiveInput {
   readonly quality: GridQuality
   readonly giveTicket: (answer: TicketAnswer) => void
   readonly giveChannel: (answer: ChannelAnswer) => void
+  /** The login the page was loaded with, renewed. */
+  readonly giveToken: (token: string) => void
 }
 
 export interface WallLive {
@@ -89,7 +93,16 @@ export function useWallLive(input: WallLiveInput): WallLive {
     openings.current?.playing(playingKey === '' ? [] : playingKey.split(',').map(Number))
   }, [playingKey, offersMedia])
 
-  const media = useMemo(() => (offersMedia ? { words: { ...liveRefusalTexts(t), ...liveNoteTexts(t) }, ...knownHubFeatures() } : null), [offersMedia, t])
+  // A wall stays up for longer than a login lasts, and its page asks the hub for a talk by itself.
+  const { token } = useServer()
+  const givenToken = useRef(token)
+  useEffect(() => {
+    if (!offersMedia || token === null || token === '' || token === givenToken.current) return
+    givenToken.current = token
+    latest.current.giveToken(token)
+  }, [offersMedia, token])
+
+  const media = useMemo(() => (offersMedia ? { words: { ...liveRefusalTexts(t), ...liveNoteTexts(t), ...talkNoteTexts(t) }, ...knownHubFeatures() } : null), [offersMedia, t])
   const heard = useCallback(
     (message: unknown): boolean => {
       if (!offersMedia) return false

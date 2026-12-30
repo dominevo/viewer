@@ -951,7 +951,7 @@
         "hub": "Dominevo",
         "webrtc": "WebRTC"
       },
-      "liveProtocolHint": "Come arriva l'immagine, dal vivo o registrata. Conversazione, clip salvate sulla telecamera, registrazione del live e, su alcuni dispositivi, picture in picture usano ancora WebRTC. Solo su questo dispositivo.",
+      "liveProtocolHint": "Come arriva l'immagine, dal vivo o registrata. Clip salvate sulla telecamera, registrazione del live, conversazione in una chiamata a cui hai risposto e, su alcuni dispositivi, picture in picture usano ancora WebRTC. Solo su questo dispositivo.",
       "hubUpdatesState": "Fonte: {{source}} · {{launch}} · aggiornamento {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "build incorporata",
       "hubUpdatesDownloaded": "aggiornamento scaricato",
@@ -2833,6 +2833,13 @@
         "recordedFailed": "La registrazione non è riproducibile in questo momento",
         "soundUnplayable": "Nessun audio: formato non riproducibile qui",
         "soundFailed": "Audio assente per ora. Nuovo tentativo."
+      },
+      "talk": {
+        "noMicrophone": "Qui non puoi parlare: il browser dà il microfono solo a una pagina sicura (https).",
+        "notOffered": "Questo hub non può ancora trasmettere la tua voce in questo modo: aggiornalo.",
+        "camera": "Non si può parlare da questa telecamera, o non ne hai il permesso.",
+        "live": "Per parlare serve l'immagine dal vivo. Riprova quando è in riproduzione.",
+        "ended": "La conversazione si è interrotta. Premi di nuovo per continuare."
       },
       "changeProtocol": "Cambia protocollo live"
     },

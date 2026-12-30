@@ -4,6 +4,7 @@ import { vi } from 'vitest'
 export class FakeChannel extends EventTarget {
   readyState: RTCDataChannelState = 'connecting'
   binaryType = 'blob'
+  bufferedAmount = 0
   readonly sent: unknown[] = []
   constructor(readonly label: string, readonly options: RTCDataChannelInit | undefined) {
     super()
