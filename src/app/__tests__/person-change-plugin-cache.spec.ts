@@ -22,7 +22,9 @@ vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
 )
 
-// Two pieces of the kit load native modules no test can: the remembered navigator and the files shared to an app.
+// Three pieces of the kit load native modules no test can: the navigation package, the remembered navigator and the
+// files shared to an app.
+vi.mock('@react-navigation/native', async () => ({ NavigationContext: (await import('react')).createContext(undefined) }))
 vi.mock('../../plugins/remembering-navigation.js', () => ({ useNonRestorableRoute: () => undefined }))
 vi.mock('../../plugins/kit-shared-files.js', () => ({ useKitSharedFiles: () => undefined }))
 
