@@ -346,6 +346,18 @@ describe('host API 18 (planning#1292)', () => {
   })
 })
 
+describe('host API 37, the picture of a camera tile (planning#1696)', () => {
+  const doc = read('../../../docs/plugin-host-api.md')
+  const kit = read('../viewer-kit.ts')
+
+  it('is exported, and the doc names its props and every state', () => {
+    expect(kit).toMatch(/export \{ KitCameraPicture,[^}]*\} from '.\/KitCameraPicture.js'/)
+    expect(kit).toMatch(/export \{ KIT_MAX_LIVE_PICTURES \} from '.\/kit-live-slots.js'/)
+    const section = doc.slice(doc.indexOf('(`KitCameraPicture`)'))
+    for (const name of ['deviceId', 'onPlayingChange', 'accessibilityLabel', 'onStatusChange', 'stillAt', 'KIT_MAX_LIVE_PICTURES', "'still'", "'starting'", "'live'", "'asleep'", "'offline'", "'unavailable'"]) expect(section, name).toContain(name)
+  })
+})
+
 describe('host API 19 (planning#1289)', () => {
   const doc = read('../../../docs/plugin-host-api.md')
 
@@ -913,7 +925,7 @@ describe('host API 37 (planning#1696)', () => {
 
   it('says whether the hub is there, and since when', () => {
     expect(kit).toMatch(/export \{ useKitHubConnection, type KitHubConnection, type KitHubConnectionStatus \} from '.\/kit-hub-connection.js'/)
-    for (const word of ["typeof kit.useKitHubConnection === 'function'", "useKitHubConnection(): { status: 'connected' | 'connecting' | 'offline'; since: number }", 'when the hub was lost', 'useKitNetwork']) expect(section, word).toContain(word)
+    for (const word of ["typeof kit.useKitHubConnection === 'function'", "useKitHubConnection(): { status: 'connected' | 'connecting' | 'offline'; since: number }", 'when the app noticed the hub was gone', 'useKitNetwork']) expect(section, word).toContain(word)
   })
 
   it('names the module of this step in the list of the ids a bundle may ask for', () => {

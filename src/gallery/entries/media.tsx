@@ -5,6 +5,8 @@ import { Share2, Trash2 } from '../../lib/icons.js'
 import { SPACING } from '../../theme/tokens.js'
 import { ActionButton } from '../../components/ui/ActionButton.js'
 import { FileTile } from '../../components/ui/FileTile.js'
+import { Image } from 'expo-image'
+import { CameraPictureView } from '../../components/ui/CameraPictureView.js'
 import { MediaGallery, type GalleryItem, type GalleryLoad } from '../../components/media/MediaGallery.js'
 import type { GalleryEntry } from '../gallery-types.js'
 
@@ -55,10 +57,33 @@ function gallery(items: readonly GalleryItem[], load: GalleryLoad = 'ready', can
   )
 }
 
+/** The hub paints the state of a camera into its still. */
+const painted = (word: string): string => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><rect width="16" height="9" fill="dimgray"/><text x="8" y="5" font-size="1.2" text-anchor="middle" fill="white">${word}</text></svg>` // ui-check-ok: fixture picture
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+}
+const still = (uri: string): React.ComponentProps<typeof CameraPictureView>['still'] => ({ uri, onLoad: noop, onError: noop, isLoading: false, failed: false, refreshing: false, neverCaptured: false, capturedAt: null, ageMs: null, stale: false, sleeping: false, hubUnresponsive: false })
+const LIVE_PICTURE = <Image source={{ uri: picture('seagreen', 'darkslategray', 9) }} style={StyleSheet.absoluteFill} contentFit="cover" />
+const TILE_BOX = { width: 240, height: 135 }
+
+function cameraPicture(source: React.ComponentProps<typeof CameraPictureView>['still'], live?: React.ReactNode, isLiveDrawn = false): React.ReactNode {
+  return (
+    <View style={styles.camera}>
+      <CameraPictureView deviceId={1} still={source} fit="cover" box={TILE_BOX} live={live} isLiveDrawn={isLiveDrawn} />
+    </View>
+  )
+}
+
+const C = 'src/components/ui/CameraPictureView.tsx'
 const G = 'src/components/media/MediaGallery.tsx'
 const UI = 'src/components/ui/'
 
 export const MEDIA_ENTRIES: readonly GalleryEntry[] = [
+  { file: C, component: 'CameraPictureView', variant: 'tile', state: 'still', render: () => cameraPicture(still(PICTURE)) },
+  { file: C, component: 'CameraPictureView', variant: 'tile', state: 'starting', render: () => cameraPicture(still(PICTURE), LIVE_PICTURE) },
+  { file: C, component: 'CameraPictureView', variant: 'tile', state: 'live', render: () => cameraPicture(still(PICTURE), LIVE_PICTURE, true) },
+  { file: C, component: 'CameraPictureView', variant: 'tile', state: 'asleep', render: () => cameraPicture(still(painted('Asleep'))) },
+  { file: C, component: 'CameraPictureView', variant: 'tile', state: 'offline', render: () => cameraPicture(still(painted('Offline'))) },
   { file: `${UI}ActionButton.tsx`, component: 'ActionButton', variant: 'default', state: 'default', render: () => <View style={styles.button}><ActionButton label="Share" icon={Share2} onPress={noop} /></View> },
   { file: `${UI}ActionButton.tsx`, component: 'ActionButton', variant: 'danger', state: 'default', render: () => <View style={styles.button}><ActionButton label="Delete" icon={Trash2} danger onPress={noop} /></View> },
   { file: `${UI}ActionButton.tsx`, component: 'ActionButton', variant: 'default', state: 'disabled', render: () => <View style={styles.button}><ActionButton label="Share" icon={Share2} disabled onPress={noop} /></View> },
@@ -85,4 +110,5 @@ const styles = StyleSheet.create({
   button: { width: 96 },
   inline: { width: 320, maxWidth: '100%', flexDirection: 'row' },
   tile: { alignSelf: 'flex-start', padding: SPACING.md },
+  camera: { width: 240, height: 135 },
 })

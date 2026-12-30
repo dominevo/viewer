@@ -460,3 +460,6 @@ export { ClimateDial, type ClimateDialActivity, type ClimateDialBand, type Clima
 export { useKitDeviceChanges } from './kit-device-changes.js'
 // Host API 37: whether the hub is there, and since when.
 export { useKitHubConnection, type KitHubConnection, type KitHubConnectionStatus } from './kit-hub-connection.js'
+// Host API 37: the picture of a camera tile, a still that can turn live.
+export { KitCameraPicture, type KitCameraLive, type KitCameraPictureProps, type KitCameraPictureState, type KitCameraPictureStatus } from './KitCameraPicture.js'
+export { KIT_MAX_LIVE_PICTURES } from './kit-live-slots.js'

@@ -1,4 +1,4 @@
-/** `useKitHubConnection` (planning#1696): whether the hub is there, and since when, so a page can say how old its values are. */
+/** `useKitHubConnection` (planning#1696): whether the hub is there, and since when, so a page can say since when. */
 import { useMemo, useState } from 'react'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
@@ -8,7 +8,7 @@ export type KitHubConnectionStatus = 'connected' | 'connecting' | 'offline'
 
 export interface KitHubConnection {
   readonly status: KitHubConnectionStatus
-  /** Epoch ms. Connected: since when. Otherwise: when the hub was lost, or when the app began to dial it. */
+  /** Epoch ms. Connected: since when. Otherwise: when the app noticed the hub was gone (which may be later than when it went), or began to dial it. */
   readonly since: number
 }
 

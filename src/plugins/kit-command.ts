@@ -12,7 +12,7 @@ import { CapUnavailableError } from '../data/cap-query.js'
  */
 export type KitCommandFailure = 'not-sent' | 'refused' | 'unknown'
 
-/** The error of `useCapClient().mutate`: the one thrown, with `failure` and, for a refusal, the hub's `code`. */
+/** The error of `useCapClient().mutate`: the one thrown, with `failure` and the hub's `code`, which means something only when `failure` is `refused`. */
 export type KitCommandError = Error & { readonly failure: KitCommandFailure; readonly code?: string }
 
 export interface KitCommandOptions {

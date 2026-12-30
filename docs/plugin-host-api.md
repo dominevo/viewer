@@ -1195,6 +1195,30 @@ ClimateDialValue = { kind: 'target'; target: number } | { kind: 'band'; low: num
 
 **`KitScreenScroll`** stands still while a control on it is being dragged.
 
+**The picture of a camera tile** (`KitCameraPicture`): a still, live on a tap, or live by itself. `typeof kit.KitCameraPicture === 'function'`.
+
+```
+KitCameraPicture(props: {
+  deviceId: number
+  live: 'never' | 'request' | 'auto'
+  playing?: boolean                       // the person asked to see it live
+  onPlayingChange?: (playing: boolean) => void
+  fit?: 'cover' | 'contain'               // 'cover'
+  accessibilityLabel: string
+  onStatusChange?: (status: { state: 'still' | 'starting' | 'live' | 'asleep' | 'offline' | 'unavailable'; stillAt: number | null }) => void
+})
+KIT_MAX_LIVE_PICTURES: number             // 4
+```
+
+- It fills the box it is put in, is always muted, draws no control and takes no touch: the tile around it owns tap, long press and drag.
+- **The still** is the camera's snapshot, refreshed as the camera cards do and never forced, so a camera that sleeps is answered from what the hub has. `stillAt` is when it was taken (epoch ms, `null` when the hub did not say): the age is `Date.now() - stillAt`.
+- **`request`** is live while `playing`. **`auto`** is live by itself, **except a camera on battery**, which stays a still until `playing`: only a person's tap may wake a camera. `never` ignores `playing`.
+- **The stream is closed** when the picture is off screen, the app is in the background, another app is in front or the page was left. `auto` opens it again on return. An ask ends: `onPlayingChange(false)`, and the return shows the still. The same happens on a failure, for a camera that is offline, disabled or not the person's to see, when `deviceId` changes, and when a later tap elsewhere takes its place. `playing` counts again after it has been `false`.
+- **At most `KIT_MAX_LIVE_PICTURES` streams** at once. A tap takes a place at once; the other `auto` pictures are stills and take a free place in the order they came.
+- **A start** keeps the still in sight until the stream draws. A failure, or no picture within 35 seconds, returns to the still with `unavailable`; nothing tries again before the next visit or tap.
+- `unavailable` is also a device that is not a camera, was removed, is disabled or may not be seen: there is no picture then, except for a disabled camera and a failed start.
+- The stream is the camera's low one while the box is small, as on the camera wall.
+
 **Whether the hub is there** (`useKitHubConnection`): the link to the hub, where `useKitNetwork` is the link of the phone. `typeof kit.useKitHubConnection === 'function'`.
 
 ```
@@ -1202,20 +1226,20 @@ useKitHubConnection(): { status: 'connected' | 'connecting' | 'offline'; since: 
 ```
 
 - `connecting` is the first dial, a return from the background and the first seconds after a loss; `offline` is a loss that lasted about 3 seconds.
-- `since` is in epoch ms. Connected: since when. Otherwise: when the hub was lost, or when the app began to dial it, and it does not move from `connecting` to `offline`. How old a value on the screen is, is the time of its last answer (`dataUpdatedAt`), which the app has.
+- `since` is in epoch ms. Connected: since when. Otherwise: when the app noticed the hub was gone, which may be later than when it was lost (a link can die without saying), or when the app began to dial it; it does not move from `connecting` to `offline`. How old a value on the screen is, is the time of its last answer (`dataUpdatedAt`), which the app has.
 - Back from the background, a link that died without saying may read `connected` until the viewer's check of it, a few seconds at most, finds it out.
 
 **A command, now or not at all** (`useCapClient().mutate`): a tile that switches, unlocks or arms.
 
 ```
 mutate(cap, method, input?, opts?: { signal?: AbortSignal; deadlineMs?: number }): Promise<unknown>
-// rejects with an Error that also has: failure: 'not-sent' | 'refused' | 'unknown'; code?: string
+// rejects with an Error that also has: failure: 'not-sent' | 'refused' | 'unknown'; code?: string (meaningful only for 'refused')
 ```
 
 | `error.failure` | What happened | What the app may say |
 | --- | --- | --- |
 | `not-sent` | No connection, no such method here, or cancelled or timed out before it left. It will never run. | Not sent; ask again. |
-| `refused` | The hub answered with an error; `error.code` is its code (`FORBIDDEN`, `BAD_REQUEST`, …), or `MESSAGE_TOO_LARGE`. A code such as `TIMEOUT` or `INTERNAL_SERVER_ERROR` does not prove the device did nothing. | Not done, with the reason; read the state. |
+| `refused` | The hub answered with an error; `error.code` is its code, and means something in this case only (`FORBIDDEN`, `BAD_REQUEST`, …), or `MESSAGE_TOO_LARGE`. A code such as `TIMEOUT` or `INTERNAL_SERVER_ERROR` does not prove the device did nothing. | Not done, with the reason; read the state. |
 | `unknown` | It left and no answer came: the deadline, the abort or a link lost. It may have run. | Read the state before asking again. |
 
 - A command is never sent again, by the viewer or the SDK. One that finds no open socket waits at most 5 seconds for it, then is `not-sent`; a shorter `deadlineMs` takes it back sooner.
