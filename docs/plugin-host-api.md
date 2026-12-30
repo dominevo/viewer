@@ -1194,3 +1194,17 @@ ClimateDialValue = { kind: 'target'; target: number } | { kind: 'band'; low: num
 **Theme**: `useKitTheme()` gains `radius.tile` (24), and `sky.clearTop` / `sky.clearBottom`, a clear sky that is the same in both themes. A blind is drawn with tokens that were there: the slats in `foregroundSubtle`, the lines between them in `neutralFill`, over that sky.
 
 **`KitScreenScroll`** stands still while a control on it is being dragged.
+
+**A device that changed** (`useKitDeviceChanges`): an app reads it again at once instead of at its next interval. `typeof kit.useKitDeviceChanges === 'function'`.
+
+```
+useKitDeviceChanges(ids: readonly number[], changed: (ids: readonly number[]) => void): void
+
+useKitDeviceChanges(tileIds, (changedIds) => changedIds.forEach((id) => void queries.invalidateQueries({ queryKey: stateKey(id) })))
+```
+
+- **What is heard**: the state of a device, its name, place and other fields, and its being enabled, disabled, added or removed. A state that changed only in when the hub read it is not told, so reading again cannot echo for ever. Nor is the audio meter (`audio-metrics`), which moves many times a second.
+- **Grouped**: the events of 300 ms come in one call, each id once. A device that never stops is still told, about three times a second at most.
+- **Events missed** (the app went to the background and back, the link fell and returned, or the page was mounted before the hub answered): one call with all of them, meaning any may have changed.
+- The `ids` may be a new array on every render, and `changed` a new function: nothing is subscribed again, and the newest function is called. All hooks share the viewer's subscriptions.
+- Events may be dropped: keep the interval, longer, as a backstop.

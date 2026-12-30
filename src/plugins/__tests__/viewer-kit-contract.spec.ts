@@ -901,6 +901,11 @@ describe('host API 37 (planning#1696)', () => {
     expect(kit).toContain('{ clearTop: SKY.clearTop, clearBottom: SKY.clearBottom }')
   })
 
+  it('tells an app that its devices changed', () => {
+    expect(kit).toMatch(/export \{ useKitDeviceChanges \} from '.\/kit-device-changes.js'/)
+    for (const word of ["typeof kit.useKitDeviceChanges === 'function'", 'useKitDeviceChanges(ids: readonly number[], changed: (ids: readonly number[]) => void): void', 'all of them', '300 ms', '`audio-metrics`', 'keep the interval']) expect(section, word).toContain(word)
+  })
+
   it('names the module of this step in the list of the ids a bundle may ask for', () => {
     expect(doc.slice(0, doc.indexOf('## `@dominevo/viewer-kit` v2'))).toContain('(API 37) `react-native-svg`')
   })

@@ -55,7 +55,7 @@ import {
   INVALIDATION_DEBOUNCE_MS,
 } from './invalidation-debounce.js'
 import type { HeroModel } from '@dominevo/types'
-import { isDeviceStatusChange, readEventField } from './device-status-event.js'
+import { isDeviceStatusChange, readEventField, TELEMETRY_CAPS } from './device-status-event.js'
 import { createHeroPagesOf } from './hero-live.js'
 import { BADGE_CAPS } from './use-camera-badges.js'
 
@@ -98,13 +98,6 @@ export function trackLifecycleInvalidationKeys(
  *  read, and once payload-FILTERED for the liveness slice (see the dedicated
  *  subscription further down). */
 const DEVICE_STATE_CHANGED = 'device.state-changed'
-
-/**
- * Caps that tick at telemetry rate and whose slices only the pinned live
- * readouts draw. `audio-metrics` (the dB meter) was 243 of 267 state events in a
- * 20 s sample of the live hub.
- */
-const TELEMETRY_CAPS: ReadonlySet<string> = new Set(['audio-metrics'])
 
 const BADGE_CAP_SET: ReadonlySet<string> = new Set(BADGE_CAPS)
 

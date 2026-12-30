@@ -456,3 +456,5 @@ export { swipeAccessibility, type SwipeAccessibilityEvent, type SwipeAccessibili
 // Host API 37: a value dragged on a box the app draws, and the climate dial; `Sparkline` gains `fill`, the theme `radius.tile` and `sky` (planning#1696).
 export { useValueDrag as useKitValueDrag, type ValueDrag as KitValueDrag, type ValueDragOptions as KitValueDragOptions } from '../components/ui/use-value-drag.js'
 export { ClimateDial, type ClimateDialActivity, type ClimateDialBand, type ClimateDialProps, type ClimateDialValue } from '../components/ui/ClimateDial.js'
+// Host API 37: an app is told that its devices changed.
+export { useKitDeviceChanges } from './kit-device-changes.js'
