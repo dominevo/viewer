@@ -49,6 +49,24 @@ sealed interface LiveCallEnd {
   data object Interrupted : LiveCallEnd
   /** The hub's own word: too old, goodbye, refused or ended. */
   data class Hub(val end: CallEnd) : LiveCallEnd
+
+  /** As the app's JavaScript hears it, the same on both phones. */
+  val word: String
+    get() = when (this) {
+      HungUp -> "hung-up"
+      Cancelled -> "cancelled"
+      AudioUnavailable -> "no-audio"
+      Failed -> "failed"
+      ConnectionLost -> "connection-lost"
+      TooLong -> "too-long"
+      Interrupted -> "interrupted"
+      is Hub -> when (end) {
+        CallEnd.HubTooOld -> "hub-too-old"
+        is CallEnd.Goodbye -> "hub-goodbye"
+        is CallEnd.Refused -> "hub-refused"
+        else -> "hub-ended"
+      }
+    }
 }
 
 data class LiveCallStatus(

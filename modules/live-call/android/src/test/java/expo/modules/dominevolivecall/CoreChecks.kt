@@ -221,6 +221,8 @@ fun main(arguments: Array<String>) {
   checkCarriers(File(folder), server, File(authority))
   checkLiveCall()
   checkLiveCallPrivacy()
+  checkDoorbellCalls()
+  checkPasses()
   println("$checks checks, $failures failed")
   // The libraries of the carriers keep threads.
   exitProcess(if (failures == 0) 0 else 1)
