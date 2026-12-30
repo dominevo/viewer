@@ -1,0 +1,257 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * An answered call whose sound is the system call's (planning#1756): the screen shows the picture and the native
+ * words, and opens no talk and no audio of its own.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import React from 'react'
+
+import '../../app/i18n.js'
+import { audioOwners } from '../../audio/audio-owners.js'
+import { CallScreen } from '../../screens/CallScreen.js'
+import { contribute } from '../../shell/contributions.js'
+import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
+import { mountScreen } from '../../testing/mount.js'
+import { routerCalls } from '../../testing/native-stubs/expo-router.js'
+import { noteAnsweredCall } from '../answered-ring.js'
+import { CallPlace } from '../CallPlace.js'
+
+type Body = Readonly<Record<string, unknown>>
+type Listener = (body: Body) => void
+
+const { listeners, kit, replyToRing, intercom, liveViews, notice } = vi.hoisted(() => {
+  const listeners = new Map<string, Set<Listener>>()
+  return {
+    listeners,
+    replyToRing: vi.fn(() => Promise.resolve(true)),
+    intercom: vi.fn(() => ({ talking: false, busy: false, error: null, toggle: () => undefined })),
+    liveViews: vi.fn<(props: Record<string, unknown>) => void>(),
+    notice: vi.fn(),
+    kit: {
+      isRingAvailable: true,
+      hasRingSound: true,
+      onRingEvent: (event: string, listener: Listener) => {
+        const all = listeners.get(event) ?? new Set<Listener>()
+        listeners.set(event, all.add(listener))
+        return () => {
+          all.delete(listener)
+        }
+      },
+      ringCallState: vi.fn<(callId: string) => Promise<Body | null>>(),
+      handRingPass: vi.fn(() => Promise.resolve(null)),
+      setRingMuted: vi.fn(() => Promise.resolve()),
+      startRingTalkService: vi.fn(() => Promise.resolve()),
+      stopRingTalkService: vi.fn(() => Promise.resolve()),
+      endRingCall: vi.fn(() => Promise.resolve()),
+    },
+  }
+})
+vi.mock('dominevo-push-kit', () => kit)
+vi.mock('../ring-reply.js', () => ({ replyToRing }))
+vi.mock('../../live/use-intercom.js', () => ({ useIntercom: intercom }))
+vi.mock('../../live/LiveView.js', () => ({
+  LiveView: (props: Record<string, unknown>) => {
+    liveViews(props)
+    return null
+  },
+}))
+vi.mock('../../components/ui/confirm.js', async (original) => ({
+  ...(await original<typeof import('../../components/ui/confirm.js')>()),
+  useNotice: () => notice,
+}))
+vi.mock('../../data/use-cameras.js', async (original) => ({
+  ...(await original<typeof import('../../data/use-cameras.js')>()),
+  useCameras: () => ({ data: [{ id: 7, name: 'Door', features: ['two-way-audio'] }] }),
+}))
+vi.mock('../../connection/ConnectionProvider.js', async () =>
+  (await import('../../testing/connection-stub.js')).connectionStubModule(),
+)
+
+contribute({ callScreen: CallScreen })
+
+const emit = (event: string, body: Body): void =>
+  act(() => {
+    for (const listener of [...(listeners.get(event) ?? [])]) listener(body)
+  })
+const said = (callId: string, over: Body = {}): Body => ({ callId, deviceId: 7, state: 'live', muted: true, sound: 'on', ...over })
+const replies = (): readonly unknown[] => replyToRing.mock.calls.map((call: readonly unknown[]) => call[0])
+const left = (): number => routerCalls().filter((c) => c.kind === 'back' || c.kind === 'replace').length
+const has = (words: string): boolean => screen.queryByText(words) !== null
+
+let calls = 0
+async function open(state: Body = { state: 'connecting' }): Promise<{ readonly callId: string; readonly view: ReturnType<typeof mountScreen> }> {
+  calls += 1
+  const callId = `native-${calls}`
+  noteAnsweredCall(callId, null, 'native')
+  kit.ringCallState.mockResolvedValue(said(callId, state))
+  const view = mountScreen(React.createElement(CallPlace, { deviceId: 7, callId }))
+  await waitFor(() => expect(kit.ringCallState).toHaveBeenCalledWith(callId))
+  await act(async () => undefined)
+  return { callId, view }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  listeners.clear()
+})
+afterEach(() => cleanup())
+
+describe('a call with native sound', () => {
+  it('opens no talk and takes no audio, and its picture is muted and asks for no microphone', async () => {
+    await open()
+    expect(intercom).not.toHaveBeenCalled()
+    expect(audioOwners.held()).not.toContain('call')
+    expect(liveViews.mock.calls.length).toBeGreaterThan(0)
+    for (const [props] of liveViews.mock.calls) expect(props).toMatchObject({ muted: true, isTile: true })
+    expect(kit.startRingTalkService).not.toHaveBeenCalled()
+  })
+
+  it('answered before JS was up: the state is read at mount, and a live one counts as answered', async () => {
+    const { callId } = await open({ state: 'live' })
+    expect(has('Microphone off. You can listen.')).toBe(true)
+    expect(replies()).toEqual(['answer'])
+    expect(replyToRing).toHaveBeenCalledWith('answer', { callId, serverId: null }, expect.anything())
+  })
+
+  it('a screen alone does not count as answered; native going live does, once', async () => {
+    const { callId } = await open({ state: 'connecting' })
+    expect(replyToRing).not.toHaveBeenCalled()
+    emit('onRingCall', said(callId))
+    emit('onRingCall', said(callId, { muted: false }))
+    expect(replies()).toEqual(['answer'])
+    expect(has('Microphone on')).toBe(true)
+  })
+
+  it('a change of the setting during the call changes nothing in it', async () => {
+    const { callId } = await open({ state: 'live' })
+    act(() => useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol: 'webrtc' } })))
+    emit('onRingCall', said(callId, { muted: false }))
+    expect(intercom).not.toHaveBeenCalled()
+    expect(has('Microphone on')).toBe(true)
+  })
+
+  it('an event of another call is not heard', async () => {
+    await open({ state: 'live' })
+    emit('onRingCall', said('an-older-call', { state: 'reconnecting' }))
+    expect(has('Reconnecting…')).toBe(false)
+    expect(has('Microphone off. You can listen.')).toBe(true)
+  })
+
+  it('an event that comes before the read answers is the newer one', async () => {
+    let read: (body: Body) => void = () => undefined
+    noteAnsweredCall('slow', null, 'native')
+    kit.ringCallState.mockImplementation(() => new Promise((resolve) => (read = resolve)))
+    mountScreen(React.createElement(CallPlace, { deviceId: 7, callId: 'slow' }))
+    await waitFor(() => expect(kit.ringCallState).toHaveBeenCalled())
+    emit('onRingCall', said('slow', { state: 'reconnecting' }))
+    await act(async () => read(said('slow')))
+    expect(has('Reconnecting…')).toBe(true)
+  })
+
+  it('the button opens the native microphone', async () => {
+    const { callId } = await open({ state: 'live' })
+    fireEvent.click(screen.getByTestId('call-mic'))
+    await waitFor(() => expect(kit.setRingMuted).toHaveBeenCalledWith(callId, false))
+  })
+
+  it('a refused microphone is said, and the button leads to the settings', async () => {
+    const { Linking } = await import('react-native')
+    const settings = vi.fn(() => Promise.resolve())
+    Object.assign(Linking, { openSettings: settings })
+    await open({ state: 'live', microphoneDenied: true })
+    expect(has('Microphone not allowed. Unmute to open the settings.')).toBe(true)
+    fireEvent.click(screen.getByTestId('call-mic'))
+    expect(settings).toHaveBeenCalledTimes(1)
+    expect(kit.setRingMuted).not.toHaveBeenCalled()
+  })
+
+  it('a second ring answered during it: the first is hung up once, the second is its own', async () => {
+    noteAnsweredCall('one', null, 'native')
+    noteAnsweredCall('two', null, 'native')
+    kit.ringCallState.mockImplementation(async (callId) => said(callId))
+    const Page = (): React.JSX.Element => {
+      const [callId, setCallId] = React.useState('one')
+      const next = React.createElement('button', { 'data-testid': 'second-ring', onClick: () => setCallId('two') })
+      return React.createElement(React.Fragment, null, next, React.createElement(CallPlace, { deviceId: 7, callId }))
+    }
+    mountScreen(React.createElement(Page))
+    await waitFor(() => expect(replies()).toEqual(['answer']))
+    fireEvent.click(screen.getByTestId('second-ring'))
+    await waitFor(() => expect(replies()).toEqual(['answer', 'answer']))
+    await waitFor(() => expect(kit.endRingCall).toHaveBeenCalledWith('one'))
+    emit('onRingCall', said('one', { state: 'ended', end: 'hung-up' }))
+    expect(has('Call ended.')).toBe(false)
+    expect(kit.endRingCall).toHaveBeenCalledTimes(1)
+  })
+
+  it('native ends while it reconnects: the page closes, and nothing turns to WebRTC', async () => {
+    const { callId } = await open({ state: 'reconnecting' })
+    emit('onRingCall', said(callId, { state: 'ended', end: 'connection-lost' }))
+    emit('onRingEnded', { callId, cause: 'remote' })
+    expect(left()).toBe(1)
+    expect(intercom).not.toHaveBeenCalled()
+    expect(audioOwners.held()).not.toContain('call')
+    expect(replies()).toEqual(['decline'])
+    expect(notice).not.toHaveBeenCalled()
+  })
+
+  it('a hub without sound-only: the page closes, and the person is told to update it', async () => {
+    const { callId } = await open({ state: 'connecting' })
+    emit('onRingCall', said(callId, { state: 'ended', end: 'hub-too-old' }))
+    emit('onRingEnded', { callId, cause: 'remote' })
+    expect(left()).toBe(1)
+    expect(notice.mock.calls).toEqual([[expect.objectContaining({ message: 'Call ended: update the hub.' })]])
+  })
+
+  it('over before anybody listened: the page stays to say why, tells the hub once, and is left by the button', async () => {
+    const { callId } = await open({ state: 'ended', end: 'hub-too-old' })
+    expect(has('Call ended: update the hub.')).toBe(true)
+    expect(replies()).toEqual(['decline'])
+    expect(left()).toBe(0)
+    expect(screen.queryByTestId('call-mic')).toBeNull()
+    fireEvent.click(screen.getByTestId('call-hangup'))
+    emit('onRingEnded', { callId, cause: 'remote' })
+    expect(left()).toBe(1)
+    expect(replies()).toEqual(['decline'])
+  })
+
+  it('over before the screen has loaded: the screen still comes, with the reason', async () => {
+    let arrive: () => void = () => undefined
+    const code = new Promise<{ readonly default: typeof CallScreen }>((resolve) => (arrive = () => resolve({ default: CallScreen })))
+    contribute({ callScreen: React.lazy(() => code) })
+    await open({ state: 'ended', end: 'failed' })
+    await act(async () => arrive())
+    expect(has('Call ended: the sound did not connect.')).toBe(true)
+    contribute({ callScreen: CallScreen })
+  })
+
+  it('hung up on the screen: the system call ends and the hub hears nothing twice', async () => {
+    const { callId, view } = await open({ state: 'live' })
+    fireEvent.click(screen.getByTestId('call-hangup'))
+    emit('onRingEnded', { callId, cause: 'hangup' })
+    view.unmount()
+    await waitFor(() => expect(kit.endRingCall).toHaveBeenCalledWith(callId))
+    expect(kit.endRingCall).toHaveBeenCalledTimes(1)
+    expect(replies()).toEqual(['answer'])
+  })
+
+  it('a picture that dies ends nothing: the sound is not the page\'s', async () => {
+    await open({ state: 'live' })
+    const [props] = liveViews.mock.calls.at(-1) ?? []
+    expect(props?.['onPlayerState']).toBeUndefined()
+    expect(kit.endRingCall).not.toHaveBeenCalled()
+  })
+
+  it('a binary that cannot carry the sound says so, and does not fall back to WebRTC', async () => {
+    noteAnsweredCall('old-binary', null, 'needs-update')
+    mountScreen(React.createElement(CallPlace, { deviceId: 7, callId: 'old-binary' }))
+    await act(async () => undefined)
+    expect(has('Update the app to hear this call.')).toBe(true)
+    expect(intercom).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('call-mic')).toBeNull()
+    expect(audioOwners.held()).not.toContain('call')
+    expect(replyToRing).not.toHaveBeenCalled()
+  })
+})

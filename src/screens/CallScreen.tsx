@@ -8,33 +8,34 @@
  * WebRTC session as the camera screen), `useIntercom` (the talk session), the
  * shared `ScreenHeader` and the kit `Button`. The route draws it through `call/CallPlace.tsx`, which
  * owns the call itself: its end, its audio claim and what the hub is told.
+ *
+ * With the hub's live protocol the sound is the system call's, not this screen's (`NativeSoundCall.tsx`).
  */
 import React, { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { StyleSheet, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ScreenHeader } from '../components/ScreenHeader.js'
-import { Button } from '../components/ui/Button.js'
-import { FEATURE, useCameras } from '../data/use-cameras.js'
 import { log } from '../lib/logger.js'
-import { LiveView } from '../live/LiveView.js'
 import { talkErrorKey } from '../live/talk-notes.js'
 import { useIntercom } from '../live/use-intercom.js'
 import type { CallScreenProps } from '../shell/contributions.js'
-import { useTheme } from '../theme/theme-provider.js'
-import { SCREEN_GUTTER, SPACING } from '../theme/tokens.js'
 import { isAnsweredCall } from '../call/answered-ring.js'
 import { ringMuteToAssert, systemMuteNeedsToggle } from '../live/talk-toggle.js'
+import { CallFrame, useCallCamera } from './CallFrame.js'
+import { NativeSoundCall } from './NativeSoundCall.js'
 
-export function CallScreen({ deviceId, callId, close }: CallScreenProps): React.JSX.Element {
+export function CallScreen(props: CallScreenProps): React.JSX.Element {
+  // Which of the two is fixed for the call: neither ever turns into the other.
+  return props.hearing === undefined || props.hearing.sound === 'webrtc' ? (
+    <OwnSoundCall {...props} />
+  ) : (
+    <NativeSoundCall {...props} hearing={props.hearing} />
+  )
+}
+
+/** The screen listens and talks itself, over WebRTC. */
+function OwnSoundCall({ deviceId, callId, close }: CallScreenProps): React.JSX.Element {
   const { t } = useTranslation()
-  const { colors } = useTheme()
-  const insets = useSafeAreaInsets()
-  const { data: cameras } = useCameras()
-  const camera = (cameras ?? []).find((c) => c.id === deviceId) ?? null
-  // Unknown until the camera list answered: talk is not started on a guess.
-  const hasTwoWayAudio = camera !== null && camera.features.includes(FEATURE.twoWayAudio)
-  const name = camera?.name ?? t('v2.cameraDetail.fallbackName', { id: deviceId })
+  const view = useCallCamera(deviceId)
+  const { camera, hasTwoWayAudio } = view
 
   const { talking, busy, error: talkError, toggle } = useIntercom(deviceId, isAnsweredCall(callId))
 
@@ -88,35 +89,13 @@ export function CallScreen({ deviceId, callId, close }: CallScreenProps): React.
           : t('v2.call.micOff')
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
-      <ScreenHeader title={name} subtitle={status} onBack={() => close('back')} />
-      <View style={styles.stage}>
-        <LiveView
-          deviceId={deviceId}
-          power={camera === null ? undefined : camera.features.includes(FEATURE.battery) ? 'battery' : 'mains'}
-          muted={false}
-        />
-      </View>
-      <View style={styles.actions}>
-        {hasTwoWayAudio ? (
-          <Button
-            kind="secondary"
-            size="lg"
-            grow
-            busy={busy}
-            label={talking ? t('v2.call.muteMic') : t('v2.call.unmuteMic')}
-            onPress={toggle}
-            testID="call-mic"
-          />
-        ) : null}
-        <Button kind="danger" size="lg" grow label={t('v2.call.hangUp')} onPress={() => close('hangup')} testID="call-hangup" />
-      </View>
-    </View>
+    <CallFrame
+      deviceId={deviceId}
+      view={view}
+      status={status}
+      muted={false}
+      mic={hasTwoWayAudio ? { busy, label: talking ? t('v2.call.muteMic') : t('v2.call.unmuteMic'), onPress: toggle } : null}
+      close={close}
+    />
   )
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1 },
-  stage: { flex: 1 },
-  actions: { flexDirection: 'row', gap: SPACING.lg, paddingHorizontal: SCREEN_GUTTER, paddingVertical: SPACING.xl },
-})

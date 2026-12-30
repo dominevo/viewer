@@ -78,7 +78,8 @@ export interface LiveViewProps {
   readonly videoStyle?: StyleProp<ViewStyle>
   /**
    * A small picture among others, not the camera's player: it keeps no screen awake, is not the camera's talk target
-   * and has no microphone, and leaves the camera's debug numbers alone. Only the kit's camera tile gives it.
+   * and has no microphone, and leaves the camera's debug numbers alone. The kit's camera tile gives it, and the call
+   * screen whose sound is native.
    */
   readonly isTile?: boolean
   /** How the camera is powered, when the screen knows; only the `live:open` line reads it. */

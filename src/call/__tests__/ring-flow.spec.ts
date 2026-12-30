@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { answeredCallServer, decideRingServer, isAnsweredCall } from '../answered-ring.js'
+import { answeredCallServer, callSoundOf, decideRingServer, isAnsweredCall } from '../answered-ring.js'
 import { openAnsweredRing, serverForReply, type RingFlowPorts } from '../ring-flow.js'
 
 function ports(overrides: Partial<RingFlowPorts> = {}) {
@@ -12,6 +12,7 @@ function ports(overrides: Partial<RingFlowPorts> = {}) {
       order.push('switch')
       return 'switched' as const
     }),
+    soundOf: vi.fn(async () => 'webrtc' as const),
     navigate: vi.fn((path: string) => {
       order.push(`navigate ${path}`)
     }),
@@ -129,5 +130,17 @@ describe('replying to a ring', () => {
     expect(await serverForReply('hub-a', t.value)).toEqual({ placed: true, serverId: null })
     const one = ports({ savedServerIds: () => ['srv-a'] })
     expect(await serverForReply(undefined, one.value)).toEqual({ placed: true, serverId: null })
+  })
+})
+
+describe('who carries the sound of an answered ring', () => {
+  it('is asked once at the answer, after the server is the right one, and kept for the call', async () => {
+    const soundOf = vi.fn(async () => 'native' as const)
+    const { value, order } = ports({ soundOf })
+    await openAnsweredRing({ callId: 'sound-1', deviceId: 7, hubId: 'hub-b' }, value)
+    expect(soundOf.mock.calls).toEqual([['sound-1']])
+    expect(order).toEqual(['switch', 'navigate /call/7?callId=sound-1'])
+    expect(callSoundOf('sound-1')).toBe('native')
+    expect(callSoundOf('never-answered')).toBe('webrtc')
   })
 })

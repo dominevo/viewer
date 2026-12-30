@@ -5,6 +5,7 @@
  * user answers. It came from a push, so it is parsed here before it may name a
  * route: the only place it can lead is the call screen of one camera.
  */
+import type { CallSound } from './call-sound.js'
 
 export interface AnsweredRing {
   /** The hub's event id of the press. */
@@ -53,10 +54,15 @@ export function createRingDedupe(): (ring: AnsweredRing) => boolean {
  * (its audio session belongs to the system, and the talk button mutes instead of closing the session). The
  * microphone is never opened by an answer: it is off until the user turns it on.
  */
-const answeredCalls = new Map<string, string | null>()
+const answeredCalls = new Map<string, { readonly serverId: string | null; readonly sound: CallSound }>()
 
-export function noteAnsweredCall(callId: string, serverId: string | null = null): void {
-  answeredCalls.set(callId, serverId)
+export function noteAnsweredCall(callId: string, serverId: string | null = null, sound: CallSound = 'webrtc'): void {
+  answeredCalls.set(callId, { serverId, sound })
+}
+
+/** Who carries the sound of this call, as decided at its answer; `webrtc` for a call that was not answered here. */
+export function callSoundOf(callId: string | undefined): CallSound {
+  return (callId === undefined ? undefined : answeredCalls.get(callId)?.sound) ?? 'webrtc'
 }
 
 export function isAnsweredCall(callId: string | undefined): boolean {
@@ -65,7 +71,7 @@ export function isAnsweredCall(callId: string | undefined): boolean {
 
 /** The saved server an answered call was opened on; null for the active one or an unknown call. */
 export function answeredCallServer(callId: string): string | null {
-  return answeredCalls.get(callId) ?? null
+  return answeredCalls.get(callId)?.serverId ?? null
 }
 
 /** Which saved server an answered ring is opened on. */

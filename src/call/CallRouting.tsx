@@ -1,12 +1,15 @@
 import { router, useRootNavigationState } from 'expo-router'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Platform } from 'react-native'
 import { useServer } from '../app/ServerProvider.js'
 import { useNotice } from '../components/ui/confirm.js'
 import { noteLinkOpened } from '../apps/launch-acts.js'
 import { log } from '../lib/logger.js'
 import { findServerForRelayHub, syncPushRegistration } from '../notifications/registration/runtime.js'
 import { createRingDedupe, parseAnsweredRing } from './answered-ring.js'
+import { callSoundAtAnswer } from './call-sound-at-answer.js'
+import { followLiveProtocol } from './live-protocol-mirror.js'
 import { openAnsweredRing, serverForReply, type RingFlowPorts } from './ring-flow.js'
 import { ringReplyPorts } from './ring-reply-ports.js'
 import { replyToRing } from './ring-reply.js'
@@ -30,6 +33,8 @@ export function CallRouting(): null {
   const live = useRef({ activeId: server?.id ?? null, savedIds: servers.map((s) => s.id), switchServer })
   live.current = { activeId: server?.id ?? null, savedIds: servers.map((s) => s.id), switchServer }
 
+  useEffect(() => (Platform.OS === 'web' ? undefined : followLiveProtocol()), [])
+
   useEffect(() => {
     // The saved servers must be known before a ring can be placed on one.
     if (!navigationKey || loading) return undefined
@@ -49,6 +54,7 @@ export function CallRouting(): null {
         savedServerIds: () => live.current.savedIds,
         serverIdForHub: findServerForRelayHub,
         switchServer: async (serverId) => ((await live.current.switchServer(serverId)).status === 'switched' ? 'switched' : 'failed'),
+        soundOf: callSoundAtAnswer,
         navigate: (path) => {
           noteLinkOpened()
           router.navigate(path as Parameters<typeof router.navigate>[0])

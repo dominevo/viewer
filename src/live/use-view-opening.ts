@@ -12,18 +12,22 @@
  * opens a stream. A page that is loaded again by its host alone after that, or some time after the person asked, must be
  * told that nobody asked.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 
 import { useForgetSnapshots } from '../data/use-forget-snapshots.js'
 import { useDeviceSettingsStore } from '../store/device-settings-store.js'
+import { PinnedHubProtocol } from './pinned-hub-protocol.js'
 import type { PlayerStateMessage } from './embed-player-messages.js'
 import type { LiveOpenReport } from './live-open-report.js'
 import type { PlayerStatus } from './live-view-types.js'
 import type { WebrtcTarget } from './signaling-types.js'
 
 /** The live protocol chosen on this device is the hub's own. Nothing that happens to a view changes how it is carried. */
-export const useOffersMedia = (): boolean => useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
+export const useOffersMedia = (): boolean => {
+  const pinned = useContext(PinnedHubProtocol)
+  return useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub') || pinned
+}
 
 export interface ViewTargetInput {
   readonly deviceId: number

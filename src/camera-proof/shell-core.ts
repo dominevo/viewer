@@ -77,6 +77,7 @@ export const SHELL_MODULES: ShellModules = {
   'live/HighlightTonePlayer': () => require('../live/HighlightTonePlayer.js'),
   'audio/audio-owners': () => require('../audio/audio-owners.js'),
   'live/embed-channel': () => require('../live/embed-channel.js'),
+  'live/pinned-hub-protocol': () => require('../live/pinned-hub-protocol.js'),
   'live/highlight-sound-host': () => require('../live/highlight-sound-host.js'),
   'live/live-open-intent': () => require('../live/live-open-intent.js'),
   'live/pip-return-clock': () => require('../live/pip-return-clock.js'),

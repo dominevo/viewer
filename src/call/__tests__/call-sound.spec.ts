@@ -1,0 +1,98 @@
+/**
+ * @vitest-environment node
+ *
+ * Who carries a call's sound is asked once, of native (planning#1756), and what native says becomes one line of words.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import en from '../../../locales/en.json'
+import it_ from '../../../locales/it.json'
+import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
+import { callSoundAtAnswer } from '../call-sound-at-answer.js'
+import { nativeCallKey, parseCallStatus, type NativeCallStatus } from '../call-sound.js'
+
+const { kit } = vi.hoisted(() => ({
+  kit: { isRingAvailable: true, hasRingSound: true, ringCallState: vi.fn<(callId: string) => Promise<object | null>>() },
+}))
+vi.mock('dominevo-push-kit', () => kit)
+
+const choose = (liveProtocol: 'hub' | 'webrtc'): void =>
+  useDeviceSettingsStore.setState((s) => ({ hydrated: true, settings: { ...s.settings, liveProtocol } }))
+
+beforeEach(() => {
+  kit.hasRingSound = true
+  kit.ringCallState.mockReset().mockResolvedValue(null)
+})
+
+describe('who carries the sound, at the answer', () => {
+  it('is native when native knows the call, whatever the setting says by then', async () => {
+    choose('webrtc')
+    kit.ringCallState.mockResolvedValue({ callId: 'c', state: 'ringing' })
+    expect(await callSoundAtAnswer('c')).toBe('native')
+  })
+
+  it('is the screen when native does not know the call', async () => {
+    choose('webrtc')
+    expect(await callSoundAtAnswer('c')).toBe('webrtc')
+    expect(kit.ringCallState).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks again when the hub protocol is chosen: native may publish a moment later', async () => {
+    choose('hub')
+    kit.ringCallState.mockResolvedValueOnce(null).mockResolvedValue({ callId: 'c', state: 'connecting' })
+    expect(await callSoundAtAnswer('c')).toBe('native')
+  })
+
+  it('a binary that cannot carry it needs an update with the hub chosen, and is as before without', async () => {
+    kit.hasRingSound = false
+    choose('hub')
+    expect(await callSoundAtAnswer('c')).toBe('needs-update')
+    choose('webrtc')
+    expect(await callSoundAtAnswer('c')).toBe('webrtc')
+  })
+})
+
+const status = (over: Partial<NativeCallStatus> = {}): NativeCallStatus => ({
+  callId: 'c',
+  state: 'live',
+  muted: true,
+  microphoneDenied: false,
+  sound: 'on',
+  ...over,
+})
+const word = (key: string, locale: typeof en): unknown => locale.v2.call[key.replace('v2.call.', '') as keyof typeof en.v2.call]
+
+describe('the words of a call with native sound', () => {
+  it.each<[string, NativeCallStatus | null, boolean]>([
+    ['connecting', null, true],
+    ['preparing', status({ state: 'preparing' }), true],
+    ['ringing', status({ state: 'ringing' }), true],
+    ['connecting', status({ state: 'connecting', sound: 'pending' }), true],
+    ['waking', status({ state: 'connecting', sound: 'waking' }), true],
+    ['reconnecting', status({ state: 'reconnecting' }), true],
+    ['micOff', status(), true],
+    ['talking', status({ muted: false }), true],
+    ['listenOnly', status(), false],
+    ['silentCamera', status({ sound: 'silent' }), true],
+    ['micDenied', status({ microphoneDenied: true }), true],
+    ['ended', status({ state: 'ended', end: 'hung-up' }), true],
+    ['endedLost', status({ state: 'ended', end: 'connection-lost' }), true],
+    ['endedNoAudio', status({ state: 'ended', end: 'no-audio' }), true],
+    ['endedFailed', status({ state: 'ended', end: 'failed' }), true],
+    ['endedTooLong', status({ state: 'ended', end: 'too-long' }), true],
+    ['endedInterrupted', status({ state: 'ended', end: 'interrupted' }), true],
+    ['endedHubOld', status({ state: 'ended', end: 'hub-too-old' }), true],
+    ['endedRefused', status({ state: 'ended', end: 'hub-refused' }), true],
+    ['endedRefused', status({ state: 'ended', end: 'no-access' }), true],
+  ])('%s', (name, said, canTalk) => {
+    const key = nativeCallKey(said, canTalk)
+    expect(key).toBe(`v2.call.${name}`)
+    expect(word(key, en)).toEqual(expect.any(String))
+    expect(word(key, it_)).toEqual(expect.any(String))
+  })
+
+  it('reads only a state of a call', () => {
+    expect(parseCallStatus({ callId: 'c', state: 'live', muted: false, sound: 'silent' })).toEqual(status({ muted: false, sound: 'silent' }))
+    for (const raw of [null, 'x', {}, { callId: 1, state: 'live' }, { callId: 'c', state: 'flying' }]) expect(parseCallStatus(raw)).toBeNull()
+  })
+})

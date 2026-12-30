@@ -7,6 +7,7 @@ import { useEffect, useSyncExternalStore, type ComponentType } from 'react'
 
 import type { GalleryEntry } from '../gallery/gallery-types.js'
 import type { LiveViewProps } from '../live/live-view-types.js'
+import type { CallHearing } from '../call/use-system-call.js'
 import type { LazyBlockControls } from '../lib/lazy-block.js'
 import { log } from '../lib/logger.js'
 
@@ -16,6 +17,8 @@ export interface CallScreenProps {
   readonly callId?: string
   /** Ends the call and leaves the page. The Shell owns the call in the system (`call/use-system-call.ts`): the screen never ends it itself. */
   readonly close: (cause: string) => void
+  /** Who carries the call's sound, and what native says of it. Absent: the screen does. */
+  readonly hearing?: CallHearing
 }
 
 /** What an app draws in a place. One that loads on first use is made with `lazyBlock`, which can load again after a failure. */

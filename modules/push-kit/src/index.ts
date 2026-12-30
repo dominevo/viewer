@@ -277,7 +277,14 @@ export interface RingWire {
 /** What native reports when a ring is answered; unvalidated (the app parses it). */
 export type RingEventBody = Readonly<Record<string, unknown>>
 
-export type RingEventName = 'onVoipToken' | 'onRingAnswered' | 'onRingEnded' | 'onRingMuted'
+export type RingEventName =
+  | 'onVoipToken'
+  | 'onRingAnswered'
+  | 'onRingEnded'
+  | 'onRingMuted'
+  /** A call whose sound is native (the hub's live protocol) changed. */
+  | 'onRingCall'
+  | 'onRingTalkRefused'
 
 interface RingSubscription {
   remove(): void
@@ -290,8 +297,12 @@ interface RingNative {
   endCall(callId: string): Promise<void>
   simulateRing(ring: RingWire): Promise<boolean>
   addListener(event: RingEventName, listener: (body: RingEventBody) => void): RingSubscription
-  /** iOS only: asks the system call UI to show the call as muted / unmuted. */
+  /** iOS: the system call UI is asked to show the call muted or not. A call with native sound: its microphone. */
   setMuted?(callId: string, muted: boolean): Promise<void>
+  /** The native sound of a call. A binary built before it has none of these three. */
+  setLiveProtocol?(word: string): Promise<boolean>
+  ringCallState?(callId: string): Promise<RingEventBody | null>
+  handRingPass?(callId: string, address: string, token: string, deviceId: number): Promise<string | null>
   /** Android only. */
   canUseFullScreenIntent?(): Promise<boolean>
   openFullScreenIntentSettings?(): Promise<boolean>
@@ -324,10 +335,31 @@ export async function endRingCall(callId: string): Promise<void> {
   await ringNative?.endCall(callId)
 }
 
-/** iOS: mirrors the app's microphone mute into the system call UI (it answers with `onRingMuted`). A no-op elsewhere. */
+/**
+ * A call with native sound: opens or closes its microphone. Else, iOS only: mirrors the app's mute into the system
+ * call UI (it answers with `onRingMuted`).
+ */
 export async function setRingMuted(callId: string, muted: boolean): Promise<void> {
   if (ringNative === null || typeof ringNative.setMuted !== 'function') return
   await ringNative.setMuted(callId, muted)
+}
+
+/** True when this binary can carry the sound of a call natively. */
+export const hasRingSound = typeof ringNative?.setLiveProtocol === 'function'
+
+/** The live protocol the next ring reads, kept natively so that a closed app rings right. `false`: not kept. */
+export async function setRingLiveProtocol(word: 'hub' | 'webrtc'): Promise<boolean> {
+  return (await ringNative?.setLiveProtocol?.(word)) === true
+}
+
+/** The state of a call with native sound; `null` for a call whose sound is not native. Unvalidated. */
+export async function ringCallState(callId: string): Promise<RingEventBody | null> {
+  return (await ringNative?.ringCallState?.(callId)) ?? null
+}
+
+/** A pass the signed-in app got for a call. `null`: taken (or nothing to take it), else why it is refused. */
+export async function handRingPass(callId: string, address: string, token: string, deviceId: number): Promise<string | null> {
+  return (await ringNative?.handRingPass?.(callId, address, token, deviceId)) ?? null
 }
 
 /** Debug: shows a ring exactly as a call push would. False when nothing was shown. */

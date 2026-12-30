@@ -67,9 +67,9 @@ function OneCall({ deviceId, callId }: SystemCallInput): React.JSX.Element {
   return (
     <RenderErrorBoundary fallback={failed} onError={onError}>
       <Suspense fallback={loading}>
-        {call.over && !drawn ? loading : (
+        {call.over && !drawn && !(call.hearing.sound === 'native' && call.hearing.status?.state === 'ended') ? loading : (
           <>
-            {React.createElement(callScreen, { deviceId, callId, close: call.close })}
+            {React.createElement(callScreen, { deviceId, callId, close: call.close, hearing: call.hearing })}
             <ScreenDrawn onDrawn={onDrawn} />
           </>
         )}

@@ -1,0 +1,70 @@
+/** What both call screens look like: the camera's name over one line of words, its live picture and two buttons. */
+import React from 'react'
+import { useTranslation } from 'react-i18next'
+import { StyleSheet, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+
+import { ScreenHeader } from '../components/ScreenHeader.js'
+import { Button } from '../components/ui/Button.js'
+import { FEATURE, useCameras } from '../data/use-cameras.js'
+import { LiveView } from '../live/LiveView.js'
+import { useTheme } from '../theme/theme-provider.js'
+import { SCREEN_GUTTER, SPACING } from '../theme/tokens.js'
+
+export function useCallCamera(deviceId: number) {
+  const { t } = useTranslation()
+  const { data: cameras } = useCameras()
+  const camera = (cameras ?? []).find((c) => c.id === deviceId) ?? null
+  // Unknown until the camera list answered: talk is not started on a guess.
+  const hasTwoWayAudio = camera !== null && camera.features.includes(FEATURE.twoWayAudio)
+  const name = camera?.name ?? t('v2.cameraDetail.fallbackName', { id: deviceId })
+  return { camera, hasTwoWayAudio, name }
+}
+
+export interface CallMicButton {
+  readonly busy: boolean
+  readonly label: string
+  readonly onPress: () => void
+}
+
+export interface CallFrameProps {
+  readonly deviceId: number
+  readonly view: ReturnType<typeof useCallCamera>
+  readonly status: string
+  /** A muted picture is a small one for the player: it asks for no microphone and is no talk target. */
+  readonly muted: boolean
+  readonly mic: CallMicButton | null
+  readonly close: (cause: string) => void
+}
+
+export function CallFrame({ deviceId, view, status, muted, mic, close }: CallFrameProps): React.JSX.Element {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  const insets = useSafeAreaInsets()
+  const { camera, name } = view
+  return (
+    <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
+      <ScreenHeader title={name} subtitle={status} onBack={() => close('back')} />
+      <View style={styles.stage}>
+        <LiveView
+          deviceId={deviceId}
+          power={camera === null ? undefined : camera.features.includes(FEATURE.battery) ? 'battery' : 'mains'}
+          muted={muted}
+          isTile={muted}
+        />
+      </View>
+      <View style={styles.actions}>
+        {mic === null ? null : (
+          <Button kind="secondary" size="lg" grow busy={mic.busy} label={mic.label} onPress={mic.onPress} testID="call-mic" />
+        )}
+        <Button kind="danger" size="lg" grow label={t('v2.call.hangUp')} onPress={() => close('hangup')} testID="call-hangup" />
+      </View>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  stage: { flex: 1 },
+  actions: { flexDirection: 'row', gap: SPACING.lg, paddingHorizontal: SCREEN_GUTTER, paddingVertical: SPACING.xl },
+})

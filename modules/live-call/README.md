@@ -3,8 +3,9 @@
 The native sound of an answered doorbell call over the Dominevo live protocol, for iPhone and Android. On iPhone the
 app links it: the pod `dominevo-live-call` (module `DominevoLiveCall`, without the trial apps and the tests), which the
 push-kit's pod depends on and drives from CallKit. On Android it is
-an autolinked library (`android/build.gradle`, no JavaScript module), which the push-kit depends on and drives. No screen
-uses it yet on either phone.
+an autolinked library (`android/build.gradle`, no JavaScript module), which the push-kit depends on and drives. The app keeps the
+choice of protocol in native storage (`src/call/live-protocol-mirror.ts`) and, in a call with this sound, its screen only
+shows the picture and works the microphone (`src/screens/NativeSoundCall.tsx`).
 
 | Part | iPhone | Android |
 | --- | --- | --- |

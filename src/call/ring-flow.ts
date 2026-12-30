@@ -6,6 +6,7 @@
  * id means nothing on another hub), and nothing is opened or remembered for a ring that cannot be placed.
  */
 import { callRoutePath, decideRingServer, noteAnsweredCall, type AnsweredRing } from './answered-ring.js'
+import type { CallSound } from './call-sound.js'
 
 export type SwitchResult = 'switched' | 'failed'
 
@@ -14,6 +15,8 @@ export interface RingFlowPorts {
   savedServerIds(): readonly string[]
   serverIdForHub(relayHubId: string): Promise<string | null>
   switchServer(serverId: string): Promise<SwitchResult>
+  /** Who carries the call's sound, asked at the answer. */
+  soundOf(callId: string): Promise<CallSound>
   navigate(path: string): void
   warn(message: string, detail: Readonly<Record<string, unknown>>): void
   /** The ring could not be opened: end the system call (it is already answered) and tell the user why. */
@@ -42,7 +45,8 @@ export async function openAnsweredRing(ring: AnsweredRing, ports: RingFlowPorts)
       return 'switch-failed'
     }
   }
-  noteAnsweredCall(ring.callId, decision.kind === 'switch' ? decision.serverId : ports.activeServerId())
+  const serverId = decision.kind === 'switch' ? decision.serverId : ports.activeServerId()
+  noteAnsweredCall(ring.callId, serverId, await ports.soundOf(ring.callId))
   ports.navigate(callRoutePath(ring))
   return 'opened'
 }
