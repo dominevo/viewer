@@ -273,3 +273,28 @@ describe('presented host message (planning#728 P2)', () => {
     expect(parseRecordingHostMessage(JSON.stringify({ type: 'presented' }))).toBeNull()
   })
 })
+
+describe('what a clip allows, and the speed it has (planning#1368)', () => {
+  it('passes each field that was said, and leaves out the others', () => {
+    const real = { type: 'clipAllows', clipId: 'f', seekBack: true, rates: [0.25, 0.5, 1] }
+    expect(coerceRecordingHostMessage(real)).toEqual(real)
+    expect(coerceRecordingHostMessage({ type: 'clipAllows', clipId: 'f', rates: [1, 0, 'x', 0.5] })).toEqual({
+      type: 'clipAllows', clipId: 'f', rates: [0.5, 1],
+    })
+    expect(coerceRecordingHostMessage({ type: 'clipAllows', clipId: 'f', seekBack: 'yes', rates: [] })).toEqual({
+      type: 'clipAllows', clipId: 'f',
+    })
+    expect(coerceRecordingHostMessage({ type: 'clipAllows', seekBack: true })).toBeNull()
+  })
+
+  it('a speed is a positive number of a named clip', () => {
+    expect(coerceRecordingHostMessage({ type: 'clipRate', clipId: 'f', rate: 0.5 })).toEqual({ type: 'clipRate', clipId: 'f', rate: 0.5 })
+    for (const rate of [0, -1, Number.NaN, '1']) expect(coerceRecordingHostMessage({ type: 'clipRate', clipId: 'f', rate })).toBeNull()
+    expect(coerceRecordingHostMessage({ type: 'clipRate', rate: 1 })).toBeNull()
+  })
+
+  it('something else that is missing of a clip is a word of its own', () => {
+    const other = { type: 'clipIncomplete', clipId: 'f', code: 'other', reason: null }
+    expect(coerceRecordingHostMessage(other)).toEqual(other)
+  })
+})

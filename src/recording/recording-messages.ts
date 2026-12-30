@@ -7,6 +7,8 @@
  * - `recordingCommandScript`: build the guarded `injectJavaScript` string that
  *   drives the page's `window.__dominevoRecording` command API (host → page).
  */
+import { normaliseClipRates } from '../clips/clip-playback-options.js'
+
 export type RecordingReportState = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error'
 
 export type RecordingHostMessage =
@@ -47,6 +49,9 @@ export type RecordingHostMessage =
    * time has passed, so the operator may well have moved on.
    */
   | ({ readonly type: 'clipIncomplete' } & ClipIncompleteReport)
+  /** What the clip allows, and how fast it plays: said over the hub's own live connection only (planning#1368). */
+  | ClipAllowsReport
+  | ClipRateReport
 
 export type ServedTier = 'high' | 'mid' | 'low'
 
@@ -97,7 +102,8 @@ export interface ClipAudioReport {
 /**
  * How a clip's replay failed to deliver (D623).
  *
- * Two words, and deliberately not three. The provider has a THIRD verdict,
+ * `stream-short` and `stream-empty` are the camera's; `other` is something that is missing for a reason this player
+ * does not know, over the hub's own live connection. The provider has another verdict,
  * `completeness-unverified` — "we could not check" — and the hub's own wire
  * schema refuses it: a diagnostic about the measurement is not a fact about
  * the footage, and drawn on a screen it would read as a fault the operator
@@ -106,9 +112,26 @@ export interface ClipAudioReport {
  * clip that came up a few seconds short (the same discipline the provider's
  * own branches keep).
  */
-export type ClipIncompleteCode = 'stream-short' | 'stream-empty'
+export type ClipIncompleteCode = 'stream-short' | 'stream-empty' | 'other'
 
-const CLIP_INCOMPLETE_CODES: readonly ClipIncompleteCode[] = ['stream-short', 'stream-empty']
+const CLIP_INCOMPLETE_CODES: readonly ClipIncompleteCode[] = ['stream-short', 'stream-empty', 'other']
+
+/** A field that is not there: the hub does not say, and it shows only when it is asked. */
+export interface ClipAllowsReport {
+  readonly type: 'clipAllows'
+  readonly clipId: string
+  /** A position before the picture can be asked for, and the start after the end. */
+  readonly seekBack?: boolean
+  /** Its speeds, ascending, always with 1. */
+  readonly rates?: readonly number[]
+}
+
+export interface ClipRateReport {
+  readonly type: 'clipRate'
+  readonly clipId: string
+  /** The speed it has, which may be less than was asked. */
+  readonly rate: number
+}
 
 export interface ClipIncompleteReport {
   readonly type: 'clipIncomplete'
@@ -200,6 +223,21 @@ export function coerceRecordingHostMessage(data: unknown): RecordingHostMessage 
     if (typeof m.clipId !== 'string' || m.clipId.length === 0) return null
     if (typeof m.durationMs !== 'number' || !Number.isFinite(m.durationMs) || m.durationMs <= 0) return null
     return { type: 'clipDuration', clipId: m.clipId, durationMs: m.durationMs }
+  }
+  if (m.type === 'clipAllows') {
+    if (typeof m.clipId !== 'string' || m.clipId.length === 0) return null
+    const rates = normaliseClipRates(m.rates)
+    return {
+      type: 'clipAllows',
+      clipId: m.clipId,
+      ...(typeof m.seekBack === 'boolean' ? { seekBack: m.seekBack } : {}),
+      ...(rates === null ? {} : { rates }),
+    }
+  }
+  if (m.type === 'clipRate') {
+    if (typeof m.clipId !== 'string' || m.clipId.length === 0) return null
+    if (typeof m.rate !== 'number' || !Number.isFinite(m.rate) || m.rate <= 0) return null
+    return { type: 'clipRate', clipId: m.clipId, rate: m.rate }
   }
   if (m.type === 'clipIncomplete') {
     // No clip to pin it on: the report lands after the playback it describes,

@@ -117,10 +117,8 @@ export function reduceClipLoop(prev: ClipLoopMemo, event: ClipLoopEvent): ClipLo
  *
  * ABSENT ⟺ this surface has no clip to loop — the rule every other per-clip
  * binding on that bar follows (`clipProgress`, `record`). An absent binding is
- * an absent control, never a disabled one: there is no camera and no provider
- * that cannot be dialled again from offset 0, so there is no reason to
- * DISABLE this control anywhere (D62 asks for a reason, and inventing one is
- * worse than the control's absence where it has no meaning).
+ * an absent control, never a disabled one. It is absent too for a clip that
+ * says it cannot go back to its start (`UseClipStage.canLoop`).
  */
 export interface ClipLoopBinding {
   readonly enabled: boolean

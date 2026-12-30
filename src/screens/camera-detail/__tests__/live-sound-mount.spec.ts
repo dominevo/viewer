@@ -6,7 +6,7 @@
  */
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import React from 'react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '../../../app/i18n.js'
 import { forgetLivePlane, learnLivePlane } from '../../../connection/live-plane/live-plane.js'
@@ -15,6 +15,7 @@ import { useDeviceSettingsStore } from '../../../store/device-settings-store.js'
 import { mountScreen } from '../../../testing/mount.js'
 import { emitWebViewMessage, injectedWebViewScripts, resetWebViewStub } from '../../../testing/webview-control.js'
 import { CameraDetailScreen } from '../../CameraDetailScreen.js'
+import en from '../../../../locales/en.json'
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
@@ -67,11 +68,44 @@ it('says why nothing is heard, of this camera, and only while its sound is on', 
   expect(screen.queryByText(text)).toBeNull()
 })
 
-it('says that a recording of the live picture has no sound, on the button and while it runs', async () => {
-  const text = 'Recording without sound'
-  await press('Record without sound')
-  expect(injectedWebViewScripts().some((s) => s.includes('.startLiveCapture('))).toBe(true)
-  expect(screen.queryByText(text)).not.toBeNull()
-  await act(async () => emitWebViewMessage({ type: 'liveCaptureError', message: 'no video' }))
-  expect(screen.queryByText(text)).toBeNull()
+describe('a recording of the live picture', () => {
+  const LIVE = { type: 'liveNotes', deviceId: 1, quality: null, sound: null, recorded: null }
+  const BLOCKED = 'Recording without sound. Touch the picture to add it.'
+  const recording = async (note: string | null): Promise<void> =>
+    act(async () => emitWebViewMessage({ ...LIVE, recording: note }))
+
+  it('has the button it always had, and says nothing of a sound that is there', async () => {
+    expect(screen.queryByLabelText('Record without sound')).toBeNull()
+    await press('Record')
+    expect(injectedWebViewScripts().some((s) => s.includes('.startLiveCapture('))).toBe(true)
+    await recording(null)
+    expect(screen.queryByText(/without sound/)).toBeNull()
+  })
+
+  it('says why it is without the sound, also while the camera is muted, and only while it runs', async () => {
+    await recording('record-blocked')
+    expect(screen.queryByText(BLOCKED)).toBeNull()
+    await press('Record')
+    expect(screen.queryByText(BLOCKED)).not.toBeNull()
+    await recording('record-no-right')
+    expect(screen.queryByText('Recording without sound: you cannot listen to this camera.')).not.toBeNull()
+    await act(async () => emitWebViewMessage({ type: 'liveCaptureError', message: 'no video' }))
+    expect(screen.queryByText(/without sound/)).toBeNull()
+  })
+
+  it('that the page ended by itself is offered to keep', async () => {
+    const clip = [
+      { type: 'liveCaptureStart', id: 'c1', mime: 'video/mp4' },
+      { type: 'liveCaptureChunk', id: 'c1', index: 0, total: 1, data: 'QQ==' },
+      { type: 'liveCaptureDone', id: 'c1' },
+    ]
+    const arrives = async (): Promise<void> => act(async () => clip.forEach((part) => emitWebViewMessage(part)))
+    // Nobody records: nothing to ask.
+    await arrives()
+    expect(screen.queryByText(en.v2.theater.keepClipTitle)).toBeNull()
+    await press('Record')
+    await arrives()
+    expect(screen.queryByText(en.v2.theater.keepClipTitle)).not.toBeNull()
+    expect(screen.queryByLabelText('Record')).not.toBeNull()
+  })
 })

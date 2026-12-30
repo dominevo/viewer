@@ -20,12 +20,12 @@ it('says why the picture is smaller, and nothing where that passes by itself', (
 })
 
 it('reads the page’s notes, and drops a word it does not know', () => {
-  const notes = { deviceId: 7, quality: 'link-slow', sound: 'sound-blocked', recorded: 'recorded-failed' }
+  const notes = { deviceId: 7, quality: 'link-slow', sound: 'sound-blocked', recorded: 'recorded-failed', recording: 'record-blocked' }
   const said = { type: 'liveNotes', ...notes }
   expect(coerceLiveNotes(said)).toEqual(notes)
   expect(parseLiveNotes(JSON.stringify(said))).toEqual(notes)
-  expect(coerceLiveNotes({ ...said, quality: 'news', sound: 'noise', recorded: 'tape' })).toEqual({
-    deviceId: 7, quality: null, sound: null, recorded: null,
+  expect(coerceLiveNotes({ ...said, quality: 'news', sound: 'noise', recorded: 'tape', recording: 'film' })).toEqual({
+    deviceId: 7, quality: null, sound: null, recorded: null, recording: null,
   })
   expect(coerceLiveNotes({ ...said, deviceId: '7' })).toBeNull()
   expect(coerceLiveNotes({ ...said, type: 'state' })).toBeNull()
@@ -71,7 +71,7 @@ it('has no sentence for a sound that waits for a touch: the speaker says it', ()
 
 it('has a text for each note in both languages', () => {
   const textsOf = (note: object): string[] => Object.keys(note).map((name) => `v2.live.note.${name}`).sort()
-  const used = Object.values(liveNoteTexts((key) => key)).sort()
+  const used = Object.values(liveNoteTexts((key) => key)).filter((key) => key.startsWith('v2.live.note.')).sort()
   expect(textsOf(en.v2.live.note)).toEqual(used)
   expect(textsOf(it_.v2.live.note)).toEqual(used)
 })

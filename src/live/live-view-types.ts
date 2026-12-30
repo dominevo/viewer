@@ -8,10 +8,13 @@
  * (`CameraDetailScreen`, `GridTile`) compile unchanged regardless of which
  * implementation Metro selects.
  */
+import type { LiveClipBytes } from './live-capture-wait.js'
 import type {
   ClipAudioReport,
   ClipDurationReport,
+  ClipAllowsReport,
   ClipIncompleteReport,
+  ClipRateReport,
   ServedProfileReport,
 } from '../recording/recording-messages.js'
 import type { StyleProp, ViewStyle } from 'react-native'
@@ -135,6 +138,8 @@ export interface LiveViewProps {
    * The host bar is already showing a recording state; this lets it drop it.
    */
   readonly onLiveCaptureError?: (message: string) => void
+  /** The page ended the recording before Stop, and this is what there is of it: it was hidden (planning#1368). */
+  readonly onLiveCaptureEnded?: (clip: LiveClipBytes) => void
   /** The embed rendered the FIRST pushed scrub frame of the current drag
    *  (page → host). Lets the host drop its instant sprite placeholder once the
    *  WebRTC track is showing the requested footage. */
@@ -170,6 +175,9 @@ export interface LiveViewProps {
    * it, and a retry would contend for the camera's single replay lane.
    */
   readonly onClipIncomplete?: (report: ClipIncompleteReport) => void
+  /** What the clip allows, and the speed it has. Said over the hub's own live connection only. */
+  readonly onClipAllows?: (report: ClipAllowsReport) => void
+  readonly onClipRate?: (report: ClipRateReport) => void
   /**
    * The host injected an in-place WebRTC reconnect (AppState foreground or a
    * network transition). Recorded playback must re-enter via `playRecorded` at

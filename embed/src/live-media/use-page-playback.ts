@@ -5,7 +5,7 @@
  */
 import type { ClipAsked, ClipInfo, ClipNews, LiveSession, LiveViewState, ViewStart } from '@dominevo/ui-library/media-player'
 import { useState } from 'react'
-import type { LiveNotes } from '../../../src/live/live-notes'
+import { isWaitingNote, type LiveNotes } from '../../../src/live/live-notes'
 import type { ClipAudioReason } from '../../../src/recording/recording-messages'
 import { clipEndWord } from './clip-end-word'
 import { type ClipAsker, createMediaClip, type MediaClip } from './media-clip'
@@ -64,20 +64,36 @@ export function createPagePlayback(input: PagePlaybackInput): PagePlayback {
   const timeline = createPageTimeline({ ...input, tellNotes: ({ recorded }) => note(recorded) })
   let endWord = 'clip-failed'
   let opening: ReturnType<typeof setTimeout> | null = null
-  let rate = 1
 
   const log = (msg: string, data: Readonly<Record<string, unknown>>): void =>
     post({ type: 'log', scope: 'clip:play', msg, data: { deviceId, ...data } })
-  const tellInfo = (clipId: string, { durationMs, audio, audioReason, incomplete }: ClipInfo): void => {
-    if (durationMs !== null && durationMs > 0) post({ type: 'clipDuration', clipId, durationMs })
-    const reason = audio || audioReason === null ? undefined : SILENT_BECAUSE[audioReason]
+  /** Of the clip that is shown: the speed it has, and what its last word on the sound was. */
+  let clipRate = 1
+  let sound: { readonly clipId: string; readonly audio: boolean; readonly reason: ClipAudioReason | undefined } | null = null
+  const tellSound = (): void => {
+    if (sound === null) return
+    const { clipId, audio, reason } = sound
     post({
       type: 'clipAudio',
       clipId,
       carried: audio,
       ...(reason === undefined ? {} : { reason }),
-      ...(reason === 'rate' ? { rate } : {}),
+      ...(reason === 'rate' ? { rate: clipRate } : {}),
     })
+  }
+  const tellInfo = (clipId: string, { durationMs, audio, audioReason, incomplete, seekBack, rates }: ClipInfo): void => {
+    // Not `drag`: without it a drag goes to its last place, and the bar is the same.
+    if (seekBack !== undefined || rates !== undefined) {
+      post({
+        type: 'clipAllows',
+        clipId,
+        ...(seekBack === undefined ? {} : { seekBack }),
+        ...(rates === undefined ? {} : { rates }),
+      })
+    }
+    if (durationMs !== null && durationMs > 0) post({ type: 'clipDuration', clipId, durationMs })
+    sound = { clipId, audio, reason: audio || audioReason === null ? undefined : SILENT_BECAUSE[audioReason] }
+    tellSound()
     // The hub gives a word here, and no sentence of its own.
     if (incomplete !== null) post({ type: 'clipIncomplete', clipId, code: incomplete, reason: null })
   }
@@ -85,7 +101,7 @@ export function createPagePlayback(input: PagePlaybackInput): PagePlayback {
     if (is && opening !== null) return
     if (opening !== null) clearTimeout(opening)
     opening = is ? setTimeout(() => note('clip-opening'), OPENING_SAID_AFTER_MS) : null
-    if (!is) note(null)
+    if (!is && noted !== null && isWaitingNote(noted)) note(null)
   }
   const clip: MediaClip = createMediaClip({
     startsWith:
@@ -107,10 +123,21 @@ export function createPagePlayback(input: PagePlaybackInput): PagePlayback {
         post({ type: 'position', positionMs })
       },
       info: tellInfo,
+      rate: (clipId, rate) => {
+        clipRate = rate
+        post({ type: 'clipRate', clipId, rate })
+        // The hub may have said why it is silent before it said the speed.
+        if (sound?.clipId === clipId && sound.reason === 'rate') tellSound()
+      },
       scrubDrawn: () => post({ type: 'scrubDrawn' }),
       stepRefused: () => steps().refused('the player did not take the step'),
       opening: isOpening,
-      opened: (offsetMs) => log('clip opened', { offsetMs }),
+      heldUp: (isHeldUp) => note(isHeldUp ? 'clip-jump-busy' : null),
+      opened: (offsetMs) => {
+        clipRate = 1
+        sound = null
+        log('clip opened', { offsetMs })
+      },
       over: ({ reason, detail, offsetMs, isFinal }, wasDrawn) => {
         if (reason !== 'left') endWord = clipEndWord(reason, wasDrawn)
         log('clip over', { reason, detail, offsetMs, isFinal, wasDrawn })
@@ -167,7 +194,6 @@ export function createPagePlayback(input: PagePlaybackInput): PagePlayback {
     scrubCommit: (ms, dragId) =>
       isOfClip(ms) ? clip.scrubCommit(ms, dragId) : toMoment(() => timeline.scrubCommit(ms, dragId)),
     setRate: (next) => {
-      if (next !== 0) rate = next
       clip.setRate(next)
       if (!clip.isShown()) timeline.setRate(next)
     },
@@ -175,7 +201,6 @@ export function createPagePlayback(input: PagePlaybackInput): PagePlayback {
     goLive: () => {
       clip.leave()
       clip.setRate(1)
-      rate = 1
       timeline.goLive()
     },
     warm: timeline.warm,

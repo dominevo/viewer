@@ -28,11 +28,15 @@ export interface MediaClipHears {
   readonly state: (word: ClipWord) => void
   readonly position: (offsetMs: number) => void
   readonly info: (clipId: string, info: ClipInfo) => void
+  /** How fast it plays, which may be less than was asked. */
+  readonly rate: (clipId: string, rate: number) => void
   readonly scrubDrawn: () => void
   readonly stepRefused: () => void
   /** From the press to its first picture, or to its end. */
   readonly opening: (isOpening: boolean) => void
   readonly opened: (offsetMs: number) => void
+  /** Somebody else has the camera: a jump was not made, and the clip stands until play or another one. */
+  readonly heldUp: (isHeldUp: boolean) => void
   readonly over: (over: ClipOver, wasDrawn: boolean) => void
   readonly notDone: (what: string, reason: string) => void
 }
@@ -80,12 +84,21 @@ interface Shown {
   isAtEnd: boolean
   /** It cannot go back to its start without being opened again. */
   isOneWay: boolean
+  /** Its pictures follow a finger. */
+  isDragServed: boolean
+  /** It stands, and nobody paused it: a jump found the camera busy. */
+  isHeldUp: boolean
+  /** The speed it has. */
+  rate: number
   /** Of the picture on the screen. */
   offsetMs: number
 }
 
 /** Refused, these leave the host's bar where the picture is not. */
 const MOVES: ReadonlySet<string> = new Set(['seek', 'scrubStart', 'scrubTo', 'scrubCommit', 'resume'])
+
+/** Refused as busy, these leave the clip standing. */
+const HOLDS_UP: ReadonlySet<string> = new Set(['seek', 'scrubCommit', 'resume', 'step'])
 
 const isSame = (one: ClipAsked, other: ClipAsked): boolean =>
   one.clipId === other.clipId && one.provider === other.provider
@@ -99,18 +112,29 @@ const shownNow = (asked: ClipAsked, isAsked: boolean): Shown => ({
   isPaused: false,
   isAtEnd: false,
   isOneWay: false,
+  isDragServed: true,
+  isHeldUp: false,
+  rate: 1,
   offsetMs: asked.offsetMs ?? 0,
 })
 
 export function createMediaClip({ startsWith, hears }: MediaClipInput): MediaClip {
   let shown: Shown | null = startsWith === null ? null : shownNow(startsWith, false)
   let session: ClipSession | null = null
+  /** What the person chose: this clip may be slower. */
   let rate = 1
   let isDragging = false
   /** Play was pressed at the end: when the clip cannot go back, that press opens it again. */
   let isPlayAtEnd = false
 
+  const holdsUp = (at: Shown, is: boolean): void => {
+    if (at.isHeldUp === is) return
+    at.isHeldUp = is
+    hears.heldUp(is)
+  }
+
   const open = (asked: ClipAsked): void => {
+    if (shown !== null) holdsUp(shown, false)
     shown = shownNow(asked, true)
     isDragging = false
     isPlayAtEnd = false
@@ -142,10 +166,16 @@ export function createMediaClip({ startsWith, hears }: MediaClipInput): MediaCli
 
   const refused = (at: Shown, command: string, reason: string): void => {
     hears.notDone(command, reason)
+    if (reason === 'busy' && HOLDS_UP.has(command)) {
+      isPlayAtEnd = false
+      if (command === 'step') hears.stepRefused()
+      hears.position(at.offsetMs)
+      return holdsUp(at, true)
+    }
     if (command === 'step') return hears.stepRefused()
     if (command === 'setRate') {
-      rate = 1
-      return
+      rate = at.rate
+      return hears.rate(at.asked.clipId, rate)
     }
     if (!MOVES.has(command)) return
     if (at.isAtEnd) at.isOneWay = true
@@ -159,6 +189,7 @@ export function createMediaClip({ startsWith, hears }: MediaClipInput): MediaCli
       hears.opened(at.offsetMs)
     }
     hears.opening(state === 'opening')
+    if (state !== 'paused') holdsUp(at, false)
     if (state === 'playing') {
       at.isDrawn = true
       at.isAtEnd = false
@@ -199,7 +230,13 @@ export function createMediaClip({ startsWith, hears }: MediaClipInput): MediaCli
         case 'state':
           return isIn(shown, news.state)
         case 'info':
+          // An older hub does not say it, and refuses.
+          if (news.seekBack !== undefined) shown.isOneWay = !news.seekBack
+          if (news.drag !== undefined) shown.isDragServed = news.drag
           return hears.info(shown.asked.clipId, news)
+        case 'rate':
+          shown.rate = news.rate
+          return hears.rate(shown.asked.clipId, news.rate)
         case 'position':
           shown.isDrawn = true
           shown.offsetMs = news.offsetMs
@@ -223,7 +260,10 @@ export function createMediaClip({ startsWith, hears }: MediaClipInput): MediaCli
     },
     leave: () => {
       const goesOnWith = shown?.isPaused === true ? 0 : rate
-      if (shown !== null) hears.opening(false)
+      if (shown !== null) {
+        hears.opening(false)
+        holdsUp(shown, false)
+      }
       shown = null
       isDragging = false
       isPlayAtEnd = false
@@ -235,24 +275,25 @@ export function createMediaClip({ startsWith, hears }: MediaClipInput): MediaCli
       // The host repeats it within one drag.
       if (clip === null || isDragging) return
       isDragging = true
-      clip.scrubStart(dragId)
+      if (shown?.isDragServed === true) clip.scrubStart(dragId)
     },
     scrubTo: (offsetMs, hint) => {
-      if (isDragging) commands()?.scrubTo(offsetMs, hint)
+      if (isDragging && shown?.isDragServed === true) commands()?.scrubTo(offsetMs, hint)
     },
     scrubCommit: (offsetMs, dragId) => goesTo(offsetMs, (clip) => clip.scrubCommit(offsetMs, dragId)),
     setRate: (next) => {
       const isNew = next !== 0 && next !== rate
       if (next !== 0) rate = next
       if (shown === null) return
-      const wasPaused = shown.isPaused
+      const wasPaused = shown.isPaused || shown.isHeldUp
       shown.isPaused = next === 0
       const clip = commands()
       if (clip === null) return
       if (next === 0) return clip.pause()
       if (isNew) clip.setRate(rate)
       if (!wasPaused) return
-      if (!shown.isAtEnd) return clip.resume()
+      // The jump that was not made is asked for again.
+      if (shown.isHeldUp || !shown.isAtEnd) return clip.resume()
       isPlayAtEnd = true
       if (shown.isOneWay) open({ ...shown.asked, offsetMs: 0 })
       else clip.seek(0)

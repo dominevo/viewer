@@ -40,7 +40,7 @@ describe('the screen owns the switch', () => {
   })
 
   it('binding and hook read ONE value', () => {
-    expect(src).toContain('clipLoop={{ enabled: clipLoop, onToggle: onToggleClipLoop }}')
+    expect(src).toContain('clipLoop={clipStage.canLoop ? { enabled: clipLoop, onToggle: onToggleClipLoop } : undefined}')
   })
 })
 

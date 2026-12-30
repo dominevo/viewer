@@ -421,7 +421,21 @@ describe.each(HOSTS)('the $name host', (host) => {
     const onLiveNotes = vi.fn()
     mount({ onLiveNotes })
     await host.say({ type: 'liveNotes', deviceId: 7, quality: 'link-slow', sound: 'sound-failed' })
-    expect(onLiveNotes.mock.calls).toEqual([[{ deviceId: 7, quality: 'link-slow', sound: 'sound-failed', recorded: null }]])
+    expect(onLiveNotes.mock.calls).toEqual([[{ deviceId: 7, quality: 'link-slow', sound: 'sound-failed', recorded: null, recording: null }]])
+  })
+
+  it('passes on what a clip allows and its speed, and a recording that the page ended by itself', async () => {
+    const heard: unknown[] = []
+    const hears = (said: unknown): void => void heard.push(said)
+    mount({ onClipAllows: hears, onClipRate: hears, onLiveCaptureEnded: hears })
+    const allows = { type: 'clipAllows', clipId: 'f', seekBack: true, rates: [0.5, 1] }
+    const rate = { type: 'clipRate', clipId: 'f', rate: 0.5 }
+    await host.say(allows)
+    await host.say(rate)
+    await host.say({ type: 'liveCaptureStart', id: 'c', mime: 'video/mp4' })
+    await host.say({ type: 'liveCaptureChunk', id: 'c', index: 0, total: 1, data: 'QQ==' })
+    await host.say({ type: 'liveCaptureDone', id: 'c' })
+    expect(heard).toEqual([allows, rate, { mime: 'video/mp4', base64: 'QQ==' }])
   })
 
   it('says to every page that it opens data channels', async () => {

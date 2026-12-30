@@ -54,6 +54,7 @@ import {
 import { useClipPlayback, type ClipPlaybackState } from './use-clip-playback.js'
 import { clipSeekAllowed, type ClipControlsView } from './clip-controls.js'
 import { useClipPlaybackOptions } from './use-clip-playback-options.js'
+import { useClipSaid, type ClipSaid } from './use-clip-said.js'
 import type {
   ClipAudioReport,
   ClipDurationReport,
@@ -66,7 +67,7 @@ import {
 } from './clip-incomplete-notice.js'
 import type { Clip } from './clip-model.js'
 
-export interface UseClipStage {
+export interface UseClipStage extends Omit<ClipSaid, 'forget'> {
   readonly stage: ClipStage
   /** The file behind {@link stage}, while it is being resolved or has been. */
   readonly playback: ClipPlaybackState
@@ -92,7 +93,8 @@ export interface UseClipStage {
   /** The seek gesture on the clip's own track — the scrub family, file-relative. */
   readonly seek: ClipSeekBinding
   /**
-   * What the HUB says this camera's clips can be driven to do (D612), with the
+   * What the HUB says this camera's clips can be driven to do (D612), or this
+   * clip of itself (`use-clip-said.ts`), with the
    * standing of the answer beside it. Exposed so the CONTROL can refuse the
    * gesture visibly instead of the hook refusing it after the fact — see
    * `ClipProgressBinding.controls` — and so a control is drawn DISABLED only
@@ -229,6 +231,34 @@ export function useClipStage(
    */
   const loopMemoRef = useRef<ClipLoopMemo>(null)
   const clipPlayback = useClipPlayback()
+  /**
+   * WHICH camera and WHICH provider the chrome's controls are a statement
+   * about — the pair `getPlaybackOptions` is keyed on.
+   *
+   * State rather than the provider REF below, because it drives a query: a ref
+   * read during render is the pattern the compiler refuses, and a ref that
+   * changes without a render would leave the bar describing the previous
+   * source. Set when a clip takes the frame, and deliberately LEFT in place on
+   * close — the answer is about the camera, not about the file, so keeping it
+   * means the next clip from the same source opens with its controls already
+   * known instead of spending a beat in `pending`.
+   */
+  const [askedSource, setAskedSource] = useState<{
+    readonly deviceId: number
+    readonly provider: string
+  } | null>(null)
+  /**
+   * The controls for the camera+provider the frame's clip came from.
+   *
+   * Per CAMERA and per PROVIDER: the transport a provider's clips arrive over
+   * reads nothing that varies from one file to the next. The hub's own live
+   * connection says it with each clip, and that goes first.
+   */
+  const { forget: forgetSaid, ...said } = useClipSaid(
+    stage.kind === 'clip' ? stage.clipId : null,
+    useClipPlaybackOptions(askedSource?.deviceId ?? null, askedSource?.provider ?? null),
+  )
+  const { controls, canLoop } = said
   /** File-relative, for the clip on the stage; `null` before its first report. */
   const [positionMs, setPositionMs] = useState<number | null>(null)
   /** The broker's measure, kept by clip id so a late one lands on the right file. */
@@ -251,22 +281,6 @@ export function useClipStage(
    * time. The verdict stands until the operator asks for something else.
    */
   const [incomplete, setIncomplete] = useState<ClipIncompleteReport | null>(null)
-  /**
-   * WHICH camera and WHICH provider the chrome's controls are a statement
-   * about — the pair `getPlaybackOptions` is keyed on.
-   *
-   * State rather than the provider REF below, because it drives a query: a ref
-   * read during render is the pattern the compiler refuses, and a ref that
-   * changes without a render would leave the bar describing the previous
-   * source. Set when a clip takes the frame, and deliberately LEFT in place on
-   * close — the answer is about the camera, not about the file, so keeping it
-   * means the next clip from the same source opens with its controls already
-   * known instead of spending a beat in `pending`.
-   */
-  const [askedSource, setAskedSource] = useState<{
-    readonly deviceId: number
-    readonly provider: string
-  } | null>(null)
   /** The clip whose fetch the operator is waiting on, or null. */
   const [loadingClipId, setLoadingClipId] = useState<ClipLoading>(null)
 
@@ -309,6 +323,7 @@ export function useClipStage(
       // this one again. Whatever the last one failed to deliver is spent: its
       // sentence must not stand over footage it is not about (D623).
       setIncomplete(null)
+      forgetSaid()
       switch (clip.playback.kind) {
         case 'native':
           // In the camera's OWN frame. A clip is another position of the
@@ -350,7 +365,7 @@ export function useClipStage(
           return
       }
     },
-    [stage, clipPlayback, ports],
+    [stage, clipPlayback, ports, forgetSaid],
   )
 
   const close = useCallback((): void => {
@@ -413,12 +428,12 @@ export function useClipStage(
         kind: 'player',
         state,
         clipId: stage.clipId,
-        loop,
+        loop: loop && canLoop,
       })
       loopMemoRef.current = decision.memo
       if (decision.replay) loopAgain()
     },
-    [stage, loop, loopAgain],
+    [stage, loop, canLoop, loopAgain],
   )
 
   // The provider of whatever is on the stage, so prev/next stays inside the
@@ -471,17 +486,6 @@ export function useClipStage(
   const reportIncomplete = useCallback((report: ClipIncompleteReport): void => {
     setIncomplete(report)
   }, [])
-
-  /**
-   * The controls for the camera+provider the frame's clip came from.
-   *
-   * Per CAMERA and per PROVIDER, never per clip: the transport a provider's
-   * clips arrive over reads nothing that varies from one file to the next, so
-   * a per-clip channel had no information this one lacks — and two channels
-   * that can disagree are worse than one (D612, and the `clipTransport`
-   * message this replaced).
-   */
-  const controls = useClipPlaybackOptions(askedSource?.deviceId ?? null, askedSource?.provider ?? null)
 
   // ── The seek on the clip's own track ─────────────────────────────────────
   const dragRef = useRef<{ id: string; lastEmitMs: number } | null>(null)
@@ -564,7 +568,7 @@ export function useClipStage(
     close,
     progress,
     seek: { onSeekBegin: seekBegin, onSeekMove: seekMove, onSeekCommit: seekCommit },
-    controls,
+    ...said,
     reportPosition,
     reportDuration,
     reportAudio,

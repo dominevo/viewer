@@ -53,6 +53,8 @@ interface MediaPictureProps {
   readonly onTrouble: (trouble: Trouble) => void
   /** Why nothing is heard although it was asked for. */
   readonly onSoundNote: (note: SoundNote | null) => void
+  /** Whether the camera has sound, heard or not. `null`: the hub has not said. */
+  readonly onSoundThere?: (isThere: boolean | null) => void
   /** One log line of the sound. */
   readonly onSoundLine: (data: Readonly<Record<string, unknown>>) => void
   /** Without it nothing is counted. */
@@ -140,6 +142,7 @@ export function MediaPicture(props: MediaPictureProps): ReactElement {
       onSound={(news) => {
         soundLines.current?.news(news)
         onSoundNote(soundNoteOf(news, media.hub.of(hubUrl)))
+        props.onSoundThere?.(news.isThere)
       }}
       onHandOver={controls.left}
     />

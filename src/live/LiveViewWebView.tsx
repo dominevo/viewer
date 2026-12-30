@@ -237,6 +237,9 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
     onPosition,
     onPresented,
     onLiveCaptureError,
+    onLiveCaptureEnded,
+    onClipAllows,
+    onClipRate,
     onScrubDrawn,
     onOverlayPress,
 
@@ -1165,7 +1168,12 @@ go();})(); true;`
         const waiter = captureWaiterRef.current
         captureWaiterRef.current = null
         if (result.kind === 'complete') {
-          waiter?.resolve({ mime: result.mime, base64: result.base64 })
+          const clip = { mime: result.mime, base64: result.base64 }
+          if (waiter) waiter.resolve(clip)
+          else {
+            log.info('live:capture', 'the embed ended the recording by itself', { deviceId, mime: clip.mime })
+            onLiveCaptureEnded?.(clip)
+          }
         } else if (waiter) {
           log.warn('live:capture', 'embed reported a capture error', { deviceId, reason: result.message })
           waiter.reject(new Error(result.message))
@@ -1273,6 +1281,14 @@ go();})(); true;`
         onClipIncomplete?.(rec)
         return
       }
+      if (rec && rec.type === 'clipAllows') {
+        onClipAllows?.(rec)
+        return
+      }
+      if (rec && rec.type === 'clipRate') {
+        onClipRate?.(rec)
+        return
+      }
       if (rec && rec.type === 'overlayPress') {
         onOverlayPress?.(rec.id)
         return
@@ -1288,7 +1304,7 @@ go();})(); true;`
         onPlaybackState?.(mode)
       }
     }
-  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, t, openingPass, heard, onLiveNotes, heardMic])
+  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onClipAllows, onClipRate, onLiveCaptureError, onLiveCaptureEnded, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, t, openingPass, heard, onLiveNotes, heardMic])
   const handleMessage = useCallback((event: WebViewMessageEvent): void => handleRaw(event.nativeEvent.data), [handleRaw])
 
   useLayoutEffect(() => {

@@ -210,10 +210,8 @@ export interface TimelinePlaybackBarProps {
    * through the SAME statement that a file is on screen, so a visible switch
    * with nothing to loop cannot be built out of two flags.
    *
-   * Never DISABLED: a loop iteration is the same dispatch the tap makes
-   * (`useClipStage.replay`), so there is no camera, provider or surface that
-   * can refuse it — and D62 asks for a control's REASON, not for a disabled
-   * state invented to look thorough.
+   * Never DISABLED: absent too when the clip says it cannot go back to its
+   * start (`useClipStage.canLoop`), because then it cannot be played again.
    */
   readonly clipLoop?: ClipLoopBinding
   /** Frame-step. Absent ⟺ the surface cannot step (a wall of N), and then the
@@ -615,8 +613,7 @@ export function TimelinePlaybackBar({
     </Pressable>
   )
 
-  const recordActionLabel = (action: RecordMenuAction): string =>
-    action === 'recordLive' && record?.isSilent === true ? t('v2.theater.recordSilent') : t(`v2.recordMenu.${action}`)
+  const recordActionLabel = (action: RecordMenuAction): string => t(`v2.recordMenu.${action}`)
 
   /** The icon a record menu entry wears. */
   const recordActionIcon = (action: RecordMenuAction): React.ReactNode => {

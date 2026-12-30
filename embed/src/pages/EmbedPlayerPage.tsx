@@ -86,9 +86,10 @@ import { MediaPicture } from '../live-media/MediaPicture'
 import { howOfMedia, howOfPeer } from '../live-media/opening-words'
 import type { PageMedia } from '../live-media/page-media'
 import type { EmbedPlayerState, PlayerStateMessage } from '../../../src/live/embed-player-messages'
-import { LIVE_NOTES_MESSAGE, type LiveNotes, qualityNoteOf } from '../../../src/live/live-notes'
+import { LIVE_NOTES_MESSAGE, type LiveNotes, NO_LIVE_NOTES, qualityNoteOf } from '../../../src/live/live-notes'
 import { isDeniedWord } from '../../../src/live/live-refusal-text'
 import { endReportOf, type PlayerStateReport } from '../live-media/state-report'
+import { useRecordingSound } from '../live-media/recording-sound'
 import { isSameTarget } from '../live-media/use-held-target'
 import { useLiveTransport } from '../live-media/use-live-transport'
 import { usePagePlayback } from '../live-media/use-page-playback'
@@ -452,7 +453,7 @@ function EmbedPlayer({
     [media],
   )
   /** What there is to say of the media connection's picture. The camera page draws it, where it already says such things. */
-  const notesRef = useRef<Omit<LiveNotes, 'deviceId'>>({ quality: null, sound: null, recorded: null })
+  const notesRef = useRef(NO_LIVE_NOTES)
   const tellNotes = useCallback(
     (changed: Partial<Omit<LiveNotes, 'deviceId'>>): void => {
       notesRef.current = { ...notesRef.current, ...changed }
@@ -460,6 +461,7 @@ function EmbedPlayer({
     },
     [deviceId, emitHost],
   )
+  const recordingSound = useRecordingSound(deviceId, mediaSessionRef, tellNotes, emitHost)
   // How far this opening got, for the host's one `live:open` line. The player remounts per camera, and so does this.
   const [liveOpen] = useState(() =>
     createLiveOpenReporter({
@@ -483,7 +485,7 @@ function EmbedPlayer({
     onEnd: (reason, detail) => {
       liveOpen.trouble(reason)
       setPlayerState('error')
-      tellNotes({ quality: null, sound: null, recorded: null })
+      tellNotes(NO_LIVE_NOTES)
       postStateReport(emitHost, { ...endReportOf(reason), deviceId })
       emitHost({ type: 'log', scope: 'transport', msg: 'no live picture here', data: { deviceId, reason, detail } })
     },
@@ -848,10 +850,7 @@ function EmbedPlayer({
         return ok
       })
     }
-    const capture = createLiveCaptureSession({
-      emit: emitHost,
-      getVideo: () => videoElRef.current,
-    })
+    const capture = createLiveCaptureSession({ emit: emitHost, getVideo: () => videoElRef.current, sound: recordingSound })
     window.__dominevoEmbed = {
       setMuted: (next) => {
         setMuted(next)
@@ -880,7 +879,11 @@ function EmbedPlayer({
       setHighlight: (next) => setHighlight(next),
       setOverlay: (next) => setOverlayConfig(next ?? undefined),
       setReservedSlots: (next) => setReservedSlots(next),
-      setControlsVisible: (next) => setControlsVisible(next !== false),
+      setControlsVisible: (next) => {
+        // What a tap on the picture does.
+        recordingSound.touched()
+        setControlsVisible(next !== false)
+      },
       setPictureOnly: (next) => setPictureOnly(next === true),
       setInsets: (next) => setInsets(parseInsets(next)),
       setLivePaused: (next) => setLivePaused(next === true),
@@ -1082,7 +1085,7 @@ function EmbedPlayer({
       if (window.__dominevoEmbed) delete window.__dominevoEmbed
     }
     // deviceId is stable for the lifetime of this player; fitBox is stable.
-  }, [deviceId, fitBox, gestureWatch, dropWaitingClips, transportControls, timeline, setActiveMic])
+  }, [deviceId, fitBox, gestureWatch, dropWaitingClips, transportControls, timeline, setActiveMic, recordingSound])
 
   // Report the intercom (talk-back) state to the host whenever it changes.
   const { micState, trouble: talkTrouble } = intercom
@@ -1558,23 +1561,15 @@ function EmbedPlayer({
             setPlayerState(report.state)
             postStateReport(emitHost, { ...report, deviceId })
             if (s.state !== 'playing' || failuresRef.current === 0) return
-            emitHost({
-              type: 'log',
-              scope: 'transport',
-              msg: 'live picture is back',
-              data: { deviceId, failures: failuresRef.current },
-            })
+            const data = { deviceId, failures: failuresRef.current }
+            emitHost({ type: 'log', scope: 'transport', msg: 'live picture is back', data })
             failuresRef.current = 0
           }}
           onTrouble={(trouble) => {
             failuresRef.current = trouble.failures
             liveOpen.trouble(trouble.reason)
-            emitHost({
-              type: 'log',
-              scope: 'transport',
-              msg: 'live picture failed, trying again',
-              data: { deviceId, ...trouble },
-            })
+            const data = { deviceId, ...trouble }
+            emitHost({ type: 'log', scope: 'transport', msg: 'live picture failed, trying again', data })
           }}
           onServed={(picture) => {
             const { served, reduced } = picture
@@ -1589,6 +1584,7 @@ function EmbedPlayer({
             setServedProfile(served)
           }}
           onSoundNote={(sound) => tellNotes({ sound })}
+          onSoundThere={recordingSound.knows}
           onSoundLine={(data) => emitHost({ type: 'log', scope: 'live-audio', msg: 'sound after unmute', data })}
           onClimb={(report) =>
             emitHost({ type: 'log', scope: 'transport', msg: 'automatic quality', data: { deviceId, ...report } })

@@ -91,6 +91,7 @@
  * for the rest of the view; the quality chip reads and writes that same value
  * while the wall is up, so the chip and the bar are one control.
  */
+import type { LiveClipBytes } from '../live/live-capture-wait.js'
 import type { ServedProfileReport } from '../recording/recording-messages.js'
 import { resolveAutoProfileBadge } from '../components/camera/theater/auto-profile-badge.js'
 import { useStreamDebugStore } from '../store/stream-debug-store.js'
@@ -945,6 +946,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   // report) and where `replay()` lives, so the loop is decided there — never
   // by a second watcher comparing a position with a duration.
   const clipStage = useClipStage(clipStagePorts, clipLoop)
+  const { chooseRate: chooseClipRate } = clipStage
   // The clip list the timeline's body is showing, published by it. Kept here
   // only so the frame can STEP through it; never re-derived.
   const [frameClips, setFrameClips] = useState<readonly Clip[]>(EMPTY_FRAME_CLIPS)
@@ -1180,6 +1182,13 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
     setCaptureStartedAt(null)
     notice({ title: t('v2.theater.recordLive'), message: t('v2.theater.recordFailed') })
   }
+  const onLiveCaptureEnded = (clip: LiveClipBytes): void => {
+    if (!capturingRef.current) return
+    capturingRef.current = false
+    setCapturing(false)
+    setCaptureStartedAt(null)
+    promptKeepLiveClip(clip)
+  }
   /**
    * The live half of the bar's ONE record control (`record-control.ts` picks
    * which half the mode gets).
@@ -1189,13 +1198,11 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
    * and the `Date.now()` inside `startLiveCapture` then reads as an impure call
    * during render (`react-hooks/purity`).
    */
-  const isCaptureSilent = useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
   const liveCaptureBinding: LiveCaptureFlow = {
     capturing,
     // The SAME formatter the selection's duration uses, so the two chips read
     // alike in the slot they share.
     elapsedLabel: formatSelectionDuration(captureElapsedSec * 1000),
-    isSilent: isCaptureSilent,
     onStart: startLiveCapture,
     onKeep: keepLiveCapture,
     onDiscard: discardLiveCapture,
@@ -1285,10 +1292,11 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   const onSelectRate = useCallback(
     (next: number) => {
       setSpeed(next)
+      chooseClipRate()
       // Apply immediately while playing; while paused it becomes the resume rate.
       if (!recPaused) liveRef.current?.setRate(next)
     },
-    [recPaused],
+    [recPaused, chooseClipRate],
   )
   const onStepFrame = useCallback(
     (dir: 1 | -1) => {
@@ -3160,6 +3168,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
                 onPosition={onPlayerPosition}
                 onPresented={onPlayerPresented}
                 onLiveCaptureError={onLiveCaptureError}
+                onLiveCaptureEnded={onLiveCaptureEnded}
                 onScrubDrawn={onScrubDrawn}
                 onServedProfile={setServedTier}
                 onClipDuration={clipStage.reportDuration}
@@ -3169,6 +3178,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
                 // report is about — it arrives when the stream ends, so the
                 // pointer may already have moved.
                 onClipIncomplete={clipStage.reportIncomplete}
+                onClipAllows={clipStage.reportAllows}
+                onClipRate={clipStage.reportRate}
                 onPeerReconnect={onPeerReconnect}
                 timelineMeasure={timelineMeasure}
                 onLiveNotes={liveNotes.onLiveNotes}
@@ -3653,7 +3664,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
       // The frame on screen into the Activity list. Not while a clip holds the
       // frame (a stored file has its own download) nor behind the wall.
       onSnapshot={wallShowing || clipHeld ? undefined : takeSnapshot}
-      playbackRate={speed}
+      // The speed a clip has, which may be less than the one that was chosen.
+      playbackRate={clipStage.rate ?? speed}
       // The SAME binding the on-video overlay receives — see the declaration.
       paused={effectivePaused}
       servedTier={servedTier}
@@ -3680,7 +3692,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
       clipProgress={{ progress: clipStage.progress, controls: clipStage.controls, ...clipStage.seek }}
       // The switch and the state it drives are ONE value: the chip is lit from
       // the same `clipLoop` the hook above is acting on.
-      clipLoop={{ enabled: clipLoop, onToggle: onToggleClipLoop }}
+      clipLoop={clipStage.canLoop ? { enabled: clipLoop, onToggle: onToggleClipLoop } : undefined}
       // The camera's own answer about its clips (D612) — the speed menu reads
       // it whether or not a file is on the frame, which is why it is a prop of
       // its own rather than a field of `clipProgress`.
@@ -3691,13 +3703,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
       // retry beside it, because a second dial contends for the camera's
       // single replay lane (the operator's own choice, 2026-09-24).
       clipIncomplete={clipStage.incompleteNotice}
-      silence={
-        capturing && isCaptureSilent
-          ? t('v2.theater.recordingSilent')
-          : wallShowing || muted
-            ? undefined
-            : liveNotes.silence
-      }
+      silence={(capturing ? liveNotes.soundlessRecording : undefined) ?? (wallShowing || muted ? undefined : liveNotes.silence)}
       unplayed={wallShowing ? undefined : liveNotes.unplayed}
       onStepFrame={onStepFrame}
       onSelectRate={wallPlayback.onSelectRate}

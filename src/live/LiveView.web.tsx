@@ -93,6 +93,9 @@ const LiveViewFrame = forwardRef<LiveViewHandle, LiveViewProps>(function LiveVie
     onClipAudio,
     onClipIncomplete,
     onLiveCaptureError,
+    onLiveCaptureEnded,
+    onClipAllows,
+    onClipRate,
     timelineMeasure,
     onLiveNotes,
   },
@@ -243,7 +246,12 @@ const LiveViewFrame = forwardRef<LiveViewHandle, LiveViewProps>(function LiveVie
         const waiter = captureWaiterRef.current
         captureWaiterRef.current = null
         if (result.kind === 'complete') {
-          waiter?.resolve({ mime: result.mime, base64: result.base64 })
+          const clip = { mime: result.mime, base64: result.base64 }
+          if (waiter) waiter.resolve(clip)
+          else {
+            log.info('live:capture', 'the embed ended the recording by itself', { deviceId, mime: clip.mime })
+            onLiveCaptureEnded?.(clip)
+          }
         } else if (waiter) {
           log.warn('live:capture', 'embed reported a capture error', { deviceId, reason: result.message })
           waiter.reject(new Error(result.message))
@@ -327,8 +335,12 @@ const LiveViewFrame = forwardRef<LiveViewHandle, LiveViewProps>(function LiveVie
       // The clip played and was cut short; the host chrome says so and the
       // player is left exactly as it is.
       onClipIncomplete?.(rec)
+    } else if (rec.type === 'clipAllows') {
+      onClipAllows?.(rec)
+    } else if (rec.type === 'clipRate') {
+      onClipRate?.(rec)
     }
-  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, liveOpen, timelineMeasure, connection, t, openingPass, heard, onLiveNotes])
+  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onClipAllows, onClipRate, onLiveCaptureError, onLiveCaptureEnded, deviceId, logRouter, liveOpen, timelineMeasure, connection, t, openingPass, heard, onLiveNotes])
 
   const { iframeRef, src, postCommand: postCommandRaw, reload } = useEmbedIframe({
     serverUrl,

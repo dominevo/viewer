@@ -6,7 +6,7 @@
  * the last one asked for, on this camera.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import React from 'react'
 
 import '../../../app/i18n.js'
@@ -167,5 +167,56 @@ describe('on the live connection of the hub, where a page says who tries again',
       emitWebViewMessage({ type: 'liveNotes', deviceId: 1, quality: null, sound: null, recorded: 'clip-opening' }),
     )
     expect(screen.getByText(TEXT)).toBeTruthy()
+  })
+
+  /** The clip of a real camera: no length, any place can be asked for, and life is its fastest speed. */
+  const plays = async (more: object = {}): Promise<void> => {
+    await tap('file-1')
+    await said('playing', 'page')
+    await act(async () => {
+      emitWebViewMessage({ type: 'recState', state: 'playing' })
+      emitWebViewMessage({ type: 'clipAllows', clipId: 'row-file-1', seekBack: true, rates: [0.25, 0.5, 1], ...more })
+    })
+  }
+  const speeds = (): (string | null)[] =>
+    screen.queryAllByRole('menuitem').map((row) => row.textContent).filter((text) => /×|x$/.test(text ?? ''))
+  const speedButton = (): HTMLElement => screen.getByLabelText(/^Playback speed/)
+
+  it('offers the speeds the clip has, and shows the one it plays at', async () => {
+    await plays()
+    fireEvent.click(speedButton())
+    expect(speeds().sort()).toEqual(['0.25×', '0.5×', '1×'])
+    await act(async () => emitWebViewMessage({ type: 'clipRate', clipId: 'row-file-1', rate: 0.5 }))
+    expect(speedButton().textContent).toContain('0.5×')
+  })
+
+  it('a clip that cannot go back has no loop', async () => {
+    await plays()
+    expect(screen.queryByLabelText(/^Loop this clip/)).not.toBeNull()
+    await act(async () => emitWebViewMessage({ type: 'clipAllows', clipId: 'row-file-1', seekBack: false, rates: [1] }))
+    expect(screen.queryByLabelText(/^Loop this clip/)).toBeNull()
+    expect(screen.queryByLabelText(/^Playback speed/)).toBeNull()
+  })
+
+  it('a jump that found the camera busy: play is offered, and the sentence says so', async () => {
+    await plays()
+    await act(async () => {
+      emitWebViewMessage({ type: 'recState', state: 'paused' })
+      emitWebViewMessage({ type: 'liveNotes', deviceId: 1, quality: null, sound: null, recorded: 'clip-jump-busy' })
+    })
+    expect(screen.getByText('The hub or the camera is busy. Press play to try again.')).toBeTruthy()
+    const before = injectedWebViewScripts().length
+    fireEvent.click(screen.getAllByLabelText('Play')[0] ?? document.body)
+    expect(injectedWebViewScripts().slice(before).join()).toContain('.setRate(1)')
+  })
+
+  it.each([
+    ['stream-short', 'The camera cut this clip short.'],
+    ['stream-empty', 'The camera sent no video for this clip.'],
+    ['other', 'Part of this clip is missing.'],
+  ])('a clip with something missing, %s: one sentence', async (code, text) => {
+    await plays()
+    await act(async () => emitWebViewMessage({ type: 'clipIncomplete', clipId: 'row-file-1', code, reason: null }))
+    expect(screen.getAllByText(text)).toHaveLength(1)
   })
 })

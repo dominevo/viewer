@@ -374,3 +374,133 @@ describe('leaving it, and what it cannot have', () => {
     expect(JSON.stringify(lines())).not.toContain('file-1')
   })
 })
+
+describe('what the clip allows', () => {
+  /** What a real camera said: its length is not known, and life is its fastest speed. */
+  const REAL = { kind: 'info', durationMs: null, audio: true, audioReason: null, incomplete: null, seekBack: true, drag: false, rates: [0.25, 0.5, 1] } as const
+
+  it('is told to the host as the hub said it, and not by an older hub', async () => {
+    await opened()
+    press()
+    says({ kind: 'info', durationMs: null, audio: true, audioReason: null, incomplete: null })
+    expect(heard('clipAllows')).toEqual([])
+    says(REAL)
+    expect(heard('clipAllows')).toEqual([{ type: 'clipAllows', clipId: 'file-1', seekBack: true, rates: [0.25, 0.5, 1] }])
+    expect(heard('clipDuration')).toEqual([])
+  })
+
+  it('without pictures under the finger a drag asks for its last place only', async () => {
+    await opened()
+    press()
+    says(REAL, { kind: 'state', state: 'playing' })
+    asked = []
+    act(() => {
+      page().scrubStart('d1')
+      page().scrubTo(6_000)
+      page().scrubCommit(7_000, 'd1')
+    })
+    expect(asked).toEqual([['scrubCommit', 7_000, 'd1']])
+  })
+
+  it('one that cannot go back is opened again by play at its end, without asking for the way back', async () => {
+    await opened()
+    press()
+    says({ ...REAL, seekBack: false }, { kind: 'state', state: 'ended' })
+    act(() => page().playClip(A, 'file-1', 'reolink', 0, 'high', false, true))
+    expect(opens()).toHaveLength(1)
+    act(() => {
+      page().setRate(0)
+      page().setRate(1)
+    })
+    expect(opens()).toHaveLength(2)
+    expect(asked.filter(([what]) => what === 'seek')).toEqual([])
+  })
+
+  it('the speed is the one it has: told when it changes, when it is less, and when it was refused', async () => {
+    await opened()
+    press()
+    says(REAL, { kind: 'state', state: 'playing' })
+    const rates = (): unknown[] => heard('clipRate')
+    act(() => page().setRate(2))
+    says({ kind: 'rate', rate: 1 })
+    expect(rates()).toEqual([{ type: 'clipRate', clipId: 'file-1', rate: 1 }])
+    says({ kind: 'rate', rate: 0.5 }, { kind: 'info', durationMs: null, audio: true, audioReason: 'rate', incomplete: null })
+    act(() => page().setRate(0.25))
+    says({ kind: 'refused', command: 'setRate', reason: 'command-unsupported' })
+    expect(rates().slice(1)).toEqual([
+      { type: 'clipRate', clipId: 'file-1', rate: 0.5 },
+      { type: 'clipRate', clipId: 'file-1', rate: 0.5 },
+    ])
+  })
+
+  it('a silence of its speed names the speed it has', async () => {
+    await opened()
+    press()
+    act(() => page().setRate(4))
+    // The word on the sound may come first.
+    says({ kind: 'state', state: 'opening' }, { ...REAL, audio: false, audioReason: 'rate' }, { kind: 'rate', rate: 2 })
+    expect(heard('clipAudio').at(-1)).toMatchObject({ reason: 'rate', rate: 2 })
+  })
+})
+
+describe('a jump while somebody else has the camera', () => {
+  const recorded = (): unknown[] => heard('liveNotes').map((m) => Reflect.get(Object(m), 'recorded'))
+  const jumps = async (): Promise<void> => {
+    await opened()
+    press()
+    says({ kind: 'state', state: 'playing' }, { kind: 'position', offsetMs: 2_000 })
+    act(() => page().scrubCommit(9_000, 'd1'))
+    says({ kind: 'state', state: 'loading' })
+    said.length = 0
+    says({ kind: 'refused', command: 'scrubCommit', reason: 'busy' }, { kind: 'state', state: 'paused' })
+  }
+
+  it('stands paused at its picture, and says why', async () => {
+    await jumps()
+    expect(states().at(-1)).toBe('paused')
+    expect(heard('position')).toEqual([{ type: 'position', positionMs: 2_000 }])
+    expect(recorded().at(-1)).toBe('clip-jump-busy')
+    await settle(60_000)
+    expect(recorded().at(-1)).toBe('clip-jump-busy')
+    expect(opens()).toHaveLength(1)
+  })
+
+  it('play asks for it again, although nobody paused it, and the sentence goes', async () => {
+    await jumps()
+    asked = []
+    act(() => page().setRate(1))
+    expect(asked).toEqual([['resume']])
+    says({ kind: 'state', state: 'loading' })
+    expect(recorded().at(-1)).toBeNull()
+  })
+
+  it('another jump plays by itself', async () => {
+    await jumps()
+    asked = []
+    act(() => page().scrubCommit(5_000, 'd2'))
+    expect(asked).toEqual([['scrubCommit', 5_000, 'd2']])
+    says({ kind: 'state', state: 'playing' })
+    expect([states().at(-1), recorded().at(-1)]).toEqual(['playing', null])
+  })
+
+  it('a person who paused it finds it paused, and at its end it is not opened again', async () => {
+    await opened()
+    press()
+    says({ kind: 'state', state: 'ended' })
+    act(() => {
+      page().setRate(0)
+      page().setRate(1)
+    })
+    asked = []
+    says({ kind: 'refused', command: 'seek', reason: 'busy' }, { kind: 'state', state: 'paused' })
+    expect(opens()).toHaveLength(0)
+    act(() => page().setRate(1))
+    expect(asked).toEqual([['resume']])
+  })
+
+  it('leaving the clip takes the sentence with it', async () => {
+    await jumps()
+    act(() => page().goLive())
+    expect(recorded().at(-1)).toBeNull()
+  })
+})

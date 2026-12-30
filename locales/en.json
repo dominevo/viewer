@@ -2837,7 +2837,11 @@
         "clipOpening": "Opening the clip. This can take up to 45 seconds.",
         "clipWaking": "The camera is waking up to send the clip.",
         "soundUnplayable": "No sound: its format cannot be played here",
-        "soundFailed": "No sound for now. Trying again."
+        "soundFailed": "No sound for now. Trying again.",
+        "recordBlocked": "Recording without sound. Touch the picture to add it.",
+        "recordNoRight": "Recording without sound: you cannot listen to this camera.",
+        "recordUnplayable": "Recording without sound: this device cannot record it.",
+        "recordFailed": "Recording without sound for now."
       },
       "talk": {
         "noMicrophone": "Talking is not possible here: the browser gives the microphone only to a secure page (https).",
@@ -2924,6 +2928,7 @@
       },
       "faultStream": "The video stream is unavailable.",
       "clipShortTitle": "The camera cut this clip short.",
+      "clipPartMissingTitle": "Part of this clip is missing.",
       "clipEmptyTitle": "The camera sent no video for this clip.",
       "faultRecordings": "Couldn't load the recordings for this day.",
       "faultEvents": "Couldn't load this day's events.",
@@ -2970,8 +2975,6 @@
       "saveToGallery": "Save to Photos",
       "shareClip": "Share",
       "recordFailed": "Could not record the live view",
-      "recordSilent": "Record without sound",
-      "recordingSilent": "Recording without sound",
       "noRecording": "No recording",
       "noRecordingHint": "No footage at this time",
       "entryUnavailable": "The recording of that moment is not available",

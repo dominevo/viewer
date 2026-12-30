@@ -55,7 +55,7 @@ export interface TimelineClipIncompleteNoticeProps {
 }
 
 /**
- * The heading, per kind. Two, because a camera that granted the session and
+ * The heading, per kind. The camera's two are apart because a camera that granted the session and
  * sent NOTHING is a different complaint from one that sent some of the clip —
  * and the hub's own sentence for the empty case already says so. Folding them
  * would put "the rest of the clip is still on the camera" over a clip that has
@@ -64,6 +64,7 @@ export interface TimelineClipIncompleteNoticeProps {
 const TITLE_KEY: Readonly<Record<ClipIncompleteCode, string>> = {
   'stream-short': 'v2.timeline.clipShortTitle',
   'stream-empty': 'v2.timeline.clipEmptyTitle',
+  other: 'v2.timeline.clipPartMissingTitle',
 }
 
 export function TimelineClipIncompleteNotice({

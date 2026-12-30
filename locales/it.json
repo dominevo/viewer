@@ -2837,7 +2837,11 @@
         "clipOpening": "Sto aprendo la clip. Possono volerci fino a 45 secondi.",
         "clipWaking": "La telecamera si sta svegliando per inviare la clip.",
         "soundUnplayable": "Nessun audio: formato non riproducibile qui",
-        "soundFailed": "Audio assente per ora. Nuovo tentativo."
+        "soundFailed": "Audio assente per ora. Nuovo tentativo.",
+        "recordBlocked": "Registrazione senza audio. Tocca l'immagine per aggiungerlo.",
+        "recordNoRight": "Registrazione senza audio: non puoi ascoltare questa telecamera.",
+        "recordUnplayable": "Registrazione senza audio: questo dispositivo non può registrarlo.",
+        "recordFailed": "Per ora la registrazione è senza audio."
       },
       "talk": {
         "noMicrophone": "Qui non puoi parlare: il browser dà il microfono solo a una pagina sicura (https).",
@@ -2924,6 +2928,7 @@
       },
       "faultStream": "Lo stream video non è disponibile.",
       "clipShortTitle": "La telecamera ha interrotto questa clip in anticipo.",
+      "clipPartMissingTitle": "Manca una parte di questa clip.",
       "clipEmptyTitle": "La telecamera non ha inviato alcun video per questa clip.",
       "faultRecordings": "Non è stato possibile caricare le registrazioni di questo giorno.",
       "faultEvents": "Non è stato possibile caricare gli eventi di questo giorno.",
@@ -2970,8 +2975,6 @@
       "saveToGallery": "Salva in Foto",
       "shareClip": "Condividi",
       "recordFailed": "Impossibile registrare la vista live",
-      "recordSilent": "Registra senza audio",
-      "recordingSilent": "Registrazione senza audio",
       "noRecording": "Nessuna registrazione",
       "noRecordingHint": "Nessun filmato per questo momento",
       "entryUnavailable": "La registrazione di quel momento non è disponibile",

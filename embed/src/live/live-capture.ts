@@ -12,7 +12,7 @@
  *
  * A video without a `srcObject` is the media player's: the hub's own connection (planning#1368). It is recorded through
  * the canvas everywhere, since the element's own stream ends when the player replaces its source, for another quality or
- * after a gap. It has no sound: the media player keeps that to itself.
+ * after a gap. Its sound is borrowed for the recording (`CaptureSound`): the element has none.
  */
 
 export const LIVE_CAPTURE_CHUNK_CHARS = 240_000
@@ -55,6 +55,10 @@ export function pickRecorderMime(
   }
   return ''
 }
+
+/** This browser can write a file that has sound. */
+export const recorderTakesSound = (): boolean =>
+  typeof MediaRecorder !== 'undefined' && MIME_WITH_AUDIO.some((type) => MediaRecorder.isTypeSupported(type))
 
 /** Decoded video (captureStream / canvas) + live audio from srcObject.
  *  Live VIDEO tracks are ignored — they may be HEVC. Live AUDIO is cloned so
@@ -159,9 +163,20 @@ function newCaptureId(): string {
   return `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
 }
 
+/** The sound of a picture whose element has none. */
+export interface CaptureSound {
+  /** Called in the press that starts the recording. `null`: it is recorded without. */
+  begin(): MediaStreamTrack | null
+  /** The recorder did not take the track. */
+  refused(): void
+  /** The recording is over, whatever ended it. */
+  end(): void
+}
+
 export interface LiveCaptureHooks {
   readonly emit: (msg: Record<string, unknown>) => void
   readonly getVideo: () => HTMLVideoElement | null
+  readonly sound?: CaptureSound
 }
 
 export interface LiveCaptureSession {
@@ -176,8 +191,13 @@ export function createLiveCaptureSession(hooks: LiveCaptureHooks): LiveCaptureSe
   let stream: MediaStream | null = null
   let id = ''
   let stopping = false
+  /** It ended by itself, and the host's `stop` may still be on its way. */
+  let endedByItself = false
+  let leaving: AbortController | null = null
 
   const cleanup = (): void => {
+    leaving?.abort()
+    leaving = null
     recorder = null
     chunks = []
     stopping = false
@@ -191,6 +211,7 @@ export function createLiveCaptureSession(hooks: LiveCaptureHooks): LiveCaptureSe
       }
       stream = null
     }
+    hooks.sound?.end()
   }
 
   const fail = (message: string): void => {
@@ -198,9 +219,103 @@ export function createLiveCaptureSession(hooks: LiveCaptureHooks): LiveCaptureSe
     hooks.emit({ type: 'liveCaptureError', message })
   }
 
+  /** @returns why it does not record. */
+  const record = (tracks: MediaStreamTrack[]): string | null => {
+    const mixed = new MediaStream(tracks)
+    stream = mixed
+    const hasAudio = tracks.some((t) => t.kind === 'audio')
+    const mime = pickRecorderMime(undefined, { audio: hasAudio })
+    try {
+      const next = mime
+        ? new MediaRecorder(mixed, {
+            mimeType: mime,
+            videoBitsPerSecond: 2_500_000,
+            ...(hasAudio ? { audioBitsPerSecond: 128_000 } : {}),
+          })
+        : new MediaRecorder(mixed)
+      chunks = []
+      id = newCaptureId()
+      stopping = false
+      next.ondataavailable = (ev: BlobEvent) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data)
+      }
+      next.onerror = () => fail('MediaRecorder missing')
+      next.start(1000)
+      recorder = next
+      return null
+    } catch (err) {
+      return err instanceof Error ? err.message : 'MediaRecorder missing'
+    }
+  }
+
+  const finish = (rec: MediaRecorder): void => {
+    stopping = true
+    const captureId = id
+    const usedMime = rec.mimeType || 'video/mp4'
+    rec.onstop = () => {
+      const blob = new Blob(chunks, { type: usedMime })
+      cleanup()
+      if (blob.size === 0) {
+        hooks.emit({ type: 'liveCaptureError', message: 'empty capture' })
+        return
+      }
+      void blobToBase64(blob)
+        .then((base64) => {
+          hooks.emit({ type: 'liveCaptureStart', id: captureId, mime: usedMime })
+          const parts = splitBase64Chunks(base64)
+          const total = parts.length
+          parts.forEach((data, index) => {
+            hooks.emit({ type: 'liveCaptureChunk', id: captureId, index, total, data })
+          })
+          hooks.emit({ type: 'liveCaptureDone', id: captureId })
+        })
+        .catch((err: unknown) => {
+          hooks.emit({
+            type: 'liveCaptureError',
+            message: err instanceof Error ? err.message : 'encode failed',
+          })
+        })
+    }
+    try {
+      if (typeof rec.requestData === 'function') rec.requestData()
+      rec.stop()
+      hooks.sound?.end()
+    } catch (err) {
+      fail(err instanceof Error ? err.message : 'stop failed')
+    }
+  }
+
+  const abort = (): void => {
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop()
+      } catch {
+        // tearing down
+      }
+    }
+    cleanup()
+  }
+
+  /** The borrowed sound does not outlast the page that is looked at, and a recording cannot go on with another track. */
+  const watchesPage = (): void => {
+    leaving = new AbortController()
+    const { signal } = leaving
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.visibilityState !== 'hidden' || recorder === null || stopping) return
+        endedByItself = true
+        finish(recorder)
+      },
+      { signal },
+    )
+    window.addEventListener('pagehide', abort, { signal })
+  }
+
   return {
     start(): void {
       if (recorder) return
+      endedByItself = false
       const video = hooks.getVideo()
       if (!video) {
         fail('no video')
@@ -226,84 +341,22 @@ export function createLiveCaptureSession(hooks: LiveCaptureHooks): LiveCaptureSe
           }
         }
       }
-      const mixed = new MediaStream(tracks)
-      stream = mixed
-      const hasAudio = tracks.some((t) => t.kind === 'audio')
-      const mime = pickRecorderMime(undefined, { audio: hasAudio })
-      try {
-        recorder = mime
-          ? new MediaRecorder(mixed, {
-              mimeType: mime,
-              videoBitsPerSecond: 2_500_000,
-              ...(hasAudio ? { audioBitsPerSecond: 128_000 } : {}),
-            })
-          : new MediaRecorder(mixed)
-      } catch (err) {
-        fail(err instanceof Error ? err.message : 'MediaRecorder missing')
-        return
-      }
-      chunks = []
-      id = newCaptureId()
-      stopping = false
-      recorder.ondataavailable = (ev: BlobEvent) => {
-        if (ev.data && ev.data.size > 0) chunks.push(ev.data)
-      }
-      recorder.onerror = () => fail('MediaRecorder missing')
-      try {
-        recorder.start(1000)
-      } catch (err) {
-        fail(err instanceof Error ? err.message : 'MediaRecorder missing')
-      }
+      const borrowed = video.srcObject === null ? (hooks.sound?.begin() ?? null) : null
+      let trouble = record(borrowed === null ? tracks : [...tracks, borrowed])
+      if (trouble !== null && borrowed !== null) {
+        hooks.sound?.refused()
+        trouble = record(tracks)
+      } else if (borrowed !== null) watchesPage()
+      if (trouble !== null) fail(trouble)
     },
     stop(): void {
-      const rec = recorder
-      if (!rec || stopping) {
-        if (!rec) fail('no video')
+      if (recorder === null) {
+        if (!endedByItself) fail('no video')
+        endedByItself = false
         return
       }
-      stopping = true
-      const captureId = id
-      const usedMime = rec.mimeType || 'video/mp4'
-      rec.onstop = () => {
-        const blob = new Blob(chunks, { type: usedMime })
-        cleanup()
-        if (blob.size === 0) {
-          hooks.emit({ type: 'liveCaptureError', message: 'empty capture' })
-          return
-        }
-        void blobToBase64(blob)
-          .then((base64) => {
-            hooks.emit({ type: 'liveCaptureStart', id: captureId, mime: usedMime })
-            const parts = splitBase64Chunks(base64)
-            const total = parts.length
-            parts.forEach((data, index) => {
-              hooks.emit({ type: 'liveCaptureChunk', id: captureId, index, total, data })
-            })
-            hooks.emit({ type: 'liveCaptureDone', id: captureId })
-          })
-          .catch((err: unknown) => {
-            hooks.emit({
-              type: 'liveCaptureError',
-              message: err instanceof Error ? err.message : 'encode failed',
-            })
-          })
-      }
-      try {
-        if (typeof rec.requestData === 'function') rec.requestData()
-        rec.stop()
-      } catch (err) {
-        fail(err instanceof Error ? err.message : 'stop failed')
-      }
+      if (!stopping) finish(recorder)
     },
-    abort(): void {
-      if (recorder && recorder.state !== 'inactive') {
-        try {
-          recorder.stop()
-        } catch {
-          // tearing down
-        }
-      }
-      cleanup()
-    },
+    abort,
   }
 }
