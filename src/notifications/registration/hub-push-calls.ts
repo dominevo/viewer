@@ -58,7 +58,8 @@ export interface HubWidgetPushInput {
 
 /**
  * How this phone wants its live pictures (planning#1368). A hub that does not know the field drops it and answers as
- * always: the live view of a notification then stays on WebRTC.
+ * always: the live view of a notification then stays on WebRTC. One that knows it says what it holds in every
+ * `updatePush` answer (`heardLiveProtocol`).
  */
 export interface HubLiveProtocolInput {
   readonly deviceId: number
@@ -84,6 +85,11 @@ export interface HubPushApi {
   setWidgetPush(input: HubWidgetPushInput): Promise<HubPushResult<true>>
   /** The choice alone, through `updatePush` as well. */
   setLiveProtocol(input: HubLiveProtocolInput): Promise<HubPushResult<true>>
+  /**
+   * What the hub said it holds as this phone's live protocol, in the last `updatePush` answer that said it; asking
+   * forgets it. `null`: it said nothing.
+   */
+  heardLiveProtocol(): LiveProtocol | null
   /** A phone with no push registration (or no device) is already unregistered: `ok`. */
   unregisterPush(deviceId: number): Promise<HubPushResult<true>>
 }
@@ -160,7 +166,17 @@ function isNonEmpty(value: unknown): value is string {
   return typeof value === 'string' && value !== ''
 }
 
+/** An older hub says nothing, and nothing else is read from the answer here. */
+const updatePushEchoSchema = z.object({ liveProtocol: z.enum(['hub', 'webrtc']).optional().catch(undefined) })
+
 export function createHubPushApi(client: Client): HubPushApi {
+  let heard: LiveProtocol | null = null
+  async function sendUpdate(input: HubUpdatePushInput) {
+    const answer = await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)
+    const echo = updatePushEchoSchema.safeParse(answer)
+    if (echo.success && echo.data.liveProtocol !== undefined) heard = echo.data.liveProtocol
+    return answer
+  }
   async function mutation<T>(run: () => Promise<T | null>): Promise<HubPushResult<T>> {
     try {
       const value = await run()
@@ -198,18 +214,23 @@ export function createHubPushApi(client: Client): HubPushApi {
         }
       }),
     updatePush: (input) =>
-      mutation(async () => ((await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)).ok === true ? true : null)),
+      mutation(async () => ((await sendUpdate(input)).ok === true ? true : null)),
     setWidgetPush: (input) =>
-      mutation(async () => ((await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)).ok === true ? true : null)),
+      mutation(async () => ((await sendUpdate(input)).ok === true ? true : null)),
     setLiveProtocol: (input) =>
-      mutation(async () => ((await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)).ok === true ? true : null)),
+      mutation(async () => ((await sendUpdate(input)).ok === true ? true : null)),
     async confirmDevice(input) {
       try {
-        const answer = await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)
+        const answer = await sendUpdate(input)
         return answer.ok === true ? { ok: true, value: true } : { ok: false, reason: 'unreachable' }
       } catch (error: unknown) {
         return { ok: false, reason: confirmFailureReason(error) }
       }
+    },
+    heardLiveProtocol() {
+      const said = heard
+      heard = null
+      return said
     },
     async unregisterPush(deviceId) {
       try {

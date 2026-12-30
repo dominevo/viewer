@@ -99,6 +99,8 @@ export interface PushRegistrationProvider {
   setWidgetPush(ref: PushRegistrationRef, enabled: boolean): Promise<PushUnregisterResult>
   /** Tells THIS hub how this phone wants its live pictures, for the live view inside a notification (planning#1368). */
   setLiveProtocol(ref: PushRegistrationRef, liveProtocol: LiveProtocol): Promise<PushUnregisterResult>
+  /** What the hub said it holds, since the last time this was asked. `null`: it said nothing. */
+  heardLiveProtocol(): LiveProtocol | null
   /** The phone made a new key (the old one was lost, or a rotation). */
   rotateKey(ref: PushRegistrationRef, publicKeyJwk: string, keyFingerprint: string): Promise<PushUnregisterResult>
   /**

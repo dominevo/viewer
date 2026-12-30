@@ -81,7 +81,21 @@ export class FakeRegistrationProvider implements PushRegistrationProvider {
 
   async setLiveProtocol(ref: PushRegistrationRef, liveProtocol: LiveProtocol): Promise<PushUnregisterResult> {
     this.liveProtocols.push({ ref, liveProtocol })
-    return this.failureFor('setLiveProtocol') ?? { ok: true }
+    const failure = this.failureFor('setLiveProtocol')
+    if (failure !== null) return failure
+    if (this.echoesLiveProtocol) this.heard = liveProtocol
+    return { ok: true }
+  }
+
+  /** `false`: a hub that does not know the field. */
+  echoesLiveProtocol = true
+  /** What the hub's next answer says it holds: a spec may set it, for an answer to some other call. */
+  heard: LiveProtocol | null = null
+
+  heardLiveProtocol(): LiveProtocol | null {
+    const said = this.heard
+    this.heard = null
+    return said
   }
 
   readonly walkieTokens: Array<{ ref: PushRegistrationRef; tokens: PushWalkieTokens }> = []

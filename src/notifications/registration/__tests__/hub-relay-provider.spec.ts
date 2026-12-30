@@ -38,6 +38,7 @@ function setup(options: { hubRegisterPush?: HubPushResult<HubRegisterPushAnswer>
       hubCalls.push(['confirmDevice', input])
       return ok(true)
     },
+    heardLiveProtocol: () => 'webrtc',
     unregisterPush: async (id) => {
       hubCalls.push(['unregisterPush', id])
       return ok(true)
@@ -318,6 +319,7 @@ describe('hub relay provider: the widget token (planning#1443)', () => {
   it('the hub alone is told the live protocol (planning#1368)', async () => {
     const t = setup()
     expect(await t.provider.setLiveProtocol(REF, 'hub')).toEqual({ ok: true })
+    expect(t.provider.heardLiveProtocol()).toBe('webrtc')
     expect(await t.provider.setLiveProtocol({ deviceId: 'x' }, 'hub')).toEqual({ ok: false, reason: 'rejected' })
     expect(t.hubCalls).toEqual([['setLiveProtocol', { deviceId: 42, installationId: 'install-1', liveProtocol: 'hub' }]])
     expect(t.relayCalls).toHaveLength(0)

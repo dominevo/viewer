@@ -131,6 +131,8 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
     advance: (ms: number) => (clock += ms),
     states,
     coordinator: createRegistrationCoordinator(deps),
+    /** The app started again: what is stored stays, what one run remembers does not. */
+    restart: () => createRegistrationCoordinator(deps),
     setPerHubBinary: (v: boolean) => (perHubBinary = v),
     setEnabled: (v: boolean) => (enabled = v),
     hideProvider: (v: boolean) => (hidden = v),
@@ -1416,7 +1418,7 @@ describe('registration coordinator: the live protocol of this phone (planning#13
     await t.coordinator.sync(true)
     await t.coordinator.sync()
     expect(t.told()).toEqual(['hub', 'webrtc'])
-    expect(t.getMeta()?.liveProtocol).toBeUndefined()
+    expect(t.getMeta()?.liveProtocol).toBe('webrtc')
   })
 
   it('tells it again after a new registration, which the hub begins from nothing', async () => {
@@ -1437,6 +1439,80 @@ describe('registration coordinator: the live protocol of this phone (planning#13
     t.provider.failNextWith(null)
     await t.coordinator.sync()
     expect(t.told()).toEqual(['hub', 'hub'])
+    expect(t.getMeta()?.liveProtocol).toBe('hub')
+  })
+
+  it('a hub that answers without the choice has not taken it: it is said once more in each run of the app', async () => {
+    const t = choosing('hub')
+    t.provider.echoesLiveProtocol = false
+    await t.coordinator.sync()
+    await t.coordinator.sync()
+    await t.coordinator.sync(true)
+    expect(t.told()).toEqual(['hub'])
+    expect(t.getMeta()?.liveProtocol).toBeUndefined()
+
+    const again = t.restart()
+    await again.sync()
+    await again.sync()
+    expect(t.told()).toEqual(['hub', 'hub'])
+
+    // The hub is updated: the next run is answered with the choice, and it is not said again.
+    t.provider.echoesLiveProtocol = true
+    await t.restart().sync()
+    await t.restart().sync()
+    expect(t.told()).toEqual(['hub', 'hub', 'hub'])
+    expect(t.getMeta()?.liveProtocol).toBe('hub')
+  })
+
+  it('a person back on WebRTC says so, although no hub ever answered the other choice', async () => {
+    const t = choosing('hub')
+    t.provider.echoesLiveProtocol = false
+    await t.coordinator.sync()
+    t.choose('webrtc')
+    await t.coordinator.sync(true)
+    await t.coordinator.sync()
+    expect(t.told()).toEqual(['hub', 'webrtc'])
+    await t.restart().sync()
+    expect(t.told()).toEqual(['hub', 'webrtc', 'webrtc'])
+    t.provider.echoesLiveProtocol = true
+    await t.restart().sync()
+    await t.restart().sync()
+    expect(t.told()).toEqual(['hub', 'webrtc', 'webrtc', 'webrtc'])
+    expect(t.getMeta()?.liveProtocol).toBe('webrtc')
+  })
+
+  it('a new registration keeps that the other choice was once sent', async () => {
+    let choice: 'hub' | 'webrtc' = 'hub'
+    let version = '1.0.0'
+    const t = setup({ readLiveProtocol: async () => choice, appVersion: () => version })
+    await t.coordinator.sync()
+    choice = 'webrtc'
+    version = '1.1.0'
+    await t.coordinator.sync()
+    expect(t.provider.liveProtocols.map((call) => call.liveProtocol)).toEqual(['hub', 'webrtc'])
+  })
+
+  it('a hub restored from a backup answers with what it holds, and is told again', async () => {
+    let token = 'apns-1'
+    const t = setup({ readLiveProtocol: async () => 'hub', readToken: async () => token })
+    await t.coordinator.sync()
+    // The answer to an unrelated call of the next pass: the new token is taken, the old choice comes back.
+    token = 'apns-2'
+    t.provider.heard = 'webrtc'
+    await t.coordinator.sync()
+    expect(t.provider.liveProtocols.map((call) => call.liveProtocol)).toEqual(['hub', 'hub'])
+    expect(t.getMeta()?.liveProtocol).toBe('hub')
+  })
+
+  it('a phone offline says it again when it is back, in the same run', async () => {
+    const t = choosing('hub')
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' }, ['setLiveProtocol'])
+    await t.coordinator.sync()
+    await t.coordinator.sync()
+    t.provider.failNextWith(null)
+    await t.coordinator.sync()
+    await t.coordinator.sync()
+    expect(t.told()).toEqual(['hub', 'hub', 'hub'])
     expect(t.getMeta()?.liveProtocol).toBe('hub')
   })
 

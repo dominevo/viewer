@@ -212,6 +212,10 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
       return updated.ok ? { ok: true } : updated
     },
 
+    heardLiveProtocol(): LiveProtocol | null {
+      return deps.hub.heardLiveProtocol()
+    },
+
     async setWalkieTokens(ref: PushRegistrationRef, tokens: PushWalkieTokens): Promise<PushCallTokenResult> {
       const deviceId = parseDeviceId(ref)
       if (deviceId === null || ref.relayDeviceId === undefined || ref.appAttestKeyId === undefined) {

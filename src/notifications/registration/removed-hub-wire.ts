@@ -114,6 +114,7 @@ export function createRemovedHubSession(deps: RemovedHubSessionDeps): RemovedHub
     confirmDevice: async () => NOT_USED,
     setWidgetPush: async () => NOT_USED,
     setLiveProtocol: async () => NOT_USED,
+    heardLiveProtocol: () => null,
     unregisterPush: (deviceId) => revoking('personalDeviceApp.unregisterPush', { deviceId }),
   }
 

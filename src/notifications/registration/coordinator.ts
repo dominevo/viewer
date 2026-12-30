@@ -46,8 +46,10 @@ export interface RegistrationMeta {
   readonly widgetToken?: string
   /** The hub was told it may reload this phone's widgets by a push; absent: it was not (or was told not to). */
   readonly widgetPush?: true
-  /** The hub was told that this phone wants its live pictures over the hub's own protocol; absent: WebRTC, which it assumes. */
-  readonly liveProtocol?: 'hub'
+  /** The choice this hub has answered with: only that counts as delivered (planning#1368). */
+  readonly liveProtocol?: LiveProtocol
+  /** The hub's own protocol was sent once: from then on WebRTC is said in so many words. */
+  readonly liveProtocolSent?: true
   /** A channel token an earlier build left at the hub: present means one sync must clear it, and the save drops it. */
   readonly pttToken?: string
   /** The watch's call token both the relay and this hub hold (planning#1305); absent: none handed over. */
@@ -251,6 +253,8 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
   let changes = 0
 
   const flagUnsupportedSaid = new Set<string>()
+  /** Per hub, the choice it answered without: not said again until the app starts again, or registers again. */
+  const unanswered = new Map<string, LiveProtocol>()
 
   /** Per hub, how many times its person changed in this app run. A pass notes the number when it starts. */
   const people = new Map<string, number>()
@@ -488,6 +492,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     // the fresh one, so it goes.
     await dropQueued(registration.deviceId, hubKey).catch(() => undefined)
     const askedAt = (deps.now ?? Date.now)()
+    unanswered.delete(hubKey)
     let next: RegistrationMeta = {
       credentialAskedAt: askedAt,
       deviceId: registration.deviceId,
@@ -497,6 +502,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       appAttestKeyId: registration.appAttestKeyId,
       ...(perHub && slot.kind === 'legacy' ? { keySlot: 'legacy' as const } : {}),
       ...(appVersion === '' ? {} : { appVersion }),
+      ...(previous?.liveProtocolSent === true ? { liveProtocolSent: true as const } : {}),
       ...(registration.extensionCredential !== undefined
         ? { extensionBase: registration.extensionCredential.apiBaseUrl }
         : previous?.extensionBase === undefined
@@ -646,23 +652,41 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
   }
 
   /**
-   * The live protocol goes to the hub alone. Every registration starts from nothing at the hub, and its stored meta too,
-   * so it is said again after one. WebRTC is what a hub assumes: it is said only to take the other choice back.
+   * The phone's live protocol, for the live view of its notifications. WebRTC is what a hub assumes: a person who
+   * never chose otherwise costs no call. A choice is delivered only when the hub answers with it; one that does not
+   * is told once more in each run of the app, never in a loop. A new registration begins from nothing.
    */
   async function syncLiveProtocol(provider: PushRegistrationProvider, hubKey: string): Promise<void> {
     if (deps.readLiveProtocol === undefined) return
-    const liveProtocol = await deps.readLiveProtocol()
-    const meta = await deps.meta.load(hubKey)
-    if (meta === null || liveProtocol === (meta.liveProtocol ?? 'webrtc')) return
-    if (!(await stillSaved(hubKey))) return
-    const told = await provider.setLiveProtocol(refOf(meta), liveProtocol)
+    const choice = await deps.readLiveProtocol()
+    const stored = await deps.meta.load(hubKey)
+    if (stored === null || !(await stillSaved(hubKey))) return
+    // The other calls of this pass may have been answered with what the hub holds.
+    let meta = await keepHeard(hubKey, stored, provider.heardLiveProtocol())
+    const owed = choice === 'hub' || meta.liveProtocolSent === true || meta.liveProtocol === 'hub'
+    if (!owed || meta.liveProtocol === choice || unanswered.get(hubKey) === choice) return
+    if (choice === 'hub' && meta.liveProtocolSent !== true) {
+      meta = { ...meta, liveProtocolSent: true }
+      await deps.meta.save(hubKey, meta)
+    }
+    const told = await provider.setLiveProtocol(refOf(meta), choice)
     if (!told.ok) {
       deps.onError('live protocol could not be sent', told.reason)
       return
     }
+    const echo = provider.heardLiveProtocol()
+    if (echo === choice) unanswered.delete(hubKey)
+    else unanswered.set(hubKey, choice)
     if (!(await stillSaved(hubKey))) return
-    const { liveProtocol: _said, ...rest } = meta
-    await deps.meta.save(hubKey, liveProtocol === 'hub' ? { ...rest, liveProtocol } : rest)
+    const { liveProtocol: _held, ...rest } = meta
+    await deps.meta.save(hubKey, echo === null ? rest : { ...rest, liveProtocol: echo })
+  }
+
+  async function keepHeard(hubKey: string, meta: RegistrationMeta, heard: LiveProtocol | null): Promise<RegistrationMeta> {
+    if (heard === null || heard === meta.liveProtocol) return meta
+    const next: RegistrationMeta = { ...meta, liveProtocol: heard }
+    await deps.meta.save(hubKey, next)
+    return next
   }
 
   /** The relay no longer holds this token: forget what was remembered for it and ask the host for a new one. */
@@ -713,8 +737,9 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     if (state.kind === 'registered' && hubKey !== null && used.provider !== null) {
       await syncCallToken(used.provider, hubKey).catch((e: unknown) => deps.onError('call token sync failed', e))
       await syncWidgetToken(used.provider, hubKey).catch((e: unknown) => deps.onError('widget token sync failed', e))
-      await syncLiveProtocol(used.provider, hubKey).catch((e: unknown) => deps.onError('live protocol sync failed', e))
       await syncWalkieTokens(used.provider, hubKey).catch((e: unknown) => deps.onError('walkie token sync failed', e))
+      // Last: the answers to the calls above may already say what the hub holds.
+      await syncLiveProtocol(used.provider, hubKey).catch((e: unknown) => deps.onError('live protocol sync failed', e))
       await deps.afterRegistered?.(hubKey).catch((e: unknown) => deps.onError('after-registered refresh failed', e))
     }
     return state

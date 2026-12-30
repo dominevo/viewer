@@ -82,6 +82,7 @@ function setup(options: { perHub: boolean; saved: string[] }) {
           confirmDevice: async () => ({ ok: false, reason: 'unsupported' }),
           setWidgetPush: async () => ({ ok: false, reason: 'unsupported' }),
           setLiveProtocol: async () => ({ ok: false, reason: 'unsupported' }),
+          heardLiveProtocol: () => null,
           unregisterPush: async () => ({ ok: true, value: true }),
         },
         removeDevice: async (deviceId) => {

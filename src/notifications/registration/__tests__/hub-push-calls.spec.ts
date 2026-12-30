@@ -156,6 +156,22 @@ describe('hub push api: the widget flag (planning#1443)', () => {
 })
 
 describe('hub push api: the live protocol (planning#1368)', () => {
+  const answering = (answer: unknown) => createHubPushApi(client({ updatePush: async () => answer }))
+
+  it('keeps what the hub says it holds, from the answer to any update, and hands it over once', async () => {
+    const api = answering({ ok: true, liveProtocol: 'hub' })
+    expect(api.heardLiveProtocol()).toBeNull()
+    await api.updatePush({ deviceId: 42, installationId: 'install-1' })
+    expect(api.heardLiveProtocol()).toBe('hub')
+    expect(api.heardLiveProtocol()).toBeNull()
+  })
+
+  it.each([{ ok: true }, { ok: true, liveProtocol: 'other' }, { ok: true, liveProtocol: null }])('hears nothing in %j, and the update counts all the same', async (answer) => {
+    const api = answering(answer)
+    expect(await api.setLiveProtocol({ deviceId: 42, installationId: 'install-1', liveProtocol: 'hub' })).toEqual({ ok: true, value: true })
+    expect(api.heardLiveProtocol()).toBeNull()
+  })
+
   it('sends it alone through updatePush, so nothing else of the registration is touched', async () => {
     const sent: unknown[] = []
     const updatePush = async (value: unknown): Promise<unknown> => {
