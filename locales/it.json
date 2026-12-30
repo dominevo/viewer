@@ -2814,7 +2814,10 @@
         "camera": "La telecamera non sta inviando immagini.",
         "busy": "L'hub è occupato. Riprovo tra poco.",
         "recorded": "Questo hub non può ancora inviare le registrazioni con il protocollo Dominevo. Aggiorna l'hub o torna al live.",
-        "codec": "Video non supportato dal dispositivo."
+        "codec": "Video non supportato dal dispositivo.",
+        "noMediaSource": "Questo browser non può riprodurre il protocollo Dominevo. Aggiorna il browser o il dispositivo, oppure scegli WebRTC nelle impostazioni.",
+        "address": "Il protocollo Dominevo non funziona a questo indirizzo. Apri l'hub al suo indirizzo https, oppure scegli WebRTC nelle impostazioni.",
+        "oldHub": "Questo hub non può ancora inviare immagini con il protocollo Dominevo. Aggiorna l'hub, oppure scegli WebRTC nelle impostazioni."
       },
       "trouble": {
         "noAnswer": "L'hub non risponde. Riprovo.",

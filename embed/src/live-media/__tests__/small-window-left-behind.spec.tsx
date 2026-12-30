@@ -12,15 +12,11 @@ import { createTalkSessionRequest } from '../talk-session-request'
 import type { LiveTransportControls } from '../use-live-transport'
 
 const nothing = (): void => undefined
-const controls: LiveTransportControls<never> = {
+const controls: LiveTransportControls = {
   isMedia: () => true,
   holdSession: nothing,
   setMuted: nothing,
-  leave: nothing,
   left: nothing,
-  ignores: () => false,
-  carry: () => false,
-  channelUp: nothing,
 }
 
 const timeline = createMediaTimeline({

@@ -6,8 +6,8 @@
  * messages travel between the frames. A ticket is good for one connection and a few seconds, so there is one question
  * per connection, asked when it is made and never ahead.
  *
- * A host says that it answers by putting `media: true` in the page's configuration. A page without it plays as it
- * always did. Neither side ever writes a ticket to a log.
+ * A host says that it answers by putting `media: true` in the page's configuration. A page without it plays over
+ * WebRTC. Neither side ever writes a ticket to a log.
  */
 
 export const TICKET_REQUEST_MESSAGE = 'ticketRequest'
@@ -24,6 +24,8 @@ export interface TicketRequest {
 
 /** The refusal of a hub whose live connection is switched off. The page says so, and asks again slowly. */
 export const SWITCHED_OFF = 'switched-off'
+/** The refusal of a hub that has no live connection of its own. The same: it may be updated. */
+export const OLD_HUB = 'old-hub'
 
 export type TicketAnswer =
   | { readonly requestId: string; readonly ticket: string }

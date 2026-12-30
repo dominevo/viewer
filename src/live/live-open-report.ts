@@ -7,9 +7,9 @@
  *  - `connected` the peer connection is up (ICE and DTLS).
  *  - `path`      the selected candidate pair, as types only. Said again for a connection made after the picture, when
  *                no opening is there to take it: it is for `live:timeline`.
- *  - `transport` what carries the picture from here, and why, when it is not the media connection. Only said by a page
- *                that was offered that one.
- *  - `trouble`   an attempt on the media connection failed before the picture. The page makes the next one itself.
+ *  - `transport` what carries the picture. Only said by a page on the media connection.
+ *  - `trouble`   an attempt on the media connection failed before the picture. The page makes the next one itself, but
+ *                for what this device, address or hub cannot do.
  *  - `drawn`     the first picture was presented.
  *
  * `pageMs` is a DURATION, the milliseconds since the page's own navigation began. It is never a wall clock: the host
@@ -40,18 +40,6 @@ export type DrawnSignal = (typeof DRAWN_SIGNALS)[number]
 const TRANSPORTS = ['media', 'webrtc'] as const
 export type LiveTransportKind = (typeof TRANSPORTS)[number]
 
-/** Why a page that was offered the media connection is on WebRTC: what it cannot do, never what went wrong. */
-const FALLBACKS = [
-  'no-media-source',
-  'insecure-address',
-  'sound',
-  'talk',
-  'picture-in-picture',
-  'command',
-  'automatic-quality',
-] as const
-export type LiveFallback = (typeof FALLBACKS)[number]
-
 /** What went wrong on the media connection. The view stays there. */
 const FAILURES = [
   'ticket-late',
@@ -65,6 +53,9 @@ const FAILURES = [
   'no-source',
   'busy',
   'refused',
+  'no-media-source',
+  'insecure-address',
+  'old-hub',
 ] as const
 export type LiveFailure = (typeof FAILURES)[number]
 
@@ -131,7 +122,6 @@ export type LiveOpenReport =
   | (ReportBase & {
       readonly step: 'transport'
       readonly transport: LiveTransportKind
-      readonly fallback: LiveFallback | null
     })
   | (ReportBase & { readonly step: 'trouble'; readonly failure: LiveFailure })
   | (ReportBase & {
@@ -200,7 +190,7 @@ export function coerceLiveOpenReport(data: unknown): LiveOpenReport | null {
   }
   if (step === 'transport') {
     const transport = oneOf(TRANSPORTS, field('transport'))
-    return transport === null ? null : { ...base, step, transport, fallback: oneOf(FALLBACKS, field('fallback')) }
+    return transport === null ? null : { ...base, step, transport }
   }
   if (step === 'trouble') {
     const failure = oneOf(FAILURES, field('failure'))

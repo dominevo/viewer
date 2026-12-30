@@ -1,7 +1,7 @@
 import type { LiveViewState } from '@dominevo/ui-library/media-player'
 import { expect, it } from 'vitest'
 
-import { stateReportOf } from '../state-report'
+import { endReportOf, stateReportOf } from '../state-report'
 
 it.each<[LiveViewState, object]>([
   [{ state: 'playing' }, { state: 'playing' }],
@@ -35,4 +35,14 @@ it.each<[LiveViewState, object]>([
   ],
 ])('tells the host who tries again: %o', (state, report) => {
   expect(stateReportOf(state)).toEqual(report)
+})
+
+it('says of a hub that is too old what helps, at once, and that the page asks again', () => {
+  const noTicket: LiveViewState = { state: 'trying-again', reason: 'ticket-refused', isLong: false }
+  expect(stateReportOf(noTicket, true)).toEqual({ state: 'error', message: 'old-hub', retry: 'page', isLong: true })
+  expect(stateReportOf({ ...noTicket, reason: 'no-connection' }, true)).toEqual({ state: 'error', message: 'no-connection', retry: 'page' })
+})
+
+it('nobody tries again where this device or address can have no picture', () => {
+  expect(endReportOf('no-media-source')).toEqual({ state: 'error', message: 'no-media-source', retry: 'never', isLong: true })
 })

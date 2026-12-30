@@ -29,11 +29,11 @@
  *
  * ## The media connection against WebRTC
  *
- * The same query `by (meta_data_transport, meta_data_codec, meta_data_warmConnection)`, with `meta_data_fallback=""` for
- * the openings that WebRTC did not take over. `fallback` is what the media connection cannot do, never what went wrong:
- * that is `lastFailure`, with `failures` the attempts lost before the picture. Both are timed at the same instants: the
- * press, and the first picture the page's video presents. `waitedFor="waking"` is a battery camera that slept. `profileRequested` is `automatic-fixed` where "Automatic" climbs once, by the page
- * (`embed:transport` has a line for it), and `auto` where the hub's ladder does it.
+ * The same query `by (meta_data_transport, meta_data_codec, meta_data_warmConnection)`. The transport is the person's
+ * choice and never changes within an opening. `lastFailure` is what went wrong, with `failures` the attempts lost before
+ * the picture. Both are timed at the same instants: the press, and the first picture the page's video presents.
+ * `waitedFor="waking"` is a battery camera that slept. `profileRequested` is `automatic-fixed` where "Automatic" climbs
+ * once, by the page (`embed:transport` has a line for it), and `auto` where the hub's ladder does it.
  *
  * A tile of a wall on the media connection writes the same line with `place="wall"` (`src/grid-embed/wall-openings.ts`);
  * the line of a single view has no `place`. A tile on WebRTC alone writes none.
@@ -46,7 +46,6 @@ import {
   type DrawnSignal,
   type IcePath,
   type LiveFailure,
-  type LiveFallback,
   type LiveOpenReport,
   type LiveProfile,
   type LiveTransportKind,
@@ -92,7 +91,6 @@ export interface LiveOpening {
   readonly served: LiveProfile | null
   /** What carries the picture. WebRTC unless the page says otherwise. */
   readonly transport: LiveTransportKind
-  readonly fallback: LiveFallback | null
   /** Attempts on the media connection that came to nothing. The page makes the next one itself. */
   readonly failures: number
   readonly lastFailure: LiveFailure | null
@@ -141,7 +139,6 @@ export interface LiveOpenLine extends DrawnHow {
   readonly power: CameraPower | null
   readonly retries: number
   readonly transport: LiveTransportKind
-  readonly fallback: LiveFallback | null
   readonly failures: number
   readonly lastFailure: LiveFailure | null
 }
@@ -154,7 +151,6 @@ const NO_REPORT = {
   ice: NO_ICE,
   served: null,
   transport: 'webrtc',
-  fallback: null,
   failures: 0,
   lastFailure: null,
   how: NOTHING_KNOWN,
@@ -244,8 +240,7 @@ export function pageReported(opening: LiveOpening, report: LiveOpenReport, nowMs
     case 'path':
       return { ...next, ice: report.ice }
     case 'transport':
-      // What the first one connected says nothing about the second.
-      return { ...next, transport: report.transport, fallback: report.fallback, connectedMs: null }
+      return { ...next, transport: report.transport }
     case 'trouble':
       return { ...next, failures: next.failures + 1, lastFailure: report.failure }
     case 'drawn':
@@ -306,7 +301,6 @@ export function liveOpenLine(
     power: context.power,
     retries: opening.retries,
     transport: opening.transport,
-    fallback: opening.fallback,
     failures: opening.failures,
     lastFailure: opening.lastFailure,
     ...opening.how,

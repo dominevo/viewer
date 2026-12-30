@@ -101,7 +101,7 @@ it('uses the app’s own session when WebRTC is the protocol', async () => {
 
 it('uses it when the page has moved to WebRTC', async () => {
   await open('hub')
-  says({ type: 'liveOpen', step: 'transport', transport: 'webrtc', fallback: 'picture-in-picture', deviceId: 101, pageMs: 2 })
+  says({ type: 'liveOpen', step: 'transport', transport: 'webrtc', deviceId: 101, pageMs: 2 })
   await press()
   expect(nativeSessions()).toBe(1)
   expect(micCommands()).toEqual([])

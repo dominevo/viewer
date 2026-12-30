@@ -88,7 +88,7 @@ import type { PageMedia } from '../live-media/page-media'
 import type { EmbedPlayerState, PlayerStateMessage } from '../../../src/live/embed-player-messages'
 import { LIVE_NOTES_MESSAGE, type LiveNotes, qualityNoteOf } from '../../../src/live/live-notes'
 import { isDeniedWord } from '../../../src/live/live-refusal-text'
-import type { PlayerStateReport } from '../live-media/state-report'
+import { endReportOf, type PlayerStateReport } from '../live-media/state-report'
 import { isSameTarget } from '../live-media/use-held-target'
 import { useLiveTransport } from '../live-media/use-live-transport'
 import { usePagePlayback } from '../live-media/use-page-playback'
@@ -150,8 +150,6 @@ declare global {
       setDeviceInfo: (info: unknown) => void
       setSnapshot: (snapshot: string) => void
       setMic: (on: boolean) => void
-      /** The system refused the small window; the media connection's picture then makes room for the WebRTC one. */
-      pictureInPictureRefused: () => void
       fit: (w: number, h: number) => void
       /** `byItself`: no person asked, so a sleeping camera is not woken. */
       reconnect: (byItself?: boolean) => void
@@ -345,7 +343,7 @@ interface EmbedPlayerProps {
    *  from `file://` in the native app, so no session cookie reaches the hub.
    *  Never logged. */
   readonly probeAuthToken: string
-  /** The hub's media connection; `null` when the host did not offer it, and the player is then the WebRTC one. */
+  /** The hub's media connection; `null` when WebRTC is chosen. */
   readonly media: PageMedia | null
   /** The host loaded this page again by itself. */
   readonly isUnasked: boolean
@@ -472,41 +470,33 @@ function EmbedPlayer({
     }),
   )
   // Before anything else is said of this opening: the host starts its count again here.
-  useLayoutEffect(() => liveOpen.ready(), [liveOpen])
-  // Which of the two players draws this camera. Without the host's offer: the WebRTC one, and nothing below has effect.
-  const transport = useLiveTransport<RecordedTrackSession>({
+  useLayoutEffect(() => {
+    liveOpen.ready()
+    if (media !== null) liveOpen.transport('media')
+  }, [liveOpen, media])
+  // Which of the two players draws this camera: the person's choice, and nothing else.
+  const transport = useLiveTransport({
     media,
     hubUrl: system.serverUrl,
     hostOpensChannels: attachment.config.mediaChannel === true,
-    target,
-    video: () => videoElRef.current,
-    run: ({ what, run }) => commandRouterRef.current.run(what, run),
-    standing: () =>
-      timeline.standing(deviceId, resolvePlaybackProfile(targetRef.current, liveProfileRef.current)),
-    onTransport: (kind, reason, { detail, opening }) => {
-      liveOpen.transport(kind, reason)
-      if (reason === null) return
-      // The other player starts from nothing, whatever this one had reached.
-      setPlayerState('connecting')
-      setServedProfile(null)
+    reconnectSignal: reconnectNonce,
+    onEnd: (reason, detail) => {
+      liveOpen.trouble(reason)
+      setPlayerState('error')
       tellNotes({ quality: null, sound: null, recorded: null })
-      emitHost({
-        type: 'log',
-        scope: 'transport',
-        msg: 'live picture over WebRTC',
-        data: { deviceId, reason, detail, hadPicture: opening?.drawnMs != null },
-      })
+      postStateReport(emitHost, { ...endReportOf(reason), deviceId })
+      emitHost({ type: 'log', scope: 'transport', msg: 'no live picture here', data: { deviceId, reason, detail } })
     },
   })
   const { controls: transportControls } = transport
   // The host's talk button: the wall's controller, driven by this one camera.
-  const intercom = usePageTalk({ hubUrl: system.serverUrl, token: probeAuthToken, isOnMedia: transportControls.isMedia })
+  const intercom = usePageTalk({ hubUrl: system.serverUrl, token: probeAuthToken, isOnMedia: media !== null })
   const { setActiveMic } = intercom
   /** When the media connection's view began, on the page's clock. */
   const mediaSinceRef = useRef(0)
   /** Attempts of the media connection that failed since its last picture. */
   const failuresRef = useRef(0)
-  const onWebrtc = transport.kind === 'webrtc'
+  const onWebrtc = !transportControls.isMedia()
   // Receiver diagnostics on an `auto` (adaptive) session only; observes, decides nothing.
   const diagnosePeerConnection = useAutoReceiverDiagnostics({
     deviceId,
@@ -824,15 +814,6 @@ function EmbedPlayer({
     [gestureWatch, attachment],
   )
 
-  /** A recording that was started on the media connection: it begins with the first picture of the other player. */
-  const captureWaitsRef = useRef(false)
-  const captureRef = useRef<ReturnType<typeof createLiveCaptureSession> | null>(null)
-  useEffect(() => {
-    if (!onWebrtc || playerState !== 'playing' || !captureWaitsRef.current) return
-    captureWaitsRef.current = false
-    captureRef.current?.start()
-  }, [onWebrtc, playerState])
-
   // Expose the WebView → page control surface once mounted. `setTarget`
   // re-points the stream (the changed `streamKey` drives the player's SEAMLESS
   // make-before-break switch); `setMuted` toggles the <video> via the muted prop.
@@ -846,8 +827,6 @@ function EmbedPlayer({
     const router = commandRouterRef.current
     const session = (): RecordedTrackSession | null => router.session()
     const withSession: typeof router.run = (what, action) => {
-      // Asked of a picture without a control channel: it waits for the one that is being opened for it.
-      if (transportControls.carry({ what, run: action })) return true
       const ran = router.run(what, action)
       // A still asked for outside a drag is a stray sample, not a player that failed.
       if (!ran && what !== 'scrubTo') gestureWatch.failed()
@@ -873,7 +852,6 @@ function EmbedPlayer({
       emit: emitHost,
       getVideo: () => videoElRef.current,
     })
-    captureRef.current = capture
     window.__dominevoEmbed = {
       setMuted: (next) => {
         setMuted(next)
@@ -911,8 +889,6 @@ function EmbedPlayer({
       setMic: (on: boolean) => {
         setActiveMic(on ? deviceId : null)
       },
-      // In a clip neither this nor a capture moves the view: the other player would open the clip once more.
-      pictureInPictureRefused: () => (timeline.isClip() ? undefined : transportControls.leave('picture-in-picture')),
       fit: fitBox,
       reconnect: (byItself = false) => {
         stepWatchRef.current.note('reconnect', { via: 'host' })
@@ -1033,8 +1009,6 @@ function EmbedPlayer({
       },
       scrubTo: (epochMs, m, v) => {
         if (!Number.isFinite(epochMs)) return
-        const isOnMedia = transportControls.isMedia()
-        if (!isOnMedia && transportControls.ignores('scrubTo')) return
         if (!timeline.isClip()) overlayFeed.seek(epochMs)
         // Both halves or neither: a mode without its velocity would put a
         // guessed number into the hub's per-drag percentiles (the server
@@ -1043,7 +1017,7 @@ function EmbedPlayer({
           (m === 'fine' || m === 'coarse') && Number.isFinite(v)
             ? { mode: m, velocityPxPerS: v as number }
             : undefined
-        if (isOnMedia) {
+        if (transportControls.isMedia()) {
           return timeline.scrubTo(epochMs, hint && { mode: hint.mode, velocity: hint.velocityPxPerS })
         }
         withSession('scrubTo', (current) => {
@@ -1096,16 +1070,8 @@ function EmbedPlayer({
         }
       },
       measureGesture: (id) => gestureWatch.announce(id),
-      startLiveCapture: () => {
-        if (!transportControls.isMedia() || timeline.isClip()) return capture.start()
-        // A recording has the camera's sound, also while the view is muted.
-        captureWaitsRef.current = true
-        transportControls.leave('command', 'capture')
-      },
-      stopLiveCapture: () => {
-        captureWaitsRef.current = false
-        capture.stop()
-      },
+      startLiveCapture: () => capture.start(),
+      stopLiveCapture: () => capture.stop(),
       snapshot: (id) => takeSnapshot({ emit: emitHost, getVideo: () => videoElRef.current }, id),
     }
     // Any mute the host injected BEFORE this point hit a missing surface and
@@ -1113,7 +1079,6 @@ function EmbedPlayer({
     emitHost({ type: 'controlsReady' })
     return () => {
       capture.abort()
-      captureRef.current = null
       if (window.__dominevoEmbed) delete window.__dominevoEmbed
     }
     // deviceId is stable for the lifetime of this player; fitBox is stable.
@@ -1297,7 +1262,7 @@ function EmbedPlayer({
         background: THEME.dark.mediaBlack,
       }}
     >
-      {transport.link === null || media === null ? (
+      {media === null ? (
         <CameraStreamPlayer
           serverUrl={system.serverUrl}
           applyDownlinkProbe={applyDownlinkProbe}
@@ -1364,7 +1329,7 @@ function EmbedPlayer({
           getIceCandidates={getIceCandidates}
           closeSession={closeSession}
           reconnectSignal={reconnectNonce}
-          posterUrl={isDenied ? undefined : (transport.still ?? snapshot)}
+          posterUrl={isDenied ? undefined : snapshot}
           onStateChange={(s) => {
             if (s === 'playing') setDenied(false)
             setPlayerState(s)
@@ -1558,10 +1523,11 @@ function EmbedPlayer({
               if (channel.readyState === 'open') fire()
               else channel.addEventListener('open', fire, { once: true })
             }
-            transportControls.channelUp(channel)
           }}
           onVideoElement={holdVideoElement}
         />
+      ) : transport.link === null ? (
+        isDenied || snapshot === undefined ? null : <img src={snapshot} alt="" className="w-full h-full object-contain" />
       ) : (
         <MediaPicture
           link={transport.link}
@@ -1584,7 +1550,7 @@ function EmbedPlayer({
             mediaSinceRef.current = performance.now()
           }}
           onState={(s) => {
-            const report = timeline.stateReport(s)
+            const report = timeline.stateReport(s, media.isHubOld())
             if (report.message !== undefined && isDeniedWord(report.message)) {
               setDenied(true)
               setSnapshot(undefined)

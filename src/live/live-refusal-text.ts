@@ -12,6 +12,10 @@ const KEYS: Readonly<Record<string, string>> = {
   'codec-unsupported': 'v2.live.refused.codec',
   // Only a view that opens in a recording is refused as a whole for it.
   'command-unsupported': 'v2.live.refused.recorded',
+  // Nothing tries again for the first two. What helps is the person's to do.
+  'no-media-source': 'v2.live.refused.noMediaSource',
+  'insecure-address': 'v2.live.refused.address',
+  'old-hub': 'v2.live.refused.oldHub',
   invalid: 'v2.live.error',
   expired: 'v2.live.error',
   'bad-request': 'v2.live.error',

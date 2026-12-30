@@ -251,23 +251,6 @@ describe('a wall', () => {
     expect(player(A).quality).toBe('high')
   })
 
-  it('a tile that is on WebRTC talks there, and the talk of the other one ends first', async () => {
-    await openWall()
-    ;[A, B].forEach(shows)
-    act(() => player(B).onHandOver('command', null, OPENING))
-    await settle()
-    press(A)
-    press(B)
-    await settle()
-    expect(held.voice).toEqual([['start', A], ['stop', A]])
-    expect(mic).toHaveBeenCalledTimes(1)
-    expect(hubs[0]?.sent).toContainEqual({ path: 'intercom.startSession', input: { deviceId: B } })
-    press(A)
-    await settle()
-    expect(held.voice.at(-1)).toEqual(['start', A])
-    expect(hubs[0]?.sent).toContainEqual({ path: 'intercom.stopSession', input: { deviceId: B, sessionId: 'talk' } })
-  })
-
   it('asks the hub with the login that the host renewed: a wall outlives one', async () => {
     const asked = vi.fn<typeof fetch>(async () => new Response('{"sid":"s"}'))
     await openWall()

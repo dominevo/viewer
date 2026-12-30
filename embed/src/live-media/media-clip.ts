@@ -43,14 +43,6 @@ export interface MediaClipInput {
   readonly hears: MediaClipHears
 }
 
-/** Where a clip stands, for a player that takes over from this one. */
-export interface ClipPlace {
-  readonly clip: ClipAsked
-  readonly offsetMs: number
-  /** 0: it is paused. */
-  readonly rate: number
-}
-
 type ClipSession = Pick<LiveSession, 'clip' | 'hasAskedForClip'>
 
 export interface MediaClip {
@@ -62,7 +54,6 @@ export interface MediaClip {
   mayOpen(): boolean
   hold(session: ClipSession | null): void
   news(news: ClipNews): void
-  place(): ClipPlace | null
   play(asked: ClipAsked, asker: ClipAsker): void
   /** A person wants the picture back. */
   again(): void
@@ -220,10 +211,6 @@ export function createMediaClip({ startsWith, hears }: MediaClipInput): MediaCli
         case 'refused':
           return refused(shown, news.command, news.reason)
       }
-    },
-    place: () => {
-      if (shown === null) return null
-      return { clip: shown.asked, offsetMs: shown.offsetMs, rate: shown.isPaused ? 0 : rate }
     },
     play: (asked, asker) => {
       const isKnown = shown !== null && isSame(shown.asked, asked)

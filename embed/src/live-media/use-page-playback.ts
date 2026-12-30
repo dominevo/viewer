@@ -7,8 +7,6 @@ import type { ClipAsked, ClipInfo, ClipNews, LiveSession, LiveViewState, ViewSta
 import { useState } from 'react'
 import type { LiveNotes } from '../../../src/live/live-notes'
 import type { ClipAudioReason } from '../../../src/recording/recording-messages'
-import type { RecordedTrackSession } from '../playback/recorded-track-session'
-import { type CarriedCommand, commandsTo, commandsToClip } from './carried-commands'
 import { clipEndWord } from './clip-end-word'
 import { type ClipAsker, createMediaClip, type MediaClip } from './media-clip'
 import { type PlayerStateReport, stateReportOf } from './state-report'
@@ -37,9 +35,7 @@ export interface PagePlayback extends Omit<PageTimeline, 'hold'> {
   /** A person asked for the picture again. */
   again(): void
   /** What the host is told of the player's state. */
-  stateReport(state: LiveViewState): PlayerStateReport
-  /** What puts the WebRTC player where this one stands. */
-  standing(deviceId: number, profile: string): readonly CarriedCommand<Pick<RecordedTrackSession, 'playRecorded' | 'playClip' | 'setRate'>>[]
+  stateReport(state: LiveViewState, isHubOld: boolean): PlayerStateReport
 }
 
 /** The host's words for a silent clip. What it does not know is left out. */
@@ -142,18 +138,14 @@ export function createPagePlayback(input: PagePlaybackInput): PagePlayback {
     },
     clipNews: clip.news,
     again: clip.again,
-    stateReport: (state) => {
-      if (!clip.isShown()) return stateReportOf(state)
+    stateReport: (state, isHubOld) => {
+      if (!clip.isShown()) return stateReportOf(state, isHubOld)
       if (state.state === 'connecting' && state.waitingFor === 'waking') {
         if (opening !== null) clearTimeout(opening)
         note('clip-waking')
       }
       // Nobody tries again: the camera may sleep, and a person has to ask.
-      return state.state === 'error' ? { state: 'error', message: endWord, retry: 'never' } : stateReportOf(state)
-    },
-    standing: (id, profile) => {
-      const place = clip.place()
-      return place === null ? commandsTo(timeline.place(), id, profile) : commandsToClip(place, id)
+      return state.state === 'error' ? { state: 'error', message: endWord, retry: 'never' } : stateReportOf(state, isHubOld)
     },
     start: (): ViewStart => clip.start() ?? timeline.start(),
     hold: (session) => {

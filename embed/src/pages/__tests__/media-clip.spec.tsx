@@ -357,10 +357,7 @@ describe('leaving it, and what it cannot have', () => {
   it('nothing in it moves the view to WebRTC', async () => {
     await opened()
     press()
-    act(() => {
-      page().pictureInPictureRefused()
-      page().startLiveCapture()
-    })
+    act(() => page().startLiveCapture())
     await settle(5_000)
     expect(FakePeer.all).toEqual([])
   })

@@ -20,8 +20,8 @@ export interface PageTalkInput {
   readonly hubUrl: string
   /** The login the page has now. */
   readonly token: string
-  /** Which way this camera's picture comes, at the moment of the press. */
-  readonly isOnMedia: (deviceId: number) => boolean
+  /** Which way the pictures of this page come. */
+  readonly isOnMedia: boolean
 }
 
 export interface PageTalk {
@@ -58,7 +58,7 @@ export function usePageTalk(input: PageTalkInput): PageTalk {
       if (deviceId === null) {
         talks.release()
         now.webrtc.setActiveMic(null)
-      } else if (now.input.isOnMedia(deviceId)) {
+      } else if (now.input.isOnMedia) {
         if (talks.state().activeId === deviceId) return
         now.webrtc.setActiveMic(null)
         talks.press(deviceId)

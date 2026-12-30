@@ -12,7 +12,6 @@ import {
   icePathOf,
   LIVE_OPEN_MESSAGE,
   type LiveFailure,
-  type LiveFallback,
   liveProfileOf,
   type LiveOpenReport,
   type LiveProfile,
@@ -40,8 +39,8 @@ export interface LiveOpenReporter {
   video(el: WatchedVideo): void
   /** The broker said which live profile it serves. Until it does, the picture's profile is reported as unknown. */
   servedProfile(profile: string): void
-  /** What carries the picture from here. Only for a page that was offered the media connection. */
-  transport(transport: LiveTransportKind, fallback: LiveFallback | null): void
+  /** What carries the picture. Only said on the media connection. */
+  transport(transport: LiveTransportKind): void
   /** An attempt on the media connection came to nothing. After the picture it is no matter of this opening. */
   trouble(failure: LiveFailure): void
   /** The media connection is up. A peer connection says it by itself. */
@@ -101,11 +100,7 @@ export function createLiveOpenReporter(deps: LiveOpenReporterDeps): LiveOpenRepo
   })
 
   return {
-    transport: (transport, fallback) => {
-      if (drawn) return
-      served = null
-      deps.post({ ...now(), step: 'transport', transport, fallback })
-    },
+    transport: (transport) => deps.post({ ...now(), step: 'transport', transport }),
     trouble: (failure) => {
       if (!drawn) deps.post({ ...now(), step: 'trouble', failure })
     },

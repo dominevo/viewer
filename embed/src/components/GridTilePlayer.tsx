@@ -37,7 +37,7 @@ import { createTileOfferBridge } from './grid-tile-offer'
 import { useAutoReceiverDiagnostics } from '../embed/use-auto-receiver-diagnostics'
 import { nextEnlarged, wallTileStream, withLowFallback } from '../embed/wall-tile-target'
 import { createTilePlayback, type WallPlayback } from '../playback/grid-tile-playback'
-import { MediaTile, type TakenOver, type TileTransport } from '../live-media/MediaTile'
+import { MediaTile, type TileMedia } from '../live-media/MediaTile'
 import { TileNote } from '../live-media/TileNote'
 import type { MediaTalkPlane } from '../live-media/use-page-talk'
 import type { WallMedia } from '../live-media/use-wall-media'
@@ -134,7 +134,7 @@ interface GridTilePlayerProps {
   readonly probeAuthToken?: string
   /** The wall's playback registry: the tile registers the verbs the host's timeline sends. */
   readonly playback?: WallPlayback
-  /** The hub's media connection, where the host offered it. `null`: the WebRTC player, and nothing else of it. */
+  /** The hub's media connection. `null`: WebRTC is chosen. */
   readonly wallMedia?: WallMedia | null
   readonly talk?: MediaTalkPlane | null
   /** Why talking through this camera came to nothing just now, in the viewer's language. */
@@ -389,7 +389,7 @@ export function GridTilePlayer({
   // Recorded playback for THIS tile: one session on this tile's control channel.
   const videoElRef = useRef<HTMLVideoElement | null>(null)
   videoElRef.current = videoEl
-  const mediaTransportRef = useRef<TileTransport | null>(null)
+  const tileMediaRef = useRef<TileMedia | null>(null)
   const [isSoundBlocked, setSoundBlocked] = useState(false)
   // On, and held back by the browser until somebody touches the page: shown off, so that a press asks again.
   const speakerOn = audioActive && !isSoundBlocked
@@ -398,7 +398,7 @@ export function GridTilePlayer({
     () =>
       createTilePlayback({
         deviceId,
-        waiting: () => mediaTransportRef.current,
+        media: () => tileMediaRef.current?.timeline ?? null,
         video: () => videoElRef.current,
         onGap: () => {
           /* the tile is live and the channel is not open yet: nothing to say to the viewer */
@@ -452,12 +452,11 @@ export function GridTilePlayer({
     [],
   )
 
-  /** The tile's player of always. `taken`: it takes over from the media connection. */
-  const webrtcPlayer = (taken: TakenOver | null): ReactElement => (
+  const webrtcPlayer = (): ReactElement => (
     <CameraStreamPlayer
       key={key}
       applyDownlinkProbe={applyDownlinkProbe}
-      onPeerConnection={taken?.onPeerConnection ?? onTimedPeer}
+      onPeerConnection={onTimedPeer}
       serverUrl={system.serverUrl}
       streamKey={key}
       autoPlay
@@ -472,13 +471,13 @@ export function GridTilePlayer({
       addIceCandidate={addIceCandidate}
       getIceCandidates={getIceCandidates}
       closeSession={closeSession}
-      onVideoElement={taken?.onVideoElement ?? onTimedVideo}
-      onControlChannel={taken?.onControlChannel ?? tilePlayback.bindChannel}
+      onVideoElement={onTimedVideo}
+      onControlChannel={tilePlayback.bindChannel}
       // The host's nonce and the watchdog's are summed: either can
       // rebuild the session, and neither can cancel the other out.
       reconnectSignal={(reconnectSignal ?? 0) + selfReconnect}
       onStateChange={setPlayerState}
-      posterUrl={taken === null ? effectivePoster : taken.posterUrl}
+      posterUrl={effectivePoster}
       // D635: the downlink probe needs a session credential.
       probeAuthToken={probeAuthToken}
       // Feed the broker's adaptive ladder the client's live conditions
@@ -494,7 +493,6 @@ export function GridTilePlayer({
             }
           : undefined
       }
-      {...(taken === null ? {} : { onServedProfile: taken.onServedProfile })}
     />
   )
 
@@ -521,7 +519,7 @@ export function GridTilePlayer({
             {talkNote === null ? null : <TileNote text={talkNote} />}
           </div>
         ) : wallMedia === null || talk === null ? (
-          webrtcPlayer(null)
+          webrtcPlayer()
         ) : (
           <MediaTile
             key={deviceId}
@@ -539,13 +537,9 @@ export function GridTilePlayer({
             reconnectSignal={(reconnectSignal ?? 0) + selfReconnect}
             isAsked={() => performance.now() - playPressedAtRef.current < PLAY_PRESS_MS}
             onVideoElement={setVideoEl}
-            onPeerConnection={onTimedPeer}
-            onControlChannel={tilePlayback.bindChannel}
             // The watchdog and its log are for the WebRTC player: the other one mends itself.
             onMedia={() => setPlayerState('idle')}
-            transportRef={mediaTransportRef}
-            run={tilePlayback.run}
-            renderWebrtc={webrtcPlayer}
+            mediaRef={tileMediaRef}
           />
         )}
         {/* The picture layers ride the zoomable surface, so a pinch or a pan
@@ -646,7 +640,7 @@ export function GridTilePlayer({
             onClick={(e) => {
               keepAlive(e)
               // In the touch itself. The host's answer to the line below comes after it.
-              mediaTransportRef.current?.setMuted(speakerOn)
+              tileMediaRef.current?.setMuted(speakerOn)
               if (speakerOn === audioActive) onToggleAudio(deviceId)
             }}
           >

@@ -11,8 +11,6 @@
  * cost N times the bandwidth for pictures a few hundred pixels wide, and the
  * operator opens the single view for detail.
  */
-import type { CarriedCommand } from '../live-media/carried-commands'
-import type { MediaTimeline } from '../live-media/media-timeline'
 import { createRecordedCommandRouter } from './recorded-command-router.js'
 import {
   RecordedTrackSession,
@@ -38,38 +36,26 @@ export interface TilePlaybackDeps {
   readonly video: () => RecordedVideoLike | null
   /** A verb found no session to take it — once per gap. */
   readonly onGap: (what: string) => void
-  /** The picture has no control channel, or not yet: what is asked waits there (`live-media/MediaTile.tsx`). */
-  readonly waiting?: () => TileWaiting | null
+  /** The timeline of a tile on the media connection (`live-media/MediaTile.tsx`). `null`: WebRTC draws it. */
+  readonly media?: () => TilePlaybackController | null
 }
 
-type Command = CarriedCommand<RecordedTrackSession>
+type Command = (session: RecordedTrackSession) => boolean
 type OnMedia = (timeline: TilePlaybackController) => void
-
-export interface TileWaiting {
-  /** While the media connection draws the tile, its own timeline takes what is asked. `null`: WebRTC does. */
-  readonly media: () => Pick<MediaTimeline, keyof TilePlaybackController> | null
-  readonly ignores: (what: string) => boolean
-  /** @returns whether the command waits. */
-  readonly carry: (command: Command) => boolean
-}
 
 export interface TilePlayback {
   readonly controller: TilePlaybackController
   /** A new control channel (each reconnect builds one): replaces the session. */
   bindChannel(channel: RecordedChannelLike): void
-  /** A command that has waited. */
-  run(command: Command): boolean
   dispose(): void
 }
 
 export function createTilePlayback(deps: TilePlaybackDeps): TilePlayback {
   let session: RecordedTrackSession | null = null
   const router = createRecordedCommandRouter({ current: () => session, onGap: deps.onGap })
-  const run = (what: keyof TilePlaybackController, action: Command['run'], onMedia: OnMedia): void => {
-    const waiting = deps.waiting?.() ?? null
-    const media = waiting?.media() ?? null
+  const run = (what: keyof TilePlaybackController, action: Command, onMedia: OnMedia): void => {
+    const media = deps.media?.() ?? null
     if (media !== null) return onMedia(media)
-    if (waiting?.ignores(what) === true || waiting?.carry({ what, run: action }) === true) return
     router.run(what, action)
   }
   const finite = (n: number): boolean => Number.isFinite(n)
@@ -105,7 +91,6 @@ export function createTilePlayback(deps: TilePlaybackDeps): TilePlayback {
 
   return {
     controller,
-    run: ({ what, run: action }) => router.run(what, action),
     bindChannel: (channel) => {
       // A move the old session held for an open edge that never came is
       // carried into the new one, as the single-camera page does.

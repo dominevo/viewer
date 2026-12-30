@@ -502,7 +502,7 @@ describe.each(HOSTS)('the network changes under an open view, in the $name host'
     view.scripts = []
   }
   const carriedBy = (transport: string): Promise<void> =>
-    host.say({ type: 'liveOpen', step: 'transport', deviceId: 7, pageMs: 1, transport, fallback: null })
+    host.say({ type: 'liveOpen', step: 'transport', deviceId: 7, pageMs: 1, transport })
   const targetOf = async (): Promise<unknown> => Reflect.get(Object(await host.config()), 'target')
 
   it('one on the hub’s connection keeps its quality, also in a page that is loaded again', async () => {

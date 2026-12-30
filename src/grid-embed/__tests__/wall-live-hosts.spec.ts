@@ -229,7 +229,7 @@ describe.each([app, browser])('the $name host of a wall', (host) => {
     await choosesHub()
     mount(host)
     for (const deviceId of [7, 8]) await host.say({ type: 'liveOpen', step: 'ready', deviceId, pageMs: 1 })
-    await host.say({ type: 'liveOpen', step: 'transport', transport: 'media', fallback: null, deviceId: 7, pageMs: 2 })
+    await host.say({ type: 'liveOpen', step: 'transport', transport: 'media', deviceId: 7, pageMs: 2 })
     await host.say({ type: 'liveOpen', step: 'drawn', signal: 'frame', served: 'low', deviceId: 7, pageMs: 9 })
     expect(openLines()).toMatchObject([{ deviceId: 7, outcome: 'playing', transport: 'media', place: 'wall', tiles: 2 }])
     act(() => emitAppState('background'))

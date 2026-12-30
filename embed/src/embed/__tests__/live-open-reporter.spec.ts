@@ -153,29 +153,26 @@ describe('createLiveOpenReporter', () => {
   })
 })
 
-describe('two players for one opening', () => {
-  it('forgets the profile the first one was served, and says how the picture came', () => {
+describe('an opening on the media connection', () => {
+  it('says what carries it, what failed, and how the picture came', () => {
     const posts: LiveOpenReport[] = []
     const how = { ...NOTHING_KNOWN, codec: 'h265' as const }
     const reporter = createLiveOpenReporter({ deviceId: 7, post: (r) => posts.push(r), pageNow: () => 5, how: () => how })
-    reporter.transport('media', null)
+    reporter.transport('media')
     reporter.servedProfile('high')
     reporter.connected(3)
     reporter.trouble('no-connection')
-    reporter.transport('webrtc', 'command')
     const { video, present } = frameVideo()
     reporter.video(video)
     present()
     // After the picture nothing of this is news.
-    reporter.transport('webrtc', 'sound')
     reporter.connected(9)
     reporter.trouble('frozen')
     expect(posts.map((post) => coerceLiveOpenReport(post))).toEqual([
-      { type: 'liveOpen', step: 'transport', deviceId: 7, pageMs: 5, transport: 'media', fallback: null },
+      { type: 'liveOpen', step: 'transport', deviceId: 7, pageMs: 5, transport: 'media' },
       { type: 'liveOpen', step: 'connected', deviceId: 7, pageMs: 3 },
       { type: 'liveOpen', step: 'trouble', deviceId: 7, pageMs: 5, failure: 'no-connection' },
-      { type: 'liveOpen', step: 'transport', deviceId: 7, pageMs: 5, transport: 'webrtc', fallback: 'command' },
-      { type: 'liveOpen', step: 'drawn', deviceId: 7, pageMs: 5, signal: 'frame', served: null, how },
+      { type: 'liveOpen', step: 'drawn', deviceId: 7, pageMs: 5, signal: 'frame', served: 'high', how },
     ])
   })
 })

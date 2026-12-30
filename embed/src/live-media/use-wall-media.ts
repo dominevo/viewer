@@ -6,16 +6,11 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { emitHost, onEmbeddingHostCommand } from '../embed/host-bridge'
 import { createPageMedia, type PageMedia } from './page-media'
 import { type Seat, WallSeats } from './wall-seats'
-import type { LiveTransportKind } from '../../../src/live/live-open-report'
 
 export interface WallMedia {
   readonly media: PageMedia
   readonly seats: WallSeats
   readonly hostOpensChannels: boolean
-  /** A tile says which player it is on. `null`: it is gone. */
-  readonly onTransport: (deviceId: number, kind: LiveTransportKind | null) => void
-  /** A tile that has no player, as a paused one, is on the media connection: that is what was chosen. */
-  readonly isOnMedia: (deviceId: number) => boolean
   /** Why there is no picture, in the viewer's language, by the word of the player. */
   readonly words: Readonly<Record<string, string>>
 }
@@ -37,16 +32,10 @@ export function createWallMedia(offer: Omit<WallMediaOffer, 'onToken'>): WallMed
   const media = createPageMedia(emitHost, emitHost)
   media.hub.remember(hubUrl, hubFeatures)
   const linkAt = (at: number) => media.linkTo(hubUrl, hostOpensChannels, at)
-  const onWebrtc = new Set<number>()
   return {
     media,
     seats: new WallSeats({ linkAt, letGo: media.letGo }),
     hostOpensChannels,
-    onTransport: (deviceId, kind) => {
-      if (kind === 'webrtc') onWebrtc.add(deviceId)
-      else onWebrtc.delete(deviceId)
-    },
-    isOnMedia: (deviceId) => !onWebrtc.has(deviceId),
     words: words ?? {},
   }
 }

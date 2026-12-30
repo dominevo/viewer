@@ -201,7 +201,7 @@ function Grid({ system, config }: GridProps) {
   const intercom = usePageTalk({
     hubUrl: system.serverUrl,
     token: wallToken,
-    isOnMedia: (deviceId) => wallMedia?.isOnMedia(deviceId) ?? false,
+    isOnMedia: wallMedia !== null,
   })
   const { trouble: talkTrouble } = intercom
   // A host older than these words gets no raw one on its wall.

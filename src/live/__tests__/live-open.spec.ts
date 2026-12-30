@@ -68,7 +68,6 @@ describe('an ordinary opening', () => {
       power: 'mains',
       retries: 0,
       transport: 'webrtc',
-      fallback: null,
       failures: 0,
       lastFailure: null,
       codec: null,
@@ -220,15 +219,14 @@ describe('over the media connection', () => {
     channelAnswerMs: null,
     channelOpenMs: null,
   } as const
-  const on = (transport: 'media' | 'webrtc', fallback: 'command' | null, pageMs: number): LiveOpenReport => ({
+  const on = (transport: 'media' | 'webrtc', pageMs: number): LiveOpenReport => ({
     ...base,
     step: 'transport',
     transport,
-    fallback,
     pageMs,
   })
   const begun = (): LiveOpening =>
-    pageReported(pageReported(pageStarted(tapped()), ready(100), TAP + 300), on('media', null, 101), TAP + 301)
+    pageReported(pageReported(pageStarted(tapped()), ready(100), TAP + 300), on('media', 101), TAP + 301)
 
   it('is timed from the same press to the same drawn picture, and says how it came', () => {
     const o = pageReported(
@@ -238,7 +236,6 @@ describe('over the media connection', () => {
     )
     expect(liveOpenLine(o, 'closed', CONTEXT, TAP + 600)).toMatchObject({
       transport: 'media',
-      fallback: null,
       connectedMs: 320,
       drawnMs: 500,
       profileRequested: 'automatic-fixed',
@@ -256,26 +253,10 @@ describe('over the media connection', () => {
     o = pageReported(o, { ...base, step: 'trouble', pageMs: 1_900, failure: 'no-picture' }, TAP + 2_100)
     expect(liveOpenLine(o, 'closed', CONTEXT, TAP + 3_000)).toMatchObject({
       transport: 'media',
-      fallback: null,
       failures: 2,
       lastFailure: 'no-picture',
     })
     // Another document starts from nothing.
     expect(liveOpenLine(pageStarted(o), 'closed', CONTEXT, TAP + 3_000)).toMatchObject({ failures: 0, lastFailure: null })
-  })
-
-  it('that went to WebRTC says why, counts the time from the press, and lends it no connection', () => {
-    let o = pageReported(begun(), connected(120), TAP + 320)
-    o = pageReported(o, on('webrtc', 'command', 5_000), TAP + 5_200)
-    expect(o.connectedMs).toBeNull()
-    o = pageReported(o, { ...base, step: 'drawn', pageMs: 5_900, signal: 'frame', served: 'low' }, TAP + 6_100)
-    expect(liveOpenLine(o, 'closed', CONTEXT, TAP + 6_200)).toMatchObject({
-      transport: 'webrtc',
-      fallback: 'command',
-      connectedMs: null,
-      drawnMs: 6_100,
-      profileRequested: 'auto',
-      codec: null,
-    })
   })
 })

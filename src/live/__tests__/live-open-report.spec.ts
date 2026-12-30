@@ -16,16 +16,14 @@ describe('parseLiveOpenReport', () => {
   })
 
   it('reads what carries the picture and how it came, a word at a time', () => {
-    const moved = { type: 'liveOpen', step: 'transport', deviceId: 7, pageMs: 1, transport: 'webrtc', fallback: 'sound' }
+    const moved = { type: 'liveOpen', step: 'transport', deviceId: 7, pageMs: 1, transport: 'media' }
     expect(coerceLiveOpenReport(moved)).toEqual(moved)
-    const automatic = { ...moved, fallback: 'automatic-quality' }
-    expect(coerceLiveOpenReport(automatic)).toEqual(automatic)
-    expect(coerceLiveOpenReport({ ...moved, fallback: 'wss://hub.test?ticket=abc' })).toEqual({ ...moved, fallback: null })
-    // What went wrong is no reason to be on WebRTC.
-    expect(coerceLiveOpenReport({ ...moved, fallback: 'no-picture' })).toEqual({ ...moved, fallback: null })
+    // Nothing beside it gets through.
+    expect(coerceLiveOpenReport({ ...moved, why: 'wss://hub.test?ticket=abc' })).toEqual(moved)
     expect(coerceLiveOpenReport({ ...moved, transport: 'pigeon' })).toBeNull()
     const trouble = { type: 'liveOpen', step: 'trouble', deviceId: 7, pageMs: 1, failure: 'frozen' }
     expect(coerceLiveOpenReport(trouble)).toEqual(trouble)
+    expect(coerceLiveOpenReport({ ...trouble, failure: 'insecure-address' })).toEqual({ ...trouble, failure: 'insecure-address' })
     expect(coerceLiveOpenReport({ ...trouble, failure: 'sound' })).toBeNull()
     const how = {
       codec: 'h264',

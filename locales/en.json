@@ -2814,7 +2814,10 @@
         "camera": "The camera is not sending pictures.",
         "busy": "The hub is busy. Trying again shortly.",
         "recorded": "This hub cannot send recordings over the Dominevo protocol yet. Update the hub, or go back to live.",
-        "codec": "This device cannot play this video."
+        "codec": "This device cannot play this video.",
+        "noMediaSource": "This browser cannot play the Dominevo protocol. Update the browser or the device, or choose WebRTC in the settings.",
+        "address": "The Dominevo protocol does not work at this address. Open the hub at its https address, or choose WebRTC in the settings.",
+        "oldHub": "This hub cannot send pictures over the Dominevo protocol yet. Update the hub, or choose WebRTC in the settings."
       },
       "trouble": {
         "noAnswer": "The hub does not answer. Trying again.",

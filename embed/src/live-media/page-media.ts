@@ -32,8 +32,8 @@ export interface PageMedia {
   readonly linkTo: (hubUrl: string, hostOpensChannels: boolean, at?: number) => HubLink
   /** What the hub said that it can do. */
   readonly hub: Pick<HubFeatures, 'of' | 'remember' | 'subscribe'>
-  /** Has the hub say again what it can do, once for a page. No view needs the connection made for it. */
-  readonly askHub: (hubUrl: string, hostOpensChannels: boolean) => void
+  /** The host found out that the hub is older than this connection. It is asked again with each attempt. */
+  readonly isHubOld: () => boolean
   /** Nothing is played on this connection any more. */
   readonly letGo: (at: number) => void
   readonly answers: DecoderAnswers
@@ -93,9 +93,6 @@ export function createPageMedia(
   const answers = new DecoderAnswers((mime) => choice?.canPlay(mime) === true)
   const links = new Map<number, HubLink>()
   const hub = new HubFeatures()
-  let isHubAsked = false
-  /** Made to ask the hub, and wanted by no view so far. */
-  let onlyAsks: HubLink | null = null
   const onVisibility = (): void => {
     if (document.hidden) {
       const keep = isWatchedOutside()
@@ -117,7 +114,6 @@ export function createPageMedia(
   }
   const linkTo = (hubUrl: string, hostOpensChannels: boolean, at = 0): HubLink => {
     opensChannels = hostOpensChannels
-    onlyAsks = null
     const known = links.get(at)
     if (known !== undefined) {
       known.moveTo(hubUrl)
@@ -144,19 +140,10 @@ export function createPageMedia(
     setUps.delete(at)
     if (links.size === 0) stopListening()
   }
-  const askHub = (hubUrl: string, hostOpensChannels: boolean): void => {
-    if (isHubAsked || links.size > 0) return
-    isHubAsked = true
-    const link = linkTo(hubUrl, hostOpensChannels)
-    onlyAsks = link
-    void link.acquire().then(() => {
-      if (onlyAsks === link) letGo(0)
-    })
-  }
   return {
     answers,
     hub,
-    askHub,
+    isHubOld: tickets.isHubOld,
     ticketAnswer: tickets.answer,
     channelAnswer: channels.answer,
     channelSetUp: (at = 0) => setUps.get(at) ?? null,

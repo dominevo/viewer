@@ -1,6 +1,6 @@
 /**
- * planning#1368 — which player draws a camera, mounted: the hub's media connection when the host offers it, the WebRTC
- * player in every other case, and never both. The WebRTC player is the real one; the media player is held here, so a
+ * planning#1368 — which player draws a camera, mounted: the one the host names, the hub's media connection or the WebRTC
+ * player, never both and never the other one. The WebRTC player is the real one; the media player is held here, so a
  * spec can say what it says. What it does by itself is specified in the library.
  */
 import { act } from '@testing-library/react'
@@ -129,7 +129,7 @@ function hubSaysOnThePage(features: 'auto'[]): void {
 }
 
 const transports = (): unknown[] =>
-  said.filter((m) => m.step === 'transport').map((m) => [m.deviceId, m.transport, m.fallback])
+  said.filter((m) => m.step === 'transport').map((m) => [m.deviceId, m.transport])
 const transportLogs = (): unknown[] => said.filter((m) => m.type === 'log' && m.scope === 'transport')
 const videos = (): number => document.querySelectorAll('video').length
 const isMedia = (): boolean => videoElement().dataset.player === 'media'
@@ -143,7 +143,6 @@ describe('a page that was not offered the media connection', () => {
     await openPage(config(A))
     await playing()
     act(() => controls().setMuted(false))
-    act(() => controls().pictureInPictureRefused())
     await settle(5_000)
     expect(held.props).toBeNull()
     expect(videos()).toBe(1)
@@ -163,45 +162,75 @@ describe('a page that was offered it', () => {
     expect(videos()).toBe(1)
     expect(player()).toMatchObject({ camera: A, quality: 'mid' })
     expect(FakePeer.all).toEqual([])
-    expect(transports()).toEqual([[A, 'media', null]])
+    expect(transports()).toEqual([[A, 'media']])
     // The host forgets what it heard before `ready`.
     expect(said.filter((m) => m.type === 'liveOpen').map((m) => m.step)).toEqual(['ready', 'transport', 'connected'])
   })
 
-  it.each([
-    ['insecure-address', { serverUrl: 'http://hub.test' }],
-    ['automatic-quality', { target: { kind: 'adaptive' }, hubFeatures: [] }],
-  ])('opens on WebRTC from the start: %s', async (reason, more) => {
-    await openPage(media(A, more))
-    await settle()
-    expect(held.props).toBeNull()
-    expect(videos()).toBe(1)
-    expect(newestPeer().closed).toBe(false)
-    expect(transports()).toEqual([[A, 'webrtc', reason]])
+  const states = (): unknown[] =>
+    said.filter((m) => m.type === 'state').map(({ state, message, retry, isLong }) => ({ state, message, retry, isLong }))
+  const ENDED = { state: 'error', retry: 'never', isLong: true }
+
+  it('at an http address whose host opens no channel it says why there is no picture', async () => {
+    await openPage(media(A, { serverUrl: 'http://hub.test' }))
+    await settle(60_000)
+    expect(videos()).toBe(0)
+    expect(FakePeer.all).toEqual([])
+    expect(transports()).toEqual([[A, 'media']])
+    expect(states().at(-1)).toEqual({ ...ENDED, message: 'insecure-address' })
+    expect(said.filter((m) => m.step === 'trouble').map((m) => m.failure)).toEqual(['insecure-address'])
   })
 
-  it.each([
-    ['picture-in-picture', () => controls().pictureInPictureRefused()],
-    ['command', () => controls().startLiveCapture()],
-  ])('goes to WebRTC once, and stays: %s', async (reason, ask) => {
+  it('in a browser without a media source it says so, keeps the snapshot, and looks again when a person asks', async () => {
+    const source = globalThis.MediaSource
+    vi.stubGlobal('MediaSource', undefined)
+    await openPage(media(A, { snapshot: 'https://hub.example/last.jpg' }))
+    await settle(60_000)
+    expect(states().at(-1)).toEqual({ ...ENDED, message: 'no-media-source' })
+    expect(document.querySelector('img')?.src).toBe('https://hub.example/last.jpg')
+    const before = states().length
+    act(() => controls().reconnect())
+    // It is an answer to the press, so it is said again.
+    expect(states().slice(before)).toEqual([{ ...ENDED, message: 'no-media-source' }])
+    expect(FakePeer.all).toEqual([])
+    vi.stubGlobal('MediaSource', source)
+  })
+
+  it.each(['command', 'picture-in-picture', 'sound'])('a player that gives up ends the view with its reason: %s', async (reason) => {
     await openPage(media())
     shows()
-    act(ask)
-    await playing()
+    act(() => player().onServed({ served: 'low', reduced: 'link-slow' }))
+    act(() => player().onHandOver(reason, 'command-unsupported', OPENING))
+    await settle(60_000)
     expect(held.props).toBeNull()
-    expect(isMedia()).toBe(false)
-    expect(videos()).toBe(1)
-    expect(FakePeer.all.filter((peer) => !peer.closed)).toHaveLength(1)
-    expect(transports()).toEqual([
-      [A, 'media', null],
-      [A, 'webrtc', reason],
-    ])
+    expect(FakePeer.all).toEqual([])
+    expect(states().at(-1)).toEqual({ ...ENDED, message: 'old-hub' })
+    expect(said.filter((m) => m.type === 'liveNotes').at(-1)).toMatchObject({ quality: null })
     expect(transportLogs()).toEqual([
-      expect.objectContaining({ data: expect.objectContaining({ deviceId: A, reason, hadPicture: true }) }),
+      expect.objectContaining({ data: { deviceId: A, reason: 'old-hub', detail: 'command-unsupported' } }),
     ])
-    act(() => controls().setMuted(true))
-    await settle(5_000)
-    expect(isMedia()).toBe(false)
+    // The hub may have been updated since.
+    act(() => controls().reconnect())
+    await settle()
+    shows()
+    expect(isMedia()).toBe(true)
+    expect(states().at(-1)).toMatchObject({ state: 'playing' })
+  })
+
+  it('a hub that is too old for it is said to be, and is asked again', async () => {
+    held.isReal = true
+    await openPage(media())
+    const answered = new Set<unknown>()
+    for (let n = 0; n < 40; n += 1) {
+      for (const { requestId } of said.filter((m) => m.type === 'ticketRequest' && !answered.has(m.requestId))) {
+        answered.add(requestId)
+        act(() => window.__dominevoEmbedPage?.ticketAnswer({ requestId, refused: 'old-hub' }))
+      }
+      await settle(250)
+    }
+    expect(answered.size).toBeGreaterThan(2)
+    expect(states().at(-1)).toEqual({ state: 'error', message: 'old-hub', retry: 'page', isLong: true })
+    expect(FakePeer.all).toEqual([])
   })
 
   it('plays automatic quality on a hub that decides it, and on one that has said nothing yet', async () => {
@@ -212,36 +241,21 @@ describe('a page that was offered it', () => {
     await settle()
     expect(player()).toMatchObject({ camera: B, quality: 'auto' })
     expect(FakePeer.all).toEqual([])
-    expect(transports()).toEqual([[A, 'media', null], [B, 'media', null]])
+    expect(transports()).toEqual([[A, 'media'], [B, 'media']])
   })
 
-  it('goes to WebRTC when a hub that had said nothing turns out to have no automatic quality', async () => {
-    await openPage(media(A, { target: { kind: 'adaptive' } }))
-    shows()
+  it('asks an older hub for automatic quality all the same: the player takes a fixed one there', async () => {
+    await openPage(media(A, { target: { kind: 'adaptive' }, hubFeatures: [] }))
+    expect(player()).toMatchObject({ camera: A, quality: 'auto' })
     act(() => hubSaysOnThePage([]))
-    await playing()
-    expect(isMedia()).toBe(false)
-    expect(transports()).toEqual([[A, 'media', null], [A, 'webrtc', 'automatic-quality']])
+    await settle(5_000)
+    expect(isMedia()).toBe(true)
+    expect(FakePeer.all).toEqual([])
     expect(said.filter((m) => m.type === 'hubWord')).toEqual([{ type: 'hubWord', features: [] }])
   })
 
-  it('asks a hub without automatic quality again while the view is on WebRTC, once for a page', async () => {
-    await openPage(media(A, { target: { kind: 'adaptive' }, hubFeatures: [] }))
-    const questions = (): number => said.filter((m) => m.type === 'ticketRequest').length
-    expect(questions()).toBe(1)
-    act(() => hubSaysOnThePage(['auto']))
-    await settle()
-    // The view stays where it is until the camera is opened again.
-    expect(isMedia()).toBe(false)
-    expect(said.filter((m) => m.type === 'hubWord')).toEqual([{ type: 'hubWord', features: ['auto'] }])
-    host.takeCamera({ request: 'r1', config: media(B, { target: { kind: 'adaptive' }, hubFeatures: [] }) })
-    await settle()
-    expect(transports().at(-1)).toEqual([B, 'media', null])
-    expect(questions()).toBe(1)
-  })
-
-  it('a view that chooses automatic later stays, unless the hub is known not to have it', async () => {
-    await openPage(media(A, { hubFeatures: ['auto'] }))
+  it('a view that chooses automatic later stays', async () => {
+    await openPage(media(A, { hubFeatures: [] }))
     const setQuality = vi.fn()
     act(() => player().onSession({ opening: OPENING, shownCodec: null, setQuality }))
     act(() => controls().setTarget({ kind: 'adaptive' }))
@@ -249,12 +263,6 @@ describe('a page that was offered it', () => {
     expect(isMedia()).toBe(true)
     expect(setQuality).toHaveBeenCalledWith('auto')
     expect(player().quality).toBe('auto')
-    host.takeCamera({ request: 'r1', config: media(B, { serverUrl: 'https://old.test', hubFeatures: [] }) })
-    await settle()
-    expect(isMedia()).toBe(true)
-    act(() => controls().setTarget({ kind: 'adaptive' }))
-    await settle()
-    expect(transports().at(-1)).toEqual([B, 'webrtc', 'automatic-quality'])
   })
 
   it('tells the host why the picture is smaller, and when that is over', async () => {
@@ -264,10 +272,6 @@ describe('a page that was offered it', () => {
     act(() => player().onServed({ served: 'low', reduced: 'link-slow' }))
     expect(notes().at(-1)).toEqual([A, 'link-slow'])
     act(() => player().onServed({ served: 'mid', reduced: null }))
-    expect(notes().at(-1)).toEqual([A, null])
-    act(() => player().onServed({ served: 'low', reduced: 'detection-busy' }))
-    act(() => controls().pictureInPictureRefused())
-    await settle()
     expect(notes().at(-1)).toEqual([A, null])
   })
 
@@ -298,7 +302,7 @@ describe('a page that was offered it', () => {
     expect(player().isMuted).toBe(true)
     await settle(5_000)
     expect(isMedia()).toBe(true)
-    expect(transports()).toEqual([[A, 'media', null]])
+    expect(transports()).toEqual([[A, 'media']])
   })
 
   it('opens with its sound on', async () => {
@@ -316,9 +320,6 @@ describe('a page that was offered it', () => {
     expect(said.filter((m) => m.type === 'liveNotes').at(-1)).toMatchObject({ quality: 'link-slow', sound: 'sound-not-offered' })
     await settle(5_000)
     expect(isMedia()).toBe(true)
-    act(() => controls().pictureInPictureRefused())
-    await settle()
-    expect(said.filter((m) => m.type === 'liveNotes').at(-1)).toMatchObject({ quality: null, sound: null })
   })
 
   it('reports the sound after an unmute with what the player knows of it, and once more when it ends', async () => {
@@ -337,19 +338,11 @@ describe('a page that was offered it', () => {
     expect(soundLines().at(-1)).toMatchObject({ verdict: 'muted', offsetMs: 12, restarts: 1 })
   })
 
-  it('a browser that has no media source is on WebRTC from the start', async () => {
-    vi.stubGlobal('MediaSource', undefined)
-    await openPage(media())
-    await playing()
-    expect(videos()).toBe(1)
-    expect(transports()).toEqual([[A, 'webrtc', 'no-media-source']])
-  })
-
   it('opens on the media connection at an http address when the host opens data channels', async () => {
     await openPage(media(A, { serverUrl: 'http://hub.test', mediaChannel: true }))
     await settle()
     expect(isMedia()).toBe(true)
-    expect(transports()).toEqual([[A, 'media', null]])
+    expect(transports()).toEqual([[A, 'media']])
   })
 
   it.each(['address', 'busy', 'NOT_FOUND', 'failed'])('stays here, and tries again, when the hub refuses the data channel: %s', async (refused) => {
@@ -370,7 +363,7 @@ describe('a page that was offered it', () => {
       await settle(250)
     }
     expect(said.filter((m) => m.type === 'channelRequest').length).toBeGreaterThan(2)
-    expect(transports()).toEqual([[A, 'media', null]])
+    expect(transports()).toEqual([[A, 'media']])
     expect(said.filter((m) => m.step === 'trouble').map((m) => m.failure)).toContain('no-connection')
     expect(FakePeer.all.every((peer) => peer.closed)).toBe(true)
   })
@@ -384,7 +377,7 @@ describe('a page that was offered it', () => {
     }
     await settle(10_000)
     expect(FakePeer.all).toEqual([])
-    expect(transports()).toEqual([[A, 'media', null]])
+    expect(transports()).toEqual([[A, 'media']])
   })
 
   it('a camera of a person’s choice may be woken; a page the host loaded again by itself may not wake it', async () => {
@@ -402,7 +395,7 @@ describe('a page that was offered it', () => {
     expect(player()).toMatchObject({ camera: A, isAsked: true })
   })
 
-  it('a person without the right keeps no snapshot, on whichever player the page goes to', async () => {
+  it('a person without the right keeps no snapshot, whatever becomes of the view', async () => {
     const OLD = 'https://hub.example/old.jpg'
     const isDrawn = (): boolean => [...document.querySelectorAll('img')].some(({ src }) => src === OLD)
     await openPage(media(A, { snapshot: OLD }))
@@ -413,9 +406,8 @@ describe('a page that was offered it', () => {
     act(() => player().onState({ state: 'connecting', waitingFor: null }))
     act(() => controls().setSnapshot(OLD))
     expect(player().posterUrl).toBeUndefined()
-    act(() => controls().pictureInPictureRefused())
+    act(() => player().onHandOver('command', 'command-unsupported', OPENING))
     await settle()
-    expect(isMedia()).toBe(false)
     expect(isDrawn()).toBe(false)
   })
 
@@ -442,8 +434,6 @@ describe('a page that was offered it', () => {
   it('a failure stays here, is told to the host, and every attempt is in the log', async () => {
     await openPage(media())
     shows()
-    const states = (): unknown[] =>
-      said.filter((m) => m.type === 'state').map(({ state, message, retry, isLong }) => ({ state, message, retry, isLong }))
     const before = states().length
     act(() => {
       player().onTrouble({ reason: 'frozen', detail: null, failures: 1, againInMs: 0 })
@@ -460,7 +450,7 @@ describe('a page that was offered it', () => {
     ])
     expect(isMedia()).toBe(true)
     expect(FakePeer.all).toEqual([])
-    expect(transports()).toEqual([[A, 'media', null]])
+    expect(transports()).toEqual([[A, 'media']])
     act(() => {
       player().onState({ state: 'playing' })
       player().onState({ state: 'playing' })
@@ -511,30 +501,14 @@ describe('a page that was offered it', () => {
     expect(isMedia()).toBe(true)
   })
 
-  it('a recording waits for the other player to have a picture, not for this one', async () => {
-    await openPage(media())
-    shows()
-    act(() => controls().startLiveCapture())
-    await settle()
-    const errors = (): unknown[] => said.filter((m) => m.type === 'liveCaptureError')
-    expect(errors()).toEqual([])
-    await playing()
-    await act(async () => videoElement().dispatchEvent(new Event('playing')))
-    // jsdom cannot record, so the attempt itself is what can be seen.
-    expect(errors()).toHaveLength(1)
-  })
-
   it('gives the next camera a chance of its own', async () => {
     await openPage(media())
     shows()
-    act(() => controls().pictureInPictureRefused())
-    await playing()
-    act(() => controls().setMuted(true))
+    act(() => player().onHandOver('command', null, OPENING))
     host.takeCamera({ request: 'r1', config: media(B) })
     await settle()
     expect(isMedia()).toBe(true)
     expect(player().camera).toBe(B)
-    expect(FakePeer.all.every((peer) => peer.closed)).toBe(true)
   })
 
   it('gives the camera back with nothing left in the picture', async () => {

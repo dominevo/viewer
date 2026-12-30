@@ -85,7 +85,7 @@ const OPENING = {
   codec: 'avc1.4d0033', codecPath: 'as-is', reduced: null, served: 'low', attach: 'current-gop',
   waitedFor: null, mediaSource: 'managed',
 }
-const WORDS = { 'link-slow': 'Smaller for now', busy: 'The hub is busy', 'sound-not-offered': 'No sound from this hub', 'recorded-not-offered': 'No recordings from this hub', 'battery-asleep': 'It is asleep', frozen: 'It stands still' }
+const WORDS = { 'link-slow': 'Smaller for now', busy: 'The hub is busy', 'sound-not-offered': 'No sound from this hub', 'recorded-not-offered': 'No recordings from this hub', 'battery-asleep': 'It is asleep', frozen: 'It stands still', 'insecure-address': 'Not at this address', 'no-media-source': 'Not in this browser', 'old-hub': 'Update the hub' }
 
 const CONFIG = {
   serverUrl: HUB, token: TOKEN, layout: 'auto', quality: 'low', showName: true, showBadges: true, muted: true,
@@ -296,25 +296,41 @@ describe('a wall that was offered it', () => {
     expect(note(2)).toBeNull()
   })
 
-  it('takes a large tile back from WebRTC when the hub says that it has automatic quality now', async () => {
+  it('keeps a tile that is made large on a hub without automatic quality', async () => {
     await openWall([1, 2], { ...OFFER, quality: 'auto', hubFeatures: [] })
     ;[1, 2].forEach(shows)
     await tell((api) => api.setSpans({ 2: { cw: 2, ch: 1 } }))
-    expect(cameras()).toEqual([1])
-    act(() => held.hubSays(['auto']))
+    act(() => held.hubSays([]))
     await settle()
     expect(cameras().map((id) => player(id).quality)).toEqual(['low', 'auto'])
+    expect(held.mounts).toEqual([1, 2])
+    expect(FakePeer.all).toEqual([])
   })
 
-  it('takes a tile that is made large to WebRTC on a hub without automatic quality, and brings it back when it is small again', async () => {
-    await openWall([1, 2], { ...OFFER, quality: 'auto', hubFeatures: [] })
-    expect(cameras().map((id) => player(id).quality)).toEqual(['low', 'low'])
+  it('says on each tile why this device or address can have no picture', async () => {
+    await openWall([1, 2], { ...OFFER, serverUrl: 'http://hub.test', mediaChannel: false })
+    expect(cameras()).toEqual([])
+    expect([note(1), note(2)]).toEqual(Array(2).fill('Not at this address'))
+    expect(transportLogs().map((m) => m.data)).toContainEqual({ deviceId: 2, reason: 'insecure-address', detail: null })
+    cleanup()
+    vi.stubGlobal('MediaSource', undefined)
+    await openWall([3])
+    await settle(60_000)
+    expect(note(3)).toBe('Not in this browser')
+    expect(FakePeer.all).toEqual([])
+  })
+
+  it('a tile whose player gives up says why, leaves the others alone, and comes back when it is asked for again', async () => {
+    await openWall([1, 2])
     ;[1, 2].forEach(shows)
-    await tell((api) => api.setSpans({ 2: { cw: 2, ch: 1 } }))
+    act(() => player(2).onHandOver('command', 'command-unsupported', OPENING))
+    await settle()
     expect(cameras()).toEqual([1])
-    expect(transportLogs().at(-1)?.data).toMatchObject({ deviceId: 2, reason: 'automatic-quality' })
-    await tell((api) => api.setSpans({}))
+    expect([note(1), note(2)]).toEqual([null, 'Update the hub'])
+    await tell((api) => api.reconnect())
     expect(cameras()).toEqual([1, 2])
+    expect(note(2)).toBeNull()
+    expect(FakePeer.all).toEqual([])
   })
 
   it('moves its tiles along the timeline together, each on its own connection, with no peer connection', async () => {

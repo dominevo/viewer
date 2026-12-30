@@ -26,11 +26,11 @@ import type { MediaTalkPlane } from './use-page-talk'
 
 const SAMPLE_EVERY_MS = 1_000
 
-interface MediaPictureProps<S> {
+interface MediaPictureProps {
   readonly link: HubLink
   readonly hubUrl: string
   readonly media: PageMedia
-  readonly controls: LiveTransportControls<S>
+  readonly controls: Pick<LiveTransportControls, 'holdSession' | 'left'>
   /** Live, a recording or a clip: where the view starts, what is asked of it, and its news. */
   readonly timeline: MediaTimeline
   /** A clip that a provider keeps. A wall has none. */
@@ -59,7 +59,7 @@ interface MediaPictureProps<S> {
   readonly onSample?: (sample: StreamDebugSample) => void
 }
 
-export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
+export function MediaPicture(props: MediaPictureProps): ReactElement {
   const { link, hubUrl, media, controls, timeline, talk, deviceId, target, token, posterUrl, reconnectSignal, isAsked } = props
   const { isMuted, onVideoElement, onSession, onState, onServed, onClimb, onTrouble, onSoundNote } = props
   const videoRef = useRef<HTMLVideoElement | null>(null)
