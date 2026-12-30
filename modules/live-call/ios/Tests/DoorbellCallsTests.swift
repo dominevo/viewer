@@ -367,6 +367,7 @@ final class DoorbellCallsTests: XCTestCase {
     XCTAssertEqual(desk.asked.filter { $0.hasPrefix("answered") }.count, 1)
     XCTAssertEqual(desk.carriers.count, 1, "one line")
     XCTAssertEqual(desk.count("fulfil"), 1)
+    XCTAssertEqual(desk.count("fail"), 1, "the second answer is failed, once")
   }
 
   func testWithoutTheHubProtocolNothingIsAskedOfAnybody() {

@@ -25,4 +25,31 @@ final class CallLiveTests: XCTestCase {
       XCTAssertNil(CallLiveRequest.request(callId: callId, verb: .get, credentials: hub), callId)
     }
   }
+
+  func testARefusedCredentialActsOnItsSlotAndTheAnswerIsStillHeard() {
+    let device = ApiCredentials(endpoint: URL(string: "https://hub.test/")!, token: "device-token", expiresAt: Date(timeIntervalSinceNow: 3600))
+    var sent: [URLRequest] = []
+    var refused: [String] = []
+    var answers: [Int?] = []
+    let ask = { (credentials: ApiCredentials?, status: Int) in
+      CallLiveRequest.ask(
+        callId: "cid", verb: .get, credentials: credentials,
+        send: { request, done in
+          sent.append(request)
+          done(status, Data(#"{"reason":"revoked"}"#.utf8))
+        },
+        refused: { action, token in refused.append("\(action) \(token)") }
+      ) { status, _, _ in answers.append(status) }
+    }
+    ask(device, 200)
+    XCTAssertEqual(refused, [])
+    ask(device, 401)
+    XCTAssertEqual(refused.count, 1)
+    XCTAssertTrue(refused.first?.hasSuffix("device-token") == true)
+    XCTAssertEqual(answers, [200, 401])
+    ask(nil, 200)
+    ask(hub, 200)
+    XCTAssertEqual(sent.count, 2, "no credential of an extension, nothing sent")
+    XCTAssertEqual(answers, [200, 401, nil, nil])
+  }
 }

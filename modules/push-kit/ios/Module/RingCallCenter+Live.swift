@@ -2,6 +2,9 @@ import CallKit
 import DominevoLiveCall
 import Foundation
 
+/// The answer and mute actions, as `DoorbellDispatch` takes them.
+extension CallKit.CXAction: DominevoLiveCall.SystemAction {}
+
 /// The part of the ring that has its sound natively (the hub's live protocol): what JavaScript may ask about it, and
 /// what its owner tells the system. With the other protocol nothing here does anything.
 extension RingCallCenter {
@@ -28,13 +31,16 @@ extension RingCallCenter {
 
   /// The owner of the call's sound ended it.
   func endedByCall(_ uuid: UUID, _ reason: CXCallEndedReason) {
-    guard rings[uuid] != nil else { return }
+    guard let ring = rings[uuid] else { return }
+    answeredStore?.clear(callId: ring.callId)
     end(uuid, reason: reason)
   }
 
   /// The system's mute button follows the call.
   func showMuted(_ uuid: UUID, muted: Bool) {
-    guard let ring = rings[uuid] else { return }
-    setMuted(callId: ring.callId, muted: muted)
+    guard rings[uuid] != nil else { return }
+    let action = CXSetMutedCallAction(call: uuid, muted: muted)
+    live.dispatch.asks(action.uuid)
+    requestMute(action)
   }
 }

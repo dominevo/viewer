@@ -119,7 +119,11 @@ CallKit says, on the main thread; it works on the calls' queue and answers there
 - On answer: the category of the audio session (never activated), "answered" told to the hub once, and the answer
   action fulfilled when the hub knows the phone, or failed after 3 s. The 2 s for the activation count from there.
 - The system's activation goes to the call answered last that is not over, a walkie call too.
-- The mute button and the call follow each other. A call starts muted.
+- The mute button and the call follow each other. A call starts muted. A mute request of the app's own that comes back
+  is not somebody's press.
+- `DoorbellDispatch` routes what CallKit says between these calls and everything else (the walkie, a ring whose sound
+  is JavaScript's): the answer action, the activation, the mute action, and who gives the audio session back. The
+  push-kit's `RingCallCenter` only hands CallKit's words to it.
 - The hang-up is told to the hub for what this phone ended or the hub cancelled, not for a ring that ran out here or
   was answered on another phone.
 - A call that ends while it rings keeps ringing, and the answer fails it (`hub-too-old` among them). There is no other

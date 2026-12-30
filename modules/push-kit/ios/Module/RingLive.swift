@@ -1,3 +1,4 @@
+import AVFoundation
 import DominevoLiveCall
 import Foundation
 
@@ -13,6 +14,11 @@ final class RingLive {
   private unowned let center: RingCallCenter
 
   init(center: RingCallCenter) { self.center = center }
+
+  /// What the system's call layer says about calls, routed to their owner. Main queue.
+  lazy var dispatch = DoorbellDispatch(
+    calls: calls, onMain: { run in DispatchQueue.main.async(execute: run) },
+    releaseSession: { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) })
 
   /// Main queue.
   lazy var calls = DoorbellCalls(
@@ -47,19 +53,13 @@ final class RingLive {
     }
     guard let key = ring.hubKey, let config = try? PushKitConfig.load() else { return answered(nil, Data(), nil) }
     let slot = PushSlot(id: key)
-    guard let credentials = ApiCredentials.stored(config: config, slot: slot), credentials.isExtensionCredential,
-      !credentials.isExpired(at: Date()),
-      let request = CallLiveRequest.request(callId: ring.callId, verb: wanted, credentials: credentials)
-    else {
-      log.warning("ring call: no device credential over https for this hub", ["deviceId": ring.camera])
-      return answered(nil, Data(), nil)
-    }
-    sender.send(request) { status, body in
-      if status == 401 {
-        HubRefusal.of(status: 401, body: body)
-          .reportRefusal(token: credentials.token, to: RegistrationStore(config: config, slot: slot).credentialRefused())
-      }
-      answered(status, body, credentials.endpoint)
+    CallLiveRequest.ask(
+      callId: ring.callId, verb: wanted, credentials: ApiCredentials.stored(config: config, slot: slot),
+      send: { [sender] request, done in sender.send(request, done) },
+      refused: RegistrationStore(config: config, slot: slot).credentialRefused()
+    ) { [log] status, body, asked in
+      if asked == nil { log.warning("ring call: no device credential over https for this hub", ["deviceId": ring.camera]) }
+      answered(status, body, asked)
     }
   }
 

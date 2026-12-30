@@ -122,6 +122,16 @@ public final class DoorbellCalls {
     }
   }
 
+  /// A mute request of this owner's own (`CallSystem.mute`) came back: the system's button shows `muted`. It is not
+  /// the person's word, and the call is not changed; the button is asked again if the call has moved on.
+  public func echoed(_ uuid: UUID, muted: Bool) {
+    queue.soon {
+      guard let call = self.calls[uuid], call.isAnswered else { return }
+      call.isSystemMuted = muted
+      self.follow(call)
+    }
+  }
+
   public func setRoute(_ uuid: UUID, _ route: CallRoute) {
     queue.soon { self.calls[uuid]?.live?.setRoute(route) }
   }

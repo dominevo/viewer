@@ -161,6 +161,11 @@ public struct AnsweredRingStore {
 
   public func clear() { defaults.removeObject(forKey: key) }
 
+  /// Removes the entry only while it is the one of `callId`.
+  public func clear(callId: String) {
+    if defaults.dictionary(forKey: key)?["cid"] as? String == callId { clear() }
+  }
+
   /// Reads AND removes. A stale or unreadable entry is removed and reported as none.
   public func consume(now: Date = Date()) -> AnsweredRing? {
     defer { defaults.removeObject(forKey: key) }

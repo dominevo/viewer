@@ -62,6 +62,20 @@ final class RingPayloadTests: XCTestCase {
     XCTAssertEqual(payload(exp: 9_000_000).ringSeconds(now: now), RingPayload.maxRingSeconds)
   }
 
+  func testOnlyItsOwnCallClearsAnAnsweredRing() throws {
+    let name = "ring-tests-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let store = AnsweredRingStore(defaults: defaults, servicePrefix: "t")
+    let at = Date(timeIntervalSince1970: 5_000)
+    store.write(AnsweredRing(callId: "evt-42", deviceId: 7, hubId: nil, at: at))
+    store.clear(callId: "evt-41")
+    XCTAssertEqual(store.consume(now: at)?.callId, "evt-42")
+    store.write(AnsweredRing(callId: "evt-42", deviceId: 7, hubId: nil, at: at))
+    store.clear(callId: "evt-42")
+    XCTAssertNil(store.consume(now: at))
+  }
+
   func testAnAnsweredRingIsReadOnceAndGoesStale() {
     let defaults = UserDefaults(suiteName: "ring-tests-\(UUID().uuidString)")!
     let store = AnsweredRingStore(defaults: defaults, servicePrefix: "t")

@@ -128,10 +128,9 @@ final class WalkiePhone {
     if let notice = WalkieText.notice(for: end) { body["notice"] = notice }
     emit?("onWalkieEnded", body)
     RingCallCenter.shared.walkieListenEnded()
-    // A doorbell call with native sound holds the session as a walkie call does.
-    if !callOwnsSession, !RingCallCenter.shared.live.calls.holdsAudio {
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    }
+    // A doorbell call with native sound holds the session as a walkie call does; the session is given back here, or
+    // when that call ends if it never got it.
+    RingCallCenter.shared.live.dispatch.walkieFinished(callOwnsSession: callOwnsSession)
     callOwnsSession = false
   }
 

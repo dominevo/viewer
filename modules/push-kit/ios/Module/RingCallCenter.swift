@@ -85,7 +85,7 @@ final class RingCallCenter: NSObject {
     voipToken ?? UserDefaults.standard.string(forKey: RingCallCenter.tokenDefaultsKey)
   }
 
-  private var answeredStore: AnsweredRingStore? {
+  var answeredStore: AnsweredRingStore? {
     guard let config = try? PushKitConfig.load() else { return nil }
     return AnsweredRingStore(defaults: .standard, servicePrefix: config.servicePrefix)
   }
@@ -187,7 +187,8 @@ final class RingCallCenter: NSObject {
   /// Every wake is reported as a call, then (when it cannot ring) ended at once: the system punishes an unreported one.
   private func handleWalkie(_ wake: WalkieWakeParsed, provider: CXProvider, completion: @escaping () -> Void) {
     let decision = WalkieCallDecision.decide(
-      wake, doNotDisturb: WalkiePhone.doNotDisturb, busy: !walkieCalls.isEmpty || WalkieCallState.engineBusy)
+      wake, doNotDisturb: WalkiePhone.doNotDisturb,
+      busy: live.dispatch.isBusy(walkie: !walkieCalls.isEmpty || WalkieCallState.engineBusy))
     switch decision {
     case .reportThenEnd(let speaker, let why):
       log.warning("walkie: push not played, \(why); reported and ended")
@@ -294,7 +295,7 @@ final class RingCallCenter: NSObject {
 
   private func forget(_ uuid: UUID, cause: String, how: RingEnd? = nil) {
     timeouts.removeValue(forKey: uuid)?.cancel()
-    live.calls.end(uuid, how ?? Self.ringEnd(cause))
+    live.dispatch.ended(uuid, how ?? Self.ringEnd(cause))
     guard let ring = rings.removeValue(forKey: uuid) else { return }
     let wasAnswered = answered.remove(uuid) != nil
     var body: [String: Any] = ["callId": ring.callId, "deviceId": ring.deviceId, "cause": cause, "answered": wasAnswered]
@@ -326,7 +327,11 @@ final class RingCallCenter: NSObject {
   func setMuted(callId: String, muted: Bool) {
     let uuid = RingPayload.callUUID(for: callId)
     guard answered.contains(uuid) else { return }
-    callController.request(CXTransaction(action: CXSetMutedCallAction(call: uuid, muted: muted))) { [weak self] error in
+    requestMute(CXSetMutedCallAction(call: uuid, muted: muted))
+  }
+
+  func requestMute(_ action: CXSetMutedCallAction) {
+    callController.request(CXTransaction(action: action)) { [weak self] error in
       if let error = error { self?.log.warning("ring: mute request refused", ["error": "\(error)"]) }
     }
   }
@@ -369,7 +374,7 @@ extension RingCallCenter: CXProviderDelegate {
     for uuid in Array(rings.keys) { forget(uuid, cause: "reset") }
     for uuid in Array(walkieCalls.keys) { clearWalkie(uuid) }
     answeredWalkie = nil
-    live.calls.reset()
+    live.dispatch.reset()
     Task { @MainActor in WalkiePhone.shared.abort() }
   }
 
@@ -392,11 +397,9 @@ extension RingCallCenter: CXProviderDelegate {
     var body: [String: Any] = ["callId": ring.callId, "deviceId": ring.deviceId]
     if let hubId = ring.hubId { body["hubId"] = hubId }
     emit?("onRingAnswered", body)
-    guard live.calls.isNative(action.callUUID) else { return action.fulfill() }
-    // With the sound in native hands the answer holds only once the hub knows this phone, at most for 3 s.
-    live.calls.answer(action.callUUID) { isConnected in
-      DispatchQueue.main.async { if isConnected { action.fulfill() } else { action.fail() } }
-    }
+    // With the sound in native hands the answer holds only once the hub knows this phone, at most for 3 s. One that
+    // fails leaves nothing for JavaScript to pick up later.
+    live.dispatch.answer(action.callUUID, action) { [weak self] in self?.answeredStore?.clear(callId: ring.callId) }
   }
 
   func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
@@ -416,20 +419,21 @@ extension RingCallCenter: CXProviderDelegate {
   /// The mute button of the system call UI (lock screen, Dynamic Island, headset), or JS's own request coming back.
   func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {
     guard let ring = rings[action.callUUID] else { return action.fail() }
-    emit?("onRingMuted", ["callId": ring.callId, "muted": action.isMuted])
-    live.calls.mute(action.callUUID, muted: action.isMuted)
-    action.fulfill()
+    live.dispatch.muted(action.callUUID, action.isMuted, action) {
+      emit?("onRingMuted", ["callId": ring.callId, "muted": action.isMuted])
+    }
   }
 
   /// The system's audio session is active for the call answered last: a doorbell's sound starts, or the walkie listens.
   func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
-    if live.calls.activated() { return }
-    guard let uuid = answeredWalkie, let voice = walkieCalls[uuid] else { return }
-    Task { @MainActor in WalkiePhone.shared.listen(voice) }
+    live.dispatch.activated {
+      guard let uuid = answeredWalkie, let voice = walkieCalls[uuid] else { return }
+      Task { @MainActor in WalkiePhone.shared.listen(voice) }
+    }
   }
 
   func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
-    live.calls.deactivated()
+    live.dispatch.deactivated()
   }
 }
 
