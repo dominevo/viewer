@@ -101,6 +101,11 @@ public struct TalkOrder: Sendable {
 
   public mutating func hangUp(now: Int) -> [TalkEffect] { phase == .idle ? [] : over(.ended(.hungUp), now: now) }
 
+  /// The line is given up as dead: a stop is still sent, in case it arrives, and the talk was lost, not hung up.
+  public mutating func giveUp(now: Int) -> [TalkEffect] {
+    phase == .idle ? [] : over(.ended(.connectionLost), now: now)
+  }
+
   /// The carrier is gone: there is nothing to send on, and the hub ends what it had by itself.
   public mutating func lost(now: Int) -> [TalkEffect] { hubOver(.ended(.connectionLost), now: now) }
 

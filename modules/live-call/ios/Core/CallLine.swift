@@ -219,7 +219,7 @@ public struct CallLine: Sendable {
   /// Microphone, talk, stream, connection: in this order, and once.
   private mutating func end(_ reason: CallEnd, now: Int) -> [CallEffect] {
     guard phase != .over else { return [] }
-    var effects = told(talk.hangUp(now: now))
+    var effects = told(reason == .connectionLost ? talk.giveUp(now: now) : talk.hangUp(now: now))
     if case .goodbye = reason {
       effects = effects.filter { $0 != .send(.talkStop(stream: Self.stream)) }
     } else if phase != .connecting {

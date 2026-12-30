@@ -226,7 +226,7 @@ class CallLine(private val camera: Int) {
   /** Microphone, talk, stream, connection: in this order, and once. */
   private fun end(reason: CallEnd, now: Long): List<CallEffect> {
     if (phase == Phase.OVER) return emptyList()
-    val talkEnd = told(talk.hangUp(now))
+    val talkEnd = told(if (reason == CallEnd.ConnectionLost) talk.giveUp(now) else talk.hangUp(now))
     val farewell = when {
       // It closes everything itself.
       reason is CallEnd.Goodbye -> talkEnd.filter { it != CallEffect.Send(PageMessage.TalkStop(STREAM)) }

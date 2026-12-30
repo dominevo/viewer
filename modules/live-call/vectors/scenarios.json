@@ -277,6 +277,16 @@
     ["25100 text {\"t\":\"pong\",\"id\":1}"], ["25100 next", "50000"],
     ["50000 tick", "send ping"], ["54999 tick"], ["55000 tick", "send bye", "close 1000", "told ended connection-lost"]
   ]},
+  { "name": "a line that is dead with a talk on says the talk was lost, not hung up", "steps": [
+    ["0 opened", "send hello"], ["0 answer"],
+    ["50 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready", "send open"],
+    ["90 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}", "told opened true true"],
+    ["24000 unmute", "told talk asking", "ask"],
+    ["24010 granted s1", "send talk.start"],
+    ["24020 text {\"t\":\"talk.started\",\"stream\":1}", "told talk talking"],
+    ["25050 tick", "send ping"],
+    ["30050 tick", "send talk.stop", "told talk ended connection-lost", "send close", "send bye", "close 1000", "told ended connection-lost"]
+  ]},
   { "name": "the carrier is lost", "steps": [
     ["0 opened", "send hello"], ["10 lost", "told ended connection-lost"], ["20 lost"], ["20 hang-up"]
   ]},

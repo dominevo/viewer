@@ -106,6 +106,10 @@ class TalkOrder {
   fun hangUp(now: Long): List<TalkEffect> =
     if (phase == Phase.IDLE) emptyList() else over(TalkState.Ended(TalkEnd.HUNG_UP), now)
 
+  /** The line is given up as dead: a stop is still sent, in case it arrives, and the talk was lost, not hung up. */
+  fun giveUp(now: Long): List<TalkEffect> =
+    if (phase == Phase.IDLE) emptyList() else over(TalkState.Ended(TalkEnd.CONNECTION_LOST), now)
+
   /** The carrier is gone: there is nothing to send on, and the hub ends what it had by itself. */
   fun lost(now: Long): List<TalkEffect> = hubOver(TalkState.Ended(TalkEnd.CONNECTION_LOST), now)
 
