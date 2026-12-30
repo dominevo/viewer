@@ -1,5 +1,6 @@
 import AVFoundation
 import CallKit
+import DominevoLiveCall
 import Foundation
 import PushKit
 import UIKit
@@ -38,7 +39,7 @@ final class RingCallCenter: NSObject {
   private var registry: PKPushRegistry?
   private var provider: CXProvider?
   private let callController = CXCallController()
-  private var rings: [UUID: RingPayload] = [:]
+  private(set) var rings: [UUID: RingPayload] = [:]
   private var answered: Set<UUID> = []
   private var timeouts: [UUID: DispatchWorkItem] = [:]
   private var voipToken: String?
@@ -48,7 +49,9 @@ final class RingCallCenter: NSObject {
   private var answeredWalkie: UUID?
   /// The unanswered timer of each ringing walkie call; cancelled on answer and on every end path.
   private var walkieTimeouts: [UUID: DispatchWorkItem] = [:]
-  private let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", category: "ring", source: "app")
+  let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", category: "ring", source: "app")
+  /// The native sound of a call, with the hub's live protocol (`RingCallCenter+Live.swift`).
+  private(set) lazy var live = RingLive(center: self)
 
   private static let tokenDefaultsKey = "push-kit.ring.voipToken"
 
@@ -102,8 +105,12 @@ final class RingCallCenter: NSObject {
     // extension uses, so a push opens with the slot of the hub that sent it.
     let candidates = keyCandidates(fingerprint: userInfo["f"] as? String)
     // One registry, two kinds of call push: a doorbell ring and a household walkie wake (planning#1305).
+    // The slot whose key opened the push is the registration with the hub that rang.
+    var openedBy: PushSlot?
     let route = CallPushRoute.route(userInfo: userInfo) { sealed in
-      try PushKeyResolver.decrypt(sealed, candidates: candidates).data
+      let opened = try PushKeyResolver.decrypt(sealed, candidates: candidates)
+      openedBy = opened.slot
+      return opened.data
     }
     let parsed: RingPayload.Parsed
     switch route {
@@ -118,22 +125,26 @@ final class RingCallCenter: NSObject {
       let uuid = ring.callUUID
       let alreadyShown = rings[uuid] != nil
       rings[uuid] = ring
-      provider.reportNewIncomingCall(with: uuid, update: update(name: ring.displayName)) { [weak self] error in
-        guard let self = self else { return completion() }
-        if let error = error {
-          if (error as? CXErrorCodeIncomingCallError)?.code == .callUUIDAlreadyExists {
-            // The hub re-sent the same press with a new expiry: one call, a restarted timer (unless it was answered).
-            if alreadyShown && !self.answered.contains(uuid) { self.scheduleTimeout(uuid, after: seconds) }
+      let asked = DoorbellRing(uuid: uuid, callId: ring.callId, camera: ring.deviceId, hubKey: openedBy?.id)
+      live.calls.ring(asked) {
+        provider.reportNewIncomingCall(with: uuid, update: update(name: ring.displayName)) { [weak self] error in
+          guard let self = self else { return completion() }
+          if let error = error {
+            if (error as? CXErrorCodeIncomingCallError)?.code == .callUUIDAlreadyExists {
+              // The hub re-sent the same press with a new expiry: one call, a restarted timer (unless it was answered).
+              if alreadyShown && !self.answered.contains(uuid) { self.scheduleTimeout(uuid, after: seconds) }
+            } else {
+              // Do Not Disturb or a blocked caller: the system counted the report either way.
+              self.log.warning("ring: the system refused the call", ["error": "\(error)"])
+              self.rings[uuid] = nil
+              self.live.calls.end(uuid, .unanswered)
+            }
           } else {
-            // Do Not Disturb or a blocked caller: the system counted the report either way.
-            self.log.warning("ring: the system refused the call", ["error": "\(error)"])
-            self.rings[uuid] = nil
+            self.log.info("ring: ringing", ["deviceId": ring.deviceId, "seconds": Int(seconds)])
+            self.scheduleTimeout(uuid, after: seconds)
           }
-        } else {
-          self.log.info("ring: ringing", ["deviceId": ring.deviceId, "seconds": Int(seconds)])
-          self.scheduleTimeout(uuid, after: seconds)
+          completion()
         }
-        completion()
       }
     }
   }
@@ -166,7 +177,7 @@ final class RingCallCenter: NSObject {
     provider.reportNewIncomingCall(with: uuid, update: update(name: name)) { [weak self] _ in
       provider.reportCall(with: uuid, endedAt: Date(), reason: reason)
       // A ring this process was showing is over: JS and the timer are told.
-      self?.forget(uuid, cause: "remote")
+      self?.forget(uuid, cause: "remote", how: reason == .answeredElsewhere ? .answeredElsewhere : nil)
       completion()
     }
   }
@@ -223,6 +234,7 @@ final class RingCallCenter: NSObject {
     walkieTimeouts.removeValue(forKey: uuid)?.cancel()
     walkieCalls[uuid] = nil
     if answeredWalkie == uuid { answeredWalkie = nil }
+    live.calls.walkieEnded(uuid)
   }
 
   private func walkieUpdate(speaker: String?) -> CXCallUpdate {
@@ -275,18 +287,29 @@ final class RingCallCenter: NSObject {
   }
 
   /// The system is told the call ended (not the user's doing).
-  private func end(_ uuid: UUID, reason: CXCallEndedReason) {
+  func end(_ uuid: UUID, reason: CXCallEndedReason) {
     provider?.reportCall(with: uuid, endedAt: Date(), reason: reason)
     forget(uuid, cause: reason == .unanswered ? "timeout" : "remote")
   }
 
-  private func forget(_ uuid: UUID, cause: String) {
+  private func forget(_ uuid: UUID, cause: String, how: RingEnd? = nil) {
     timeouts.removeValue(forKey: uuid)?.cancel()
+    live.calls.end(uuid, how ?? Self.ringEnd(cause))
     guard let ring = rings.removeValue(forKey: uuid) else { return }
     let wasAnswered = answered.remove(uuid) != nil
     var body: [String: Any] = ["callId": ring.callId, "deviceId": ring.deviceId, "cause": cause, "answered": wasAnswered]
     if let hubId = ring.hubId { body["hubId"] = hubId }
     emit?("onRingEnded", body)
+  }
+
+  private static func ringEnd(_ cause: String) -> RingEnd {
+    switch cause {
+    case "hangup": return .hungUp
+    case "declined": return .declined
+    case "timeout": return .unanswered
+    case "reset": return .reset
+    default: return .cancelled
+    }
   }
 
   /// JS hung up (or the live view closed): ask the system to end the call.
@@ -346,12 +369,14 @@ extension RingCallCenter: CXProviderDelegate {
     for uuid in Array(rings.keys) { forget(uuid, cause: "reset") }
     for uuid in Array(walkieCalls.keys) { clearWalkie(uuid) }
     answeredWalkie = nil
+    live.calls.reset()
     Task { @MainActor in WalkiePhone.shared.abort() }
   }
 
   func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
     if walkieCalls[action.callUUID] != nil {
       answeredWalkie = action.callUUID
+      live.calls.walkieAnswered(action.callUUID)
       walkieTimeouts.removeValue(forKey: action.callUUID)?.cancel()
       // The category is set before the system activates the session; the listen starts in `didActivate`.
       try? WalkiePhone.configureSessionCategory()
@@ -367,7 +392,11 @@ extension RingCallCenter: CXProviderDelegate {
     var body: [String: Any] = ["callId": ring.callId, "deviceId": ring.deviceId]
     if let hubId = ring.hubId { body["hubId"] = hubId }
     emit?("onRingAnswered", body)
-    action.fulfill()
+    guard live.calls.isNative(action.callUUID) else { return action.fulfill() }
+    // With the sound in native hands the answer holds only once the hub knows this phone, at most for 3 s.
+    live.calls.answer(action.callUUID) { isConnected in
+      DispatchQueue.main.async { if isConnected { action.fulfill() } else { action.fail() } }
+    }
   }
 
   func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
@@ -388,13 +417,19 @@ extension RingCallCenter: CXProviderDelegate {
   func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {
     guard let ring = rings[action.callUUID] else { return action.fail() }
     emit?("onRingMuted", ["callId": ring.callId, "muted": action.isMuted])
+    live.calls.mute(action.callUUID, muted: action.isMuted)
     action.fulfill()
   }
 
-  /// The system's audio session is active for the answered walkie call: the listen may start.
+  /// The system's audio session is active for the call answered last: a doorbell's sound starts, or the walkie listens.
   func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
+    if live.calls.activated() { return }
     guard let uuid = answeredWalkie, let voice = walkieCalls[uuid] else { return }
     Task { @MainActor in WalkiePhone.shared.listen(voice) }
+  }
+
+  func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
+    live.calls.deactivated()
   }
 }
 

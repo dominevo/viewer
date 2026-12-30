@@ -7,7 +7,7 @@ public final class RingModule: Module {
   public func definition() -> ModuleDefinition {
     Name("PushKitRing")
 
-    Events("onVoipToken", "onRingAnswered", "onRingEnded", "onRingMuted")
+    Events("onVoipToken", "onRingAnswered", "onRingEnded", "onRingMuted", "onRingCall", "onRingTalkRefused")
 
     OnCreate {
       RingCallCenter.shared.emit = { [weak self] event, body in self?.sendEvent(event, body) }
@@ -31,6 +31,22 @@ public final class RingModule: Module {
 
     AsyncFunction("setMuted") { (callId: String, muted: Bool) in
       RingCallCenter.shared.setMuted(callId: callId, muted: muted)
+    }.runOnQueue(.main)
+
+    // The native sound of a call (the hub's live protocol). All optional for JavaScript to call: `setMuted` and
+    // `endCall` above are a call's mute and hang-up as before.
+    AsyncFunction("setLiveProtocol") { (word: String) -> Bool in RingCallCenter.shared.setLiveProtocol(word) }
+      .runOnQueue(.main)
+
+    AsyncFunction("ringCallState") { (callId: String) -> [String: Any]? in RingCallCenter.shared.callState(callId: callId) }
+      .runOnQueue(.main)
+
+    AsyncFunction("setRingRoute") { (callId: String, route: String) in
+      RingCallCenter.shared.setCallRoute(callId: callId, route: route)
+    }.runOnQueue(.main)
+
+    AsyncFunction("handRingPass") { (callId: String, address: String, token: String, deviceId: Int) in
+      RingCallCenter.shared.handCallPass(callId: callId, address: address, token: token, deviceId: deviceId)
     }.runOnQueue(.main)
 
     // Debug builds only: the same path a call push takes, without a push.

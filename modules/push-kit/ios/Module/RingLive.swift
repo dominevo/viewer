@@ -1,0 +1,104 @@
+import DominevoLiveCall
+import Foundation
+
+/// The native sound of the doorbell calls, for the ring: it gives `DoorbellCalls` the phone's clock, audio, network and
+/// credential, and carries what it says back to CallKit and to JavaScript on the main queue. It does nothing for a ring
+/// unless the phone's live protocol was the hub's when it rang.
+final class RingLive {
+  private let queue = DispatchQueue(label: "push-kit.live-call")
+  private let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", category: "ring-call", source: "app")
+  private let sender = HubSender()
+  /// The last word on each call, for a JavaScript side that was not listening. Main queue.
+  private var states: [String: [String: Any]] = [:]
+  private unowned let center: RingCallCenter
+
+  init(center: RingCallCenter) { self.center = center }
+
+  /// Main queue.
+  lazy var calls = DoorbellCalls(
+    queue: SystemCallClock(queue: queue),
+    isChosen: { LiveProtocolChoice().isHub },
+    audio: { [queue] in EngineCallAudio(queue: queue) },
+    carriers: CarrierMakers.system(queue: queue, peer: { RtcChannelPeer() }),
+    passes: { [weak self] verb, ring, answered in
+      guard let self else { return answered(nil, Data(), nil) }
+      self.ask(verb, ring, answered)
+    },
+    send: { [sender] request, answered in sender.send(request, answered) },
+    prepareAudio: { [log] camera in
+      do { try CallAudioSession.prepare() } catch {
+        log.error("ring call: the audio category was refused", ["deviceId": camera, "error": "\(error)"])
+      }
+    },
+    system: self,
+    log: { [log] line, camera in log.info("ring \(line)", ["deviceId": camera]) })
+
+  func state(callId: String) -> [String: Any]? { states[callId] }
+
+  /// The pass goes with the device credential of the hub whose key opened the ring, and over https only.
+  private func ask(
+    _ verb: CallLiveVerb, _ ring: DoorbellRing, _ answered: @escaping (Int?, Data, URL?) -> Void
+  ) {
+    let wanted: CallLiveRequest.Verb
+    switch verb {
+    case .get: wanted = .get
+    case .answered: wanted = .answered
+    case .hangUp: wanted = .hangUp
+    }
+    guard let key = ring.hubKey, let config = try? PushKitConfig.load() else { return answered(nil, Data(), nil) }
+    let slot = PushSlot(id: key)
+    guard let credentials = ApiCredentials.stored(config: config, slot: slot), credentials.isExtensionCredential,
+      !credentials.isExpired(at: Date()),
+      let request = CallLiveRequest.request(callId: ring.callId, verb: wanted, credentials: credentials)
+    else {
+      log.warning("ring call: no device credential over https for this hub", ["deviceId": ring.camera])
+      return answered(nil, Data(), nil)
+    }
+    sender.send(request) { status, body in
+      if status == 401 {
+        HubRefusal.of(status: 401, body: body)
+          .reportRefusal(token: credentials.token, to: RegistrationStore(config: config, slot: slot).credentialRefused())
+      }
+      answered(status, body, credentials.endpoint)
+    }
+  }
+
+  private static func word(_ state: LiveCallState) -> String {
+    switch state {
+    case .preparing: return "preparing"
+    case .ringing: return "ringing"
+    case .connecting: return "connecting"
+    case .live: return "live"
+    case .reconnecting: return "reconnecting"
+    case .ended: return "ended"
+    }
+  }
+}
+
+extension RingLive: CallSystem {
+  func end(_ uuid: UUID, _ how: SystemCallEnd) {
+    DispatchQueue.main.async { self.center.endedByCall(uuid, how == .failed ? .failed : .remoteEnded) }
+  }
+
+  func mute(_ uuid: UUID, muted: Bool) {
+    DispatchQueue.main.async { self.center.showMuted(uuid, muted: muted) }
+  }
+
+  func state(_ state: DoorbellState) {
+    var body: [String: Any] = [
+      "callId": state.ring.callId, "deviceId": state.ring.camera, "state": Self.word(state.status.state),
+      "muted": state.status.isMuted, "route": state.status.route.rawValue,
+      "microphoneDenied": state.status.isMicrophoneDenied,
+    ]
+    if let end = state.end { body["end"] = end }
+    DispatchQueue.main.async {
+      self.states[state.ring.callId] = body
+      self.center.emit?("onRingCall", body)
+    }
+  }
+
+  func talkRefused(_ ring: DoorbellRing, _ reason: TalkRefusal) {
+    let body: [String: Any] = ["callId": ring.callId, "deviceId": ring.camera, "reason": reason.rawValue]
+    DispatchQueue.main.async { self.center.emit?("onRingTalkRefused", body) }
+  }
+}

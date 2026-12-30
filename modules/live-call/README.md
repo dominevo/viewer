@@ -1,14 +1,16 @@
 # live-call
 
-The native sound of an answered doorbell call over the Dominevo live protocol, for iPhone and Android. No screen uses it
-and no app links it yet: it has no podspec, no `build.gradle` and no `expo-module.config.json`.
+The native sound of an answered doorbell call over the Dominevo live protocol, for iPhone and Android. On iPhone the
+app links it: the pod `dominevo-live-call` (module `DominevoLiveCall`, without the trial apps and the tests), which the
+push-kit's pod depends on and drives from CallKit. No screen uses it yet, and Android does not link it (no
+`build.gradle`).
 
 | Part | iPhone | Android |
 | --- | --- | --- |
 | Rules: messages, voice framing, jitter buffer, order of talk, `CallLine` | `ios/Core` | `android/src/main` |
 | Carriers: `wss`, and a data channel for an http address | `ios/Carriers` | `Carrier.kt`, `SocketCarrier.kt`, `ChannelCarrier.kt` |
 | The data channel of libwebrtc | `ios/WebRTC` | `WebrtcChannelPeer.kt` |
-| The owner of an answered call: `LiveCall` | `ios/Call` | |
+| The owner of an answered call: `LiveCall`, and of the doorbell calls: `DoorbellCalls` | `ios/Call` | |
 | The audio of an answered call: engine, decoder, microphone | `ios/Audio`, behind `CallAudio` of `ios/Core` | |
 | Trial apps, no part of the app | `ios/Trial` | `android/src/trial` |
 
@@ -66,7 +68,7 @@ For whoever uses `EngineCallAudio`:
 | What it gets | What it does |
 | --- | --- |
 | `preparing`, `ringing` | nothing: the call is reported as incoming and rings |
-| `connecting` | nothing: the answer action is already fulfilled |
+| `connecting` | the answer action is fulfilled once the line is greeted, or failed after 3 s |
 | `live` | nothing to tell CallKit; the screen may say that the call is on |
 | `reconnecting` | nothing to tell CallKit, the call stays; the screen says it |
 | `isMuted` differs from the system's mute button | request `CXSetMutedCallAction` with `isMuted`; `setMuted` of the same value is harmless |
@@ -93,6 +95,13 @@ again.
 - That the engine starts again after that reset with the category set once more.
 
 ## The doorbell calls of an iPhone
+
+The pod: `pod install` finds it through `expo-module.config.json` (no JavaScript module of its own), and it brings
+`JitsiWebRTC`, the library react-native-webrtc also uses. In the app, `RingLive` of the push-kit gives
+`DoorbellCalls` the phone's clock, audio, network and credential. The choice of protocol is stored natively when
+JavaScript calls `setLiveProtocol('hub' | 'webrtc')` of `PushKitRing`; nothing stored is `webrtc`. Also there, all
+optional: `ringCallState`, `setRingRoute`, `handRingPass`, `setMuted`, `endCall`, and the events `onRingCall` and
+`onRingTalkRefused`.
 
 `DoorbellCalls` is the one owner of the calls whose phone is on the hub's live protocol. The push-kit tells it what
 CallKit says, on the main thread; it works on the calls' queue and answers there.

@@ -24,4 +24,6 @@ Pod::Spec.new do |s|
 
   s.dependency "ExpoModulesCore"
   s.dependency "ExpoNotifications"
+  # The sound of an answered doorbell call: the app target's only, no extension compiles it.
+  s.dependency "dominevo-live-call"
 end

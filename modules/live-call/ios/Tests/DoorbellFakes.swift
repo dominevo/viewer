@@ -47,7 +47,7 @@ final class Desk: CallSystem {
         let answer = { self.serve(request, answered) }
         if isHolding { held.append(answer) } else { answer() }
       },
-      prepareAudio: { [unowned self] in entries.lines.append("category") }, system: self,
+      prepareAudio: { [unowned self] _ in entries.lines.append("category") }, system: self,
       log: { [unowned self] line, camera in lines.append("\(camera) \(line)") })
   }
 

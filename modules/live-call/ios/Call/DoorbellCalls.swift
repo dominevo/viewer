@@ -20,7 +20,7 @@ public final class DoorbellCalls {
   private let carriers: CarrierMakers
   private let passes: CallLive
   private let send: HubSend
-  private let prepareAudio: () -> Void
+  private let prepareAudio: (Int) -> Void
   private weak var system: CallSystem?
   private let log: (_ line: String, _ camera: Int) -> Void
 
@@ -52,7 +52,7 @@ public final class DoorbellCalls {
   /// and activates nothing.
   public init(
     queue: CallClock, isChosen: @escaping () -> Bool, audio: @escaping () -> CallAudio, carriers: CarrierMakers,
-    passes: @escaping CallLive, send: @escaping HubSend, prepareAudio: @escaping () -> Void, system: CallSystem,
+    passes: @escaping CallLive, send: @escaping HubSend, prepareAudio: @escaping (Int) -> Void, system: CallSystem,
     log: @escaping (_ line: String, _ camera: Int) -> Void
   ) {
     self.queue = queue
@@ -174,7 +174,7 @@ public final class DoorbellCalls {
     // It ended while it rang, for a word of the hub: there is nothing to answer into.
     if case .ended(let cause) = live.status.state { return finish(call, cause) }
     silence(except: uuid)
-    prepareAudio()
+    prepareAudio(call.ring.camera)
     ask(call, .answered)
     live.answer(fulfilled: false)
     queue.after(Self.answerMaxMs) { [weak self, weak call] in
