@@ -13,6 +13,7 @@ import androidx.core.telecom.CallEndpointCompat
 import androidx.core.telecom.CallsManager
 import expo.modules.dominevolivecall.Endpoint
 import expo.modules.dominevolivecall.HostEnd
+import expo.modules.dominevolivecall.SystemAnswer
 import expo.modules.dominevolivecall.SystemCall
 import expo.modules.dominevolivecall.SystemCallEvents
 import kotlin.coroutines.cancellation.CancellationException
@@ -39,7 +40,7 @@ internal class RingTelecom(context: Context) {
 
   private inner class Call(private val camera: Int, private val events: SystemCallEvents) : SystemCall {
     private val control = CompletableDeferred<CallControlScope>()
-    private var isAnsweredBySystem = false
+    private val answering = SystemAnswer()
 
     fun add(name: String) {
       scope.launch {
@@ -51,7 +52,7 @@ internal class RingTelecom(context: Context) {
               CallAttributesCompat.SUPPORTS_SET_INACTIVE,
             ),
             onAnswer = {
-              isAnsweredBySystem = true
+              answering.isBySystem = true
               events.onAnswer()
             },
             onDisconnect = { events.onDisconnect() },
@@ -79,9 +80,9 @@ internal class RingTelecom(context: Context) {
       }
     }
 
-    override fun answer(done: (Boolean) -> Unit) {
-      // Answered in the system's own screen: it is told already.
-      if (isAnsweredBySystem) return done(true)
+    override fun answer(done: (Boolean) -> Unit) = answering.answer(done, ::tell)
+
+    private fun tell(done: (Boolean) -> Unit) {
       scope.launch {
         val result = try {
           withTimeoutOrNull(ANSWER_MAX_MS) { control.await().answer(CallAttributesCompat.CALL_TYPE_AUDIO_CALL) }

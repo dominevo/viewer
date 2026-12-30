@@ -47,6 +47,7 @@ class RingModule : Module() {
       RingLive.hangUp(callId)
       RingTalkService.stop(context)
       RingNotifier.cancelIncoming(context, RingCall(callId, 1, null, null, null))
+      RingEnds.calls.end(callId)
     }.runOnQueue(Queues.MAIN)
 
     // The native sound of a call (the hub's live protocol), under the names of the iPhone.

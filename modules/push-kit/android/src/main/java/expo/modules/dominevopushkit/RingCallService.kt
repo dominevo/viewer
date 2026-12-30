@@ -1,5 +1,6 @@
 package expo.modules.dominevopushkit
 
+import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -9,6 +10,8 @@ import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import expo.modules.dominevolivecall.ForegroundGrant
+import expo.modules.dominevolivecall.ServiceGeneration
+import expo.modules.dominevolivecall.serviceTypes
 import expo.modules.dominevolivecall.startTyped
 
 /**
@@ -36,18 +39,16 @@ class RingCallService : Service() {
     return START_NOT_STICKY
   }
 
-  private fun types(withMicrophone: Boolean): Int {
-    var types = 0
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) types = ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
-    if (withMicrophone && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-    }
-    return types
-  }
+  // The constants are inlined by the compiler; `serviceTypes` takes them only where the version knows them.
+  @SuppressLint("InlinedApi")
+  private fun types(withMicrophone: Boolean): Int = serviceTypes(
+    Build.VERSION.SDK_INT, withMicrophone,
+    ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+  )
 
   /** Not when this side stopped it: the calls it held are over already. */
   override fun onDestroy() {
-    if (generation > stopped) RingLive.serviceGone()
+    if (generations.isGone(generation)) RingLive.serviceGone()
     super.onDestroy()
   }
 
@@ -55,19 +56,17 @@ class RingCallService : Service() {
     private const val NOTIFICATION_ID = 972_998
     private const val EXTRA_GENERATION = "ring.generation"
     private const val EXTRA_MICROPHONE = "ring.microphone"
-    private var started = 0
-    private var stopped = 0
+    private val generations = ServiceGeneration()
 
     fun start(context: Context, call: RingCall, mayRecord: Boolean) {
-      started += 1
       val intent = call.putInto(Intent(context, RingCallService::class.java))
-        .putExtra(EXTRA_GENERATION, started)
+        .putExtra(EXTRA_GENERATION, generations.start())
         .putExtra(EXTRA_MICROPHONE, mayRecord)
       ContextCompat.startForegroundService(context, intent)
     }
 
     fun stop(context: Context) {
-      stopped = started
+      generations.stop()
       context.stopService(Intent(context, RingCallService::class.java))
     }
   }

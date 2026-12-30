@@ -5,8 +5,14 @@ package expo.modules.dominevolivecall
  * and `DoorbellCalls`. It knows no screen: a call lives as long as the service does.
  *
  * Everything public is called on the main thread; `hasMicrophone` may be read on any.
+ *
+ * `makeCalls` is given what the audio asks before it opens the microphone.
  */
-class RingHost(private val platform: RingPlatform, makeCalls: (CallSystem) -> DoorbellCalls) {
+class RingHost(
+  private val platform: RingPlatform,
+  private val ended: EndedRings,
+  makeCalls: (CallSystem, mayOpenMicrophone: () -> Boolean) -> DoorbellCalls,
+) {
   private companion object {
     /** The last words kept for a JavaScript side that was not listening. */
     const val STATES_MAX = 16
@@ -14,7 +20,7 @@ class RingHost(private val platform: RingPlatform, makeCalls: (CallSystem) -> Do
     const val TALK_REFUSED = "onRingTalkRefused"
   }
 
-  private class Hosted(val ring: HostRing) {
+  private class Hosted(val ring: HostRing, val untilMs: Long) {
     var call: SystemCall? = null
     var isRefused = false
     var isAnswered = false
@@ -37,7 +43,7 @@ class RingHost(private val platform: RingPlatform, makeCalls: (CallSystem) -> Do
   var hasMicrophone = false
     private set
 
-  private val calls = makeCalls(object : CallSystem {
+  private val system = object : CallSystem {
     override fun end(callId: String, how: SystemCallEnd) = platform.onMain {
       val entry = hosted[callId] ?: return@onMain
       val cause = if (how == SystemCallEnd.FAILED) HostEnd.LOCAL else HostEnd.REMOTE
@@ -49,7 +55,9 @@ class RingHost(private val platform: RingPlatform, makeCalls: (CallSystem) -> Do
     override fun talkRefused(ring: DoorbellRing, reason: TalkRefusal) = platform.onMain {
       platform.emit(TALK_REFUSED, mapOf("callId" to ring.callId, "deviceId" to ring.camera, "reason" to reason.word))
     }
-  })
+  }
+
+  private val calls = makeCalls(system) { platform.mayRecord && hasMicrophone }
 
   fun isNative(callId: String): Boolean = callId in hosted
 
@@ -59,7 +67,8 @@ class RingHost(private val platform: RingPlatform, makeCalls: (CallSystem) -> Do
   fun ring(ring: HostRing): Boolean? {
     if (ring.callId in hosted) return true
     if (!platform.canCarry || !platform.isChosen) return null
-    val entry = Hosted(ring)
+    if (ended.isEnded(ring.callId)) return false
+    val entry = Hosted(ring, ended.after(ring.ringMs))
     hosted[ring.callId] = entry
     var isShown = false
     // No registration of this phone may ask for a pass yet: it is handed in by `handPass`.
@@ -89,7 +98,7 @@ class RingHost(private val platform: RingPlatform, makeCalls: (CallSystem) -> Do
       calls.fail(callId, LiveCallEnd.AudioUnavailable)
       return true
     }
-    platform.startForeground(entry.ring) { grant -> platform.onMain { granted(entry, grant) } }
+    platform.startForeground(entry.ring, platform.mayRecord) { grant -> platform.onMain { granted(entry, grant) } }
     entry.call?.answer { isTaken -> platform.onMain { systemAnswered(entry, isTaken) } }
     return true
   }
@@ -248,6 +257,8 @@ class RingHost(private val platform: RingPlatform, makeCalls: (CallSystem) -> Do
       hasMicrophone = false
       platform.stopForeground()
     }
+    if (platform.answeredCall() == callId) platform.forgetAnswer()
+    ended.end(callId, entry.untilMs)
     platform.ended(entry.ring, cause, entry.isAnswered)
   }
 }

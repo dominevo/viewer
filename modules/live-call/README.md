@@ -159,7 +159,8 @@ empty; the same apps started as `control` make a libwebrtc call with sound, and 
 
 The same rules as on the iPhone; `android/src/test` has the Swift scenarios under the same names, and both run
 `vectors/`. `RingHost` joins the ring, the system's call layer, the foreground service and `DoorbellCalls`; it runs on a
-plain JVM. The adapters are in the push-kit (`RingLive`, `RingTelecom`, `RingCallService`). The JavaScript names,
+plain JVM. The adapters are in the push-kit (`RingLive`, `RingTelecom`, `RingCallService`). What they
+would decide is in `RingRules.kt`, so that the checks here run it. The JavaScript names,
 payloads and words of `PushKitRing` are the iPhone's.
 
 - The system's call layer is Core-Telecom (`androidx.core:core-telecom` 1.1.0): routes, mute, focus and other calls. It
@@ -170,6 +171,8 @@ payloads and words of `PushKitRing` are the iPhone's.
 - Answer starts the sound at once. On a locked phone the unlock is asked for the app and its picture only; a cancelled
   unlock leaves the call on.
 - Another call that takes the phone ends this one (`interrupted`); there is no hold.
+- A ring that is over (declined, hung up, missed, taken back) is neither rung nor answered again before its expiry, and
+  the ring screen closes with it. That is so for `webrtc` rings too. The memory is the process's own.
 - The system's mute always mutes. Its release opens the microphone only when that mute had closed one the person had
   opened in this call, and neither a mute in the app nor a lost link came in between. The first unmute is made in the app.
 - A headset or Bluetooth takes the sound, else the speaker; `speaker` is the person's choice over it.

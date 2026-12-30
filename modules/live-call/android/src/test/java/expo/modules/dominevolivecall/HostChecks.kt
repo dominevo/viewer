@@ -27,6 +27,11 @@ private class Handset : RingPlatform {
   override var canCarry = true
   override var isChosen = true
   var isShown = true
+  override var mayRecord = true
+  var answered: String? = null
+  val askedWithMicrophone = mutableListOf<Boolean>()
+  val ended = EndedRings { clock.now }
+  lateinit var mayOpenMicrophone: () -> Boolean
   var grant: ForegroundGrant? = ForegroundGrant.FULL
   var granting: ((ForegroundGrant) -> Unit)? = null
   val lines = mutableMapOf<String, Line>()
@@ -37,7 +42,8 @@ private class Handset : RingPlatform {
   val requests = mutableListOf<HubHttpRequest>()
   val warned = mutableListOf<String>()
 
-  val host = RingHost(this) { system ->
+  val host = RingHost(this, ended) { system, mayOpen ->
+    mayOpenMicrophone = mayOpen
     DoorbellCalls(
       queue = clock,
       isChosen = { isChosen },
@@ -76,7 +82,14 @@ private class Handset : RingPlatform {
     return Line(log, ring.callId).also { lines[ring.callId] = it }
   }
 
-  override fun startForeground(ring: HostRing, done: (ForegroundGrant) -> Unit) {
+  override fun answeredCall(): String? = answered
+
+  override fun forgetAnswer() {
+    answered = null
+  }
+
+  override fun startForeground(ring: HostRing, withMicrophone: Boolean, done: (ForegroundGrant) -> Unit) {
+    askedWithMicrophone.add(withMicrophone)
     log.add("foreground ${ring.callId}")
     granting = done
     grant?.let(done)
@@ -154,6 +167,8 @@ internal fun checkRingHost() {
   checkRoutes()
   checkSystemMute()
   checkScreens()
+  checkProductionWiring()
+  checkEndedRings()
 }
 
 private fun checkRingAndAnswer() {
@@ -524,5 +539,73 @@ private fun checkScreens() {
     phone.settle()
     val said = phone.log + phone.warned + phone.emitted.map { "$it" } + "${phone.host.state("cid-1")}" + "$door"
     expect("nowhere", emptyList<String>(), said.filter { "s3cr3t" in it })
+  }
+}
+
+private fun checkProductionWiring() {
+  test("the audio may open the microphone only with the permission and the service that holds it") {
+    val phone = Handset()
+    phone.ringing()
+    expect("no service yet", false, phone.mayOpenMicrophone())
+    phone.answer()
+    expect("held", true, phone.mayOpenMicrophone())
+    phone.mayRecord = false
+    expect("permission taken back", false, phone.mayOpenMicrophone())
+    phone.mayRecord = true
+    phone.host.hangUp("cid-1")
+    phone.settle()
+    expect("over", false, phone.mayOpenMicrophone())
+
+    val other = Handset()
+    other.grant = ForegroundGrant.LISTEN_ONLY
+    other.ringing()
+    other.answer()
+    expect("a service without it", false, other.mayOpenMicrophone())
+  }
+
+  test("the service is asked for the microphone only when the phone may record") {
+    for (allowed in listOf(true, false)) {
+      val phone = Handset()
+      phone.mayRecord = allowed
+      phone.ringing()
+      phone.answer()
+      expect("$allowed", listOf(allowed), phone.askedWithMicrophone)
+    }
+  }
+
+  test("the end of a call forgets its own answer kept for JavaScript and no other") {
+    for ((kept, left) in listOf("cid-1" to null, "cid-9" to "cid-9")) {
+      val phone = Handset()
+      phone.live()
+      phone.answered = kept
+      phone.host.hangUp("cid-1")
+      phone.settle()
+      expect(kept, left, phone.answered)
+    }
+  }
+}
+
+private fun checkEndedRings() {
+  test("a ring that is over does not ring and is not answered again until it expires") {
+    for (how in listOf("declined", "timeout", "refused")) {
+      val phone = Handset()
+      if (how == "refused") phone.grant = ForegroundGrant.REFUSED
+      phone.ringing()
+      var told = 0
+      phone.ended.watch("cid-1") { told += 1 }
+      when (how) {
+        "declined" -> phone.host.hangUp("cid-1")
+        "timeout" -> phone.clock.advance(30_000)
+        else -> phone.answer()
+      }
+      phone.settle()
+      expect("$how told", 1, told)
+      if (how == "timeout") continue
+      expect("$how not shown", false, phone.host.ring(door))
+      expect("$how not answered", false, phone.host.answer("cid-1"))
+      expect("$how one notification", 1, phone.count("show cid-1"))
+      phone.clock.advance(30_000)
+      expect("$how after its expiry", true, phone.host.ring(door))
+    }
   }
 }

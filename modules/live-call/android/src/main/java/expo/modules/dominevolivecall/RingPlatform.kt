@@ -41,11 +41,16 @@ interface RingPlatform {
   /** From any thread. */
   fun onMain(run: () -> Unit)
   fun after(ms: Long, run: () -> Unit)
+  /** The person has allowed the microphone. From any thread. */
+  val mayRecord: Boolean
+  /** The answered ring still kept for JavaScript, if any. */
+  fun answeredCall(): String?
+  fun forgetAnswer()
   /** `false`: nothing was shown. */
   fun showRinging(ring: HostRing): Boolean
   fun stopRinging(ring: HostRing)
   fun addToSystem(ring: HostRing, events: SystemCallEvents): SystemCall
-  fun startForeground(ring: HostRing, done: (ForegroundGrant) -> Unit)
+  fun startForeground(ring: HostRing, withMicrophone: Boolean, done: (ForegroundGrant) -> Unit)
   fun stopForeground()
   /** The ring is over, for JavaScript. */
   fun ended(ring: HostRing, cause: String, wasAnswered: Boolean)

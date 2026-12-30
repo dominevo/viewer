@@ -3,6 +3,7 @@ package expo.modules.dominevopushkit
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import expo.modules.dominevolivecall.EndedRings
 
 /**
  * One doorbell ring (planning#972). Same wire shape as the iOS side:
@@ -69,6 +70,11 @@ data class RingCall(
   }
 }
 
+/** The rings of this process that are over: none of them rings or is answered again before its expiry. */
+object RingEnds {
+  val calls = EndedRings(System::currentTimeMillis)
+}
+
 /** The process-wide line to JS; null while no module is alive. */
 object RingBus {
   @Volatile var emit: ((event: String, body: Bundle) -> Unit)? = null
@@ -76,6 +82,7 @@ object RingBus {
   fun answered(call: RingCall) { emit?.invoke("onRingAnswered", call.toBundle()) }
 
   fun ended(call: RingCall, cause: String, answered: Boolean) {
+    RingEnds.calls.end(call.callId, call.expiresAtMs)
     emit?.invoke("onRingEnded", call.toBundle().apply {
       putString("cause", cause)
       putBoolean("answered", answered)
@@ -98,10 +105,8 @@ class AnsweredRingStore(context: Context) {
 
   fun clear() { prefs.edit().clear().apply() }
 
-  /** Only when it is this call's: another one's answer may still wait for JS. */
-  fun clear(callId: String) {
-    if (prefs.getString("cid", null) == callId) clear()
-  }
+  /** Whose answer waits for JS. */
+  val callId: String? get() = prefs.getString("cid", null)
 
   /** Reads AND removes; a stale entry (the app never opened) is none. */
   fun consume(nowMs: Long = System.currentTimeMillis()): RingCall? {

@@ -18,6 +18,7 @@ import expo.modules.dominevolivecall.DoorbellCalls
 import expo.modules.dominevolivecall.EngineCallAudio
 import expo.modules.dominevolivecall.ExecutorCallClock
 import expo.modules.dominevolivecall.ForegroundGrant
+import expo.modules.dominevolivecall.ForegroundStart
 import expo.modules.dominevolivecall.HostRing
 import expo.modules.dominevolivecall.HubSender
 import expo.modules.dominevolivecall.LiveProtocolChoice
@@ -97,14 +98,14 @@ internal object RingLive {
   private class Phone(private val context: Context) : RingPlatform {
     val rings = mutableMapOf<String, RingCall>()
     private val telecom by lazy { RingTelecom(context) }
-    private var starting: ((ForegroundGrant) -> Unit)? = null
+    private val starting = ForegroundStart()
 
-    val host = RingHost(this, ::calls)
+    val host = RingHost(this, RingEnds.calls, ::calls)
 
-    private fun calls(system: CallSystem): DoorbellCalls {
+    private fun calls(system: CallSystem, mayOpenMicrophone: () -> Boolean): DoorbellCalls {
       // Every call of this process runs on this one thread.
       val executor = Executors.newSingleThreadScheduledExecutor { Thread(it, "live-call") }
-      val devices = AndroidAudioDevices { mayRecord() && host.hasMicrophone }
+      val devices = AndroidAudioDevices(mayOpenMicrophone)
       return DoorbellCalls(
         queue = ExecutorCallClock(executor, SystemClock::elapsedRealtime),
         isChosen = { choice(context).isHub },
@@ -119,12 +120,16 @@ internal object RingLive {
       )
     }
 
-    private fun mayRecord(): Boolean =
+    override val mayRecord: Boolean get() =
       ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     /** Core-Telecom's own calls need Android 8. */
     override val canCarry: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
     override val isChosen: Boolean get() = choice(context).isHub
+
+    override fun answeredCall(): String? = AnsweredRingStore(context).callId
+
+    override fun forgetAnswer() = AnsweredRingStore(context).clear()
 
     override fun onMain(run: () -> Unit) {
       main.post(run)
@@ -147,11 +152,11 @@ internal object RingLive {
       return telecom.add(ring.camera, name, events)
     }
 
-    override fun startForeground(ring: HostRing, done: (ForegroundGrant) -> Unit) {
+    override fun startForeground(ring: HostRing, withMicrophone: Boolean, done: (ForegroundGrant) -> Unit) {
       val call = rings[ring.callId] ?: return done(ForegroundGrant.REFUSED)
-      starting = done
+      starting.begin(done)
       try {
-        RingCallService.start(context, call, mayRecord())
+        RingCallService.start(context, call, withMicrophone)
       } catch (error: RuntimeException) {
         // Android 12+ refuses a start from the background.
         Log.w(RingNotifier.TAG, "call service not started deviceId=${ring.camera} ${error.javaClass.simpleName}")
@@ -159,20 +164,13 @@ internal object RingLive {
       }
     }
 
-    fun serviceStarted(grant: ForegroundGrant) {
-      val done = starting ?: return
-      starting = null
-      done(grant)
-    }
+    fun serviceStarted(grant: ForegroundGrant) = starting.said(grant)
 
-    /** A service still starting is stopped once it has said what it became: Android ends an app that does not wait. */
-    override fun stopForeground() {
-      if (starting == null) RingCallService.stop(context)
-    }
+    /** A service still starting is stopped once it has said what it became. */
+    override fun stopForeground() = starting.unlessStarting { RingCallService.stop(context) }
 
     override fun ended(ring: HostRing, cause: String, wasAnswered: Boolean) {
       val call = rings.remove(ring.callId) ?: return
-      AnsweredRingStore(context).clear(call.callId)
       RingBus.ended(call, cause, wasAnswered)
     }
 

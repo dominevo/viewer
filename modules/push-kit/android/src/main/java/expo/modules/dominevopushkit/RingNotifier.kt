@@ -14,6 +14,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
+import expo.modules.dominevolivecall.forgetsAnswerOnCancelledUnlock
 
 /**
  * The incoming ring as a call-style notification: Answer / Decline, the
@@ -74,6 +75,10 @@ object RingNotifier {
 
   /** False when nothing was shown (expired, or notifications are off): the caller reports it. */
   fun showIncoming(context: Context, call: RingCall): Boolean {
+    if (RingEnds.calls.isEnded(call.callId)) {
+      Log.w(TAG, "the ring is over already; not shown deviceId=${call.deviceId}")
+      return false
+    }
     val ringMs = call.ringMillis()
     if (ringMs <= 0) {
       Log.w(TAG, "ring arrived after its expiry; not shown deviceId=${call.deviceId}")
@@ -143,6 +148,12 @@ object RingNotifier {
 
   /** Answer: remember it for JS, stop the ring, bring the app up over the keyguard. */
   fun answer(activity: android.app.Activity, call: RingCall) {
+    if (RingEnds.calls.isEnded(call.callId)) {
+      Log.w(TAG, "the ring is over already; not answered deviceId=${call.deviceId}")
+      cancelIncoming(activity, call)
+      activity.finish()
+      return
+    }
     // With native sound the call is heard and talked at once; the unlock below is for the picture only.
     val isNative = RingLive.answer(activity, call)
     AnsweredRingStore(activity).write(call)
@@ -158,7 +169,7 @@ object RingNotifier {
       keyguard.requestDismissKeyguard(activity, object : KeyguardManager.KeyguardDismissCallback() {
         override fun onDismissSucceeded() = start()
         override fun onDismissCancelled() {
-          if (!isNative) {
+          if (forgetsAnswerOnCancelledUnlock(isNative)) {
             AnsweredRingStore(activity).clear()
             RingBus.ended(call, "unlock-cancelled", false)
           }
@@ -172,7 +183,7 @@ object RingNotifier {
 
   fun decline(context: Context, call: RingCall) {
     cancelIncoming(context, call)
-    if (!RingLive.hangUp(call.callId)) RingBus.ended(call, "declined", false)
+    if (!RingLive.hangUp(call.callId) && !RingEnds.calls.isEnded(call.callId)) RingBus.ended(call, "declined", false)
     Log.i(TAG, "declined deviceId=${call.deviceId}")
   }
 }
