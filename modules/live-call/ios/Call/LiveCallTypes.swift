@@ -37,12 +37,18 @@ public struct LiveCallStatus: Equatable, Sendable {
   public var isMuted: Bool
   public var route: CallRoute
   public var isMicrophoneDenied: Bool
+  /// The hub knows this phone on the line that is on.
+  public var isConnected: Bool
 
-  public init(state: LiveCallState, isMuted: Bool = true, route: CallRoute = .automatic, isMicrophoneDenied: Bool = false) {
+  public init(
+    state: LiveCallState, isMuted: Bool = true, route: CallRoute = .automatic, isMicrophoneDenied: Bool = false,
+    isConnected: Bool = false
+  ) {
     self.state = state
     self.isMuted = isMuted
     self.route = route
     self.isMicrophoneDenied = isMicrophoneDenied
+    self.isConnected = isConnected
   }
 }
 

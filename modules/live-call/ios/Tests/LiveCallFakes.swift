@@ -283,10 +283,14 @@ final class Phone {
   }
 
   func config(rate: Int = 32_000, epoch: Int = 1, stream: Int = 1) {
-    let codec = Array("mp4a.40.2".utf8)
-    var payload: [UInt8] = [1, 1, UInt8(codec.count), 2, 0, 0, UInt8(rate >> 8 & 0xff), UInt8(rate & 0xff)]
-    payload += codec + [0x12, 0x88]
+    let payload = Self.configPayload(rate: rate)
     carrier.emit(.bytes(Self.message(kind: .audioConfig, epoch: epoch, timeMs: 0, payload: payload, stream: stream)))
+  }
+
+  static func configPayload(rate: Int = 32_000) -> [UInt8] {
+    let codec = Array("mp4a.40.2".utf8)
+    let payload: [UInt8] = [1, 1, UInt8(codec.count), 2, 0, 0, UInt8(rate >> 8 & 0xff), UInt8(rate & 0xff)]
+    return payload + codec + [0x12, 0x88]
   }
 
   /// Frames that arrive and whose moment has not come.
@@ -329,7 +333,7 @@ final class Phone {
     clock.settle()
   }
 
-  private static func message(kind: MediaKind, epoch: Int, timeMs: Int, payload: [UInt8], stream: Int) -> Data {
+  static func message(kind: MediaKind, epoch: Int, timeMs: Int, payload: [UInt8], stream: Int) -> Data {
     var bytes: [UInt8] = [kind.rawValue, 0, 0, UInt8(LiveProtocol.headerBytes), 0, 0, 0, 0]
     bytes += [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: timeMs >> $0) }
     // No presentation offset, then epoch, run and stream.

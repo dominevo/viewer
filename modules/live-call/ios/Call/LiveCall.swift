@@ -48,6 +48,8 @@ public final class LiveCall {
 
   private var end: LiveCallEnd?
   private var answeredMs: Int?
+  /// When the system was told that the answer holds: it activates the audio only after that.
+  private var fulfilledMs: Int?
   private var isActivated = false
   private var wasActivated = false
   private var isAudioOn = false
@@ -90,7 +92,8 @@ public final class LiveCall {
   }
 
   public var status: LiveCallStatus {
-    LiveCallStatus(state: state, isMuted: isMuted, route: route, isMicrophoneDenied: isMicrophoneDenied)
+    LiveCallStatus(
+      state: state, isMuted: isMuted, route: route, isMicrophoneDenied: isMicrophoneDenied, isConnected: isGreeted)
   }
 
   private var state: LiveCallState {
@@ -124,13 +127,23 @@ public final class LiveCall {
     }
   }
 
-  public func answer() {
+  /// `fulfilled: false`: the system is told later, with `answerFulfilled`, and only then is its activation and the
+  /// first sound waited for.
+  public func answer(fulfilled: Bool = true) {
     enter {
       guard self.answeredMs == nil else { return }
       self.answeredMs = self.clock.now
+      if fulfilled { self.fulfilledMs = self.clock.now }
       if self.isDialDue { self.dial() }
       self.onLine { $0.answer(now: $1) }
       self.startAudio()
+    }
+  }
+
+  public func answerFulfilled() {
+    enter {
+      guard self.answeredMs != nil, self.fulfilledMs == nil else { return }
+      self.fulfilledMs = self.clock.now
     }
   }
 
@@ -220,8 +233,10 @@ public final class LiveCall {
     var all: [(Int, LiveCallEnd)] = []
     if let answeredMs {
       all.append((answeredMs + Self.longestMs, .tooLong))
-      if !wasActivated { all.append((answeredMs + Self.activationMaxMs, .audioUnavailable)) }
-      if !wasLive { all.append((answeredMs + Self.firstSoundMaxMs, .failed)) }
+    }
+    if let fulfilledMs {
+      if !wasActivated { all.append((fulfilledMs + Self.activationMaxMs, .audioUnavailable)) }
+      if !wasLive { all.append((fulfilledMs + Self.firstSoundMaxMs, .failed)) }
     }
     if let lostMs, wasLive { all.append((lostMs + Self.reconnectMaxMs, .connectionLost)) }
     if let deactivatedMs { all.append((deactivatedMs + Self.interruptedMaxMs, .interrupted)) }

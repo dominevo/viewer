@@ -92,6 +92,26 @@ again.
 - A change of headset while talking, a phone call in between, and a reset of the media services (Settings, Developer).
 - That the engine starts again after that reset with the category set once more.
 
+## The doorbell calls of an iPhone
+
+`DoorbellCalls` is the one owner of the calls whose phone is on the hub's live protocol. The push-kit tells it what
+CallKit says, on the main thread; it works on the calls' queue and answers there.
+
+- `ring(_:report:)` runs `report` first. The protocol of the ring's moment is the call's own to its end.
+- While it rings it asks the hub for the pass of the call (`call-live/<callId>`, over https with the device credential)
+  and opens the line. When the phone cannot ask, `handPass` takes the pass the app's JavaScript got; the address of
+  that one is the app's to have verified.
+- On answer: the category of the audio session (never activated), "answered" told to the hub once, and the answer
+  action fulfilled when the hub knows the phone, or failed after 3 s. The 2 s for the activation count from there.
+- The system's activation goes to the call answered last that is not over, a walkie call too.
+- The mute button and the call follow each other. A call starts muted.
+- The hang-up is told to the hub for what this phone ended or the hub cancelled, not for a ring that ran out here or
+  was answered on another phone.
+- A call that ends while it rings keeps ringing, and the answer fails it (`hub-too-old` among them). There is no other
+  way to the sound.
+- The hub's own end of a ring (`unknown`) and `no-access` end an answered call. Every other failure to get a pass waits
+  for the hand-over, within the 3 s.
+
 Limits of this module's own, over those of the protocol:
 
 - A text of the hub nested deeper than 64 arrays and objects is refused (`not-json`): it is read on a queue with a small
