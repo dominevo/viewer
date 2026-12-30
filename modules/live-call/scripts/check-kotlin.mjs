@@ -19,7 +19,7 @@ import { startTestServer } from './test-server.mjs'
 const MODULE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PACKAGE = 'java/expo/modules/dominevolivecall'
 /** Named after what it needs. */
-const NEEDS_ANDROID = /^Webrtc/
+const NEEDS_ANDROID = /^(Webrtc|Android)/
 const SDK = process.env.ANDROID_HOME ?? path.join(homedir(), 'Library/Android/sdk')
 
 const { values } = parseArgs({

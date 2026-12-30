@@ -223,6 +223,7 @@ fun main(arguments: Array<String>) {
   checkLiveCallPrivacy()
   checkDoorbellCalls()
   checkPasses()
+  checkAudio()
   println("$checks checks, $failures failed")
   // The libraries of the carriers keep threads.
   exitProcess(if (failures == 0) 0 else 1)
