@@ -97,10 +97,10 @@ enum HubRequest {
   private static let livePlane = ["addonId": "stream-broker", "prefix": "live-ws"]
 
   /// The way into the hub with `pass`, at `address`. Once `isOver` says so, nothing more is asked. `token`: the one of
-  /// the pass as it is when a request is made.
+  /// the pass as it is when a request is made. `refused`: the hub said no to the token itself.
   static func access(
     _ pass: CallPass, at address: URL? = nil, token: PassToken? = nil, send: @escaping HubSend,
-    isOver: @escaping () -> Bool
+    isOver: @escaping () -> Bool, refused: @escaping () -> Void = {}
   ) -> HubAccess {
     let address = address ?? pass.address
     let token = token ?? PassToken(pass.token)
@@ -110,6 +110,7 @@ enum HubRequest {
     }
     let ticket: HubAccess.Ticket = { answered in
       ask(procedure(address, token.current, "auth.mintSocketTicket", livePlane)) { status, body in
+        if status == 401 || status == 403 { refused() }
         answered(result("ticket", status: status, body: body))
       }
     }
@@ -122,12 +123,15 @@ enum HubRequest {
           input["ticket"] = minted.exposed
           input["offer"] = offer.exposed
           ask(procedure(address, token.current, "auth.openMediaChannel", input)) { status, body in
+            if status == 401 || status == 403 { refused() }
             answered(result("answer", status: status, body: body))
           }
         }
       },
       talkSession: { camera, renew, answered in
         ask(talk(address: address, camera: camera, token: token.current, renew: renew)) { status, body in
+          // Not a 403: that can be a person who may not talk.
+          if status == 401 { refused() }
           answered(talkReply(status: status, body: body))
         }
       })

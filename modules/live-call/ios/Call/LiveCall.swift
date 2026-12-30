@@ -47,6 +47,9 @@ public final class LiveCall {
   /// Of the line and carrier that are on. What comes for an earlier one is nobody's.
   private var generation = 0
   private var isGreeted = false
+  /// Dials in a row that did not get to the hub's greeting, and since when the first of them runs.
+  private var failedWays = 0
+  private var downSinceMs: Int?
   private var canTalk: Bool?
   private var buffer = JitterBuffer()
   private var framer = VoiceFramer()
@@ -100,7 +103,13 @@ public final class LiveCall {
 
   public var status: LiveCallStatus {
     LiveCallStatus(
-      state: state, isMuted: isMuted, route: route, isMicrophoneDenied: isMicrophoneDenied, isConnected: isGreeted, sound: sound)
+      state: state, isMuted: isMuted, route: route, isMicrophoneDenied: isMicrophoneDenied, isConnected: isGreeted, sound: sound,
+      isHubOutOfReach: isHubOutOfReach)
+  }
+
+  private var isHubOutOfReach: Bool {
+    guard !hubs.isEmpty else { return false }
+    return failedWays >= hubs.count || downSinceMs.map { clock.now - $0 >= Self.openMaxMs } == true
   }
 
   private var state: LiveCallState {
@@ -131,6 +140,21 @@ public final class LiveCall {
       guard self.hubs.isEmpty else { return }
       self.camera = camera
       self.hubs = [hub] + [other].compactMap { $0 }
+      self.dial()
+    }
+  }
+
+  /// Other ways to the same hub, from a new pass. A line that got to the hub stays; else one is dialled at once.
+  public func reroute(hub: HubAccess, other: HubAccess? = nil) {
+    enter {
+      guard !self.hubs.isEmpty else { return }
+      self.hubs = [hub] + [other].compactMap { $0 }
+      self.failedWays = 0
+      self.downSinceMs = nil
+      guard !self.isGreeted else { return }
+      self.carrier?.close(code: LiveProtocol.CloseCode.normal)
+      self.carrier = nil
+      self.line = nil
       self.dial()
     }
   }
@@ -270,8 +294,10 @@ public final class LiveCall {
   }
 
   private func setAlarm() {
+    let outAtMs = downSinceMs.map { $0 + Self.openMaxMs }.flatMap { $0 > clock.now ? $0 : nil }
     let moments =
-      deadlines.map(\.atMs) + [rebuildAtMs, redialAtMs, line?.nextMs, buffer.nextAtMs.map { $0 - Self.leadMs }].compactMap { $0 }
+      deadlines.map(\.atMs)
+      + [rebuildAtMs, redialAtMs, line?.nextMs, buffer.nextAtMs.map { $0 - Self.leadMs }, outAtMs].compactMap { $0 }
     guard let next = moments.min(), alarmAtMs.map({ next < $0 }) ?? true else { return }
     alarmAtMs = next
     alarm += 1
@@ -290,6 +316,7 @@ public final class LiveCall {
     isDialDue = false
     redialAtMs = nil
     dialledMs = clock.now
+    downSinceMs = downSinceMs ?? clock.now
     generation += 1
     var next = CallLine(camera: camera)
     if answeredMs != nil { _ = next.answer(now: clock.now) }
@@ -369,7 +396,10 @@ public final class LiveCall {
   private func take(_ news: CallNews) {
     guard end == nil else { return }
     switch news {
-    case .ready: isGreeted = true
+    case .ready:
+      isGreeted = true
+      failedWays = 0
+      downSinceMs = nil
     case .reopening: sourceLost()
     case .state("waking"): sound = .waking
     case .silent: sound = .silent
@@ -448,7 +478,12 @@ public final class LiveCall {
       }
     }
     // This way did not get as far as the hub's greeting: the next dial takes the other.
-    if !isGreeted, hubs.count > 1 { hubs.append(hubs.removeFirst()) }
+    if !isGreeted {
+      failedWays += 1
+      if hubs.count > 1 { hubs.append(hubs.removeFirst()) }
+      // A ringing call dials again only at the answer: the time of a way it has not tried does not run.
+      if answeredMs == nil, failedWays < hubs.count { downSinceMs = nil }
+    }
     isGreeted = false
     canTalk = nil
     // A camera that is waking keeps its longer wait, from the same start, until a line opens.

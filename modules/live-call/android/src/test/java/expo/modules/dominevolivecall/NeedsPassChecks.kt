@@ -1,0 +1,161 @@
+package expo.modules.dominevolivecall
+
+/** The Kotlin twins of `ios/Tests/NeedsPassTests.swift`, under the same names. */
+private val noCredential = DoorbellRing("cid-1", 42, null)
+
+private val Desk.needsPass: Boolean? get() = states.lastOrNull()?.needsPass
+
+private fun Desk.hand(address: String = "http://192.168.1.5", token: String = "handed", livesMs: Long = 600_000) {
+  expect("taken", null, calls.handPass("cid-1", address, Secret(token), 42, livesMs))
+  clock.settle()
+}
+
+private fun Desk.unreachableOwn() = reply(status = null, body = ByteArray(0))
+
+internal fun checkNeedsPass() {
+  test("a phone with a working own pass never takes one from the app") {
+    val desk = Desk()
+    desk.live()
+    desk.reply(CallLiveVerb.ANSWERED)
+    expect("not needed", false, desk.needsPass)
+    expect("never", false, desk.states.any { it.needsPass })
+    desk.hand()
+    expect("one line", 1, desk.carriers.size)
+    val asked = desk.tickets.size
+    desk.carriers[0].drop()
+    desk.clock.advance(1000)
+    expect("the handed address is not dialled", 0, desk.offers.size)
+    expect("its own way", asked + 1, desk.tickets.size)
+    expect("its own token", "Bearer tok-s3cr3t", desk.tickets.last().headers["Authorization"])
+  }
+
+  test("a phone that cannot ask says so while it rings") {
+    val desk = Desk()
+    desk.ring(noCredential)
+    expect("needed", true, desk.needsPass)
+    desk.hand()
+    expect("served", false, desk.needsPass)
+    expect("a line", 1, desk.carriers.size)
+  }
+
+  test("a question that is still open wants nothing") {
+    val desk = Desk()
+    desk.ring()
+    desk.answer()
+    expect("open", false, desk.needsPass)
+    desk.unreachableOwn()
+    expect("failed", true, desk.needsPass)
+  }
+
+  test("the wait for a pass has its own bound from the answer") {
+    val desk = Desk()
+    desk.ring()
+    desk.unreachableOwn()
+    desk.clock.advance(60_000)
+    desk.answer()
+    desk.clock.advance(7999)
+    expect("waiting", 0, desk.count("fail") + desk.count("fulfil"))
+    desk.clock.advance(1)
+    expect("failed", 1, desk.count("fail"))
+    expect("over", false, desk.needsPass)
+  }
+
+  test("a pass handed late still has the time of a connection") {
+    val desk = Desk()
+    desk.ring()
+    desk.unreachableOwn()
+    desk.answer()
+    desk.clock.advance(7500)
+    desk.hand()
+    desk.clock.advance(2000)
+    expect("waiting", 0, desk.count("fail"))
+    desk.greet()
+    expect("connected", 1, desk.count("fulfil"))
+  }
+
+  test("a handed pass is wanted again a minute before its end") {
+    val desk = Desk()
+    desk.ring(noCredential)
+    desk.hand(livesMs = 100_000)
+    desk.greet()
+    desk.carriers[0].pongs = true
+    desk.clock.advance(39_999)
+    expect("good", false, desk.needsPass)
+    desk.clock.advance(1)
+    expect("near its end", true, desk.needsPass)
+    desk.hand(token = "handed-again")
+    expect("good again", false, desk.needsPass)
+    expect("the line that is on stays", 1, desk.carriers.size)
+  }
+
+  test("a handed pass the hub refuses is wanted again") {
+    val desk = Desk()
+    desk.ticketStatus = 401
+    desk.ring(noCredential)
+    desk.hand("https://hub.test")
+    expect("refused", true, desk.needsPass)
+    desk.ticketStatus = 200
+    desk.hand("https://hub.test", token = "good")
+    expect("good", false, desk.needsPass)
+    expect("the new one", "Bearer good", desk.tickets.last().headers["Authorization"])
+  }
+
+  test("an own pass the hub refuses is asked again by the phone itself") {
+    val desk = Desk()
+    desk.ticketStatus = 401
+    desk.ring()
+    desk.reply()
+    expect("not yet", false, desk.needsPass == true)
+    expect("asked again", listOf("get cid-1", "get cid-1"), desk.asked)
+    desk.unreachableOwn()
+    expect("needed", true, desk.needsPass)
+  }
+
+  test("an own address that dies in the call lets the app help") {
+    val desk = Desk()
+    desk.live()
+    desk.reply(CallLiveVerb.ANSWERED)
+    desk.ticketStatus = null
+    desk.carriers[0].drop()
+    desk.clock.advance(1000)
+    desk.clock.advance(1000)
+    expect("needed", true, desk.needsPass)
+    desk.hand()
+    expect("served", false, desk.needsPass)
+    expect("two lines", 2, desk.carriers.size)
+    expect("by a data channel", 1, desk.offers.size)
+    desk.greet(1)
+    desk.hear(1)
+    expect("live", LiveCallState.Live, desk.states.last().status.state)
+  }
+
+  test("a line that does not get through in three seconds wants a pass") {
+    val desk = Desk()
+    desk.ring()
+    desk.reply()
+    desk.answer()
+    desk.clock.advance(2999)
+    expect("its time", false, desk.needsPass)
+    desk.clock.advance(1)
+    expect("needed", true, desk.needsPass)
+    expect("still waiting", 0, desk.count("fail"))
+    desk.clock.advance(5000)
+    expect("failed", 1, desk.count("fail"))
+  }
+
+  test("a hub that does not know the call asks nothing of the app") {
+    val desk = Desk()
+    desk.ring()
+    desk.reply(status = 404, body = """{"reason":"unknown"}""".toByteArray())
+    expect("never", false, desk.states.any { it.needsPass })
+  }
+
+  test("a second ring wants its own pass") {
+    val desk = Desk()
+    desk.live()
+    desk.ring(DoorbellRing("cid-2", 7, null))
+    expect("the second", "cid-2", desk.states.last().ring.callId)
+    expect("needs", true, desk.needsPass)
+    expect("the first", false, desk.states.last { it.ring.callId == "cid-1" }.needsPass)
+  }
+}

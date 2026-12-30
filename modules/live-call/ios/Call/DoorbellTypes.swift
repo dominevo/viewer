@@ -58,6 +58,8 @@ public struct DoorbellState: Equatable, Sendable {
   public let status: LiveCallStatus
   /// Why it is over, as a word; `nil` while it is on.
   public let end: String?
+  /// The app has to hand in a pass (`PassNeed`).
+  public let needsPass: Bool
 }
 
 /// The system's call layer, as far as the owner needs it. Everything may be called on the calls' queue.

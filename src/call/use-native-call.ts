@@ -1,15 +1,15 @@
 /**
  * What native says of one call with native sound: its state, read at mount and then heard, a talk it refused, and the
- * pass it is handed while it lives (planning#1756). Events of another call are not this one's.
+ * pass the app gets for it when it says `needsPass` (planning#1756). Events of another call are not this one's.
  */
 import { useEffect, useRef, useState } from 'react'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { log } from '../lib/logger.js'
 import { getBoundHubServerId } from '../notifications/registration/runtime.js'
-import { keepCallPass } from './call-pass.js'
-import { callPassPort, hubProvedAt } from './call-pass-adapter.js'
-import { parseCallStatus, type NativeCallStatus } from './call-sound.js'
+import { keepCallPass, type CallPassKeeper } from './call-pass.js'
+import { callPassPort, hubProofAt } from './call-pass-adapter.js'
+import { HUB_TOO_OLD, parseCallStatus, type NativeCallStatus } from './call-sound.js'
 
 export interface NativeCall {
   readonly status: NativeCallStatus | null
@@ -41,26 +41,33 @@ export function useNativeCall({ callId, deviceId, serverId, onStatus }: NativeCa
     let gone = false
     let isHeard = false
     const unsubscribes: Array<() => void> = []
-    let stopPass = (): void => undefined
-    const apply = (next: NativeCallStatus, heard: boolean): void => {
+    let keeper: CallPassKeeper | null = null
+    let isHubTooOld = false
+    const apply = (said: NativeCallStatus, heard: boolean): void => {
+      // The call failed for want of a pass the hub cannot give: the person is told what helps.
+      const next = isHubTooOld && said.state === 'ended' && said.end === 'failed' ? { ...said, end: HUB_TOO_OLD } : said
       setStatus(next)
-      if (next.state === 'ended') stopPass()
+      if (next.state === 'ended') keeper?.stop()
+      else keeper?.need(next.needsPass)
       told.current(next, heard)
     }
     void (async () => {
       const kit = await import('dominevo-push-kit')
       if (gone || !kit.isRingAvailable) return
-      stopPass = keepCallPass(
+      keeper = keepCallPass(
         { callId, deviceId, serverId },
         {
           port: callPassPort,
           address: (id) =>
             id === null || getBoundHubServerId() === id ? (controller.getSystem()?.serverUrl ?? null) : null,
-          proved: hubProvedAt,
+          proof: hubProofAt,
           hand: kit.handRingPass,
           now: () => Date.now(),
           sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
           warn: (message, detail) => log.warn('ring', message, detail),
+          notSupported: () => {
+            isHubTooOld = true
+          },
         },
       )
       unsubscribes.push(
@@ -82,7 +89,7 @@ export function useNativeCall({ callId, deviceId, serverId, onStatus }: NativeCa
     )
     return () => {
       gone = true
-      stopPass()
+      keeper?.stop()
       for (const unsubscribe of unsubscribes) unsubscribe()
     }
   }, [callId, deviceId, serverId, controller])

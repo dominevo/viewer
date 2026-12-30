@@ -79,6 +79,8 @@ data class LiveCallStatus(
   val sound: CameraSound = CameraSound.PENDING,
   /** The system feeds silence: what the person says is not heard. */
   val isMicrophoneSilenced: Boolean = false,
+  /** No way to the hub got through: every one failed, or none did for the time a line has to open. */
+  val isHubOutOfReach: Boolean = false,
 )
 
 sealed interface LiveCallNews {

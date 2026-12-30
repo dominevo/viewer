@@ -1,5 +1,5 @@
 {
- "about": "Written by hand, run by the Swift and the Kotlin tests. A step is what happens ('<ms> <event> ...') and then everything that must come of it, in order; in 'owner', the steps of the answered call, it is the state, the sound and the end after it. 'voices <ms>' speaks a frame every 40 ms until then.",
+ "about": "Written by hand, run by the Swift and the Kotlin tests. A step is what happens ('<ms> <event> ...') and then everything that must come of it, in order; in 'owner', the steps of the answered call, it is the state, the sound and the end after it. In 'pass' it is whether the app must hand a pass in ('yes' or 'no'), or with 'next' the moment that changes by itself. 'voices <ms>' speaks a frame every 40 ms until then.",
  "talk": [
   { "name": "the first unmute opens the talk, and its time counts from talk.start", "steps": [
     ["1000 unmute", "told asking", "ask"],
@@ -386,6 +386,45 @@
     ["10 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready", "send open"],
     ["20 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}", "told opened true true"],
     ["100 text {\"t\":\"ended\",\"stream\":1,\"reason\":\"source-lost\",\"fallback\":true}", "send close", "send bye", "close 1000", "told ended ended source-lost"]
+  ]}
+ ],
+ "pass": [
+  { "name": "nothing is wanted while the phone's own question is open", "steps": [
+    ["0 tick", "no"], ["7999 tick", "no"], ["7999 next", "-"]
+  ]},
+  { "name": "a phone that cannot ask wants a pass at once, a handed one serves until 60 s before its end", "steps": [
+    ["0 own-failed", "yes"],
+    ["100 handed 600000", "no"],
+    ["100 next", "540100"],
+    ["540099 tick", "no"],
+    ["540100 tick", "yes"],
+    ["540100 next", "-"],
+    ["541000 handed 600000", "no"]
+  ]},
+  { "name": "a handed pass with 60 s or less to live is wanted again at once", "steps": [
+    ["0 own-failed", "yes"], ["0 handed 60000", "yes"]
+  ]},
+  { "name": "a working own pass is never wanted, not for a failed renewal either", "steps": [
+    ["0 own", "no"], ["240000 own-failed", "no"], ["540000 tick", "no"], ["540000 next", "-"]
+  ]},
+  { "name": "an own pass the hub refuses is asked again by the phone, the app only if that fails", "steps": [
+    ["0 own", "no"], ["10 refused", "no"], ["20 own-failed", "yes"]
+  ]},
+  { "name": "an own pass the hub refuses and renews is good again", "steps": [
+    ["0 own", "no"], ["10 refused", "no"], ["20 own", "no"], ["30 own-failed", "no"]
+  ]},
+  { "name": "a handed pass the hub refuses is wanted again", "steps": [
+    ["0 own-failed", "yes"], ["10 handed 600000", "no"], ["20 refused", "yes"], ["30 handed 600000", "no"]
+  ]},
+  { "name": "an own pass whose addresses do not answer is wanted, until a line gets through", "steps": [
+    ["0 own", "no"], ["10 out-of-reach", "yes"], ["20 reached", "no"], ["30 out-of-reach", "yes"],
+    ["40 handed 600000", "no"], ["50 out-of-reach", "yes"]
+  ]},
+  { "name": "without a pass there is no way to be out of reach", "steps": [
+    ["0 out-of-reach", "no"]
+  ]},
+  { "name": "nothing is wanted once the call is over or the hub said no", "steps": [
+    ["0 own-failed", "yes"], ["10 over", "no"], ["20 own-failed", "no"], ["30 handed 1000", "no"], ["40 next", "-"]
   ]}
  ],
  "owner": [

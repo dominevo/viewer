@@ -123,10 +123,10 @@ class RingHost(
     applyRoute(entry)
   }
 
-  /** `null`: taken, else why not. */
-  fun handPass(callId: String, address: String, token: String, camera: Int): String? {
+  /** `null`: taken, else why not. `livesMs`: how long the pass is good for. */
+  fun handPass(callId: String, address: String, token: String, camera: Int, livesMs: Long): String? {
     val refusal =
-      if (token.isEmpty()) "token" else calls.handPass(callId, address, Secret(token), camera)
+      if (token.isEmpty()) "token" else calls.handPass(callId, address, Secret(token), camera, livesMs)
     if (refusal != null) platform.warn("ring: a handed pass was refused, $refusal", camera)
     return refusal
   }

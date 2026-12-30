@@ -20,6 +20,9 @@ final class Desk: CallSystem {
   private(set) var questions: [(verb: CallLiveVerb, callId: String, answer: (Int?, Data, URL?) -> Void)] = []
   private(set) var asked: [String] = []
   private(set) var requests: [URLRequest] = []
+  /// What the hub answers to a request for a ticket; `nil`: no answer.
+  var ticketStatus: Int? = 200
+  var tickets: [URLRequest] { requests.filter { $0.url?.path.hasSuffix("auth.mintSocketTicket") == true } }
   /// Holds the hub's answers to the requests made with a pass.
   var isHolding = false
   private var held: [() -> Void] = []
@@ -69,6 +72,7 @@ final class Desk: CallSystem {
     let path = request.url?.path ?? ""
     let body: String
     if path.hasSuffix("auth.mintSocketTicket") {
+      guard ticketStatus == 200 else { return answered(ticketStatus, Data()) }
       body = #"{"result":{"data":{"json":{"ticket":"tkt-s3cr3t","expiresAt":1}}}}"#
     } else if path.hasSuffix("auth.openMediaChannel") {
       body = #"{"result":{"data":{"json":{"answer":"answer-s3cr3t"}}}}"#

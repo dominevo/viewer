@@ -75,7 +75,7 @@ internal object HubRequest {
 
   /**
    * The way into the hub with `pass`, at `address`. Once `isOver` says so, nothing more is asked. `token`: the one of
-   * the pass as it is when a request is made.
+   * the pass as it is when a request is made. `refused`: the hub said no to the token itself.
    */
   fun access(
     pass: CallPass,
@@ -83,12 +83,14 @@ internal object HubRequest {
     isOver: () -> Boolean,
     address: String = pass.address,
     token: PassToken = PassToken(pass.token),
+    refused: () -> Unit = {},
   ): HubAccess {
     fun ask(request: HubHttpRequest?, answered: (Int?, ByteArray) -> Unit) {
       if (isOver() || request == null) answered(null, ByteArray(0)) else send.send(request, answered)
     }
     val ticket: ((Secret?) -> Unit) -> Unit = { answered ->
       ask(procedure(address, token.current, "auth.mintSocketTicket", livePlane())) { status, body ->
+        if (status == 401 || status == 403) refused()
         answered(result("ticket", status, body))
       }
     }
@@ -102,13 +104,18 @@ internal object HubRequest {
           } else {
             val input = livePlane() + mapOf("ticket" to minted.exposed, "offer" to offer.exposed)
             ask(procedure(address, token.current, "auth.openMediaChannel", input)) { status, body ->
+              if (status == 401 || status == 403) refused()
               answered(result("answer", status, body))
             }
           }
         }
       },
       talkSession = { camera, renew, answered ->
-        ask(talk(address, camera, token.current, renew)) { status, body -> answered(talkReply(status, body)) }
+        ask(talk(address, camera, token.current, renew)) { status, body ->
+          // Not a 403: that can be a person who may not talk.
+          if (status == 401) refused()
+          answered(talkReply(status, body))
+        }
       },
     )
   }

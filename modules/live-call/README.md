@@ -73,7 +73,7 @@ camera that says it is waking up has 20 s. The layer that owns CallKit:
 | What it gets | What it does |
 | --- | --- |
 | `preparing`, `ringing` | nothing: the call is reported as incoming and rings |
-| `connecting` | the answer action is fulfilled once the line is greeted, or failed after 3 s |
+| `connecting` | the answer action is fulfilled once the line is greeted, or failed after 3 s (8 s while a pass is waited for) |
 | `live` | nothing to tell CallKit; the screen may say that the call is on |
 | `reconnecting` | nothing to tell CallKit, the call stays; the screen says it |
 | `isMuted` differs from the system's mute button | request `CXSetMutedCallAction` with `isMuted`; `setMuted` of the same value is harmless |
@@ -114,12 +114,11 @@ CallKit says, on the main thread; it works on the calls' queue and answers there
 - `ring(_:report:)` runs `report` first. The protocol of the ring's moment is the call's own to its end.
 - While it rings it asks the hub for the pass of the call (`call-live/<callId>`, over https with the device credential)
   and opens the line, at the address that has just answered first and then at the one the hub names. It asks again
-  every 4 minutes of a long call. When the phone cannot ask, `handPass` takes the pass the app's JavaScript got.
-  JavaScript must have checked the hub's proof at that address before handing it in: this module does not. An `http`
-  address is taken only for a `.local` name or an address of a private network or mesh; else the refusal is returned
-  (`scheme`, `user-info`, `host`, `port`, `not-an-address`).
+  every 4 minutes of a long call, and at once when the hub refuses its token.
+- When that cannot serve, the state says `needsPass` and `handPass` takes the pass the app's JavaScript got (below).
 - On answer: the category of the audio session (never activated), "answered" told to the hub once, and the answer
-  action fulfilled when the hub knows the phone, or failed after 3 s. The 2 s for the activation count from there.
+  action fulfilled when the hub knows the phone. It is failed 3 s after the call has its pass, or 8 s after the answer
+  while it has none that serves. The 2 s for the activation count from the fulfilment.
 - The system's activation goes to the call answered last that is not over, a walkie call too.
 - The mute button and the call follow each other. A call starts muted. A mute request of the app's own that comes back
   is not somebody's press.
@@ -131,7 +130,33 @@ CallKit says, on the main thread; it works on the calls' queue and answers there
 - A call that ends while it rings keeps ringing, and the answer fails it (`hub-too-old` among them). There is no other
   way to the sound.
 - The hub's own end of a ring (`unknown`) and `no-access` end an answered call. Every other failure to get a pass waits
-  for the hand-over, within the 3 s.
+  for the hand-over, within the 8 s.
+
+### The pass of a call
+
+`needsPass`, in `ringCallState` and `onRingCall`, is the one question the app answers (`PassNeed`, both languages,
+`pass` in `vectors/scenarios.json`):
+
+| The pass of the call | `needsPass` |
+| --- | --- |
+| none, and the phone's own question is open | false |
+| none, and the phone cannot ask: no registration or credential, no https address, no answer, `scope`, an answer it cannot use | true |
+| its own | true only when the hub refuses it and a new one cannot be got, or no address of it leads to the hub |
+| handed in | true from 60 s before its end, when the hub refuses it, or when no address of it leads to the hub |
+| any, after the end of the call, `unknown` or `no-access` | false |
+
+"No address leads to the hub": every one failed before the hub's greeting, or none got there within 3 s. A pass handed in
+while `needsPass` is false is not used.
+
+### Security: what JavaScript may hand in
+
+- A pass got over the app's own signed-in connection, for the address of that connection and no other (never the pass's
+  `hubBase`). That connection already carries the session, which is worth more than a pass for one camera for 10 minutes.
+- The address is read again after the answer. Connected elsewhere by then, the pass is dropped and asked anew.
+- Over `http`: with a hub key kept in the app, a proof that fails means nothing is asked and nothing handed. With no key
+  kept (none is yet), the address of the live connection is allowed; the pass then travels unencrypted on that network.
+- This module checks no proof. An `http` address is taken only for a `.local` name or an address of a private network or
+  mesh; else the refusal is returned (`scheme`, `user-info`, `host`, `port`, `not-an-address`).
 
 Limits of this module's own, over those of the protocol:
 
@@ -178,4 +203,5 @@ payloads and words of `PushKitRing` are the iPhone's.
   opened in this call, and neither a mute in the app nor a lost link came in between. The first unmute is made in the app.
 - A headset or Bluetooth takes the sound, else the speaker; `speaker` is the person's choice over it.
 - `onRingCall` has `microphoneSilenced: true` while the system gives silence in place of the microphone (Android 10+).
-- This phone has no credential of its own on a hub yet, so it never asks for a pass: `handRingPass` is the only way.
+- This phone has no credential of its own on a hub yet, so it never asks for a pass: it says `needsPass` as it rings,
+  and `handRingPass` is the only way.

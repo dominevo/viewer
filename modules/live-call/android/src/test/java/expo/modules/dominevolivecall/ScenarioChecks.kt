@@ -17,7 +17,22 @@ internal fun checkScenarios(file: Fields) {
   run(file, "jitter", ::JitterBuffer, ::jitter)
   run(file, "call", { Asking(CallLine(42)) }) { call, event -> call(call.subject, call.asks, event) }
   run(file, "owner", ::Phone, ::owner)
+  run(file, "pass", ::PassNeed, ::pass)
   checkTheNextLine()
+}
+
+private fun pass(need: PassNeed, event: Event): List<String> {
+  when (event.name) {
+    "own" -> need.own()
+    "own-failed" -> need.ownFailed()
+    "handed" -> need.handed(event.now + event.number(0))
+    "refused" -> need.refused()
+    "out-of-reach" -> need.reach(true)
+    "reached" -> need.reach(false)
+    "over" -> need.over()
+    "next" -> return next(need.nextMs(event.now))
+  }
+  return listOf(if (need.needs(event.now)) "yes" else "no")
 }
 
 /** The whole answered call: what it is after each step. Times count from the first. */

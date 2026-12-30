@@ -302,7 +302,7 @@ interface RingNative {
   /** The native sound of a call. A binary built before it has none of these three. */
   setLiveProtocol?(word: string): Promise<boolean>
   ringCallState?(callId: string): Promise<RingEventBody | null>
-  handRingPass?(callId: string, address: string, token: string, deviceId: number): Promise<string | null>
+  handRingPass?(callId: string, address: string, token: string, deviceId: number, livesMs: number): Promise<string | null>
   /** Android only. */
   canUseFullScreenIntent?(): Promise<boolean>
   openFullScreenIntentSettings?(): Promise<boolean>
@@ -357,9 +357,18 @@ export async function ringCallState(callId: string): Promise<RingEventBody | nul
   return (await ringNative?.ringCallState?.(callId)) ?? null
 }
 
-/** A pass the signed-in app got for a call. `null`: taken (or nothing to take it), else why it is refused. */
-export async function handRingPass(callId: string, address: string, token: string, deviceId: number): Promise<string | null> {
-  return (await ringNative?.handRingPass?.(callId, address, token, deviceId)) ?? null
+/**
+ * A pass the signed-in app got for a call whose state says `needsPass`, good for `livesMs`. `null`: taken (or nothing to
+ * take it), else why it is refused.
+ */
+export async function handRingPass(
+  callId: string,
+  address: string,
+  token: string,
+  deviceId: number,
+  livesMs: number,
+): Promise<string | null> {
+  return (await ringNative?.handRingPass?.(callId, address, token, deviceId, livesMs)) ?? null
 }
 
 /** Debug: shows a ring exactly as a call push would. False when nothing was shown. */

@@ -59,8 +59,8 @@ class RingModule : Module() {
     AsyncFunction("setRingRoute") { callId: String, route: String -> RingLive.setRoute(callId, route) }
       .runOnQueue(Queues.MAIN)
 
-    AsyncFunction("handRingPass") { callId: String, address: String, token: String, deviceId: Int ->
-      RingLive.handPass(callId, address, token, deviceId)
+    AsyncFunction("handRingPass") { callId: String, address: String, token: String, deviceId: Int, livesMs: Long ->
+      RingLive.handPass(callId, address, token, deviceId, livesMs)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("setMuted") { callId: String, muted: Boolean -> RingLive.setMuted(callId, muted) }

@@ -1,10 +1,11 @@
 /**
- * The pass of an answered call, got by the signed-in app and handed to native (planning#1756): a phone that cannot ask
- * the hub itself (over http; Android always) has no other way to the sound. Native does not say whether it needs one,
- * so every call with native sound is served; a native side that has its own only takes the newer token.
+ * The pass of an answered call, got by the signed-in app and handed to native (planning#1756). Native asks the hub for
+ * its own pass and renews it; it says `needsPass` when that cannot serve, and only then is one asked for here.
  *
- * The address is the one the app is connected on. For an http address the hub's proof is checked before asking and
- * again before handing over: without it nothing is handed.
+ * The rule: a pass is asked over the app's own signed-in connection and handed for THAT address alone, which carries
+ * the session already. The address is read again after the answer: connected elsewhere, the pass is dropped and asked
+ * anew. Over http, a kept hub key whose proof fails means nothing is asked and nothing handed; with no key kept, the
+ * address of the live connection is allowed, and no other (never the pass's `hubBase`).
  */
 
 export type CallPassAnswer =
@@ -28,21 +29,26 @@ export interface CallPassPort {
   ask(input: { readonly callId: string; readonly serverId: string | null }): Promise<CallPassAnswer>
 }
 
+/** `no-key`: no key of this hub is kept, so nothing could be proved. */
+export type HubProofWord = 'proved' | 'no-key' | 'failed'
+
 export interface CallPassKeeping {
   readonly port: CallPassPort
   /** The address the app is connected to `serverId` on; null while it is not (a switch still connecting, signed out). */
   address(serverId: string | null): string | null
-  /** Has the hub proved itself at this http address. */
-  proved(address: string, serverId: string | null): Promise<boolean>
-  hand(callId: string, address: string, token: string, deviceId: number): Promise<string | null>
+  /** Asked for an http address only. */
+  proof(address: string, serverId: string | null): Promise<HubProofWord>
+  hand(callId: string, address: string, token: string, deviceId: number, livesMs: number): Promise<string | null>
   now(): number
   sleep(ms: number): Promise<void>
   warn(message: string, detail: Readonly<Record<string, unknown>>): void
+  /** The hub cannot give a call pass at all. */
+  notSupported(): void
 }
 
 export const PASS_RETRY_MS = 750
-export const PASS_RENEW_BEFORE_MS = 60_000
-const PASS_RENEW_MIN_MS = 5_000
+/** So many times is a pass asked for one need: about the time native waits for one. */
+export const PASS_TRIES = 10
 
 interface KeptCall {
   readonly callId: string
@@ -50,50 +56,89 @@ interface KeptCall {
   readonly serverId: string | null
 }
 
-/** Runs for as long as the call: the returned function ends it, and nothing is handed after that. */
-export function keepCallPass(call: KeptCall, ports: CallPassKeeping): () => void {
-  let isOver = false
-  const tags = { deviceId: call.deviceId }
-  const trusted = async (address: string): Promise<boolean> =>
-    address.startsWith('https:') || (await ports.proved(address, call.serverId))
+export interface CallPassKeeper {
+  /** Native's `needsPass`, as often as it is heard. */
+  need(needsPass: boolean): void
+  /** The call is over: nothing is asked or handed after this. */
+  stop(): void
+}
 
-  /** How long until the next turn; null: there is no next. */
-  const turn = async (): Promise<number | null> => {
-    const address = ports.address(call.serverId)
-    if (address === null) return PASS_RETRY_MS
-    if (!(await trusted(address))) {
-      ports.warn('call pass: the hub has not proved itself at its http address, nothing is handed', { tags })
-      return null
-    }
-    if (isOver) return null
+/** What one try says: ask again after a wait or at once, or leave this need, or the whole call. */
+type Next = 'later' | 'now' | 'done' | 'give-up'
+
+export function keepCallPass(call: KeptCall, ports: CallPassKeeping): CallPassKeeper {
+  let isOver = false
+  let isWanted = false
+  let isAsking = false
+  let isGivenUp = false
+  let tries = 0
+  let needs = 0
+  const tags = { deviceId: call.deviceId }
+  const isLive = (): boolean => isWanted && !isOver && !isGivenUp
+  const trusted = async (address: string): Promise<boolean> => {
+    if (address.startsWith('https:') || (await ports.proof(address, call.serverId)) !== 'failed') return true
+    ports.warn('call pass: the hub did not prove itself at its http address, nothing is handed', { tags })
+    return false
+  }
+
+  const attempt = async (address: string): Promise<Next> => {
+    if (!(await trusted(address))) return 'done'
+    if (!isLive()) return 'done'
     const answer = await ports.port.ask({ callId: call.callId, serverId: call.serverId })
-    if (answer.status === 'unreachable') return PASS_RETRY_MS
+    if (!isLive()) return 'done'
+    if (answer.status === 'unreachable') return 'later'
     if (answer.status === 'not-supported') {
       ports.warn('call pass: this cannot be asked of the hub', { tags })
-      return null
+      ports.notSupported()
+      return 'give-up'
     }
     if (answer.status === 'refused') {
       ports.warn('call pass: refused', { tags, reason: answer.reason })
-      return answer.reason === 'unavailable' ? PASS_RETRY_MS : null
+      return answer.reason === 'unavailable' ? 'later' : 'give-up'
     }
-    if (!(await trusted(address)) || isOver) return null
-    const refusal = await ports.hand(call.callId, address, answer.token, answer.deviceId)
-    if (refusal !== null) {
-      ports.warn('call pass: not taken', { tags, reason: refusal })
-      return null
-    }
-    return Math.max(answer.expiresAt - ports.now() - PASS_RENEW_BEFORE_MS, PASS_RENEW_MIN_MS)
+    if (ports.address(call.serverId) !== address) return 'now'
+    if (!(await trusted(address)) || !isLive()) return 'done'
+    const handedFor = needs
+    const refusal = await ports.hand(call.callId, address, answer.token, answer.deviceId, answer.expiresAt - ports.now())
+    // Needed anew while handing: what was handed does not answer that need.
+    if (refusal === null) return needs === handedFor ? 'done' : 'now'
+    ports.warn('call pass: not taken', { tags, reason: refusal })
+    return 'give-up'
   }
 
-  void (async () => {
-    while (!isOver) {
-      const next = await turn()
-      if (next === null) return
-      await ports.sleep(next)
+  const ask = async (): Promise<void> => {
+    while (isLive() && tries < PASS_TRIES) {
+      const address = ports.address(call.serverId)
+      // Waiting for the connection is not a try.
+      if (address === null) {
+        await ports.sleep(PASS_RETRY_MS)
+        continue
+      }
+      tries += 1
+      const next = await attempt(address)
+      if (next === 'give-up') isGivenUp = true
+      if (next === 'done') return
+      if (next === 'later' && tries < PASS_TRIES) await ports.sleep(PASS_RETRY_MS)
     }
-  })().catch((e: unknown) => ports.warn('call pass: failed', { tags, error: e instanceof Error ? e.message : String(e) }))
+  }
 
-  return () => {
-    isOver = true
+  return {
+    need: (needsPass) => {
+      const isNew = needsPass && !isWanted
+      isWanted = needsPass
+      if (!isNew) return
+      tries = 0
+      needs += 1
+      if (isAsking || isOver || isGivenUp) return
+      isAsking = true
+      void ask()
+        .catch((e: unknown) => ports.warn('call pass: failed', { tags, error: e instanceof Error ? e.message : String(e) }))
+        .finally(() => {
+          isAsking = false
+        })
+    },
+    stop: () => {
+      isOver = true
+    },
   }
 }

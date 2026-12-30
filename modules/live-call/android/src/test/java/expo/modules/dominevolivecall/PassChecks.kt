@@ -63,11 +63,11 @@ private fun checkPassOfACall() {
   test("a pass handed in for a public http address is refused and said") {
     val desk = Desk()
     desk.ring(DoorbellRing("cid-1", 42, null))
-    val why = desk.calls.handPass("cid-1", "http://hub.example.com", Secret("t"), 42)
+    val why = desk.calls.handPass("cid-1", "http://hub.example.com", Secret("t"), 42, 600_000)
     desk.clock.settle()
     expect("why", "host", why)
     expect("nothing", 0, desk.carriers.size)
-    expect("taken", null, desk.calls.handPass("cid-1", "http://192.168.1.5", Secret("t"), 42))
+    expect("taken", null, desk.calls.handPass("cid-1", "http://192.168.1.5", Secret("t"), 42, 600_000))
     desk.clock.settle()
     expect("a line", 1, desk.carriers.size)
   }

@@ -120,7 +120,7 @@ private class Handset : RingPlatform {
   fun ringing(ring: HostRing = door) {
     host.ring(ring)
     settle()
-    expect("taken", null, host.handPass(ring.callId, "https://hub.test", "tok-s3cr3t", ring.camera))
+    expect("taken", null, host.handPass(ring.callId, "https://hub.test", "tok-s3cr3t", ring.camera, 600_000))
     settle()
     val line = carriers.last()
     line.emit(CarrierEvent.Opened)
@@ -516,7 +516,7 @@ private fun checkScreens() {
     val phone = Handset()
     phone.live()
     expect(
-      "keys", setOf("callId", "deviceId", "state", "muted", "route", "microphoneDenied", "sound"), phone.last.keys,
+      "keys", setOf("callId", "deviceId", "state", "muted", "route", "microphoneDenied", "sound", "needsPass"), phone.last.keys,
     )
   }
 
@@ -524,8 +524,8 @@ private fun checkScreens() {
     val phone = Handset()
     phone.host.ring(door)
     phone.settle()
-    expect("token", "token", phone.host.handPass("cid-1", "https://hub.test", "", 42))
-    expect("host", "host", phone.host.handPass("cid-1", "http://hub.example.com", "t", 42))
+    expect("token", "token", phone.host.handPass("cid-1", "https://hub.test", "", 42, 600_000))
+    expect("host", "host", phone.host.handPass("cid-1", "http://hub.example.com", "t", 42, 600_000))
     phone.settle()
     expect("no line", 0, phone.carriers.size)
   }
@@ -534,7 +534,7 @@ private fun checkScreens() {
     val phone = Handset()
     phone.live()
     phone.talk()
-    phone.host.handPass("cid-1", "http://hub.example.com", "tok-s3cr3t", 42)
+    phone.host.handPass("cid-1", "http://hub.example.com", "tok-s3cr3t", 42, 600_000)
     phone.host.hangUp("cid-1")
     phone.settle()
     val said = phone.log + phone.warned + phone.emitted.map { "$it" } + "${phone.host.state("cid-1")}" + "$door"

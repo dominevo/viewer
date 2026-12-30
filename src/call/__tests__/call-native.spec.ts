@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React from 'react'
 
+import en from '../../../locales/en.json'
 import '../../app/i18n.js'
 import { audioOwners } from '../../audio/audio-owners.js'
 import { CallScreen } from '../../screens/CallScreen.js'
@@ -16,18 +17,21 @@ import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { mountScreen } from '../../testing/mount.js'
 import { routerCalls } from '../../testing/native-stubs/expo-router.js'
 import { noteAnsweredCall } from '../answered-ring.js'
+import type { CallPassAnswer } from '../call-pass.js'
 import { CallPlace } from '../CallPlace.js'
 
 type Body = Readonly<Record<string, unknown>>
 type Listener = (body: Body) => void
 
-const { listeners, kit, replyToRing, intercom, liveViews, notice } = vi.hoisted(() => {
+const { listeners, kit, replyToRing, intercom, liveViews, pinned, askPass, notice } = vi.hoisted(() => {
   const listeners = new Map<string, Set<Listener>>()
   return {
     listeners,
     replyToRing: vi.fn(() => Promise.resolve(true)),
     intercom: vi.fn(() => ({ talking: false, busy: false, error: null, toggle: () => undefined })),
     liveViews: vi.fn<(props: Record<string, unknown>) => void>(),
+    pinned: vi.fn<(isPinned: boolean) => void>(),
+    askPass: vi.fn<(input: { readonly callId: string }) => Promise<CallPassAnswer>>(),
     notice: vi.fn(),
     kit: {
       isRingAvailable: true,
@@ -51,11 +55,20 @@ const { listeners, kit, replyToRing, intercom, liveViews, notice } = vi.hoisted(
 vi.mock('dominevo-push-kit', () => kit)
 vi.mock('../ring-reply.js', () => ({ replyToRing }))
 vi.mock('../../live/use-intercom.js', () => ({ useIntercom: intercom }))
-vi.mock('../../live/LiveView.js', () => ({
-  LiveView: (props: Record<string, unknown>) => {
-    liveViews(props)
-    return null
-  },
+vi.mock('../../live/LiveView.js', async () => {
+  const react = await import('react')
+  const { PinnedHubProtocol: Pinned } = await import('../../live/pinned-hub-protocol.js')
+  return {
+    LiveView: (props: Record<string, unknown>) => {
+      liveViews(props)
+      pinned(react.useContext(Pinned))
+      return null
+    },
+  }
+})
+vi.mock('../call-pass-adapter.js', () => ({
+  callPassPort: { ask: askPass },
+  hubProofAt: () => Promise.resolve('no-key'),
 }))
 vi.mock('../../components/ui/confirm.js', async (original) => ({
   ...(await original<typeof import('../../components/ui/confirm.js')>()),
@@ -95,6 +108,7 @@ async function open(state: Body = { state: 'connecting' }): Promise<{ readonly c
 beforeEach(() => {
   vi.clearAllMocks()
   listeners.clear()
+  askPass.mockResolvedValue({ status: 'refused', reason: 'unknown' })
 })
 afterEach(() => cleanup())
 
@@ -253,5 +267,73 @@ describe('a call with native sound', () => {
     expect(screen.queryByTestId('call-mic')).toBeNull()
     expect(audioOwners.held()).not.toContain('call')
     expect(replyToRing).not.toHaveBeenCalled()
+  })
+
+  it('the words for a refused talk come from native, and the next press clears them', async () => {
+    const { callId } = await open({ state: 'live' })
+    emit('onRingTalkRefused', { callId: 'an-older-call', reason: 'busy' })
+    expect(has('Microphone off. You can listen.')).toBe(true)
+    emit('onRingTalkRefused', { callId, reason: 'busy' })
+    expect(has(en.native.watch.talk.busy)).toBe(true)
+    emit('onRingTalkRefused', { callId, reason: 'camera-asleep' })
+    expect(has(en.v2.live.refused.asleep)).toBe(true)
+    emit('onRingTalkRefused', { callId, reason: 'something-new' })
+    expect(has(en.native.walkie.failed)).toBe(true)
+    fireEvent.click(screen.getByTestId('call-mic'))
+    expect(has('Microphone off. You can listen.')).toBe(true)
+  })
+
+  it('the picture of such a call stays on the hub\'s protocol, whatever is chosen', async () => {
+    useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol: 'webrtc' } }))
+    await open({ state: 'live' })
+    expect(pinned.mock.calls.length).toBeGreaterThan(0)
+    for (const [isPinned] of pinned.mock.calls) expect(isPinned).toBe(true)
+  })
+
+  it('a call whose native pass works asks the hub for none', async () => {
+    const { callId } = await open({ state: 'live' })
+    emit('onRingCall', said(callId, { needsPass: false }))
+    await act(async () => undefined)
+    expect(askPass).not.toHaveBeenCalled()
+    expect(kit.handRingPass).not.toHaveBeenCalled()
+  })
+
+  it('native says it needs a pass, at mount or later: one is asked for on the connected address and handed', async () => {
+    askPass.mockResolvedValue({ status: 'ok', deviceId: 7, talk: true, token: 'tok', expiresAt: Date.now() + 600_000 })
+    const { callId } = await open({ state: 'connecting', needsPass: true })
+    await waitFor(() => expect(kit.handRingPass).toHaveBeenCalledTimes(1))
+    expect(kit.handRingPass).toHaveBeenCalledWith(callId, expect.any(String), 'tok', 7, expect.any(Number))
+    emit('onRingCall', said(callId, { needsPass: false }))
+    emit('onRingCall', said(callId, { needsPass: true, state: 'reconnecting' }))
+    await waitFor(() => expect(kit.handRingPass).toHaveBeenCalledTimes(2))
+  })
+
+  it('a second ring asks for its own pass', async () => {
+    await open({ state: 'connecting', needsPass: true })
+    await waitFor(() => expect(askPass).toHaveBeenCalledTimes(1))
+    cleanup()
+    const { callId } = await open({ state: 'connecting', needsPass: true })
+    await waitFor(() => expect(askPass).toHaveBeenCalledTimes(2))
+    expect(askPass).toHaveBeenLastCalledWith(expect.objectContaining({ callId }))
+  })
+
+  it('a hub that cannot give the pass: the person is told to update it, not left with a silent end', async () => {
+    askPass.mockResolvedValue({ status: 'not-supported' })
+    const { callId } = await open({ state: 'connecting', needsPass: true })
+    await waitFor(() => expect(askPass).toHaveBeenCalled())
+    await act(async () => undefined)
+    emit('onRingCall', said(callId, { state: 'ended', end: 'failed' }))
+    emit('onRingEnded', { callId, cause: 'remote' })
+    expect(notice.mock.calls).toEqual([[expect.objectContaining({ message: 'Call ended: update the hub.' })]])
+  })
+
+  it('an end that has nothing to do with the pass keeps its own words', async () => {
+    askPass.mockResolvedValue({ status: 'not-supported' })
+    const { callId } = await open({ state: 'connecting', needsPass: true })
+    await waitFor(() => expect(askPass).toHaveBeenCalled())
+    await act(async () => undefined)
+    emit('onRingCall', said(callId, { state: 'ended', end: 'interrupted' }))
+    emit('onRingEnded', { callId, cause: 'remote' })
+    expect(notice).not.toHaveBeenCalled()
   })
 })

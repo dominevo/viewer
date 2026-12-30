@@ -84,8 +84,8 @@ internal object RingLive {
 
   fun state(callId: String): Map<String, Any>? = phone?.host?.state(callId)
 
-  fun handPass(callId: String, address: String, token: String, deviceId: Int): String? =
-    phone?.host?.handPass(callId, address, token, deviceId)
+  fun handPass(callId: String, address: String, token: String, deviceId: Int, livesMs: Long): String? =
+    phone?.host?.handPass(callId, address, token, deviceId, livesMs)
 
   fun serviceStarted(grant: ForegroundGrant) {
     phone?.serviceStarted(grant)

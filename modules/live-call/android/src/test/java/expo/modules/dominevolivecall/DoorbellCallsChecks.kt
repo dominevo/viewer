@@ -82,11 +82,11 @@ private fun checkSilenceAndOverEarly() {
     expect("told", 1, desk.hangUps)
   }
 
-  test("an answer that cannot be connected is failed once within three seconds") {
+  test("an answer without a pass is failed once within eight seconds") {
     val desk = Desk()
     desk.ring()
     desk.answer()
-    desk.clock.advance(2999)
+    desk.clock.advance(7999)
     expect("waiting", 0, desk.count("fail") + desk.count("fulfil"))
     desk.clock.advance(1)
     expect("failed", 1, desk.count("fail"))
@@ -156,8 +156,8 @@ private fun checkSilenceAndOverEarly() {
 
   test("over before the offer is given asks the hub nothing more") {
     val desk = Desk()
-    desk.ring()
-    desk.calls.handPass("cid-1", "http://hub.local", Secret("tok"), 42)
+    desk.ring(DoorbellRing("cid-1", 42, null))
+    desk.calls.handPass("cid-1", "http://hub.local", Secret("tok"), 42, 600_000)
     desk.clock.settle()
     expect("one offer", 1, desk.offers.size)
     desk.end(RingEnd.CANCELLED)
@@ -259,7 +259,7 @@ private fun checkOwnershipAndProtocol() {
     desk.isChosen = false
     desk.ring()
     expect("not ours", false, desk.calls.isNative("cid-1"))
-    desk.calls.handPass("cid-1", "https://hub.test", Secret("t"), 42)
+    desk.calls.handPass("cid-1", "https://hub.test", Secret("t"), 42, 600_000)
     expect("not ours", false, desk.activate())
     desk.end(RingEnd.HUNG_UP)
     expect("nothing", emptyList<String>(), desk.asked)
@@ -333,7 +333,7 @@ private fun checkButtonsAndPasses() {
     desk.ringing()
     desk.answer()
     desk.answer()
-    desk.calls.handPass("cid-1", "https://hub.test", Secret("t"), 42)
+    desk.calls.handPass("cid-1", "https://hub.test", Secret("t"), 42, 600_000)
     desk.clock.settle()
     desk.reply(CallLiveVerb.ANSWERED)
     expect("once", 1, desk.asked.count { it.startsWith("answered") })
@@ -346,10 +346,10 @@ private fun checkButtonsAndPasses() {
     val desk = Desk()
     desk.ring(DoorbellRing("cid-1", 42, null))
     expect("asked nothing", emptyList<String>(), desk.asked)
-    desk.calls.handPass("cid-1", "https://hub.test", Secret("t"), 7)
+    desk.calls.handPass("cid-1", "https://hub.test", Secret("t"), 7, 600_000)
     desk.clock.settle()
     expect("a pass for another camera", 0, desk.carriers.size)
-    desk.calls.handPass("cid-1", "https://hub.test", Secret("t"), 42)
+    desk.calls.handPass("cid-1", "https://hub.test", Secret("t"), 42, 600_000)
     desk.clock.settle()
     desk.greet()
     desk.answer()
@@ -404,7 +404,7 @@ private fun checkButtonsAndPasses() {
     desk.live()
     desk.unmuteAndTalk()
     desk.clock.advance(16_000)
-    desk.calls.handPass("cid-1", "https://hub.test", Secret("tok-s3cr3t"), 42)
+    desk.calls.handPass("cid-1", "https://hub.test", Secret("tok-s3cr3t"), 42, 600_000)
     val pass = CallPass("https://hub.test", 42, Secret("tok-s3cr3t"))
     val said = desk.log + desk.lines + desk.requests.map { it.url } + desk.states.map { "$it" } +
       listOf("$pass", "${PassOutcome.Pass(pass)}", "${desk.calls}", "${desk.requests.first()}")

@@ -51,11 +51,11 @@ final class PassOfACallTests: XCTestCase {
   func testAPassHandedInForAPublicHttpAddressIsRefusedAndSaid() {
     let desk = Desk()
     desk.ring(DoorbellRing(uuid: Desk.first.uuid, callId: "cid-1", camera: 42, hubKey: nil))
-    let why = desk.calls.handPass(callId: "cid-1", address: "http://hub.example.com", token: Secret("t"), camera: 42)
+    let why = desk.calls.handPass(callId: "cid-1", address: "http://hub.example.com", token: Secret("t"), camera: 42, livesMs: 600_000)
     desk.clock.settle()
     XCTAssertEqual(why, "host")
     XCTAssertEqual(desk.carriers.count, 0)
-    XCTAssertNil(desk.calls.handPass(callId: "cid-1", address: "http://192.168.1.5", token: Secret("t"), camera: 42))
+    XCTAssertNil(desk.calls.handPass(callId: "cid-1", address: "http://192.168.1.5", token: Secret("t"), camera: 42, livesMs: 600_000))
     desk.clock.settle()
     XCTAssertEqual(desk.carriers.count, 1)
   }

@@ -20,8 +20,14 @@ class DoorbellCalls(
   private val log: (line: String, camera: Int) -> Unit,
 ) {
   internal companion object {
-    /** The answer of the person is fulfilled or failed within this. */
+    /** The answer of the person is fulfilled or failed within this of the pass the call uses. */
     const val ANSWER_MAX_MS = 3000L
+
+    /**
+     * While the call waits for a pass, the answer has this long instead, from the answer itself. A ring that is not
+     * answered waits as long as it rings.
+     */
+    const val PASS_WAIT_MAX_MS = 8000L
 
     /**
      * The pass of a call is asked again so often: it lives 10 min after the last ask, and a call may last as long, so
@@ -35,6 +41,13 @@ class DoorbellCalls(
     val isOver = AtomicBoolean()
     /** Of the pass the call uses, once it has one. */
     var token: PassToken? = null
+    var isOwnPass = false
+    var ways = emptySet<String>()
+    val need = PassNeed()
+    /** The last `needsPass` told. */
+    var saidNeed = false
+    var passWaitEndsMs = 0L
+    var connectEndsMs = 0L
     var isAnswered = false
     var didAsk = false
     var answer: ((Boolean) -> Unit)? = null
@@ -123,14 +136,19 @@ class DoorbellCalls(
   }
 
   /**
-   * A pass the app's JavaScript got for a ring, when this phone could not ask over https. The address is one the app's
-   * signed-in connection has verified. `null`: taken. Else why it is not (`HandedAddress`).
+   * A pass the app's JavaScript got for a ring, over its own signed-in connection to `address`. `livesMs`: how long it
+   * is good for. It is used only while the call says `needsPass`. `null`: nothing against the address, else why it is
+   * refused (`HandedAddress`).
    */
-  fun handPass(callId: String, address: String, token: Secret, camera: Int): String? {
+  fun handPass(callId: String, address: String, token: Secret, camera: Int, livesMs: Long): String? {
     HandedAddress.refusal(address)?.let { return it.word }
     queue.soon {
       val call = calls[callId]
-      if (call != null && call.ring.camera == camera) prepare(call, CallPass(address, camera, token))
+      if (call != null && call.ring.camera == camera && call.need.needs(queue.now)) {
+        call.need.handed(queue.now + livesMs)
+        use(call, CallPass(address, camera, token), isOwn = false)
+        watchNeed(call)
+      }
     }
     return null
   }
@@ -150,19 +168,26 @@ class DoorbellCalls(
     if (call == null || live == null || call.isAnswered) return done(false)
     call.isAnswered = true
     call.answer = done
+    call.passWaitEndsMs = queue.now + PASS_WAIT_MAX_MS
+    call.connectEndsMs = queue.now + ANSWER_MAX_MS
     // It ended while it rang, for a word of the hub: there is nothing to answer into.
     val state = live.status.state
     if (state is LiveCallState.Ended) return finish(call, state.end)
     silence(except = callId)
     ask(call, CallLiveVerb.ANSWERED)
     live.answer(fulfilled = false)
-    queue.after(ANSWER_MAX_MS) {
-      if (call.answer != null) {
-        log("call: the answer was not connected in time", call.ring.camera)
-        finish(call, LiveCallEnd.Failed)
-      }
-    }
+    watchAnswer(call)
     follow(call)
+  }
+
+  /** Fails an answer that did not connect: while a pass is waited for the longer bound, else the connection's own. */
+  private fun watchAnswer(call: Call) {
+    if (call.answer == null) return
+    val waits = call.token == null || call.need.needs(queue.now) || call.live?.status?.isHubOutOfReach == true
+    val left = (if (waits) call.passWaitEndsMs else call.connectEndsMs) - queue.now
+    if (left > 0) return queue.after(left) { watchAnswer(call) }
+    log(if (waits) "call: no pass in time for the answer" else "call: the answer was not connected in time", call.ring.camera)
+    finish(call, LiveCallEnd.Failed)
   }
 
   private fun silence(except: String?) {
@@ -171,7 +196,10 @@ class DoorbellCalls(
 
   private fun ask(call: Call, verb: CallLiveVerb) {
     // No registration of the hub that rang: only a handed pass can serve the call.
-    if (call.ring.hubKey == null) return
+    if (call.ring.hubKey == null) {
+      call.need.ownFailed()
+      return tellNeed(call)
+    }
     call.didAsk = true
     val camera = call.ring.camera
     passes.ask(verb, call.ring) { status, body, asked ->
@@ -186,23 +214,69 @@ class DoorbellCalls(
   }
 
   private fun passed(call: Call, outcome: PassOutcome) {
-    if (outcome is PassOutcome.Pass) return prepare(call, outcome.pass)
+    if (outcome is PassOutcome.Pass) {
+      call.need.own()
+      return use(call, outcome.pass, isOwn = true)
+    }
     log("call: no pass, ${outcome.word}", call.ring.camera)
     call.refusal = outcome
+    // The hub's own no: no other door serves such a call.
+    if (outcome == PassOutcome.Unknown || outcome == PassOutcome.NoAccess) call.need.over() else call.need.ownFailed()
+    tellNeed(call)
     if (!call.isAnswered) return
     if (outcome == PassOutcome.Unknown) finish(call, LiveCallEnd.Cancelled)
     if (outcome == PassOutcome.NoAccess) finish(call, LiveCallEnd.Failed)
   }
 
-  private fun prepare(call: Call, pass: CallPass) {
-    call.token?.let { return it.replace(pass.token) }
+  private fun use(call: Call, pass: CallPass, isOwn: Boolean) {
     val live = call.live ?: return
-    val isOver = call.isOver
-    val token = PassToken(pass.token)
-    call.token = token
-    fun way(address: String) = HubRequest.access(pass, send, isOver::get, address, token)
-    live.prepare(pass.camera, way(pass.address), pass.other?.let(::way))
-    renew(call)
+    val ways = setOfNotNull(pass.address, pass.other)
+    val kept = call.token.takeIf { isOwn && call.isOwnPass && ways == call.ways }
+    if (kept != null) {
+      // The same ways: only the token changes, and a line that got to the hub keeps its way.
+      kept.replace(pass.token)
+    } else {
+      val isFirst = call.token == null
+      val isOver = call.isOver
+      val token = PassToken(pass.token)
+      call.token = token
+      call.isOwnPass = isOwn
+      call.ways = ways
+      fun way(address: String) = HubRequest.access(pass, send, isOver::get, address, token) {
+        queue.soon { if (call.token === token && calls[call.ring.callId] === call) refused(call) }
+      }
+      if (isFirst) {
+        live.prepare(pass.camera, way(pass.address), pass.other?.let(::way))
+        renew(call)
+      } else {
+        live.reroute(way(pass.address), pass.other?.let(::way))
+      }
+    }
+    call.need.reach(live.status.isHubOutOfReach)
+    if (call.answer != null) {
+      call.connectEndsMs = queue.now + ANSWER_MAX_MS
+      watchAnswer(call)
+    }
+    tellNeed(call)
+  }
+
+  /** The hub refused the token in use. A phone with its own pass asks for another itself. */
+  private fun refused(call: Call) {
+    log("call: the pass was refused", call.ring.camera)
+    call.need.refused()
+    if (call.isOwnPass) ask(call, CallLiveVerb.GET)
+    tellNeed(call)
+  }
+
+  private fun tellNeed(call: Call) {
+    val live = call.live ?: return
+    if (calls[call.ring.callId] === call && call.need.needs(queue.now) != call.saidNeed) publish(call, live.status)
+  }
+
+  /** Tells when a handed pass comes near its end. */
+  private fun watchNeed(call: Call) {
+    val at = call.need.nextMs(queue.now) ?: return
+    queue.after(at - queue.now) { tellNeed(call) }
   }
 
   private fun renew(call: Call) {
@@ -219,6 +293,7 @@ class DoorbellCalls(
     when (news) {
       is LiveCallNews.TalkRefused -> system.talkRefused(call.ring, news.reason)
       is LiveCallNews.Status -> {
+        call.need.reach(news.status.isHubOutOfReach)
         publish(call, news.status)
         // Behind the work that said it: what follows calls into the same call.
         queue.soon { if (calls[call.ring.callId] === call) follow(call) }
@@ -255,6 +330,7 @@ class DoorbellCalls(
   private fun close(call: Call, cause: LiveCallEnd, hangsUp: Boolean) {
     if (!calls.remove(call.ring.callId, call)) return
     call.isOver.set(true)
+    call.need.over()
     call.live?.end(cause)
     call.answer?.invoke(false)
     call.answer = null
@@ -264,7 +340,8 @@ class DoorbellCalls(
 
   private fun publish(call: Call, status: LiveCallStatus) {
     val end = (status.state as? LiveCallState.Ended)?.let { word(call, it.end) }
-    system.state(DoorbellState(call.ring, status, end))
+    call.saidNeed = call.need.needs(queue.now)
+    system.state(DoorbellState(call.ring, status, end, call.saidNeed))
   }
 
   private fun word(call: Call, cause: LiveCallEnd): String {

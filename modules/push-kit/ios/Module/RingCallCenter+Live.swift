@@ -20,11 +20,12 @@ extension RingCallCenter {
     live.calls.setRoute(RingPayload.callUUID(for: callId), route)
   }
 
-  /// A pass the app's signed-in JavaScript got, when this phone could not ask over https. `address` is one it has
-  /// verified the hub's proof at. `nil`: taken, else the reason it is refused.
-  func handCallPass(callId: String, address: String, token: String, deviceId: Int) -> String? {
+  /// A pass the app's signed-in JavaScript got over its own connection to `address`, while the call says `needsPass`.
+  /// `livesMs`: how long it is good for. `nil`: taken, else the reason it is refused.
+  func handCallPass(callId: String, address: String, token: String, deviceId: Int, livesMs: Int) -> String? {
     let refusal = token.isEmpty
-      ? "token" : live.calls.handPass(callId: callId, address: address, token: Secret(token), camera: deviceId)
+      ? "token"
+      : live.calls.handPass(callId: callId, address: address, token: Secret(token), camera: deviceId, livesMs: livesMs)
     if let refusal { log.warning("ring: a handed pass was refused", ["deviceId": deviceId, "reason": refusal]) }
     return refusal
   }

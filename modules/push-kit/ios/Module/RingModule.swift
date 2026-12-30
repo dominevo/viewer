@@ -45,8 +45,8 @@ public final class RingModule: Module {
       RingCallCenter.shared.setCallRoute(callId: callId, route: route)
     }.runOnQueue(.main)
 
-    AsyncFunction("handRingPass") { (callId: String, address: String, token: String, deviceId: Int) -> String? in
-      RingCallCenter.shared.handCallPass(callId: callId, address: address, token: token, deviceId: deviceId)
+    AsyncFunction("handRingPass") { (callId: String, address: String, token: String, deviceId: Int, livesMs: Int) -> String? in
+      RingCallCenter.shared.handCallPass(callId: callId, address: address, token: token, deviceId: deviceId, livesMs: livesMs)
     }.runOnQueue(.main)
 
     // Debug builds only: the same path a call push takes, without a push.

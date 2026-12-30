@@ -29,6 +29,23 @@ final class ScenarioTests: XCTestCase {
     try run("call") { Asking(CallLine(camera: 42)) } step: { call, event in Self.call(&call.subject, &call.asks, event) }
   }
 
+  func testPass() throws {
+    try run("pass") { PassNeed() } step: { need, event in
+      switch event.name {
+      case "own": need.own()
+      case "own-failed": need.ownFailed()
+      case "handed": need.handed(endsMs: event.now + event.number(0))
+      case "refused": need.refused()
+      case "out-of-reach": need.reach(isOut: true)
+      case "reached": need.reach(isOut: false)
+      case "over": need.over()
+      case "next": return [need.nextMs(now: event.now).map(String.init) ?? "-"]
+      default: break
+      }
+      return [need.needs(now: event.now) ? "yes" : "no"]
+    }
+  }
+
   /// The whole answered call: what it is after each step. Times count from the first.
   func testOwner() throws {
     try run("owner") { Phone() } step: { phone, event in

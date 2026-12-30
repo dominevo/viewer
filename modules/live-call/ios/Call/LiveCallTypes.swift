@@ -51,10 +51,12 @@ public struct LiveCallStatus: Equatable, Sendable {
   /// The hub knows this phone on the line that is on.
   public var isConnected: Bool
   public var sound: CameraSound
+  /// No way to the hub got through: every one failed, or none did for the time a line has to open.
+  public var isHubOutOfReach: Bool
 
   public init(
     state: LiveCallState, isMuted: Bool = true, route: CallRoute = .automatic, isMicrophoneDenied: Bool = false,
-    isConnected: Bool = false, sound: CameraSound = .pending
+    isConnected: Bool = false, sound: CameraSound = .pending, isHubOutOfReach: Bool = false
   ) {
     self.state = state
     self.isMuted = isMuted
@@ -62,6 +64,7 @@ public struct LiveCallStatus: Equatable, Sendable {
     self.isMicrophoneDenied = isMicrophoneDenied
     self.isConnected = isConnected
     self.sound = sound
+    self.isHubOutOfReach = isHubOutOfReach
   }
 }
 

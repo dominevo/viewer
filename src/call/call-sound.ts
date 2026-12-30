@@ -17,6 +17,8 @@ export interface NativeCallStatus {
   readonly microphoneDenied: boolean
   /** A sleeping camera is coming up, or the camera gives no sound. */
   readonly sound: 'pending' | 'waking' | 'silent' | 'on'
+  /** Native cannot serve the call with a pass of its own: the app is to hand one. */
+  readonly needsPass: boolean
   /** Why it is over, as native says it. */
   readonly end?: string
 }
@@ -35,6 +37,7 @@ export function parseCallStatus(raw: unknown): NativeCallStatus | null {
     muted: Reflect.get(raw, 'muted') !== false,
     microphoneDenied: Reflect.get(raw, 'microphoneDenied') === true,
     sound: heard === 'waking' || heard === 'silent' || heard === 'on' ? heard : 'pending',
+    needsPass: Reflect.get(raw, 'needsPass') === true,
     ...(typeof end === 'string' ? { end } : {}),
   }
 }

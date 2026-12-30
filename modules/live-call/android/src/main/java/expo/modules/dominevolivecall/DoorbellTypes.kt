@@ -38,8 +38,8 @@ enum class SystemCallEnd {
   }
 }
 
-/** `end`: why it is over, as a word; `null` while it is on. */
-data class DoorbellState(val ring: DoorbellRing, val status: LiveCallStatus, val end: String?)
+/** `end`: why it is over, as a word; `null` while it is on. `needsPass`: the app has to hand in a pass (`PassNeed`). */
+data class DoorbellState(val ring: DoorbellRing, val status: LiveCallStatus, val end: String?, val needsPass: Boolean)
 
 /** The system's call layer, as far as the owner needs it. Everything may be called on the calls' thread. */
 interface CallSystem {

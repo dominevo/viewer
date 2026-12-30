@@ -56,6 +56,7 @@ const status = (over: Partial<NativeCallStatus> = {}): NativeCallStatus => ({
   callId: 'c',
   state: 'live',
   muted: true,
+  needsPass: false,
   microphoneDenied: false,
   sound: 'on',
   ...over,
@@ -93,6 +94,8 @@ describe('the words of a call with native sound', () => {
 
   it('reads only a state of a call', () => {
     expect(parseCallStatus({ callId: 'c', state: 'live', muted: false, sound: 'silent' })).toEqual(status({ muted: false, sound: 'silent' }))
+    expect(parseCallStatus({ callId: 'c', state: 'live', needsPass: true })?.needsPass).toBe(true)
+    expect(parseCallStatus({ callId: 'c', state: 'live', needsPass: 'yes' })?.needsPass).toBe(false)
     for (const raw of [null, 'x', {}, { callId: 1, state: 'live' }, { callId: 'c', state: 'flying' }]) expect(parseCallStatus(raw)).toBeNull()
   })
 })

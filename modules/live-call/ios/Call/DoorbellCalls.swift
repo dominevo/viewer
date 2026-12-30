@@ -11,8 +11,11 @@ import Foundation
 /// What it is told (the public functions) comes on one thread, the system's (the main one). What it does runs on the
 /// calls' own queue, and what it answers may come on that queue: whoever hears it hops back.
 public final class DoorbellCalls {
-  /// The answer of the person is fulfilled or failed within this.
+  /// The answer of the person is fulfilled or failed within this of the pass the call uses.
   static let answerMaxMs = 3000
+  /// While the call waits for a pass, the answer has this long instead, from the answer itself. A ring that is not
+  /// answered waits as long as it rings.
+  static let passWaitMaxMs = 8000
   /// The pass of a call is asked again so often: it lives 10 min after the last ask, and a call may last as long, so
   /// one of these may fail.
   static let passRenewMs = 4 * 60 * 1000
@@ -41,6 +44,13 @@ public final class DoorbellCalls {
     let over = Flag()
     /// Of the pass the call uses, once it has one.
     var token: PassToken?
+    var isOwnPass = false
+    var ways: [URL] = []
+    var need = PassNeed()
+    /// The last `needsPass` told.
+    var saidNeed = false
+    var passWaitEndsMs = 0
+    var connectEndsMs = 0
     var isAnswered = false
     var isFulfilled = false
     var didAsk = false
@@ -158,17 +168,21 @@ public final class DoorbellCalls {
     queue.soon { self.silence(except: nil) }
   }
 
-  /// A pass the app's JavaScript got for a ring, when this phone could not ask over https. The address is one the
-  /// app's signed-in connection has verified. `nil`: taken. Else why it is not (`HandedAddress`).
+  /// A pass the app's JavaScript got for a ring, over its own signed-in connection to `address`. `livesMs`: how long it
+  /// is good for. It is used only while the call says `needsPass`. `nil`: nothing against the address, else why it is
+  /// refused (`HandedAddress`).
   @discardableResult
-  public func handPass(callId: String, address: String, token: Secret, camera: Int) -> String? {
+  public func handPass(callId: String, address: String, token: Secret, camera: Int, livesMs: Int) -> String? {
     switch HandedAddress.read(address) {
     case .failure(let why): return why.rawValue
     case .success(let url):
       queue.soon {
         guard let call = self.calls.values.first(where: { $0.ring.callId == callId }), call.ring.camera == camera
         else { return }
-        self.prepare(call, CallPass(address: url, camera: camera, token: token))
+        guard call.need.needs(now: self.queue.now) else { return }
+        call.need.handed(endsMs: self.queue.now + livesMs)
+        self.use(call, CallPass(address: url, camera: camera, token: token), isOwn: false)
+        self.watchNeed(call)
       }
       return nil
     }
@@ -190,18 +204,31 @@ public final class DoorbellCalls {
     guard let call = calls[uuid], !call.isAnswered, let live = call.live else { return done(false) }
     call.isAnswered = true
     call.answer = done
+    call.passWaitEndsMs = queue.now + Self.passWaitMaxMs
+    call.connectEndsMs = queue.now + Self.answerMaxMs
     // It ended while it rang, for a word of the hub: there is nothing to answer into.
     if case .ended(let cause) = live.status.state { return finish(call, cause) }
     silence(except: uuid)
     prepareAudio(call.ring.camera)
     ask(call, .answered)
     live.answer(fulfilled: false)
-    queue.after(Self.answerMaxMs) { [weak self, weak call] in
-      guard let self, let call, call.answer != nil else { return }
-      self.log("call: the answer was not connected in time", call.ring.camera)
-      self.finish(call, .failed)
-    }
+    watchAnswer(call)
     follow(call)
+  }
+
+  /// Fails an answer that did not connect: while a pass is waited for the longer bound, else the connection's own.
+  private func watchAnswer(_ call: Call) {
+    guard call.answer != nil else { return }
+    let waits = call.token == nil || call.need.needs(now: queue.now) || call.live?.status.isHubOutOfReach == true
+    let left = (waits ? call.passWaitEndsMs : call.connectEndsMs) - queue.now
+    guard left > 0 else {
+      log(waits ? "call: no pass in time for the answer" : "call: the answer was not connected in time", call.ring.camera)
+      return finish(call, .failed)
+    }
+    queue.after(left) { [weak self, weak call] in
+      guard let self, let call else { return }
+      self.watchAnswer(call)
+    }
   }
 
   private func silence(except uuid: UUID?) {
@@ -210,7 +237,10 @@ public final class DoorbellCalls {
 
   private func ask(_ call: Call, _ verb: CallLiveVerb) {
     // No registration of the hub that rang: only a handed pass can serve the call.
-    guard call.ring.hubKey != nil else { return }
+    guard call.ring.hubKey != nil else {
+      call.need.ownFailed()
+      return tellNeed(call)
+    }
     call.didAsk = true
     let camera = call.ring.camera
     passes(verb, call.ring) { [weak self, weak call, queue, log] status, body, asked in
@@ -224,25 +254,78 @@ public final class DoorbellCalls {
   }
 
   private func passed(_ call: Call, _ outcome: PassOutcome) {
-    if case .pass(let pass) = outcome { return prepare(call, pass) }
+    if case .pass(let pass) = outcome {
+      call.need.own()
+      return use(call, pass, isOwn: true)
+    }
     log("call: no pass, \(outcome.word)", call.ring.camera)
     call.refusal = outcome
+    // The hub's own no: no other door serves such a call.
+    if outcome == .unknown || outcome == .noAccess { call.need.over() } else { call.need.ownFailed() }
+    tellNeed(call)
     guard call.isAnswered else { return }
     if outcome == .unknown { finish(call, .cancelled) }
     if outcome == .noAccess { finish(call, .failed) }
   }
 
-  private func prepare(_ call: Call, _ pass: CallPass) {
-    if let token = call.token { return token.replace(with: pass.token) }
+  private func use(_ call: Call, _ pass: CallPass, isOwn: Bool) {
     guard let live = call.live else { return }
-    let over = call.over
-    let token = PassToken(pass.token)
-    call.token = token
-    let way = { [send] (address: URL) in
-      HubRequest.access(pass, at: address, token: token, send: send, isOver: { over.isSet })
+    let ways = [pass.address] + [pass.other].compactMap { $0 }
+    if isOwn, call.isOwnPass, let token = call.token, Set(ways) == Set(call.ways) {
+      // The same ways: only the token changes, and a line that got to the hub keeps its way.
+      token.replace(with: pass.token)
+    } else {
+      let isFirst = call.token == nil
+      let token = PassToken(pass.token)
+      call.token = token
+      call.isOwnPass = isOwn
+      call.ways = ways
+      let over = call.over
+      let way = { [weak self, weak call, weak token, queue, send] (address: URL) in
+        HubRequest.access(pass, at: address, token: token, send: send, isOver: { over.isSet }) {
+          queue.soon {
+            guard let self, let call, let token, call.token === token, self.calls[call.ring.uuid] === call else { return }
+            self.refused(call)
+          }
+        }
+      }
+      if isFirst {
+        live.prepare(camera: pass.camera, hub: way(pass.address), other: pass.other.map(way))
+        renew(call)
+      } else {
+        live.reroute(hub: way(pass.address), other: pass.other.map(way))
+      }
     }
-    live.prepare(camera: pass.camera, hub: way(pass.address), other: pass.other.map(way))
-    renew(call)
+    call.need.reach(isOut: live.status.isHubOutOfReach)
+    if call.answer != nil {
+      call.connectEndsMs = queue.now + Self.answerMaxMs
+      watchAnswer(call)
+    }
+    tellNeed(call)
+  }
+
+  /// The hub refused the token in use. A phone with its own pass asks for another itself.
+  private func refused(_ call: Call) {
+    log("call: the pass was refused", call.ring.camera)
+    call.need.refused()
+    if call.isOwnPass { ask(call, .get) }
+    tellNeed(call)
+  }
+
+  private func tellNeed(_ call: Call) {
+    guard let live = call.live, calls[call.ring.uuid] === call, call.need.needs(now: queue.now) != call.saidNeed else {
+      return
+    }
+    publish(call, live.status)
+  }
+
+  /// Tells when a handed pass comes near its end.
+  private func watchNeed(_ call: Call) {
+    guard let at = call.need.nextMs(now: queue.now) else { return }
+    queue.after(at - queue.now) { [weak self, weak call] in
+      guard let self, let call else { return }
+      self.tellNeed(call)
+    }
   }
 
   private func renew(_ call: Call) {
@@ -258,6 +341,7 @@ public final class DoorbellCalls {
     switch news {
     case .talkRefused(let reason): system?.talkRefused(call.ring, reason)
     case .status(let status):
+      call.need.reach(isOut: status.isHubOutOfReach)
       publish(call, status)
       // Behind the work that said it: what follows calls into the same call.
       queue.soon { [weak self, weak call] in
@@ -299,6 +383,7 @@ public final class DoorbellCalls {
   private func close(_ call: Call, _ cause: LiveCallEnd, hangsUp: Bool) {
     guard calls.removeValue(forKey: call.ring.uuid) != nil else { return }
     call.over.set()
+    call.need.over()
     call.live?.end(cause)
     call.answer?(false)
     call.answer = nil
@@ -309,7 +394,8 @@ public final class DoorbellCalls {
   private func publish(_ call: Call, _ status: LiveCallStatus) {
     var end: String?
     if case .ended(let cause) = status.state { end = word(call, cause) }
-    system?.state(DoorbellState(ring: call.ring, status: status, end: end))
+    call.saidNeed = call.need.needs(now: queue.now)
+    system?.state(DoorbellState(ring: call.ring, status: status, end: end, needsPass: call.saidNeed))
   }
 
   private func word(_ call: Call, _ cause: LiveCallEnd) -> String {

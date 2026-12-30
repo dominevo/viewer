@@ -54,6 +54,9 @@ class LiveCall(
   /** Of the line and carrier that are on. What comes for an earlier one is nobody's. */
   private var generation = 0
   private var isGreeted = false
+  /** Dials in a row that did not get to the hub's greeting, and since when the first of them runs. */
+  private var failedWays = 0
+  private var downSinceMs: Long? = null
   private var canTalk: Boolean? = null
   private val buffer = JitterBuffer()
   private val framer = VoiceFramer()
@@ -100,8 +103,11 @@ class LiveCall(
 
   val status: LiveCallStatus
     get() = LiveCallStatus(
-      state, isMuted, route, isMicrophoneDenied, isGreeted, sound, isMicrophoneSilenced,
+      state, isMuted, route, isMicrophoneDenied, isGreeted, sound, isMicrophoneSilenced, isHubOutOfReach,
     )
+
+  private val isHubOutOfReach: Boolean
+    get() = hubs.isNotEmpty() && (failedWays >= hubs.size || downSinceMs?.let { clock.now - it >= OPEN_MAX_MS } == true)
 
   private val state: LiveCallState
     get() {
@@ -126,6 +132,21 @@ class LiveCall(
       this.camera = camera
       hubs = listOfNotNull(hub, other)
       dial()
+    }
+  }
+
+  /** Other ways to the same hub, from a new pass. A line that got to the hub stays; else one is dialled at once. */
+  fun reroute(hub: HubAccess, other: HubAccess? = null) = enter {
+    if (hubs.isNotEmpty()) {
+      hubs = listOfNotNull(hub, other)
+      failedWays = 0
+      downSinceMs = null
+      if (!isGreeted) {
+        carrier?.close(LiveProtocol.CLOSE_NORMAL)
+        carrier = null
+        line = null
+        dial()
+      }
     }
   }
 
@@ -257,7 +278,10 @@ class LiveCall(
 
   private fun setAlarm() {
     val moments = deadlines.map { it.atMs } +
-      listOfNotNull(rebuildAtMs, redialAtMs, line?.nextMs, buffer.nextAtMs?.let { it - LEAD_MS })
+      listOfNotNull(
+        rebuildAtMs, redialAtMs, line?.nextMs, buffer.nextAtMs?.let { it - LEAD_MS },
+        downSinceMs?.let { it + OPEN_MAX_MS }?.takeIf { it > clock.now },
+      )
     val next = moments.minOrNull() ?: return
     val set = alarmAtMs
     if (set != null && next >= set) return
@@ -280,6 +304,7 @@ class LiveCall(
     isDialDue = false
     redialAtMs = null
     dialledMs = clock.now
+    downSinceMs = downSinceMs ?: clock.now
     generation += 1
     val next = CallLine(camera)
     if (answeredMs != null) next.answer()
@@ -349,7 +374,11 @@ class LiveCall(
   private fun take(news: CallNews) {
     if (end != null) return
     when (news) {
-      is CallNews.Ready -> isGreeted = true
+      is CallNews.Ready -> {
+        isGreeted = true
+        failedWays = 0
+        downSinceMs = null
+      }
       is CallNews.Reopening -> sourceLost()
       is CallNews.State -> if (news.word == "waking") sound = CameraSound.WAKING
       is CallNews.Silent -> sound = CameraSound.SILENT
@@ -432,7 +461,12 @@ class LiveCall(
     line = null
     for (effect in effects) farewell(old, effect)
     // This way did not get as far as the hub's greeting: the next dial takes the other.
-    if (!isGreeted && hubs.size > 1) hubs = hubs.drop(1) + hubs.first()
+    if (!isGreeted) {
+      failedWays += 1
+      if (hubs.size > 1) hubs = hubs.drop(1) + hubs.first()
+      // A ringing call dials again only at the answer: the time of a way it has not tried does not run.
+      if (answeredMs == null && failedWays < hubs.size) downSinceMs = null
+    }
     isGreeted = false
     canTalk = null
     // A camera that is waking keeps its longer wait, from the same start, until a line opens.

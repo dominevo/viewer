@@ -26,6 +26,9 @@ internal class Desk : CallSystem {
   val asked = mutableListOf<String>()
   val requests = mutableListOf<HubHttpRequest>()
   val offers = mutableListOf<(Secret) -> Unit>()
+  /** What the hub answers to a request for a ticket; `null`: no answer. */
+  var ticketStatus: Int? = 200
+  val tickets get() = requests.filter { it.url.endsWith("auth.mintSocketTicket") }
   /** Holds the hub's answers to the requests made with a pass. */
   var isHolding = false
   private val held = mutableListOf<() -> Unit>()
@@ -57,6 +60,7 @@ internal class Desk : CallSystem {
   }
 
   private fun serve(request: HubHttpRequest, answered: (Int?, ByteArray) -> Unit) {
+    if (request.url.endsWith("auth.mintSocketTicket") && ticketStatus != 200) return answered(ticketStatus, ByteArray(0))
     val body = when {
       request.url.endsWith("auth.mintSocketTicket") -> """{"result":{"data":{"json":{"ticket":"tkt-s3cr3t","expiresAt":1}}}}"""
       request.url.endsWith("auth.openMediaChannel") -> """{"result":{"data":{"json":{"answer":"answer-s3cr3t"}}}}"""

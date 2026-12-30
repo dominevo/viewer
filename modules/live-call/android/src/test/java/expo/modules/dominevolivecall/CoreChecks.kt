@@ -223,6 +223,7 @@ fun main(arguments: Array<String>) {
   checkLiveCallPrivacy()
   checkDoorbellCalls()
   checkPasses()
+  checkNeedsPass()
   checkAudio()
   checkRingHost()
   checkRingRules()
