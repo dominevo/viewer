@@ -8,44 +8,19 @@
  */
 import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { build } from 'esbuild'
+import { kotlin } from './gradle-cache.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const ANDROID = path.join(ROOT, 'modules/dominevo-device-key/android/src')
 const PACKAGE = 'java/expo/modules/dominevodevicekey'
-const CACHE = path.join(process.env.GRADLE_USER_HOME ?? path.join(homedir(), '.gradle'), 'caches/modules-2/files-2.1')
 
 const { values } = parseArgs({ options: { vectors: { type: 'string', default: process.env.HUB_PROOF_VECTORS } } })
-
-const versionsOf = (artifact) => {
-  const dir = path.join(CACHE, artifact)
-  return existsSync(dir) ? readdirSync(dir).sort((a, b) => b.localeCompare(a, 'en', { numeric: true })) : []
-}
-
-function jar(artifact, version) {
-  const dir = path.join(CACHE, artifact, version)
-  const name = `${path.basename(artifact)}-${version}.jar`
-  const found = existsSync(dir) ? readdirSync(dir).map((hash) => path.join(dir, hash, name)).find(existsSync) : undefined
-  return found ?? null
-}
-
-/** The newest compiler whose own libraries are in the cache too. */
-function kotlin() {
-  const beside = ['kotlin-compiler-embeddable', 'kotlin-stdlib', 'kotlin-script-runtime', 'kotlin-daemon-embeddable']
-  const others = ['org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm', 'org.jetbrains.kotlin/kotlin-reflect', 'org.jetbrains/annotations']
-  const shared = others.map((artifact) => versionsOf(artifact).map((version) => jar(artifact, version)).find(Boolean))
-  for (const version of versionsOf('org.jetbrains.kotlin/kotlin-compiler-embeddable')) {
-    const own = beside.map((name) => jar(`org.jetbrains.kotlin/${name}`, version))
-    if (own.every(Boolean) && shared.every(Boolean)) return { version, compiler: [...own, ...shared], stdlib: own[1] }
-  }
-  console.error('no Kotlin compiler in the Gradle cache: build the Android app once')
-  process.exit(2)
-}
 
 /** Name, expected word and `key.signature.message` of each vector in the form of a proof: the others never get here. */
 async function vectorArguments(file) {
