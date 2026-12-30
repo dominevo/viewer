@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.livecall.trial">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <!-- Only for the control of the trial. -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+  <application android:label="LiveCallTrial" android:usesCleartextTraffic="true" android:extractNativeLibs="true">
+    <activity android:name="expo.modules.dominevolivecall.TrialActivity" android:exported="true" />
+  </application>
+</manifest>

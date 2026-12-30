@@ -1,0 +1,16 @@
+// swift-tools-version:5.9
+import PackageDescription
+
+// For `swift test` on a computer. The app does not build this package.
+let package = Package(
+  name: "LiveCall",
+  platforms: [.macOS(.v13), .iOS(.v16)],
+  targets: [
+    .target(name: "LiveCallCore", path: "Core"),
+    .target(name: "LiveCallCarriers", dependencies: ["LiveCallCore"], path: "Carriers"),
+    // A call to the bench. `WebRTC` is not here: libwebrtc has the audio device only for a phone and its simulator.
+    .target(name: "LiveCallTrial", dependencies: ["LiveCallCore", "LiveCallCarriers"], path: "Trial", sources: ["TrialCall.swift"]),
+    .testTarget(
+      name: "LiveCallTests", dependencies: ["LiveCallCore", "LiveCallCarriers", "LiveCallTrial"], path: "Tests"),
+  ]
+)

@@ -1,0 +1,260 @@
+{
+ "about": "Written by hand, run by the Swift and the Kotlin tests. A step is what happens ('<ms> <event> ...') and then everything that must come of it, in order. 'voices <ms>' speaks a frame every 40 ms until then.",
+ "talk": [
+  { "name": "the first unmute opens the talk, and its time counts from talk.start", "steps": [
+    ["1000 unmute", "told asking", "ask"],
+    ["1000 next", "21000"],
+    ["1010 voice 1010 0"],
+    ["1400 granted s1", "start s1"],
+    ["1450 voice 1450 0"],
+    ["1500 started", "told talking"],
+    ["1540 voice 1500 0", "voice 0 100 11"],
+    ["1580 voice 1540 0", "voice 1 140 11"]
+  ]},
+  { "name": "a later mute keeps the talk and sends silence", "steps": [
+    ["0 unmute", "told asking", "ask"], ["0 granted s1", "start s1"], ["0 started", "told talking"],
+    ["40 voice 0 0", "voice 0 0 11"],
+    ["50 mute"],
+    ["80 voice 40 0", "voice 1 40 ff"],
+    ["90 unmute"],
+    ["120 voice 80 0", "voice 2 80 11"]
+  ]},
+  { "name": "a mute while it opens is kept", "steps": [
+    ["0 unmute", "told asking", "ask"], ["10 mute"], ["20 granted s1", "start s1"], ["30 started", "told talking"],
+    ["70 voice 30 0", "voice 0 10 ff"]
+  ]},
+  { "name": "a voice from before talk.start has the time 0", "steps": [
+    ["0 unmute", "told asking", "ask"], ["100 granted s1", "start s1"], ["110 started", "told talking"],
+    ["120 voice 80 0", "voice 0 0 11"]
+  ]},
+  { "name": "a voice over 300 ms old is not sent", "steps": [
+    ["0 unmute", "told asking", "ask"], ["0 granted s1", "start s1"], ["0 started", "told talking"],
+    ["400 voice 100 0", "voice 0 100 11"],
+    ["500 voice 199 0"],
+    ["500 voice 200 0", "voice 1 200 11"]
+  ]},
+  { "name": "nothing goes behind a carrier that is full", "steps": [
+    ["0 unmute", "told asking", "ask"], ["0 granted s1", "start s1"], ["0 started", "told talking"],
+    ["40 voice 40 4096", "voice 0 40 11"],
+    ["80 voice 80 4097"],
+    ["120 voice 120 0", "voice 1 120 11"]
+  ]},
+  { "name": "without a word of the hub one frame a second asks, and after 5 s of voice the link is dead", "steps": [
+    ["0 unmute", "told asking", "ask"], ["0 granted s1", "start s1"], ["0 started", "told talking"],
+    ["0 voices 1040", "voices 0-25"],
+    ["1040 voices 2040", "voice 26 2000 11"],
+    ["2040 ack 26"],
+    ["2040 voices 2120", "voices 27-28"],
+    ["2120 voices 7200", "voices 29-52", "voice 53 4040 11", "voice 54 5040 11", "voice 55 6040 11", "@7040 stop", "@7040 told ended connection-lost"]
+  ]},
+  { "name": "of a pause between two frames only 200 ms count", "steps": [
+    ["0 unmute", "told asking", "ask"], ["0 granted s1", "start s1"], ["0 started", "told talking"],
+    ["0 voice 0 0", "voice 0 0 11"],
+    ["9000 voice 9000 0", "voice 1 9000 11"]
+  ]},
+  { "name": "the session is asked for again every 15 s, counted from the request", "steps": [
+    ["0 unmute", "told asking", "ask"], ["2000 granted s1", "start s1"], ["2100 started", "told talking"],
+    ["2100 next", "15000"],
+    ["14999 tick"],
+    ["15000 tick", "renew s1"],
+    ["15001 tick"],
+    ["16000 granted s1"],
+    ["16000 next", "30000"],
+    ["30000 tick", "renew s1"]
+  ]},
+  { "name": "a request that is lost goes again after 4 s, one without an answer counts as lost after 8 s", "steps": [
+    ["0 unmute", "told asking", "ask"], ["0 granted s1", "start s1"], ["0 started", "told talking"],
+    ["15000 tick", "renew s1"],
+    ["16000 refused - -"],
+    ["16000 next", "20000"],
+    ["20000 tick", "renew s1"],
+    ["20000 next", "28000"],
+    ["28000 tick"],
+    ["28000 next", "32000"],
+    ["32000 tick", "renew s1"],
+    ["32100 refused 503 capacity"],
+    ["32100 next", "36100"]
+  ]},
+  { "name": "a session that is gone ends the talk", "steps": [
+    ["0 unmute", "told asking", "ask"], ["0 granted s1", "start s1"], ["0 started", "told talking"],
+    ["15000 tick", "renew s1"], ["15100 refused 410 session-gone", "stop", "told ended session-lost"]
+  ]},
+  { "name": "a right that was withdrawn ends the talk", "steps": [
+    ["0 unmute", "told asking", "ask"], ["0 granted s1", "start s1"], ["0 started", "told talking"],
+    ["15000 tick", "renew s1"], ["15100 refused 404 not-found", "stop", "told ended no-right"]
+  ]},
+  { "name": "why a session is refused", "steps": [
+    ["0 unmute", "told asking", "ask"], ["1 refused 409 busy", "told refused busy"],
+    ["2 unmute", "told asking", "ask"], ["3 refused 404 talk-unsupported", "told refused camera"],
+    ["4 unmute", "told asking", "ask"], ["5 refused 503 battery-asleep", "told refused camera-asleep"],
+    ["6 unmute", "told asking", "ask"], ["7 refused 401 -", "told refused no-right"],
+    ["8 unmute", "told asking", "ask"], ["9 refused - -", "told refused no-answer"],
+    ["10 unmute", "told asking", "ask"], ["11 refused 500 -", "told refused failed"]
+  ]},
+  { "name": "nobody waits for a session longer than 20 s, and one that comes later is given back", "steps": [
+    ["0 unmute", "told asking", "ask"],
+    ["19999 tick"],
+    ["20000 tick", "told refused no-answer"],
+    ["21000 granted s1", "start s1", "stop"],
+    ["21100 started"],
+    ["21200 hub-ended stopped"]
+  ]},
+  { "name": "hung up while the session is asked for", "steps": [
+    ["0 unmute", "told asking", "ask"], ["100 hang-up", "told ended hung-up"], ["200 granted s1", "start s1", "stop"]
+  ]},
+  { "name": "nobody waits for the word of the hub longer than 5 s", "steps": [
+    ["0 unmute", "told asking", "ask"], ["100 granted s1", "start s1"], ["100 next", "5100"],
+    ["5100 tick", "stop", "told refused no-answer"]
+  ]},
+  { "name": "the hub says no to talk.start", "steps": [
+    ["0 unmute", "told asking", "ask"], ["100 granted s1", "start s1"], ["200 hub-refused busy", "told refused busy"],
+    ["300 next", "-"], ["300 hang-up"]
+  ]},
+  { "name": "the hub ends the talk, and the next unmute opens another", "steps": [
+    ["0 unmute", "told asking", "ask"], ["0 granted s1", "start s1"], ["0 started", "told talking"],
+    ["40 voice 40 0", "voice 0 40 11"],
+    ["6000 hub-ended silence", "told ended silence"],
+    ["6040 voice 6040 0"],
+    ["7000 unmute", "told asking", "ask"], ["7100 granted s2", "start s2"], ["7200 started", "told talking"],
+    ["7240 voice 7240 0", "voice 0 140 11"]
+  ]},
+  { "name": "how the hub ends a talk", "steps": [
+    ["0 unmute", "told asking", "ask"], ["0 granted s1", "start s1"], ["0 hub-ended time-limit", "told ended time-limit"],
+    ["1 unmute", "told asking", "ask"], ["1 granted s1", "start s1"], ["1 hub-ended access-changed", "told ended no-right"],
+    ["2 unmute", "told asking", "ask"], ["2 granted s1", "start s1"], ["2 hub-ended session-gone", "told ended session-lost"],
+    ["3 unmute", "told asking", "ask"], ["3 granted s1", "start s1"], ["3 hub-ended other", "told ended failed"]
+  ]},
+  { "name": "the last word about a talk that was stopped does not end the next one", "steps": [
+    ["0 unmute", "told asking", "ask"], ["0 granted s1", "start s1"], ["5000 tick", "stop", "told refused no-answer"],
+    ["5100 unmute", "told asking", "ask"], ["5200 granted s2", "start s2"],
+    ["5300 hub-ended stopped"],
+    ["5400 started", "told talking"]
+  ]}
+ ],
+ "jitter": [
+  { "name": "a frame plays 100 ms after it came", "steps": [
+    ["1000 next", "-"], ["1000 frame 5000", "kept"], ["1000 next", "1100"], ["1099 due"], ["1100 due", "5000"], ["1100 due"]
+  ]},
+  { "name": "an uneven way is evened out", "steps": [
+    ["0 frame 0", "kept"], ["32 frame 32", "kept"], ["130 due", "0"], ["131 frame 64", "kept"], ["131 frame 96", "kept"],
+    ["132 due", "32"], ["164 due", "64"], ["196 due", "96"]
+  ]},
+  { "name": "a late frame is thrown away", "steps": [
+    ["0 frame 0", "kept"], ["100 due", "0"], ["133 frame 32", "dropped"], ["140 frame 64", "kept"], ["164 due", "64"]
+  ]},
+  { "name": "a way that became longer moves the clock after 200 ms", "steps": [
+    ["0 frame 0", "kept"], ["100 due", "0"],
+    ["400 frame 32", "dropped"], ["432 frame 64", "dropped"], ["599 frame 96", "dropped"], ["600 frame 128", "kept"],
+    ["600 next", "700"], ["700 due", "128"]
+  ]},
+  { "name": "one frame in time among late ones keeps the clock", "steps": [
+    ["0 frame 0", "kept"], ["100 due", "0"], ["200 frame 32", "dropped"], ["300 frame 210", "kept"], ["420 frame 242", "dropped"], ["500 frame 274", "dropped"],
+    ["500 next", "310"]
+  ]},
+  { "name": "a stall that ends leaves no delay behind", "steps": [
+    ["0 frame 0", "kept"], ["0 frame 200", "kept"], ["0 next", "100"], ["0 frame 201", "kept"], ["0 next", "99"], ["99 due", "200"], ["100 due", "201"]
+  ]},
+  { "name": "another source is another clock", "steps": [
+    ["0 frame 9000 1", "kept"], ["10 frame 50 2", "kept"], ["10 next", "110"], ["110 due", "50"]
+  ]},
+  { "name": "another config is another clock", "steps": [
+    ["0 frame 9000 1 1", "kept"], ["10 frame 9000 1 2", "kept"], ["10 next", "110"]
+  ]},
+  { "name": "a jump the hub names is another clock", "steps": [
+    ["0 frame 9000 1 1", "kept"], ["10 frame 9100 1 1 jump", "kept"], ["10 next", "110"]
+  ]},
+  { "name": "a time that goes back more than a second is another clock", "steps": [
+    ["0 frame 9000", "kept"], ["200 due", "9000"], ["210 frame 8000", "dropped"], ["220 frame 6999", "kept"], ["220 next", "320"]
+  ]}
+ ],
+ "call": [
+  { "name": "nothing is asked of the camera before the answer", "steps": [
+    ["0 opened", "send hello"],
+    ["0 next", "10000"],
+    ["50 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready"],
+    ["60 tick"],
+    ["3000 answer", "send open"],
+    ["3000 answer"],
+    ["3040 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}", "told opened true true"],
+    ["3060 bytes 0300001400000000000000000000000300040001 0101090200007d006d7034612e34302e321288", "config 32000 1"],
+    ["3061 bytes 0400001400000001000002000000000300040001 0102", "sound 512"],
+    ["3062 bytes 0400001400000001000002000000000900040001 0102"],
+    ["3063 bytes 0400001400000001000002000000000300040002 0102"],
+    ["3064 bytes 0200001400000001000002000000000300040001 0102"],
+    ["3065 bytes 04"],
+    ["3066 text half an obj"],
+    ["3067 text {\"t\":\"moon\"}"],
+    ["3068 skipped", "6"],
+    ["9000 hang-up", "send close", "send bye", "close 1000", "told ended hung-up"],
+    ["9001 hang-up"], ["9001 opened"], ["9001 answer"], ["9001 lost"], ["9001 tick"], ["9001 next", "-"]
+  ]},
+  { "name": "answered before the hub greets", "steps": [
+    ["0 answer"], ["10 opened", "send hello"],
+    ["50 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"sound-only\"]}", "told ready", "send open"]
+  ]},
+  { "name": "an unmute that comes early waits for the camera", "steps": [
+    ["0 opened", "send hello"], ["0 answer"], ["0 unmute"],
+    ["50 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready", "send open"],
+    ["90 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}", "told opened true true", "told talk asking", "ask"],
+    ["200 granted s1", "send talk.start"],
+    ["210 text {\"t\":\"talk.started\",\"stream\":1}", "told talk talking"],
+    ["250 voice 240 0", "voice 0 40"],
+    ["260 text {\"t\":\"talk.ack\",\"stream\":1,\"seq\":0}"],
+    ["900 hang-up", "send talk.stop", "told talk ended hung-up", "send close", "send bye", "close 1000", "told ended hung-up"],
+    ["950 granted s2"], ["950 voice 950 0"]
+  ]},
+  { "name": "muted again before the camera is there: no talk", "steps": [
+    ["0 opened", "send hello"], ["0 answer"], ["0 unmute"], ["10 mute"],
+    ["50 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready", "send open"],
+    ["90 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}", "told opened true true"]
+  ]},
+  { "name": "a person who may not talk only listens", "steps": [
+    ["0 opened", "send hello"], ["0 answer"], ["0 unmute"],
+    ["50 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready", "send open"],
+    ["90 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":false}", "told opened true false"],
+    ["100 unmute"]
+  ]},
+  { "name": "a hub that would send pictures is too old", "steps": [
+    ["0 opened", "send hello"], ["0 answer"],
+    ["50 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\"]}", "send bye", "close 1000", "told ended hub-too-old"]
+  ]},
+  { "name": "a hub that does not greet", "steps": [
+    ["0 opened", "send hello"], ["9999 tick"], ["10000 tick", "send bye", "close 1000", "told ended no-answer"]
+  ]},
+  { "name": "hung up before the carrier opened", "steps": [
+    ["0 hang-up", "close 1000", "told ended hung-up"], ["5 opened"]
+  ]},
+  { "name": "the line is asked every 25 s, and is dead after 5 s of nothing", "steps": [
+    ["0 opened", "send hello"],
+    ["0 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready"],
+    ["0 next", "25000"],
+    ["25000 tick", "send ping"], ["25000 next", "30000"],
+    ["25100 text {\"t\":\"pong\",\"id\":1}"], ["25100 next", "50000"],
+    ["50000 tick", "send ping"], ["54999 tick"], ["55000 tick", "send bye", "close 1000", "told ended connection-lost"]
+  ]},
+  { "name": "the carrier is lost", "steps": [
+    ["0 opened", "send hello"], ["10 lost", "told ended connection-lost"], ["20 lost"], ["20 hang-up"]
+  ]},
+  { "name": "the hub says goodbye during a talk", "steps": [
+    ["0 opened", "send hello"], ["0 answer"], ["0 unmute"],
+    ["0 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready", "send open"],
+    ["0 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}", "told opened true true", "told talk asking", "ask"],
+    ["0 granted s1", "send talk.start"],
+    ["9 text {\"t\":\"bye\",\"reason\":\"access-changed\"}", "told talk ended hung-up", "close 1000", "told ended goodbye access-changed"]
+  ]},
+  { "name": "the camera is not given", "steps": [
+    ["0 opened", "send hello"], ["0 answer"],
+    ["0 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"sound-only\"]}", "told ready", "send open"],
+    ["5 text {\"t\":\"state\",\"stream\":1,\"state\":\"waking\"}", "told state waking"],
+    ["6 text {\"t\":\"refused\",\"stream\":2,\"command\":\"open\",\"reason\":\"busy\"}"],
+    ["9 text {\"t\":\"refused\",\"stream\":1,\"command\":\"open\",\"reason\":\"not-found\"}", "send close", "send bye", "close 1000", "told ended refused not-found"]
+  ]},
+  { "name": "a camera without sound, and a stream that ends", "steps": [
+    ["0 opened", "send hello"], ["0 answer"],
+    ["0 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"sound-only\"]}", "told ready", "send open"],
+    ["5 text {\"t\":\"audio\",\"stream\":1,\"on\":false,\"reason\":\"no-track\"}", "told silent no-track"],
+    ["6 text {\"t\":\"audio\",\"stream\":1,\"on\":true,\"reason\":null}"],
+    ["9 text {\"t\":\"ended\",\"stream\":1,\"reason\":\"source-lost\"}", "send close", "send bye", "close 1000", "told ended ended source-lost"]
+  ]}
+ ]
+}
