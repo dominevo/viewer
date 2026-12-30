@@ -16,6 +16,7 @@ import { StreamPoster } from '../components/camera/StreamPoster.js'
 import { useRunningWork } from '../lib/running-work.js'
 import { AwaitProtocol } from './AwaitProtocol.js'
 import { LiveViewWebView } from './LiveViewWebView.js'
+import { useOffersMedia } from './use-view-opening.js'
 import type { LiveViewHandle, LiveViewProps } from './live-view-types.js'
 
 export type { LiveViewHandle, LiveViewProps } from './live-view-types.js'
@@ -23,9 +24,11 @@ export type { LiveViewHandle, LiveViewProps } from './live-view-types.js'
 export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveView(props, ref) {
   // Seen by the background work only, so that it waits: a muted picture claims no audio.
   useRunningWork('video')
+  /** Another protocol is another page: nothing of the old one, stream or microphone, stays in it. */
+  const protocol = useOffersMedia() ? 'hub' : 'webrtc'
   return (
     <AwaitProtocol meanwhile={<StreamPoster deviceId={props.deviceId} enabled />}>
-      <LiveViewWebView ref={ref} {...props} />
+      <LiveViewWebView key={protocol} ref={ref} {...props} />
     </AwaitProtocol>
   )
 })

@@ -45,11 +45,17 @@ interface Surface {
   readonly injectedJavaScriptBeforeContentLoaded?: string
   readonly onMessage?: (event: { nativeEvent: { data: string } }) => void
 }
-const view = vi.hoisted((): { props: Surface; scripts: string[] } => ({ props: {}, scripts: [] }))
+const view = vi.hoisted((): { props: Surface; scripts: string[]; opened: number; closed: number } => ({
+  props: {}, scripts: [], opened: 0, closed: 0,
+}))
 vi.mock('react-native-webview', async () => {
   const react = await import('react')
   const WebView = react.forwardRef((props: Surface, ref: React.Ref<object>) => {
     view.props = props
+    react.useEffect(() => {
+      view.opened += 1
+      return () => void (view.closed += 1)
+    }, [])
     react.useImperativeHandle(ref, () => ({
       injectJavaScript: (script: string) => void view.scripts.push(script),
       reload: () => undefined,
@@ -140,6 +146,8 @@ async function choosesHub(): Promise<void> {
 beforeEach(() => {
   posted = []
   view.scripts = []
+  view.opened = 0
+  view.closed = 0
 })
 afterEach(async () => {
   cleanup()
@@ -171,6 +179,26 @@ describe.each([app, browser])('the $name host of a wall', (host) => {
     expect([...host.given('ticketAnswer'), ...host.given('channelAnswer')]).toEqual([])
     expect(openLines()).toEqual([])
   })
+
+  it.each<['webrtc' | 'hub', 'webrtc' | 'hub']>([['webrtc', 'hub'], ['hub', 'webrtc']])(
+    'closes the page with its streams and microphone, and opens another, when the protocol changes from %s to %s',
+    async (from, to) => {
+      choose(from)
+      mount(host)
+      const frameBefore = document.querySelector('iframe')
+      const before = { opened: view.opened, closed: view.closed }
+      await act(async () => choose(to))
+      if (host === app) {
+        expect({ opened: view.opened - before.opened, closed: view.closed - before.closed }).toEqual({ opened: 1, closed: 1 })
+      } else {
+        expect(frameBefore?.isConnected).toBe(false)
+        expect(document.querySelectorAll('iframe')).toHaveLength(1)
+        const page = frame().contentWindow
+        if (page !== null) vi.spyOn(page, 'postMessage').mockImplementation((m: unknown) => void posted.push(m))
+      }
+      expect(Object.hasOwn(Object(await host.config()), 'media')).toBe(to === 'hub')
+    },
+  )
 
   it('offers it when it is chosen, with the words for a tile without a picture', async () => {
     mount(host)

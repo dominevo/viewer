@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 import { LiveView, type LiveViewHandle } from '../../../live/LiveView.js'
 import { useRouteChannel } from '../../../connection/use-route-channel.js'
 import { qualityToTargetForRoute } from '../../../live/quality-target.js'
+import { useAutoByHub } from '../../../live/use-auto-by-hub.js'
 import type { PlayerConnectionState } from '../../../live/live-view-types.js'
 import {
   usePlaybackMachine,
@@ -51,7 +52,8 @@ export const TrackClipPlayer = memo(function TrackClipPlayer({
   const { t } = useTranslation()
   const liveRef = useRef<LiveViewHandle | null>(null)
   const routeChannel = useRouteChannel()
-  const target = useMemo(() => qualityToTargetForRoute('auto', routeChannel), [routeChannel])
+  const autoByHub = useAutoByHub()
+  const target = useMemo(() => qualityToTargetForRoute('auto', routeChannel, autoByHub), [routeChannel, autoByHub])
   const [seedSeekMs, setSeedSeekMs] = useState<number | undefined>(window.startMs)
   const [reloadKey, setReloadKey] = useState(0)
   const [rate, setRate] = useState(1)

@@ -68,6 +68,7 @@ import { ticketAnswerScript } from '../live/page-ticket.js'
 import { pageTokenScript } from '../live/page-token.js'
 import { AwaitProtocol } from '../live/AwaitProtocol.js'
 import { useWallLive } from './use-wall-live.js'
+import { useOffersMedia } from '../live/use-view-opening.js'
 import { useRunningWork } from '../lib/running-work.js'
 import { useAudioClaim } from '../audio/use-audio-claim.js'
 
@@ -139,9 +140,11 @@ interface GridLiveEmbedProps {
 }
 
 export function GridLiveEmbed(props: GridLiveEmbedProps) {
+  /** Another protocol is another page: no stream of the old one stays in it. */
+  const protocol = useOffersMedia() ? 'hub' : 'webrtc'
   return (
     <AwaitProtocol>
-      <GridPage {...props} />
+      <GridPage key={protocol} {...props} />
     </AwaitProtocol>
   )
 }

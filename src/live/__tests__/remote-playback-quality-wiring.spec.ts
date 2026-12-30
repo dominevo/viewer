@@ -25,9 +25,9 @@ describe('remote playback quality wiring', () => {
     // while the clamp applies.
     // The single picture's binding; with the wall up the chip binds the wall's
     // session tier instead (`wallQualityPick ?? WALL_DEFAULT_QUALITY`), still a preference.
-    expect(detail).toContain('onSelectQuality: onQualityChange, remoteClamped: isRemoteClamped(quality, routeChannel)')
+    expect(detail).toContain('onSelectQuality: onQualityChange, remoteClamped: isRemoteClamped(quality, routeChannel, autoByHub)')
     expect(detail).toContain('{ quality: wallQualityPick ?? WALL_DEFAULT_QUALITY, onSelectQuality: onWallQualityChange }')
-    expect(detail).toContain('qualityToTargetForRoute(quality, routeChannel)')
+    expect(detail).toContain('qualityToTargetForRoute(quality, routeChannel, autoByHub)')
   })
 
   it('the on-demand overlay pins the same clamp (it opens recorded)', () => {
@@ -35,6 +35,11 @@ describe('remote playback quality wiring', () => {
     expect(ondemand).toContain('useRouteChannel')
     expect(ondemand).toContain('qualityToTargetForRoute')
     expect(ondemand).toContain('target={liveTarget}')
+  })
+
+  it('every surface asks who decides "Automatic"', () => {
+    expect(src('components/camera/OnDemandPlayer.tsx')).toContain("qualityToTargetForRoute('auto', routeChannel, autoByHub)")
+    expect(src('components/events/track/TrackClipPlayer.tsx')).toContain("qualityToTargetForRoute('auto', routeChannel, autoByHub)")
   })
 
   it('every surface that follows the network says what the person chose, so that an open view can stay as it is', () => {

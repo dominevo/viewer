@@ -16,7 +16,8 @@
  *
  * That is the way of a camera whose picture comes over WebRTC, and of an answered
  * ring call. A picture on the hub's media connection is talked over by its page
- * (`use-page-intercom.ts`, planning#1368), and this opens nothing.
+ * (`use-page-intercom.ts`, planning#1368), and this opens nothing. With the hub's protocol chosen it opens nothing
+ * either while there is no such page: it says that talking is not possible now.
  *
  * Audio routing: talk-back captures the mic via react-native-webrtc, which
  * flips the shared AVAudioSession to a record category. On the iOS WebView
@@ -38,6 +39,7 @@ import {
 } from '../audio/audio-session.js'
 import { captureMicStream } from './mic-capture.js'
 import { useAudioClaim } from '../audio/use-audio-claim.js'
+import { useDeviceSettingsStore } from '../store/device-settings-store.js'
 import { decideTalkToggle, isMicLive, restoresPlayback } from './talk-toggle.js'
 import { usePageIntercom } from './use-page-intercom.js'
 import { usePageTalkAudio } from './use-page-talk-audio.js'
@@ -91,6 +93,10 @@ function waitForIceGathering(pc: PcIceTarget): Promise<void> {
   })
 }
 
+/** With the hub's protocol only a page talks. An answered ring call is the exception. */
+const isLeftToPage = (ringCall: boolean): boolean =>
+  !ringCall && useDeviceSettingsStore.getState().settings.liveProtocol === 'hub'
+
 /**
  * `ringCall`: the screen is an answered ring call. The system owns the call's audio session, so the first toggle opens
  * the talk session and every later one only mutes/unmutes its track; the session and the audio category stay up until
@@ -109,6 +115,7 @@ export function useIntercom(deviceId: number, ringCall = false): IntercomControl
   const pcRef = useRef<RTCPeerConnection | null>(null)
   const micRef = useRef<MediaStream | null>(null)
   const sessionRef = useRef<string | null>(null)
+  const offersHub = useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
 
   const stop = useCallback(async (restorePlayback: boolean): Promise<void> => {
     const system = controller.getSystem()
@@ -140,6 +147,10 @@ export function useIntercom(deviceId: number, ringCall = false): IntercomControl
   const start = useCallback(async (): Promise<void> => {
     const system = controller.getSystem()
     if (!system) throw new Error('no-connection')
+    /** The protocol may be changed while this is on its way; what it has opened by then is closed by the failure. */
+    const stopIfLeftToPage = (): void => {
+      if (isLeftToPage(ringCall)) throw new Error('talk-live')
+    }
     console.warn(LOG, 'start: opening talk-back', { deviceId, audioCtrl: hasAudioSessionControl() })
 
     // Switch the shared audio session to intercom (PlayAndRecord + speaker +
@@ -160,9 +171,11 @@ export function useIntercom(deviceId: number, ringCall = false): IntercomControl
       ...(s.credential !== undefined ? { credential: s.credential } : {}),
     }))
 
+    stopIfLeftToPage()
     const { sessionId, sdpOffer } = await system.trpcClient.intercom.startSession.mutate({ deviceId })
     sessionRef.current = sessionId
     console.warn(LOG, 'start: server offer received', { sessionId })
+    stopIfLeftToPage()
 
     const pc = new RTCPeerConnection({ iceServers })
     pcRef.current = pc
@@ -183,6 +196,7 @@ export function useIntercom(deviceId: number, ringCall = false): IntercomControl
     // rejects granted mics (see mic-capture.ts).
     const mic = await captureMicStream()
     micRef.current = mic
+    stopIfLeftToPage()
     mic.getTracks().forEach((track) => pc.addTrack(track, mic))
     console.warn(LOG, 'start: mic captured + added', { tracks: mic.getTracks().length })
 
@@ -195,8 +209,9 @@ export function useIntercom(deviceId: number, ringCall = false): IntercomControl
       sessionId,
       sdpAnswer: pc.localDescription?.sdp ?? '',
     })
+    stopIfLeftToPage()
     console.warn(LOG, 'start: answer posted — talk-back live')
-  }, [controller, deviceId])
+  }, [controller, deviceId, ringCall])
 
   const toggle = useCallback((): void => {
     if (busy) return
@@ -208,6 +223,11 @@ export function useIntercom(deviceId: number, ringCall = false): IntercomControl
         track.enabled = live
       })
       setMuted(!live)
+      return
+    }
+    if (action === 'start' && isLeftToPage(ringCall)) {
+      // A turn later, so that the same words are said again for the next press.
+      void Promise.resolve().then(() => setError('talk-live'))
       return
     }
     // The claim must exist before start() reconfigures the session: the effect-based one only lands after the commit.
@@ -233,6 +253,12 @@ export function useIntercom(deviceId: number, ringCall = false): IntercomControl
         .finally(() => setBusy(false))
     }
   }, [busy, ringCall, sessionOpen, muted, start, stop, earlyClaim])
+
+  // The hub's protocol chosen with a talk of this hook open: it is closed.
+  useEffect(() => {
+    if (!offersHub || ringCall || (pcRef.current === null && sessionRef.current === null)) return
+    void stop(restoresPlayback({ ringCall, callEnded: false })).finally(() => setSessionOpen(false))
+  }, [offersHub, ringCall, stop])
 
   // Tear the session down on unmount (leaving the screen ends talk-back, and the call).
   useEffect(() => {

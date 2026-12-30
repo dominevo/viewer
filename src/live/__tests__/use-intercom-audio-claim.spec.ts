@@ -14,6 +14,8 @@ const h = vi.hoisted(() => ({
   noSystem: false,
   configureForIntercom: vi.fn(async () => undefined),
   pcClose: vi.fn(),
+  peers: 0,
+  startSession: vi.fn(async () => ({ sessionId: 's1', sdpOffer: 'offer' })),
   stopSession: vi.fn(async () => undefined),
 }))
 
@@ -22,6 +24,9 @@ vi.mock('react-native-webrtc', () => ({
     constructor(readonly init: unknown) {}
   },
   RTCPeerConnection: class {
+    constructor() {
+      h.peers += 1
+    }
     iceGatheringState = 'complete'
     localDescription = { sdp: 'answer' }
     setRemoteDescription = vi.fn(async () => undefined)
@@ -45,7 +50,7 @@ vi.mock('../../connection/ConnectionProvider.js', () => {
     trpcClient: {
       turnProvider: { getTurnServers: { query: async () => [] } },
       intercom: {
-        startSession: { mutate: async () => ({ sessionId: 's1', sdpOffer: 'offer' }) },
+        startSession: { mutate: h.startSession },
         handleAnswer: { mutate: async () => undefined },
         stopSession: { mutate: h.stopSession },
       },
@@ -56,21 +61,74 @@ vi.mock('../../connection/ConnectionProvider.js', () => {
 })
 
 import { audioOwners } from '../../audio/audio-owners.js'
+import { type LiveProtocol, useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { useIntercom } from '../use-intercom.js'
 
 
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   h.noSystem = false
+  h.peers = 0
   h.busyAtConfigure.length = 0
   h.configureForIntercom.mockImplementation(async () => {
     h.busyAtConfigure.push(audioOwners.isBusy())
   })
+  choose('webrtc')
   h.captureMicStream.mockResolvedValue({ getTracks: () => [{ enabled: true, stop: vi.fn() }], getAudioTracks: () => [] })
 })
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+})
+
+const choose = (liveProtocol: LiveProtocol): void =>
+  useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol } }))
+
+describe('talk-back with the Dominevo protocol chosen and no page to talk through', () => {
+  it('opens no WebRTC, and says that talking is not possible now', async () => {
+    choose('hub')
+    const { result } = renderHook(() => useIntercom(7))
+    act(() => result.current.toggle())
+    await act(async () => undefined)
+    expect(result.current).toMatchObject({ talking: false, busy: false, error: 'talk-live' })
+    expect([h.startSession.mock.calls.length, h.peers, h.captureMicStream.mock.calls.length]).toEqual([0, 0, 0])
+    expect(audioOwners.held()).toEqual([])
+  })
+
+  it('closes a talk that is open when the protocol is chosen', async () => {
+    const { result } = renderHook(() => useIntercom(7))
+    act(() => result.current.toggle())
+    await waitFor(() => expect(result.current.talking).toBe(true))
+    await act(async () => choose('hub'))
+    expect(h.pcClose).toHaveBeenCalledTimes(1)
+    expect(h.stopSession).toHaveBeenCalledTimes(1)
+    expect(result.current).toMatchObject({ talking: false, busy: false })
+    expect(audioOwners.held()).toEqual([])
+  })
+
+  it('opens none for a press that was still on its way', async () => {
+    let answer = (): void => undefined
+    h.startSession.mockImplementationOnce(
+      () => new Promise((done) => (answer = () => done({ sessionId: 's1', sdpOffer: 'offer' }))),
+    )
+    const { result } = renderHook(() => useIntercom(7))
+    act(() => result.current.toggle())
+    await waitFor(() => expect(h.startSession).toHaveBeenCalled())
+    await act(async () => choose('hub'))
+    await act(async () => answer())
+    await waitFor(() => expect(result.current.busy).toBe(false))
+    expect(h.peers).toBe(0)
+    expect(h.stopSession).toHaveBeenCalled()
+    expect(result.current.talking).toBe(false)
+  })
+
+  it('leaves an answered call as it is', async () => {
+    choose('hub')
+    const { result } = renderHook(() => useIntercom(7, true))
+    act(() => result.current.toggle())
+    await waitFor(() => expect(result.current.talking).toBe(true))
+    expect(h.peers).toBe(1)
+  })
 })
 
 describe('talk-back audio claim', () => {

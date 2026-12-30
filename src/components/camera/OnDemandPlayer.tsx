@@ -88,6 +88,7 @@ import { onDemandTitle } from '../../live/ondemand-title.js'
 import { LiveView, type LiveViewHandle } from '../../live/LiveView.js'
 import { useRouteChannel } from '../../connection/use-route-channel.js'
 import { qualityToTargetForRoute } from '../../live/quality-target.js'
+import { useAutoByHub } from '../../live/use-auto-by-hub.js'
 import {
   usePlaybackMachine,
   selectActiveEpoch,
@@ -189,7 +190,8 @@ export function OnDemandPlayer({
   // Same clamp as the theater: off the LAN this overlay opens recorded, and
   // adaptive would climb after a probe. Pin `low` on a remote route.
   const routeChannel = useRouteChannel()
-  const liveTarget = useMemo(() => qualityToTargetForRoute('auto', routeChannel), [routeChannel])
+  const autoByHub = useAutoByHub()
+  const liveTarget = useMemo(() => qualityToTargetForRoute('auto', routeChannel, autoByHub), [routeChannel, autoByHub])
 
   // The window is sized and placed inside the AREA the route leaves free, so a
   // large window on a short screen cannot run under the header or the tab bar.

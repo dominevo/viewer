@@ -40,6 +40,7 @@ import { log } from '../lib/logger.js'
 import { AwaitProtocol } from '../live/AwaitProtocol.js'
 import { useEmbedIframe } from '../live/use-embed-iframe.js'
 import { useWallLive } from './use-wall-live.js'
+import { useOffersMedia } from '../live/use-view-opening.js'
 import { useScreenWakeLock } from '../live/use-screen-wake-lock.js'
 
 interface GridLiveEmbedProps {
@@ -89,9 +90,11 @@ interface GridLiveEmbedProps {
 }
 
 export function GridLiveEmbed(props: GridLiveEmbedProps) {
+  /** Another protocol is another page: no stream of the old one stays in it. */
+  const protocol = useOffersMedia() ? 'hub' : 'webrtc'
   return (
     <AwaitProtocol>
-      <GridPage {...props} />
+      <GridPage key={protocol} {...props} />
     </AwaitProtocol>
   )
 }

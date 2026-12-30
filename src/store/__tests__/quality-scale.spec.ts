@@ -178,3 +178,13 @@ describe('off the local network only `auto` is clamped to low (planning#1218)', 
     }
   })
 })
+
+describe('"Automatic" that the hub decides', () => {
+  it('stays automatic on every route', () => {
+    for (const channel of ['lan', 'public', 'loopback', 'unknown'] as const) {
+      expect(isRemoteClamped('auto', channel, true)).toBe(false)
+      expect(qualityForRoute('auto', channel, true)).toBe('auto')
+      expect(qualityToTargetForRoute('auto', channel, true)).toEqual({ kind: 'adaptive' })
+    }
+  })
+})

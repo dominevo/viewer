@@ -63,6 +63,8 @@ export function useSystemPip(source: SystemPipSource): SystemPipControl {
   const { t } = useTranslation()
   const isHubProtocol = useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
   const waiterRef = useRef<((outcome: GoLiveOutcome) => void) | null>(null)
+  /** Counted up by `abandon`: the answer to a request from before it is nobody's. */
+  const abandoned = useRef(0)
 
   // The go-live leg, answered by the machine + the player — never by a timer.
   useEffect(() => {
@@ -97,13 +99,16 @@ export function useSystemPip(source: SystemPipSource): SystemPipControl {
         }),
       startPip,
     }
+    const asked = abandoned.current
     void requestSystemPip(ports).then((result) => {
+      if (asked !== abandoned.current) return
       // Of a request without an answer nothing is known, but that no window is there by now.
       if (result !== 'started' && isHubProtocol) notice({ title: t('v2.streamBar.pip'), message: t('v2.streamBar.pipRefused') })
     })
   }, [mode, goLive, startPip, isHubProtocol, notice, t])
 
   const abandon = useCallback((): void => {
+    abandoned.current += 1
     const waiter = waiterRef.current
     if (waiter === null) return
     waiterRef.current = null

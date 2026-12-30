@@ -15,6 +15,8 @@
  * playback and the live edge share the target). An EXPLICIT pick (high / mid /
  * low) is never clamped: the operator chose it, and the broker's "served lower"
  * notice reports it if the link cannot carry it.
+ *
+ * A hub that decides "Automatic" itself (`use-auto-by-hub.ts`) is asked for it on every route: no clamp then.
  */
 import { isLocalRouteChannel, type RouteChannel } from '../connection/route-channel.js'
 import type { StreamQuality } from '../store/settings-store.js'
@@ -26,8 +28,8 @@ import type { WebrtcTarget } from './signaling-types.js'
  * through on every route (`classifyHost` can call an unadvertised hostname
  * `public`, so a clamp on explicit picks silently overrode them).
  */
-export function isRemoteClamped(quality: StreamQuality, channel: RouteChannel): boolean {
-  return quality === 'auto' && !isLocalRouteChannel(channel)
+export function isRemoteClamped(quality: StreamQuality, channel: RouteChannel, autoByHub = false): boolean {
+  return !autoByHub && quality === 'auto' && !isLocalRouteChannel(channel)
 }
 
 /**
@@ -38,8 +40,8 @@ export function isRemoteClamped(quality: StreamQuality, channel: RouteChannel): 
  * that climb is exactly the bandwidth waste this clamp exists to prevent. An
  * explicit profile is returned as picked. The stored preference is untouched.
  */
-export function qualityForRoute(quality: StreamQuality, channel: RouteChannel): StreamQuality {
-  return isRemoteClamped(quality, channel) ? 'low' : quality
+export function qualityForRoute(quality: StreamQuality, channel: RouteChannel, autoByHub = false): StreamQuality {
+  return isRemoteClamped(quality, channel, autoByHub) ? 'low' : quality
 }
 
 /** 'auto' → adaptive (the broker picks the tier); any profile → that profile,
@@ -54,6 +56,7 @@ export function qualityToTarget(quality: StreamQuality): WebrtcTarget {
 export function qualityToTargetForRoute(
   quality: StreamQuality,
   channel: RouteChannel,
+  autoByHub = false,
 ): WebrtcTarget {
-  return qualityToTarget(qualityForRoute(quality, channel))
+  return qualityToTarget(qualityForRoute(quality, channel, autoByHub))
 }

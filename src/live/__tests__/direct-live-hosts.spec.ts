@@ -21,6 +21,7 @@ import { LiveView as LiveViewWeb } from '../LiveView.web.js'
 import { LiveView as LiveViewApp } from '../LiveView.js'
 import type { LiveViewHandle, LiveViewProps, PlayerStatus } from '../live-view-types.js'
 import type { WebrtcTarget } from '../signaling-types.js'
+import { getEmbedChannel } from '../embed-channel.js'
 import { emitAppState } from '../../testing/app-state-control.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
@@ -51,11 +52,18 @@ interface Surface {
   readonly injectedJavaScriptBeforeContentLoaded?: string
   readonly onMessage?: (event: { nativeEvent: { data: string } }) => void
 }
-const view = vi.hoisted((): { props: Surface; scripts: string[]; reloads: number } => ({ props: {}, scripts: [], reloads: 0 }))
+const view = vi.hoisted((): { props: Surface; scripts: string[]; reloads: number; opened: number; closed: number } => ({
+  props: {}, scripts: [], reloads: 0, opened: 0, closed: 0,
+}))
 vi.mock('react-native-webview', async () => {
   const react = await import('react')
   const WebView = react.forwardRef((props: Surface, ref: React.Ref<object>) => {
     view.props = props
+    // A page is one document: what it holds, its stream and its microphone, goes with it.
+    react.useEffect(() => {
+      view.opened += 1
+      return () => void (view.closed += 1)
+    }, [])
     react.useImperativeHandle(ref, () => ({
       injectJavaScript: (script: string) => void view.scripts.push(script),
       reload: () => void (view.reloads += 1),
@@ -184,6 +192,8 @@ beforeEach(() => {
   view.props = {}
   view.scripts = []
   view.reloads = 0
+  view.opened = 0
+  view.closed = 0
 })
 afterEach(async () => {
   cleanup()
@@ -202,6 +212,29 @@ describe.each(HOSTS)('the $name host', (host) => {
   }
 
   const offers = async (): Promise<boolean> => Object.hasOwn(Object(await host.config()), 'media')
+
+  it.each<[LiveProtocol, LiveProtocol]>([['webrtc', 'hub'], ['hub', 'webrtc']])(
+    'closes the page with its stream and microphone, and opens another, when the protocol changes from %s to %s',
+    async (from, to) => {
+      choose(from)
+      mount()
+      const channel = getEmbedChannel(7)
+      channel?.setMicState('talking')
+      const frameBefore = document.querySelector('iframe')
+      const before = { opened: view.opened, closed: view.closed }
+      await act(async () => choose(to))
+      if (host.name === 'app') {
+        expect({ opened: view.opened - before.opened, closed: view.closed - before.closed }).toEqual({ opened: 1, closed: 1 })
+      } else {
+        expect(frameBefore?.isConnected).toBe(false)
+        expect(document.querySelectorAll('iframe')).toHaveLength(1)
+        hearFrame()
+        expect(getEmbedChannel(7)).not.toBe(channel)
+        expect(getEmbedChannel(7)?.getMicState()).toBe('idle')
+      }
+      expect(await offers()).toBe(to === 'hub')
+    },
+  )
 
   it('offers it only when it was chosen, and changes nothing else in the page’s configuration', async () => {
     mount()

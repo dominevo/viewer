@@ -14,6 +14,31 @@ describe('embed-channel', () => {
     expect(getEmbedChannel(7)).toBeUndefined()
   })
 
+  it('gives the talk button the page on top, and the one below again when that one goes', () => {
+    const below = createEmbedChannel()
+    const above = createEmbedChannel()
+    const offBelow = registerEmbedChannel(7, below)
+    const offAbove = registerEmbedChannel(7, above)
+    expect(getEmbedChannel(7)).toBe(above)
+    offAbove()
+    expect(getEmbedChannel(7)).toBe(below)
+    offAbove()
+    expect(getEmbedChannel(7)).toBe(below)
+    offBelow()
+    expect(getEmbedChannel(7)).toBeUndefined()
+  })
+
+  it('keeps the page on top when the one below goes first', () => {
+    const below = createEmbedChannel()
+    const above = createEmbedChannel()
+    const offBelow = registerEmbedChannel(7, below)
+    const offAbove = registerEmbedChannel(7, above)
+    offBelow()
+    expect(getEmbedChannel(7)).toBe(above)
+    offAbove()
+    expect(getEmbedChannel(7)).toBeUndefined()
+  })
+
   it('notifies micState subscribers', () => {
     const ch = createEmbedChannel()
     const cb = vi.fn()

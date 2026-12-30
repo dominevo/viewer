@@ -46,3 +46,15 @@ it.each<['hub' | 'webrtc', PipStartResult]>([
   await ask(protocol, result)
   expect(notice).not.toHaveBeenCalled()
 })
+
+it.each(['on the way to live', 'on the way to the window'])('says nothing of a request that was abandoned %s', async (when) => {
+  useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol: 'hub' } }))
+  let answer = (): void => undefined
+  const startPip = (): Promise<PipStartResult> => new Promise((done) => (answer = () => done('unconfirmed')))
+  const mode = when === 'on the way to live' ? 'playback' : 'live'
+  const { result: pip } = renderHook(() => useSystemPip({ mode, playerState: 'playing', goLive: vi.fn(), startPip }))
+  await act(async () => pip.current.request())
+  await act(async () => pip.current.abandon())
+  await act(async () => answer())
+  expect(notice).not.toHaveBeenCalled()
+})

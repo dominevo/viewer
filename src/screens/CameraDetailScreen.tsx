@@ -320,6 +320,7 @@ import { useCameraViewOptions } from '../hooks/use-camera-view-options.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
 import { buildHighlightEmbedConfig, type GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
 import { isRemoteClamped, qualityToTargetForRoute } from '../live/quality-target.js'
+import { useAutoByHub } from '../live/use-auto-by-hub.js'
 import { useRouteChannel } from '../connection/use-route-channel.js'
 import type { StreamQuality } from '../store/settings-store.js'
 import { VIEWER_PLAYBACK_TELEMETRY } from '../recording/playback-telemetry.js'
@@ -534,10 +535,11 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   // How often the person chose: the same quality again asks for it again.
   const [choices, setChoices] = useState(0)
   const targetChoice = `${quality}:${choices}`
+  const autoByHub = useAutoByHub()
   const liveTarget = useMemo(
-    () => qualityToTargetForRoute(quality, routeChannel),
+    () => qualityToTargetForRoute(quality, routeChannel, autoByHub),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new choice is a new object, which tells the player
-    [quality, routeChannel, choices],
+    [quality, routeChannel, choices, autoByHub],
   )
   const onQualityChange = useCallback(
     (q: StreamQuality) => { setQuality(q); setChoices((n) => n + 1); setCameraQuality(deviceId, q) },
@@ -3604,7 +3606,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
           ? { quality: wallQualityPick ?? WALL_DEFAULT_QUALITY, onSelectQuality: onWallQualityChange }
           : {
               quality,
-              onSelectQuality: onQualityChange, remoteClamped: isRemoteClamped(quality, routeChannel),
+              onSelectQuality: onQualityChange, remoteClamped: isRemoteClamped(quality, routeChannel, autoByHub),
               ...(liveNotes.reduced === undefined ? {} : { reduced: liveNotes.reduced }),
             },
         viewOptionsBinding: {

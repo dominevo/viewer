@@ -44,26 +44,30 @@ export function createEmbedChannel(send: (command: PlayerCommand) => void = () =
   }
 }
 
-const registry = new Map<number, EmbedChannel>()
+/** The pages of a camera, the newest last: it is the one in front, and the others are still there under it. */
+const registry = new Map<number, readonly EmbedChannel[]>()
 const watchers = new Set<() => void>()
 const changed = (): void => {
   for (const watcher of [...watchers]) watcher()
 }
 
 export function registerEmbedChannel(deviceId: number, channel: EmbedChannel): () => void {
+  const without = (): readonly EmbedChannel[] => (registry.get(deviceId) ?? []).filter((other) => other !== channel)
   const off = (): void => {
-    if (registry.get(deviceId) !== channel) return
-    registry.delete(deviceId)
+    if (registry.get(deviceId)?.includes(channel) !== true) return
+    const rest = without()
+    if (rest.length === 0) registry.delete(deviceId)
+    else registry.set(deviceId, rest)
     changed()
   }
   channel.unregister = off
-  registry.set(deviceId, channel)
+  registry.set(deviceId, [...without(), channel])
   changed()
   return off
 }
 
 export function getEmbedChannel(deviceId: number): EmbedChannel | undefined {
-  return registry.get(deviceId)
+  return registry.get(deviceId)?.at(-1)
 }
 
 /** A page may come after the button that talks through it, and go before it. */

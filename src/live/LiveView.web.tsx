@@ -63,9 +63,11 @@ export type { LiveViewHandle, LiveViewProps } from './live-view-types.js'
 const COVER_FADE_MS = 220
 
 export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveView(props, ref) {
+  /** Another protocol is another page: nothing of the old one, stream or microphone, stays in it. */
+  const protocol = useOffersMedia() ? 'hub' : 'webrtc'
   return (
     <AwaitProtocol meanwhile={<StreamPoster deviceId={props.deviceId} enabled />}>
-      <LiveViewFrame ref={ref} {...props} />
+      <LiveViewFrame key={protocol} ref={ref} {...props} />
     </AwaitProtocol>
   )
 })
