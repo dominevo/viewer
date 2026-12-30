@@ -31,7 +31,8 @@ sealed interface HubMessage {
   data class Opened(val stream: Int, val hasSound: Boolean, val canTalk: Boolean) : HubMessage
   data class Refused(val stream: Int, val command: String, val reason: String, val retryAfterS: Long?) : HubMessage
   data class State(val stream: Int, val word: String) : HubMessage
-  data class Ended(val stream: Int, val reason: String) : HubMessage
+  /** `fallback`: the hub says the client should look for another way, `false` that the same one may work again. */
+  data class Ended(val stream: Int, val reason: String, val fallback: Boolean?) : HubMessage
   data class Audio(val stream: Int, val isOn: Boolean, val reason: String?) : HubMessage
   data class Talk(val stream: Int, val word: TalkWord) : HubMessage
 
@@ -71,7 +72,9 @@ sealed interface HubMessage {
         }
       },
       "state" to { fields -> onStream(fields, fields.word("state", Words.STATE), ::State) },
-      "ended" to { fields -> onStream(fields, fields.word("reason", Words.ENDED), ::Ended) },
+      "ended" to { fields ->
+        onStream(fields, fields.word("reason", Words.ENDED)) { stream, reason -> Ended(stream, reason, fields.flag("fallback")) }
+      },
       "audio" to { fields ->
         onStream(fields, fields.flag("on")) { stream, isOn ->
           if (fields.isNull("reason")) Audio(stream, isOn, null)

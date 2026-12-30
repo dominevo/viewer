@@ -26,6 +26,8 @@ sealed interface CallNews {
   data class State(val word: String) : CallNews
   data class Silent(val reason: String) : CallNews
   data class Talk(val state: TalkState) : CallNews
+  /** The camera went away and the line stays: the sound is asked for again. No talk and no voice meanwhile. */
+  data object Reopening : CallNews
   data class Ended(val reason: CallEnd) : CallNews
 }
 
@@ -48,26 +50,34 @@ sealed interface CallEffect {
  * the first unmute on, and the end. Pure, like `TalkOrder`, and of one thread.
  */
 class CallLine(private val camera: Int) {
-  private companion object {
-    const val STREAM = 1
+  internal companion object {
+    /** A camera that went away is asked for again after so long, at most so many times until sound comes. */
+    const val REOPEN_AFTER_MS = 1000L
+    const val REOPEN_MAX = 5
+    /** The refusals of an `open` that a camera on its way back gives. */
+    private val PASSING = setOf("source-unavailable", "producer-failed", "busy", "capacity")
     const val WELCOME_MAX_MS = 10_000L
     const val PING_EVERY_MS = 25_000L
     const val PONG_MAX_MS = 5000L
   }
 
-  private enum class Phase { CONNECTING, GREETING, READY, OPEN, OVER }
+  private enum class Phase { CONNECTING, GREETING, READY, OPEN, REOPENING, OVER }
 
   private var phase = Phase.CONNECTING
   private var isAnswered = false
   private var canTalk = false
   private var isUnmuteWaiting = false
-  private val talk = TalkOrder()
+  private var talk = TalkOrder()
   private var soundEpoch: Int? = null
   private var greetedMs = 0L
   private var pingAtMs = 0L
   /** Asked, and nothing came since. */
   private var askedAliveMs: Long? = null
   private var pingId = 0
+  /** The number of the stream that is on: each `open` takes a new one, as the hub wants it. */
+  private var stream = 1
+  private var reopens = 0
+  private var reopenAtMs = 0L
 
   /** Messages that were not taken. */
   var skipped = 0
@@ -136,13 +146,14 @@ class CallLine(private val camera: Int) {
     askedAliveMs = null
     val read = (MediaWire.read(message) as? Reading.Taken)?.value ?: return skip()
     val header = read.header
-    if (phase != Phase.OPEN || header.stream != STREAM) return skip()
+    if (phase != Phase.OPEN || header.stream != stream) return skip()
     if (header.kind == MediaKind.AUDIO_CONFIG) {
       val config = (SoundConfig.read(read.payload) as? Reading.Taken)?.value ?: return skip()
       soundEpoch = header.epoch
       return listOf(CallEffect.Config(config))
     }
     if (header.kind != MediaKind.AUDIO_FRAME || soundEpoch != header.epoch) return skip()
+    reopens = 0
     return listOf(
       CallEffect.Sound(SoundFrame(header.timeMs, header.run, header.epoch, header.isAfterJump, read.payload)),
     )
@@ -157,22 +168,29 @@ class CallLine(private val camera: Int) {
       Phase.GREETING -> greetedMs + WELCOME_MAX_MS
       Phase.READY, Phase.OPEN ->
         min(askedAliveMs?.let { it + PONG_MAX_MS } ?: pingAtMs, talk.nextMs ?: Long.MAX_VALUE)
+      Phase.REOPENING -> min(askedAliveMs?.let { it + PONG_MAX_MS } ?: pingAtMs, reopenAtMs)
     }
 
   fun tick(now: Long): List<CallEffect> {
     when (phase) {
       Phase.CONNECTING, Phase.OVER -> return emptyList()
       Phase.GREETING -> return if (now >= greetedMs + WELCOME_MAX_MS) end(CallEnd.NoAnswer, now) else emptyList()
-      Phase.READY, Phase.OPEN -> Unit
+      Phase.READY, Phase.OPEN, Phase.REOPENING -> Unit
     }
     val asked = askedAliveMs
     if (asked != null && now >= asked + PONG_MAX_MS) return end(CallEnd.ConnectionLost, now)
-    val effects = told(talk.tick(now))
-    if (asked != null || now < pingAtMs) return effects
-    pingId += 1
-    pingAtMs = now + PING_EVERY_MS
-    askedAliveMs = now
-    return effects + CallEffect.Send(PageMessage.Ping(pingId))
+    var effects = told(talk.tick(now))
+    if (asked == null && now >= pingAtMs) {
+      pingId += 1
+      pingAtMs = now + PING_EVERY_MS
+      askedAliveMs = now
+      effects = effects + CallEffect.Send(PageMessage.Ping(pingId))
+    }
+    if (phase == Phase.REOPENING && now >= reopenAtMs) {
+      stream += 1
+      effects = effects + open()
+    }
+    return effects
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -188,10 +206,20 @@ class CallLine(private val camera: Int) {
     is HubMessage.Pong -> emptyList()
     is HubMessage.Opened -> on(message.stream) { opened(message, now) }
     is HubMessage.Refused -> on(message.stream) {
-      if (message.command == "open") end(CallEnd.Refused(message.reason), now) else emptyList()
+      when {
+        message.command != "open" -> emptyList()
+        reopens > 0 && message.reason in PASSING -> reopen(CallEnd.Refused(message.reason), now)
+        else -> end(CallEnd.Refused(message.reason), now)
+      }
     }
     is HubMessage.State -> on(message.stream) { listOf(CallEffect.Told(CallNews.State(message.word))) }
-    is HubMessage.Ended -> on(message.stream) { end(CallEnd.Ended(message.reason), now) }
+    is HubMessage.Ended -> on(message.stream) {
+      if (message.reason == "source-lost" && message.fallback == false && phase == Phase.OPEN) {
+        reopen(CallEnd.Ended(message.reason), now)
+      } else {
+        end(CallEnd.Ended(message.reason), now)
+      }
+    }
     is HubMessage.Audio -> on(message.stream) {
       if (message.isOn) emptyList() else listOf(CallEffect.Told(CallNews.Silent(message.reason ?: "other")))
     }
@@ -199,7 +227,7 @@ class CallLine(private val camera: Int) {
   }
 
   private fun on(stream: Int, heard: () -> List<CallEffect>): List<CallEffect> =
-    if (stream == STREAM) heard() else emptyList()
+    if (stream == this.stream) heard() else emptyList()
 
   private fun welcomed(features: Set<HubFeature>, now: Long): List<CallEffect> {
     if (phase != Phase.GREETING) return emptyList()
@@ -212,15 +240,33 @@ class CallLine(private val camera: Int) {
   private fun opened(message: HubMessage.Opened, now: Long): List<CallEffect> {
     if (phase != Phase.OPEN) return emptyList()
     canTalk = message.canTalk
+    // A camera with no sound is back once it is open: there is nothing more to wait for.
+    if (!message.hasSound) reopens = 0
     val unmutes = isUnmuteWaiting && canTalk
     isUnmuteWaiting = false
     return listOf(CallEffect.Told(CallNews.Opened(message.hasSound, message.canTalk))) +
       if (unmutes) told(talk.setMuted(false, now)) else emptyList()
   }
 
+  /**
+   * The hub has ended the stream, and its talk with it: nothing is sent. What the old stream still says is skipped by
+   * its number.
+   */
+  private fun reopen(last: CallEnd, now: Long): List<CallEffect> {
+    if (reopens >= REOPEN_MAX) return end(last, now)
+    reopens += 1
+    reopenAtMs = now + REOPEN_AFTER_MS
+    phase = Phase.REOPENING
+    talk = TalkOrder()
+    soundEpoch = null
+    canTalk = false
+    isUnmuteWaiting = false
+    return listOf(CallEffect.Told(CallNews.Reopening))
+  }
+
   private fun open(): List<CallEffect> {
     phase = Phase.OPEN
-    return listOf(CallEffect.Send(PageMessage.Open(STREAM, camera)))
+    return listOf(CallEffect.Send(PageMessage.Open(stream, camera)))
   }
 
   /** Microphone, talk, stream, connection: in this order, and once. */
@@ -229,10 +275,10 @@ class CallLine(private val camera: Int) {
     val talkEnd = told(if (reason == CallEnd.ConnectionLost) talk.giveUp(now) else talk.hangUp(now))
     val farewell = when {
       // It closes everything itself.
-      reason is CallEnd.Goodbye -> talkEnd.filter { it != CallEffect.Send(PageMessage.TalkStop(STREAM)) }
+      reason is CallEnd.Goodbye -> talkEnd.filter { it != CallEffect.Send(PageMessage.TalkStop(stream)) }
       phase == Phase.CONNECTING -> talkEnd
       phase == Phase.OPEN ->
-        talkEnd + CallEffect.Send(PageMessage.Close(STREAM)) + CallEffect.Send(PageMessage.Bye("normal"))
+        talkEnd + CallEffect.Send(PageMessage.Close(stream)) + CallEffect.Send(PageMessage.Bye("normal"))
       else -> talkEnd + CallEffect.Send(PageMessage.Bye("normal"))
     }
     phase = Phase.OVER
@@ -243,10 +289,10 @@ class CallLine(private val camera: Int) {
     when (effect) {
       is TalkEffect.AskSession -> CallEffect.AskTalkSession(effect.ask)
       is TalkEffect.RenewSession -> CallEffect.RenewTalkSession(effect.session, effect.ask)
-      is TalkEffect.Start -> CallEffect.Send(PageMessage.TalkStart(STREAM, effect.session))
-      is TalkEffect.Stop -> CallEffect.Send(PageMessage.TalkStop(STREAM))
+      is TalkEffect.Start -> CallEffect.Send(PageMessage.TalkStart(stream, effect.session))
+      is TalkEffect.Stop -> CallEffect.Send(PageMessage.TalkStop(stream))
       is TalkEffect.Voice ->
-        MediaWire.voice(effect.seq, effect.timeMs, STREAM, effect.payload)?.let { CallEffect.SendVoice(it) }
+        MediaWire.voice(effect.seq, effect.timeMs, stream, effect.payload)?.let { CallEffect.SendVoice(it) }
       is TalkEffect.Told -> CallEffect.Told(CallNews.Talk(effect.state))
     }
   }

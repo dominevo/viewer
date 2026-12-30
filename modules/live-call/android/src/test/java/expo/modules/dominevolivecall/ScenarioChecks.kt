@@ -184,6 +184,7 @@ private fun said(effect: CallEffect): String = when (effect) {
 
 private fun said(news: CallNews): String = when (news) {
   is CallNews.Ready -> "ready"
+  is CallNews.Reopening -> "reopening"
   is CallNews.Opened -> "opened ${news.hasSound} ${news.canTalk}"
   is CallNews.State -> "state ${news.word}"
   is CallNews.Silent -> "silent ${news.reason}"

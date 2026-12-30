@@ -6,6 +6,8 @@ object LiveProtocol {
   /** Behind the address of the hub. */
   const val ROUTE = "/addon/stream-broker/live-ws"
   const val HEADER_BYTES = 20
+  /** The talk session of a request is named here, never in its address. */
+  const val TALK_SESSION_HEADER = "x-dominevo-talk-session"
   /** One message on the carrier, with its header. */
   const val MESSAGE_MAX_BYTES = 60 * 1024
   /** In UTF-16 units, as the hub counts. */

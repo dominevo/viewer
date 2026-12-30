@@ -19,6 +19,18 @@ internal fun expect(name: String, expected: Any?, actual: Any?) {
   System.err.println("FAIL $name:\n  expected ${expected.toString().take(300)}\n  got      ${actual.toString().take(300)}")
 }
 
+/** One scenario by name: an exception in it is its failure, and the others still run. */
+internal fun test(name: String, run: () -> Unit) {
+  val before = failures
+  try {
+    run()
+  } catch (error: Exception) {
+    failures += 1
+    System.err.println("FAIL $name: $error")
+  }
+  if (failures > before) System.err.println("  in: $name")
+}
+
 internal typealias Fields = Map<String, Any?>
 
 internal fun hex(bytes: ByteArray?): String? = bytes?.joinToString("") { "%02x".format(it) }
@@ -207,6 +219,8 @@ fun main(arguments: Array<String>) {
   checkSecret()
   checkScenarios(file(folder, "scenarios.json"))
   checkCarriers(File(folder), server, File(authority))
+  checkLiveCall()
+  checkLiveCallPrivacy()
   println("$checks checks, $failures failed")
   // The libraries of the carriers keep threads.
   exitProcess(if (failures == 0) 0 else 1)

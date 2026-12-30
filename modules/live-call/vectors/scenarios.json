@@ -350,6 +350,42 @@
     ["300 lost", "told talk ended connection-lost", "told ended connection-lost"],
     ["320 voice 320 0"], ["321 mute"], ["322 unmute"], ["323 voice 323 0"], ["324 lost"], ["325 hang-up"], ["326 tick"], ["327 next", "-"],
     ["328 granted s1"], ["329 text {\"t\":\"talk.ended\",\"stream\":1,\"reason\":\"stopped\"}"]
+  ]},
+  { "name": "a source that is lost is asked for again on the same line, a while later, under a new stream", "steps": [
+    ["0 answer"],
+    ["0 opened", "send hello"],
+    ["10 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready", "send open"],
+    ["20 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}", "told opened true true"],
+    ["100 text {\"t\":\"ended\",\"stream\":1,\"reason\":\"source-lost\",\"fallback\":false}", "told reopening"],
+    ["100 next", "1100"],
+    ["1099 tick"],
+    ["1100 tick", "send open"],
+    ["1200 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}"],
+    ["1210 text {\"t\":\"opened\",\"stream\":2,\"audio\":true,\"talk\":true}", "told opened true true"]
+  ]},
+  { "name": "an open refused on the way back is tried again, five times and no more", "steps": [
+    ["0 answer"],
+    ["0 opened", "send hello"],
+    ["10 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready", "send open"],
+    ["20 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}", "told opened true true"],
+    ["100 text {\"t\":\"ended\",\"stream\":1,\"reason\":\"source-lost\",\"fallback\":false}", "told reopening"],
+    ["1100 tick", "send open"],
+    ["1100 text {\"t\":\"refused\",\"stream\":2,\"command\":\"open\",\"reason\":\"source-unavailable\"}", "told reopening"],
+    ["2200 tick", "send open"],
+    ["2200 text {\"t\":\"refused\",\"stream\":3,\"command\":\"open\",\"reason\":\"source-unavailable\"}", "told reopening"],
+    ["3300 tick", "send open"],
+    ["3300 text {\"t\":\"refused\",\"stream\":4,\"command\":\"open\",\"reason\":\"source-unavailable\"}", "told reopening"],
+    ["4400 tick", "send open"],
+    ["4400 text {\"t\":\"refused\",\"stream\":5,\"command\":\"open\",\"reason\":\"source-unavailable\"}", "told reopening"],
+    ["5500 tick", "send open"],
+    ["5500 text {\"t\":\"refused\",\"stream\":6,\"command\":\"open\",\"reason\":\"source-unavailable\"}", "send close", "send bye", "close 1000", "told ended refused source-unavailable"]
+  ]},
+  { "name": "a source lost with a way to fall back ends the call", "steps": [
+    ["0 answer"],
+    ["0 opened", "send hello"],
+    ["10 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready", "send open"],
+    ["20 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}", "told opened true true"],
+    ["100 text {\"t\":\"ended\",\"stream\":1,\"reason\":\"source-lost\",\"fallback\":true}", "send close", "send bye", "close 1000", "told ended ended source-lost"]
   ]}
  ]
 }
