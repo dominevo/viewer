@@ -8,7 +8,7 @@
  */
 import React from 'react'
 import { View } from 'react-native'
-import { recordBootConfig, recordInjectedScript, registerTestWebView } from '../webview-control.js'
+import { recordBootConfig, recordInjectedScript, registerTestWebView, registerTestWebViewLoadStart } from '../webview-control.js'
 import type { StubViewProps } from './passthrough.js'
 
 export interface WebViewMessageEvent {
@@ -25,9 +25,10 @@ export interface WebViewHandle {
 }
 
 export const WebView = React.forwardRef<WebViewHandle, StubViewProps>((props, ref) => {
-  const { children, style, onMessage, injectedJavaScriptBeforeContentLoaded: boot } =
+  const { children, style, onMessage, onLoadStart, injectedJavaScriptBeforeContentLoaded: boot } =
     props as StubViewProps & {
       onMessage?: (event: WebViewMessageEvent) => void
+      onLoadStart?: () => void
       injectedJavaScriptBeforeContentLoaded?: string
     }
 
@@ -66,6 +67,11 @@ export const WebView = React.forwardRef<WebViewHandle, StubViewProps>((props, re
     if (typeof onMessage !== 'function') return
     return registerTestWebView(onMessage)
   }, [onMessage])
+
+  React.useEffect(() => {
+    if (typeof onLoadStart !== 'function') return
+    return registerTestWebViewLoadStart(onLoadStart)
+  }, [onLoadStart])
 
   return (
     <View style={style} testID="stub-WebView">
