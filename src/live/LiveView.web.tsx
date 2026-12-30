@@ -194,22 +194,22 @@ const LiveViewFrame = forwardRef<LiveViewHandle, LiveViewProps>(function LiveVie
       new EmbedLogRouter({
         reportSample: (sample) => {
           lastSampleRef.current = sample
-          useStreamDebugStore.getState().report(deviceId, sample)
+          if (!isTile) useStreamDebugStore.getState().report(deviceId, sample)
         },
         info: (scope, msg, data) => log.info(scope, msg, data),
         debug: (scope, msg, data) => log.debug(scope, msg, data),
         nowMs: () => Date.now(),
       }),
-    [deviceId],
+    [deviceId, isTile],
   )
   // The numbers stop being true the moment this player goes away — a card
   // opened afterwards must say "no measurement yet", not a dead stream's rate.
   useEffect(() => {
     return () => {
       lastSampleRef.current = null
-      useStreamDebugStore.getState().clear(deviceId)
+      if (!isTile) useStreamDebugStore.getState().clear(deviceId)
     }
-  }, [deviceId])
+  }, [deviceId, isTile])
 
   const onHostMessage = useCallback((data: unknown): void => {
     const ticketAsked = coerceTicketRequest(data)

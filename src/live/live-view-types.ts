@@ -77,8 +77,8 @@ export interface LiveViewProps {
    *  Owned by the parent (reanimated shared values). */
   readonly videoStyle?: StyleProp<ViewStyle>
   /**
-   * A small picture among others, not the camera's player: it keeps no screen awake and is not the camera's talk
-   * target. Only the kit's camera tile gives it.
+   * A small picture among others, not the camera's player: it keeps no screen awake, is not the camera's talk target
+   * and has no microphone, and leaves the camera's debug numbers alone. Only the kit's camera tile gives it.
    */
   readonly isTile?: boolean
   /** How the camera is powered, when the screen knows; only the `live:open` line reads it. */

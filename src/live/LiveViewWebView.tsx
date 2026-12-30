@@ -252,6 +252,7 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
     timelineMeasure,
     onLiveNotes,
     readyView,
+    isTile = false,
   },
   ref,
 ) {
@@ -337,12 +338,14 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   const logRouter = useMemo(
     () =>
       new EmbedLogRouter({
-        reportSample: (sample) => useStreamDebugStore.getState().report(deviceId, sample),
+        reportSample: (sample) => {
+          if (!isTile) useStreamDebugStore.getState().report(deviceId, sample)
+        },
         info: (scope, msg, data) => log.info(scope, msg, data),
         debug: (scope, msg, data) => log.debug(scope, msg, data),
         nowMs: () => Date.now(),
       }),
-    [deviceId],
+    [deviceId, isTile],
   )
 
   // Stats request/response: getStats() injects a playback-quality probe and
@@ -549,7 +552,7 @@ go();})(); true;`
   // Single-camera player = the local stream-broker embed in `?mode=player`.
   // Auth always rides in the injected body config, never in the local asset URI.
   const { source, readAccessUri, reportLoadFailure, reportEmbedAlive } = useNativeEmbedSource(serverUrl, 'player')
-  const captureGrant = useMediaCaptureGrant(deviceId)
+  const captureGrant = useMediaCaptureGrant(isTile ? null : deviceId)
   const confinement = useStayOnPage(source?.uri ?? null, deviceId)
 
   const bootConfig = serverUrl
@@ -1014,10 +1017,11 @@ go();})(); true;`
   // a card opened afterwards must say "no measurement yet", not show the last
   // bitrate of a stream that ended.
   useEffect(() => {
+    if (isTile) return undefined
     return () => {
       useStreamDebugStore.getState().clear(deviceId)
     }
-  }, [deviceId])
+  }, [deviceId, isTile])
 
   // Push the cold-start poster when it hydrates AFTER the page has loaded (the
   // persisted read is async, so it may arrive after the injected config). Only
@@ -1061,7 +1065,8 @@ go();})(); true;`
 
   const heardMic = useEmbedMicChannel({
     deviceId,
-    isOnMedia: offersMedia,
+    // A tile is never where the camera's talk goes.
+    isOnMedia: offersMedia && !isTile,
     inject: (script) => webViewRef.current?.injectJavaScript(script),
   })
 
