@@ -61,7 +61,13 @@ afterEach(() => {
 })
 
 describe('the player web view', () => {
+  it('is left as it comes with WebRTC chosen', () => {
+    mount()
+    expect(view.props.onShouldStartLoadWithRequest).toBeUndefined()
+  })
+
   it('loads its page, again and with another fragment, and nothing else', () => {
+    choose('hub')
     const warn = vi.spyOn(log, 'warn')
     const uri = mount()
     const asks = (url: string): boolean | undefined => view.props.onShouldStartLoadWithRequest?.({ url })

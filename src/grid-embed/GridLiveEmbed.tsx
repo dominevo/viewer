@@ -69,6 +69,7 @@ import { pageTokenScript } from '../live/page-token.js'
 import { AwaitProtocol } from '../live/AwaitProtocol.js'
 import { useWallLive } from './use-wall-live.js'
 import { useOffersMedia } from '../live/use-view-opening.js'
+import { useStayOnPage } from '../live/web-view-page.js'
 import { useRunningWork } from '../lib/running-work.js'
 import { useAudioClaim } from '../audio/use-audio-claim.js'
 
@@ -192,6 +193,7 @@ function GridPage({
 
   // Auth rides in the injected body config, never on the local asset URI.
   const { source, readAccessUri, reportLoadFailure, reportEmbedAlive } = useNativeEmbedSource(serverUrl, 'grid')
+  const confinement = useStayOnPage(source?.uri ?? null, null)
 
   // The embed injects `window.__DOMINEVO_GRID__` (incl. the device list) ONCE,
   // before content loads — so the set the CURRENT document booted with is the
@@ -543,6 +545,7 @@ function GridPage({
         source={source}
         {...(readAccessUri === null ? {} : { allowingReadAccessToURL: readAccessUri })}
         originWhitelist={['*']}
+        {...confinement}
         injectedJavaScriptBeforeContentLoaded={injectedBefore}
         onMessage={handleMessage}
         onLoadEnd={applyFrame}

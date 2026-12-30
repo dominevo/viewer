@@ -29,7 +29,7 @@ import { audioOwners } from '../../audio/audio-owners.js'
 import { useAudioClaim } from '../../audio/use-audio-claim.js'
 import { useNativeEmbedSource } from '../use-native-embed-source.js'
 import { readyView } from './ready-view.js'
-import { stayOnPage, useMediaCaptureGrant } from '../web-view-page.js'
+import { useMediaCaptureGrant, useStayOnPage } from '../web-view-page.js'
 
 const BOOT_SCRIPT = `window.__DOMINEVO_EMBED__ = ${JSON.stringify(WAITING_PAGE_CONFIG)}; true;`
 
@@ -85,6 +85,7 @@ function ReadyPage({ serverUrl }: { readonly serverUrl: string }): React.JSX.Ele
   const captureGrant = useMediaCaptureGrant(camera)
   const surfaceRef = useRef<React.ComponentRef<typeof WebView> | null>(null)
   const { source, readAccessUri, reportLoadFailure, reportEmbedAlive } = useNativeEmbedSource(serverUrl, 'player')
+  const confinement = useStayOnPage(source?.uri ?? null, camera)
   const hold = useCallback((view: React.ComponentRef<typeof WebView> | null) => {
     surfaceRef.current = view
     readyView.setSurface(view === null ? null : { injectJavaScript: (script) => view.injectJavaScript(script) })
@@ -137,7 +138,7 @@ function ReadyPage({ serverUrl }: { readonly serverUrl: string }): React.JSX.Ele
                   source={source}
                   {...(readAccessUri === null ? {} : { allowingReadAccessToURL: readAccessUri })}
                   originWhitelist={['*']}
-                  onShouldStartLoadWithRequest={stayOnPage(source.uri, camera)}
+                  {...confinement}
                   injectedJavaScriptBeforeContentLoaded={BOOT_SCRIPT}
                   onMessage={(event) => {
                     reportEmbedAlive()

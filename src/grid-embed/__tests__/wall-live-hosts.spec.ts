@@ -44,6 +44,8 @@ const renews = (token: string): void =>
 interface Surface {
   readonly injectedJavaScriptBeforeContentLoaded?: string
   readonly onMessage?: (event: { nativeEvent: { data: string } }) => void
+  readonly source?: { readonly uri: string }
+  readonly onShouldStartLoadWithRequest?: (request: { url: string }) => boolean
 }
 const view = vi.hoisted((): { props: Surface; scripts: string[]; opened: number; closed: number } => ({
   props: {}, scripts: [], opened: 0, closed: 0,
@@ -280,5 +282,18 @@ describe.each([app, browser])('the $name host of a wall', (host) => {
     expect(hasPage()).toBe(false)
     act(() => useDeviceSettingsStore.setState({ isReading: false }))
     expect(hasPage()).toBe(true)
+  })
+})
+
+describe('the web view of the app\'s wall', () => {
+  it('stays on its page with the hub protocol chosen, and is left as it comes with WebRTC', () => {
+    choose('webrtc')
+    mount(app)
+    expect(view.props.onShouldStartLoadWithRequest).toBeUndefined()
+
+    act(() => choose('hub'))
+    const asks = (url: string): boolean | undefined => view.props.onShouldStartLoadWithRequest?.({ url })
+    expect(asks(view.props.source?.uri ?? '')).toBe(true)
+    expect(asks('https://elsewhere.example.test/')).toBe(false)
   })
 })

@@ -116,7 +116,7 @@ import { parseTimelineGestureReport } from './timeline-gesture-report.js'
 import { useLiveOpen } from './use-live-open.js'
 import { takeOf } from './ready-view/ready-view.js'
 import { useReadyView, type PlayerSurface } from './ready-view/use-ready-view.js'
-import { stayOnPage, useMediaCaptureGrant } from './web-view-page.js'
+import { useMediaCaptureGrant, useStayOnPage } from './web-view-page.js'
 
 /**
  * Recorded-playback modes in which the embed's picture makes no sound. `error` is not one: the embed also sends it
@@ -550,6 +550,7 @@ go();})(); true;`
   // Auth always rides in the injected body config, never in the local asset URI.
   const { source, readAccessUri, reportLoadFailure, reportEmbedAlive } = useNativeEmbedSource(serverUrl, 'player')
   const captureGrant = useMediaCaptureGrant(deviceId)
+  const confinement = useStayOnPage(source?.uri ?? null, deviceId)
 
   const bootConfig = serverUrl
     ? buildPlayerEmbedConfig({
@@ -1401,7 +1402,7 @@ go();})(); true;`
         // the file alone, and that grant is what the Mac failure was made of.
         {...(readAccessUri === null ? {} : { allowingReadAccessToURL: readAccessUri })}
         originWhitelist={['*']}
-        onShouldStartLoadWithRequest={stayOnPage(source.uri, deviceId)}
+        {...confinement}
         injectedJavaScriptBeforeContentLoaded={injectedBefore}
         onMessage={handleMessage}
         onLoadStart={() => {

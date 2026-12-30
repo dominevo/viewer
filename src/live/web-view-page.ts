@@ -11,12 +11,22 @@ import { useOffersMedia } from './use-view-opening.js'
  * `onShouldStartLoadWithRequest` for a view given `page`. A refusal is logged without the address, which may hold what
  * is not to be written down. `deviceId` is `null` for a page that shows no camera.
  */
-export function stayOnPage(page: string, deviceId: number | null): (request: { readonly url: string }) => boolean {
+function stayOnPage(page: string, deviceId: number | null): (request: { readonly url: string }) => boolean {
   return ({ url }) => {
     if (isSamePage(url, page)) return true
     log.warn('live', 'a player page was not let leave its address', deviceId === null ? {} : { tags: { deviceId } })
     return false
   }
+}
+
+export interface PageConfinement {
+  readonly onShouldStartLoadWithRequest?: (request: { readonly url: string }) => boolean
+}
+
+/** Only with the hub's protocol chosen, whose page may have the microphone. Otherwise the web view is left as it comes. */
+export function useStayOnPage(page: string | null, deviceId: number | null): PageConfinement {
+  const offersMedia = useOffersMedia()
+  return offersMedia && page !== null ? { onShouldStartLoadWithRequest: stayOnPage(page, deviceId) } : {}
 }
 
 export interface MediaCaptureGrant {

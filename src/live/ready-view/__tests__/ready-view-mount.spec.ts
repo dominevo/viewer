@@ -200,7 +200,8 @@ afterEach(() => {
 })
 
 describe('the ready page', () => {
-  it('stays on the page it was given', () => {
+  it('stays on the page it was given, with the hub protocol chosen', () => {
+    useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol: 'hub' } }))
     prepare()
     const page = readyPage()
     const uri = page.props.source?.uri ?? ''
