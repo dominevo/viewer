@@ -883,6 +883,7 @@ go();})(); true;`
         snapshotBrokerRef.current.request((id) => inject({ kind: 'snapshot', id })),
       // The host bar's recovery control — see `LiveViewHandle.retry`.
       retry: handleRetry,
+      unmuteAgain: () => webViewRef.current?.injectJavaScript(muteInjectScript(false)),
     }),
     [inject, deviceId, handleRetry, isHubChosen],
   )

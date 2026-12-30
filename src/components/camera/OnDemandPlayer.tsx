@@ -123,6 +123,7 @@ import {
   onDemandStartsLoading,
   type OnDemandRequest,
 } from '../../lib/ondemand-player.js'
+import { useLiveNotes } from '../../live/use-live-notes.js'
 import { useIntercom } from '../../live/use-intercom.js'
 import { useSystemPip } from '../../live/use-system-pip.js'
 import type { PlayerConnectionState } from '../../live/live-view-types.js'
@@ -264,6 +265,7 @@ export function OnDemandPlayer({
   const playback = usePlaybackMachine(sink, undefined, VIEWER_PLAYBACK_TELEMETRY)
   const { state } = playback
   const playbackMode = state.mode
+  const { onLiveNotes, silence, isSoundBlocked } = useLiveNotes(request.deviceId, playbackMode === 'live')
   const { goLive } = playback
 
   // A retarget (a second entry-point press while the player is open) moves the
@@ -419,13 +421,24 @@ export function OnDemandPlayer({
     router.push(`/camera/${request.deviceId}`)
   }, [request.deviceId])
 
+  // Presses on a speaker that is on already, and shown off because the browser holds the sound back.
+  const [askedAgain, setAskedAgain] = useState(0)
+  useEffect(() => {
+    if (askedAgain > 0) liveRef.current?.unmuteAgain()
+  }, [askedAgain])
+  const onToggleMute = useCallback(() => {
+    if (isSoundBlocked) setAskedAgain((n) => n + 1)
+    else setMuted((m) => !m)
+  }, [isSoundBlocked])
+
   const streamDiscs = useMemo((): readonly OverlayDisc[] => {
     const next: OverlayDisc[] = [
       muteDisc({
-        muted,
-        onToggleMute: () => setMuted((m) => !m),
+        muted: muted || isSoundBlocked,
+        onToggleMute,
         cluster: 'left',
         t,
+        silence,
       }),
     ]
     const talk = talkDisc({
@@ -451,7 +464,7 @@ export function OnDemandPlayer({
       cluster: 'right',
     })
     return next
-  }, [muted, hasTwoWayAudio, talking, onToggleTalk, systemPip.request, onOpenCamera, t])
+  }, [muted, isSoundBlocked, onToggleMute, silence, hasTwoWayAudio, talking, onToggleTalk, systemPip.request, onOpenCamera, t])
 
   // ── The two gestures ───────────────────────────────────────────────────────
   // The ghost's offset is two shared values: the drag writes them from the JS
@@ -614,6 +627,7 @@ export function OnDemandPlayer({
             target={liveTarget}
             targetChoice="auto"
             muted={muted}
+            onLiveNotes={onLiveNotes}
             initialSeekMs={seedSeekMs}
             onPlaybackState={(embed) => {
               playback.reportEmbedState(embed)

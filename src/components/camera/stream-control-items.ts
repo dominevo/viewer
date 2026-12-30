@@ -47,6 +47,8 @@ export interface MuteDiscArgs {
    * stage — the on-demand overlay, and the single camera while it is live.
    */
   readonly audio?: ClipAudioNotice
+  /** Why nothing is heard although it is on, as a sentence (`live/use-live-notes.ts`). */
+  readonly silence?: string
 }
 
 /**
@@ -68,7 +70,7 @@ export interface MuteDiscArgs {
  * The badge shows even while he has it muted as well: both are true, and the
  * one he did not choose is the one worth saying.
  */
-export function muteDisc({ muted, onToggleMute, cluster, t, audio }: MuteDiscArgs): OverlayDisc {
+export function muteDisc({ muted, onToggleMute, cluster, t, audio, silence }: MuteDiscArgs): OverlayDisc {
   // The rate is spelled by the ONE rate formatter this app has, so the badge
   // and the speed chip can never disagree about what 0.25 looks like.
   const rateLabel = audio == null ? null : formatRateLabel(audio.rate)
@@ -83,7 +85,7 @@ export function muteDisc({ muted, onToggleMute, cluster, t, audio }: MuteDiscArg
       rateLabel === null
         ? muted
           ? t('v2.streamBar.unmute')
-          : t('v2.streamBar.mute')
+          : (silence ?? t('v2.streamBar.mute'))
         : t('v2.streamBar.silentBySpeed', { rate: rateLabel }),
     active: !muted,
     onPress: onToggleMute,

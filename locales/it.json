@@ -951,7 +951,7 @@
         "hub": "Dominevo",
         "webrtc": "WebRTC"
       },
-      "liveProtocolHint": "Come arriva l'immagine dal vivo. Audio, conversazione, registrazioni e tutto ciò che Dominevo non ha ancora usano WebRTC. Solo su questo dispositivo.",
+      "liveProtocolHint": "Come arriva l'immagine dal vivo. Conversazione, registrazioni e tutto ciò che Dominevo non ha ancora usano WebRTC. Solo su questo dispositivo.",
       "hubUpdatesState": "Fonte: {{source}} · {{launch}} · aggiornamento {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "build incorporata",
       "hubUpdatesDownloaded": "aggiornamento scaricato",
@@ -2825,7 +2825,10 @@
       },
       "note": {
         "linkSlow": "Rete lenta: immagine ridotta",
-        "detectionBusy": "Hub occupato: immagine ridotta"
+        "detectionBusy": "Hub occupato: immagine ridotta",
+        "soundNotOffered": "Nessun audio: questo hub non lo invia ancora",
+        "soundUnplayable": "Nessun audio: formato non riproducibile qui",
+        "soundFailed": "Audio assente per ora. Nuovo tentativo."
       },
       "changeProtocol": "Cambia protocollo live"
     },

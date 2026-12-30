@@ -27,6 +27,8 @@ interface HeldPlayer {
   readonly reconnectSignal: number
   readonly isAsked?: boolean
   readonly posterUrl?: string
+  readonly isMuted?: boolean
+  readonly onSound?: (news: object) => void
   readonly onVideoElement: (video: HTMLVideoElement | null) => void
   readonly onSession: (session: object | null) => void
   readonly onState: (state: object) => void
@@ -81,6 +83,7 @@ beforeEach(() => {
   held.props = null
   held.isReal = false
   held.hub = null
+  mutes = []
   // jsdom has none of these, and counts no frames.
   URL.createObjectURL = () => 'blob:picture'
   URL.revokeObjectURL = () => undefined
@@ -100,6 +103,9 @@ const player = (): HeldPlayer => {
   return held.props
 }
 
+/** What the session of the media player was told. */
+let mutes: boolean[] = []
+
 /** The media player as the library behaves: told to hand over, it says so once, with the report. */
 function shows(): void {
   const props = player()
@@ -108,6 +114,7 @@ function shows(): void {
       opening: OPENING,
       shownCodec: OPENING.codec,
       setQuality: () => undefined,
+      setMuted: (isMuted: boolean) => void mutes.push(isMuted),
       handOver: (reason: string, detail: string | null) => props.onHandOver(reason, detail, OPENING),
     })
     props.onServed({ served: 'low' })
@@ -162,7 +169,6 @@ describe('a page that was offered it', () => {
   })
 
   it.each([
-    ['sound', { muted: false }],
     ['command', { initialSeekMs: 1_700_000_000_000 }],
     ['insecure-address', { serverUrl: 'http://hub.test' }],
     ['automatic-quality', { target: { kind: 'adaptive' }, hubFeatures: [] }],
@@ -176,7 +182,6 @@ describe('a page that was offered it', () => {
   })
 
   it.each([
-    ['sound', () => controls().setMuted(false)],
     ['talk', () => controls().setMic(true)],
     ['picture-in-picture', () => controls().pictureInPictureRefused()],
     ['command', () => controls().startLiveCapture()],
@@ -268,6 +273,72 @@ describe('a page that was offered it', () => {
     expect(notes().at(-1)).toEqual([A, null])
   })
 
+  const REPORT = { askedMs: 0, heardAfterMs: null, offsetMs: null, restarts: 0 }
+  const sounds = (state: string, reason: string | null = null, more: object = {}): void =>
+    act(() => player().onSound?.({ state, reason, isThere: null, report: { ...REPORT, ...more } }))
+  const soundNotes = (): unknown[] => said.filter((m) => m.type === 'liveNotes').map((m) => m.sound)
+  const soundLines = (): unknown[] =>
+    said.filter((m) => m.type === 'log' && m.scope === 'live-audio' && m.msg === 'sound after unmute').map((m) => m.data)
+
+  it('has the camera’s sound itself, in the touch that asks for it, and again when it is asked for again', async () => {
+    await openPage(media())
+    shows()
+    expect(player().isMuted).toBe(true)
+    videoElement().muted = false
+    act(() => controls().setMuted(false))
+    expect(player().isMuted).toBe(false)
+    expect(mutes).toEqual([false])
+    // The app writes on the element too. The picture itself has no sound, and a browser may hold one that says it has.
+    expect(videoElement().muted).toBe(true)
+    sounds('blocked')
+    expect(soundNotes().at(-1)).toBe('sound-blocked')
+    act(() => controls().setMuted(false))
+    expect(mutes).toEqual([false, false])
+    sounds('heard')
+    expect(soundNotes().at(-1)).toBeNull()
+    act(() => controls().setMuted(true))
+    expect(player().isMuted).toBe(true)
+    await settle(5_000)
+    expect(isMedia()).toBe(true)
+    expect(transports()).toEqual([[A, 'media', null]])
+  })
+
+  it('opens with its sound on', async () => {
+    await openPage(media(A, { muted: false }))
+    expect(player().isMuted).toBe(false)
+    expect(FakePeer.all).toEqual([])
+  })
+
+  it('says that the hub has no sound to send, and stays', async () => {
+    await openPage(media(A, { muted: false, hubFeatures: ['auto'] }))
+    shows()
+    sounds('silent', 'no-track')
+    expect(soundNotes().at(-1)).toBe('sound-not-offered')
+    act(() => player().onServed({ served: 'low', reduced: 'link-slow' }))
+    expect(said.filter((m) => m.type === 'liveNotes').at(-1)).toMatchObject({ quality: 'link-slow', sound: 'sound-not-offered' })
+    await settle(5_000)
+    expect(isMedia()).toBe(true)
+    act(() => controls().setMic(true))
+    await settle()
+    expect(said.filter((m) => m.type === 'liveNotes').at(-1)).toMatchObject({ quality: null, sound: null })
+  })
+
+  it('reports the sound after an unmute with what the player knows of it, and once more when it ends', async () => {
+    await openPage(media())
+    shows()
+    act(() => controls().setMuted(false))
+    sounds('waiting')
+    sounds('heard', null, { heardAfterMs: 310 })
+    expect(soundLines()).toEqual([])
+    await settle(2_100)
+    expect(soundLines()).toEqual([{ deviceId: A, verdict: 'heard', reason: null, isThere: null, ...REPORT, heardAfterMs: 310 }])
+    act(() => controls().setMuted(true))
+    sounds('muted', null, { heardAfterMs: 310, offsetMs: 12, restarts: 1 })
+    await settle(5_000)
+    expect(soundLines()).toHaveLength(2)
+    expect(soundLines().at(-1)).toMatchObject({ verdict: 'muted', offsetMs: 12, restarts: 1 })
+  })
+
   it('a browser that has no media source is on WebRTC from the start', async () => {
     vi.stubGlobal('MediaSource', undefined)
     await openPage(media())
@@ -344,7 +415,7 @@ describe('a page that was offered it', () => {
     act(() => player().onState({ state: 'connecting', waitingFor: null }))
     act(() => controls().setSnapshot(OLD))
     expect(player().posterUrl).toBeUndefined()
-    act(() => controls().setMuted(false))
+    act(() => controls().setMic(true))
     await settle()
     expect(isMedia()).toBe(false)
     expect(isDrawn()).toBe(false)
@@ -489,7 +560,7 @@ describe('a page that was offered it', () => {
   it('gives the next camera a chance of its own', async () => {
     await openPage(media())
     shows()
-    act(() => controls().setMuted(false))
+    act(() => controls().setMic(true))
     await playing()
     act(() => controls().setMuted(true))
     host.takeCamera({ request: 'r1', config: media(B) })

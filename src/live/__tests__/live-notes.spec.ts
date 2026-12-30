@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 
 import en from '../../../locales/en.json'
 import it_ from '../../../locales/it.json'
-import { coerceLiveNotes, liveNoteTexts, parseLiveNotes, qualityNoteOf } from '../live-notes.js'
+import { coerceLiveNotes, liveNoteTexts, parseLiveNotes, qualityNoteOf, soundNoteKey, soundNoteOf } from '../live-notes.js'
 
 it('says why the picture is smaller, and nothing where that passes by itself', () => {
   expect(qualityNoteOf('link-slow')).toBe('link-slow')
@@ -12,13 +12,42 @@ it('says why the picture is smaller, and nothing where that passes by itself', (
 })
 
 it('reads the page’s notes, and drops a word it does not know', () => {
-  const said = { type: 'liveNotes', deviceId: 7, quality: 'link-slow' }
-  expect(coerceLiveNotes(said)).toEqual({ deviceId: 7, quality: 'link-slow' })
-  expect(parseLiveNotes(JSON.stringify(said))).toEqual({ deviceId: 7, quality: 'link-slow' })
-  expect(coerceLiveNotes({ ...said, quality: 'news' })).toEqual({ deviceId: 7, quality: null })
+  const notes = { deviceId: 7, quality: 'link-slow', sound: 'sound-blocked' }
+  const said = { type: 'liveNotes', ...notes }
+  expect(coerceLiveNotes(said)).toEqual(notes)
+  expect(parseLiveNotes(JSON.stringify(said))).toEqual(notes)
+  expect(coerceLiveNotes({ ...said, quality: 'news', sound: 'noise' })).toEqual({ deviceId: 7, quality: null, sound: null })
   expect(coerceLiveNotes({ ...said, deviceId: '7' })).toBeNull()
   expect(coerceLiveNotes({ ...said, type: 'state' })).toBeNull()
   expect(parseLiveNotes('{"type":"liveNotes"')).toBeNull()
+})
+
+it.each([
+  ['heard', null, ['sound'], null],
+  ['muted', null, [], null],
+  ['waiting', null, ['sound'], null],
+  ['blocked', null, ['sound'], 'sound-blocked'],
+  // The camera has none: as with the other player, there is nothing to say.
+  ['silent', 'no-track', ['auto', 'sound'], null],
+  // A hub that cannot send sound answers the same.
+  ['silent', 'no-track', ['auto'], 'sound-not-offered'],
+  ['silent', 'no-track', null, null],
+  ['silent', 'no-picture', ['auto'], null],
+  ['silent', 'rate', ['sound'], null],
+  ['silent', 'codec', ['sound'], 'sound-unplayable'],
+  ['silent', 'no config', ['sound'], 'sound-unplayable'],
+  ['silent', 'no usable config', ['sound'], 'sound-unplayable'],
+  ['silent', 'unsupported-codec', ['sound'], 'sound-unplayable'],
+  ['silent', 'failed', ['sound'], 'sound-failed'],
+  ['failed', 'cannot keep up', ['sound'], 'sound-failed'],
+  ['ended', null, ['sound'], null],
+])('sound that is %s (%s) on a hub with %j: %s', (state, reason, features, note) => {
+  expect(soundNoteOf({ state, reason }, features)).toBe(note)
+})
+
+it('has no sentence for a sound that waits for a touch: the speaker says it', () => {
+  expect(soundNoteKey('sound-blocked')).toBeNull()
+  expect(soundNoteKey('sound-failed')).toBe('v2.live.note.soundFailed')
 })
 
 it('has a text for each note in both languages', () => {

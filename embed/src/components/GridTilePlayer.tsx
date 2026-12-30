@@ -383,6 +383,9 @@ export function GridTilePlayer({
   const videoElRef = useRef<HTMLVideoElement | null>(null)
   videoElRef.current = videoEl
   const mediaTransportRef = useRef<TileTransport | null>(null)
+  const [isSoundBlocked, setSoundBlocked] = useState(false)
+  // On, and held back by the browser until somebody touches the page: shown off, so that a press asks again.
+  const speakerOn = audioActive && !isSoundBlocked
   const playPressedAtRef = useRef(-PLAY_PRESS_MS)
   const tilePlayback = useMemo(
     () =>
@@ -520,6 +523,7 @@ export function GridTilePlayer({
             deviceId={deviceId}
             target={stream.target}
             isMuted={muted}
+            onSoundBlocked={setSoundBlocked}
             posterUrl={effectivePoster}
             reconnectSignal={(reconnectSignal ?? 0) + selfReconnect}
             isAsked={() => performance.now() - playPressedAtRef.current < PLAY_PRESS_MS}
@@ -625,15 +629,17 @@ export function GridTilePlayer({
           }}
         >
           <OverlayButton
-            label={audioActive ? labels.mute : labels.listen}
-            active={audioActive}
+            label={speakerOn ? labels.mute : labels.listen}
+            active={speakerOn}
             enabled={controlsOn || notificationHost}
             onClick={(e) => {
               keepAlive(e)
-              onToggleAudio(deviceId)
+              // In the touch itself. The host's answer to the line below comes after it.
+              mediaTransportRef.current?.setMuted(speakerOn)
+              if (speakerOn === audioActive) onToggleAudio(deviceId)
             }}
           >
-            {audioActive ? <SpeakerOnIcon size={18} /> : <SpeakerOffIcon size={18} />}
+            {speakerOn ? <SpeakerOnIcon size={18} /> : <SpeakerOffIcon size={18} />}
           </OverlayButton>
           {talkAllowed ? (
             <OverlayButton

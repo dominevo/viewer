@@ -179,7 +179,7 @@ import { singleViewOverlayFor } from '../grid-embed/embed-config.js'
 import { useHostBattery } from '../data/use-host-battery.js'
 import { useHostNetwork } from '../data/use-host-network.js'
 import { useDateLocale } from '../lib/date-locale.js'
-import { type LiveNotes, qualityNoteKey } from '../live/live-notes.js'
+import { useLiveNotes } from '../live/use-live-notes.js'
 import type { PlayerStatus } from '../live/live-view-types.js'
 import {
   resolvePlayRecovery,
@@ -1336,10 +1336,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   const servedTierRef = useRef<ServedProfileReport | null>(null)
   servedTierRef.current = servedTier
   // What the page says of a live picture on the hub's own connection. With the other protocol chosen nobody says it.
-  const [liveNotes, setLiveNotes] = useState<LiveNotes | null>(null)
-  const isHubProtocol = useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
-  const isNoted = isHubProtocol && liveNotes?.deviceId === deviceId && playback.state.mode === 'live'
-  const notedQuality = isNoted ? liveNotes.quality : null
+  const liveNotes = useLiveNotes(deviceId, playback.state.mode === 'live')
   const streamDebugSample = useStreamDebugStore((state) => state.samples[deviceId] ?? null)
   const autoProfile = resolveAutoProfileBadge({
     quality,
@@ -1589,13 +1586,16 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
    * RESOLUTION instead of the last decision, and `last-selected` would
    * eventually just mean "muted".
    */
+  const { isSoundBlocked } = liveNotes
   const onToggleMute = useCallback(() => {
     // Not the functional `setMuted(m => …)` form: persisting is a side effect
     // and a state updater must stay pure (React may call it twice).
-    const next = !muted
+    const next = !muted && !isSoundBlocked
+    // It is on already, and shown off because the browser holds it back.
+    if (isSoundBlocked) liveRef.current?.unmuteAgain()
     setMuted(next)
     setCameraAudioOn(deviceId, !next)
-  }, [muted, deviceId, setCameraAudioOn])
+  }, [muted, isSoundBlocked, deviceId, setCameraAudioOn])
   /**
    * Single tap on a switcher row (or a reel card) → SWITCH the detail view to
    * that camera, AT THE MOMENT THIS SCREEN IS SHOWING.
@@ -3151,7 +3151,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
                 onClipIncomplete={clipStage.reportIncomplete}
                 onPeerReconnect={onPeerReconnect}
                 timelineMeasure={timelineMeasure}
-                onLiveNotes={setLiveNotes}
+                onLiveNotes={liveNotes.onLiveNotes}
                 readyView={readyStage.port}
               />
             )}
@@ -3258,8 +3258,9 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
             paused={effectivePaused}
             onTogglePause={onToggleEffectivePause}
             showPlayPause={showOverlayPlayPause}
-            muted={muted}
+            muted={muted || isSoundBlocked}
             onToggleMute={onToggleMute}
+            silence={liveNotes.silence}
             /* Why the clip on the frame is silent, when the SPEED is why
                (D621). Resolved by the stage — it is the only thing that knows
                which clip the report is about — and passed through, never
@@ -3572,7 +3573,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
           : {
               quality,
               onSelectQuality: onQualityChange, remoteClamped: isRemoteClamped(quality, routeChannel),
-              ...(notedQuality === null ? {} : { reduced: t(qualityNoteKey(notedQuality)) }),
+              ...(liveNotes.reduced === undefined ? {} : { reduced: liveNotes.reduced }),
             },
         viewOptionsBinding: {
           highlight: cameraHighlight,
@@ -3669,6 +3670,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
       // retry beside it, because a second dial contends for the camera's
       // single replay lane (the operator's own choice, 2026-09-24).
       clipIncomplete={clipStage.incompleteNotice}
+      silence={wallShowing || muted ? undefined : liveNotes.silence}
       onStepFrame={onStepFrame}
       onSelectRate={wallPlayback.onSelectRate}
     />

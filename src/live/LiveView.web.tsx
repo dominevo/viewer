@@ -471,6 +471,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
         ),
       // The host bar's recovery control — see `LiveViewHandle.retry`.
       retry: handleRetry,
+      unmuteAgain: () => postCommand({ kind: 'setMuted', value: false }),
     }),
     [postCommand, deviceId, handleRetry],
   )

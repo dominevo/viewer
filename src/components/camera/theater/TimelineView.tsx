@@ -43,6 +43,8 @@ import { timelineChromeFor } from './compact-timeline.js'
 import { TimelineFloatingTools, type TimelineFloatingToolsProps } from './TimelineFloatingTools.js'
 import { TimelineFaultNotice } from './TimelineFaultNotice.js'
 import { TimelineClipIncompleteNotice } from './TimelineClipIncompleteNotice.js'
+import { TimelineNoticeBand } from './TimelineNoticeBand.js'
+import { VolumeX } from '../../../lib/icons.js'
 import { TimelineHistoryNotice } from './TimelineHistoryNotice.js'
 import { TimelineScopeNotice } from './TimelineScopeNotice.js'
 import type { ScopeNoticeInput } from './timeline-scope-notice.js'
@@ -149,6 +151,8 @@ export interface TimelineViewProps {
    * whose single replay lane is already struggling.
    */
   readonly clipIncomplete?: ClipIncompleteNotice
+  /** Why the live picture is not heard although its sound is on. */
+  readonly silence?: string
   /**
    * The cameras this timeline could NOT read — see `TimelineScopeNotice`.
    *
@@ -235,6 +239,7 @@ export function TimelineView({
   faults,
   history,
   clipIncomplete = null,
+  silence,
   scope,
   clipsStatus = 'hidden',
   clipsStatusValues,
@@ -291,6 +296,7 @@ export function TimelineView({
           the band above — that band's grammar includes a retry, and this one
           must not offer one (D623). */}
       <TimelineClipIncompleteNotice notice={clipIncomplete} />
+      {silence === undefined ? null : <TimelineNoticeBand icon={VolumeX} tone="warning" title={silence} />}
 
       {/* Directly under the fault band: "history did not load" and "more
           history exists, not loaded yet" are different facts and get

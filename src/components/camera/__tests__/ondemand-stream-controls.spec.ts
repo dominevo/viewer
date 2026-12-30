@@ -38,6 +38,12 @@ describe('the window paints the shared disc cluster, not header buttons', () => 
     expect(src).toContain('systemPipDisc(')
   })
 
+  it('shows the speaker off while the browser holds the sound back, and a press then asks for it again', () => {
+    expect(src).toContain('muted: muted || isSoundBlocked')
+    expect(src).toContain('if (isSoundBlocked) setAskedAgain(')
+    expect(src).toContain('if (askedAgain > 0) liveRef.current?.unmuteAgain()')
+  })
+
   it('keeps no hand-rolled audio button in its header', () => {
     expect(src).not.toContain("t(muted ? 'v2.gridView.cellAudioOn'")
   })

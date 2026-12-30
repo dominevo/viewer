@@ -12,11 +12,13 @@ import {
   type OpenedPicture,
   type Trouble,
 } from '@dominevo/ui-library/media-player'
-import { type ReactElement, useEffect, useRef } from 'react'
+import { type ReactElement, useEffect, useLayoutEffect, useRef } from 'react'
+import { type SoundNote, soundNoteOf } from '../../../src/live/live-notes'
 import type { StreamDebugSample } from '../../../src/live/stream-debug-sample'
 import type { EmbedTarget } from '../embed/set-device-command'
 import { countOf, mediaSample } from './media-sample'
 import type { PageMedia } from './page-media'
+import { createSoundLines, type SoundLines } from './sound-lines'
 import type { LiveTransportControls } from './use-live-transport'
 
 const SAMPLE_EVERY_MS = 1_000
@@ -34,19 +36,24 @@ interface MediaPictureProps<S> {
   readonly reconnectSignal: number
   /** A person asked for the opening, or for the last `reconnectSignal`. Otherwise a sleeping camera is left asleep. */
   readonly isAsked: boolean
+  readonly isMuted: boolean
   readonly onVideoElement: (video: HTMLVideoElement | null) => void
   readonly onSession: (session: LiveSession | null) => void
   readonly onState: (state: LiveViewState) => void
   readonly onServed: (picture: OpenedPicture) => void
   readonly onClimb: (report: ClimbReport) => void
   readonly onTrouble: (trouble: Trouble) => void
+  /** Why nothing is heard although it was asked for. */
+  readonly onSoundNote: (note: SoundNote | null) => void
+  /** One log line of the sound. */
+  readonly onSoundLine: (data: Readonly<Record<string, unknown>>) => void
   /** Without it nothing is counted. */
   readonly onSample?: (sample: StreamDebugSample) => void
 }
 
 export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
   const { link, hubUrl, media, controls, deviceId, target, token, posterUrl, reconnectSignal, isAsked } = props
-  const { onVideoElement, onSession, onState, onServed, onClimb, onTrouble } = props
+  const { isMuted, onVideoElement, onSession, onState, onServed, onClimb, onTrouble, onSoundNote } = props
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const sessionRef = useRef<LiveSession | null>(null)
   const pictureRef = useRef<OpenedPicture | null>(null)
@@ -72,6 +79,18 @@ export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
     return () => window.clearInterval(timer)
   }, [isSampled])
 
+  const soundLine = useRef(props.onSoundLine)
+  useEffect(() => {
+    soundLine.current = props.onSoundLine
+  })
+  const soundLines = useRef<SoundLines | null>(null)
+  // Ahead of the player's own effect, which already has news.
+  useLayoutEffect(() => {
+    const lines = createSoundLines((data) => soundLine.current(data))
+    soundLines.current = lines
+    return lines.dispose
+  }, [])
+
   // An effect ends after its element left the page, so the page finds the small window gone.
   useEffect(() => () => media.pictureGone(), [media])
 
@@ -84,6 +103,7 @@ export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
       answers={media.answers}
       reconnectSignal={reconnectSignal}
       isAsked={isAsked}
+      isMuted={isMuted}
       className="w-full h-full"
       {...(posterUrl === undefined ? {} : { posterUrl })}
       onVideoElement={(video) => {
@@ -102,6 +122,10 @@ export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
       }}
       onClimb={onClimb}
       onTrouble={onTrouble}
+      onSound={(news) => {
+        soundLines.current?.news(news)
+        onSoundNote(soundNoteOf(news, media.hub.of(hubUrl)))
+      }}
       onHandOver={controls.left}
     />
   )

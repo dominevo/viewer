@@ -8,36 +8,75 @@ const QUALITY_NOTES = ['link-slow', 'detection-busy'] as const
 /** Why the picture is smaller than what was asked for. The hub's own words. */
 export type QualityNote = (typeof QUALITY_NOTES)[number]
 
+const SOUND_NOTES = ['sound-blocked', 'sound-not-offered', 'sound-unplayable', 'sound-failed'] as const
+/** Why nothing is heard although it was asked for. `sound-blocked`: the browser waits for a touch. */
+export type SoundNote = (typeof SOUND_NOTES)[number]
+
 export interface LiveNotes {
   readonly deviceId: number
   /** `null`: nothing to say. */
   readonly quality: QualityNote | null
+  readonly sound: SoundNote | null
 }
 
 export interface LiveNotesMessage extends LiveNotes {
   readonly type: typeof LIVE_NOTES_MESSAGE
 }
 
-const TEXT_KEYS: Readonly<Record<QualityNote, string>> = {
+const QUALITY_KEYS: Readonly<Record<QualityNote, string>> = {
   'link-slow': 'v2.live.note.linkSlow',
   'detection-busy': 'v2.live.note.detectionBusy',
 }
+const SOUND_KEYS: Readonly<Record<Exclude<SoundNote, 'sound-blocked'>, string>> = {
+  'sound-not-offered': 'v2.live.note.soundNotOffered',
+  'sound-unplayable': 'v2.live.note.soundUnplayable',
+  'sound-failed': 'v2.live.note.soundFailed',
+}
+/** Why the player has no sound, as the hub and the player spell it. What is not here passes, or is as it should be. */
+const SILENT_BECAUSE: ReadonlyMap<string | null, SoundNote> = new Map([
+  ['codec', 'sound-unplayable'],
+  ['no config', 'sound-unplayable'],
+  ['no usable config', 'sound-unplayable'],
+  ['unsupported-codec', 'sound-unplayable'],
+  ['failed', 'sound-failed'],
+])
 
 /** A smaller picture for another reason passes by itself, or says nothing to a person. */
 export const qualityNoteOf = (word: unknown): QualityNote | null => QUALITY_NOTES.find((known) => known === word) ?? null
 
-export const qualityNoteKey = (note: QualityNote): string => TEXT_KEYS[note]
+export const qualityNoteKey = (note: QualityNote): string => QUALITY_KEYS[note]
+
+/** @param hubFeatures what the hub says that it can do; `null`: not known, and then nothing is said of it. */
+export function soundNoteOf(
+  { state, reason }: { readonly state: string; readonly reason: string | null },
+  hubFeatures: readonly string[] | null,
+): SoundNote | null {
+  if (state === 'blocked') return 'sound-blocked'
+  if (state === 'failed') return 'sound-failed'
+  if (state !== 'silent') return null
+  // The player cannot tell a camera without sound from a hub that never sends any.
+  if (reason === 'no-track') return hubFeatures?.includes('sound') === false ? 'sound-not-offered' : null
+  return SILENT_BECAUSE.get(reason) ?? null
+}
+
+/** `null`: the speaker, shown off, says it. */
+export const soundNoteKey = (note: SoundNote): string | null => (note === 'sound-blocked' ? null : SOUND_KEYS[note])
 
 /** Every note with its text: for a page that draws them itself. */
 export const liveNoteTexts = (t: (key: string) => string): Readonly<Record<string, string>> =>
-  Object.fromEntries(Object.entries(TEXT_KEYS).map(([word, key]) => [word, t(key)]))
+  Object.fromEntries(Object.entries({ ...QUALITY_KEYS, ...SOUND_KEYS }).map(([word, key]) => [word, t(key)]))
 
 /** Validate an already-parsed page message; `null` for anything else. */
 export function coerceLiveNotes(data: unknown): LiveNotes | null {
   if (typeof data !== 'object' || data === null || Reflect.get(data, 'type') !== LIVE_NOTES_MESSAGE) return null
   const deviceId: unknown = Reflect.get(data, 'deviceId')
   if (typeof deviceId !== 'number') return null
-  return { deviceId, quality: qualityNoteOf(Reflect.get(data, 'quality')) }
+  const sound: unknown = Reflect.get(data, 'sound')
+  return {
+    deviceId,
+    quality: qualityNoteOf(Reflect.get(data, 'quality')),
+    sound: SOUND_NOTES.find((known) => known === sound) ?? null,
+  }
 }
 
 /** The same validator for the native host's JSON string form. */

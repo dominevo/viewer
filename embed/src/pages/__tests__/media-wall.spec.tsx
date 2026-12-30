@@ -16,6 +16,8 @@ interface HeldPlayer {
   readonly reconnectSignal: number
   readonly isAsked: boolean
   readonly posterUrl?: string
+  readonly isMuted?: boolean
+  readonly onSound?: (news: object) => void
   readonly onVideoElement: (video: HTMLVideoElement | null) => void
   readonly onSession: (session: object | null) => void
   readonly onState: (state: object) => void
@@ -82,7 +84,7 @@ const OPENING = {
   codec: 'avc1.4d0033', codecPath: 'as-is', reduced: null, served: 'low', attach: 'current-gop',
   waitedFor: null, mediaSource: 'managed',
 }
-const WORDS = { 'link-slow': 'Smaller for now', busy: 'The hub is busy', 'battery-asleep': 'It is asleep', frozen: 'It stands still' }
+const WORDS = { 'link-slow': 'Smaller for now', busy: 'The hub is busy', 'sound-not-offered': 'No sound from this hub', 'battery-asleep': 'It is asleep', frozen: 'It stands still' }
 
 const CONFIG = {
   serverUrl: HUB, token: TOKEN, layout: 'auto', quality: 'low', showName: true, showBadges: true, muted: true,
@@ -119,12 +121,16 @@ const note = (camera: number): string | null => tile(camera).querySelector('[rol
 const of = (type: string): Record<string, unknown>[] => said.filter((m) => m.type === type)
 const transportLogs = (): Record<string, unknown>[] => said.filter((m) => m.type === 'log' && m.scope === 'transport')
 
+/** What the sessions were told of the sound. */
+let mutes: [number, boolean][] = []
+
 /** The media player as the library behaves. */
 function shows(camera: number): void {
   const props = player(camera)
   act(() => {
     props.onSession({
       opening: OPENING,
+      setMuted: (isMuted: boolean) => void mutes.push([camera, isMuted]),
       handOver: (reason: string, detail: string | null) => props.onHandOver(reason, detail, OPENING),
     })
     props.onServed({ served: 'low' })
@@ -136,6 +142,7 @@ beforeEach(() => {
   installBrowser()
   held.players.clear()
   held.mounts = []
+  mutes = []
   held.links = []
   held.closed = []
   held.streams = 4
@@ -214,18 +221,60 @@ describe('a wall that was offered it', () => {
     expect(note(5)).toBeNull()
   })
 
-  it('takes one tile to WebRTC for its sound, tells why, and leaves the others', async () => {
+  const sounds = (camera: number, state: string, reason: string | null = null): void =>
+    act(() =>
+      player(camera).onSound?.({
+        state, reason, isThere: null, report: { askedMs: 0, heardAfterMs: null, offsetMs: null, restarts: 0 },
+      }),
+    )
+  const speaker = (camera: number, label: string): HTMLElement => {
+    const found = tile(camera).querySelector<HTMLElement>(`[aria-label="${label}"]`)
+    if (found === null) throw new Error(`tile ${camera} has no "${label}"`)
+    return found
+  }
+
+  it('gives a tile its sound where it is, and leaves the others', async () => {
     await openWall([1, 2])
     ;[1, 2].forEach(shows)
     await tell((api) => api.setAudioOn([2]))
-    expect(cameras()).toEqual([1])
-    expect(FakePeer.all).toHaveLength(1)
-    expect(transportLogs().map((m) => [m.msg, m.data])).toEqual([
-      ['live picture over WebRTC', { deviceId: 2, reason: 'sound', detail: null, hadPicture: true }],
-    ])
+    expect([player(1).isMuted, player(2).isMuted]).toEqual([true, false])
     await tell((api) => api.setAudioOn([]))
-    // As in the view of one camera: it stays where it is.
-    expect(cameras()).toEqual([1])
+    expect(player(2).isMuted).toBe(true)
+    expect(FakePeer.all).toEqual([])
+    expect(transportLogs()).toEqual([])
+  })
+
+  it('starts the sound in the touch itself; while the browser holds it, the speaker is off and a press tries again', async () => {
+    await openWall([1])
+    shows(1)
+    act(() => speaker(1, 'Listen').click())
+    expect(mutes).toEqual([[1, false]])
+    expect(of('audioToggle')).toHaveLength(1)
+    await tell((api) => api.setAudioOn([1]))
+    sounds(1, 'blocked')
+    act(() => speaker(1, 'Listen').click())
+    expect(mutes).toEqual([[1, false], [1, false]])
+    // The host has it on already.
+    expect(of('audioToggle')).toHaveLength(1)
+    sounds(1, 'heard')
+    act(() => speaker(1, 'Mute').click())
+    expect(mutes.at(-1)).toEqual([1, true])
+    expect(of('audioToggle')).toHaveLength(2)
+  })
+
+  it('says on the tile why nothing is heard, and reports it', async () => {
+    await openWall([1, 2], { ...OFFER, hubFeatures: ['auto'] })
+    ;[1, 2].forEach(shows)
+    await tell((api) => api.setAudioOn([2]))
+    sounds(2, 'silent', 'no-track')
+    expect([note(1), note(2)]).toEqual([null, 'No sound from this hub'])
+    await settle(2_100)
+    expect(said.filter((m) => m.type === 'log' && m.scope === 'live-audio').map((m) => m.data)).toEqual([
+      expect.objectContaining({ deviceId: 2, verdict: 'silent', reason: 'no-track' }),
+    ])
+    sounds(2, 'muted')
+    expect(note(2)).toBeNull()
+    expect(cameras()).toEqual([1, 2])
   })
 
   it('keeps a tile that is made large, with automatic quality, and says when it is smaller for a slow link', async () => {

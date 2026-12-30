@@ -97,6 +97,8 @@ export interface StreamOverlayControlsProps {
    * other reasons resolve to (`clip-audio-notice.ts`).
    */
   readonly audio?: ClipAudioNotice
+  /** Why the live picture is not heard although it is on (`live/use-live-notes.ts`). */
+  readonly silence?: string
   /** Two-way audio — the talk button is omitted unless the camera has it. */
   readonly hasTwoWayAudio: boolean
   readonly talking: boolean
@@ -144,6 +146,7 @@ export function StreamOverlayControls({
   muted,
   onToggleMute,
   audio,
+  silence,
   hasTwoWayAudio,
   talking,
   onToggleTalk,
@@ -162,7 +165,7 @@ export function StreamOverlayControls({
     // Volume, talk and PiP are the STREAM's controls and are defined once, in
     // `stream-control-items.ts`, because the on-demand overlay paints the same
     // three. All this file decides is the cluster each lands in.
-    const next: OverlayDisc[] = [muteDisc({ muted, onToggleMute, cluster: 'left', t, audio })]
+    const next: OverlayDisc[] = [muteDisc({ muted, onToggleMute, cluster: 'left', t, audio, silence })]
     const talk = talkDisc({ hasTwoWayAudio, talking, onToggleTalk, cluster: 'left', t })
     if (talk) next.push(talk)
     if (timelineToggle) {
@@ -199,6 +202,7 @@ export function StreamOverlayControls({
     muted,
     onToggleMute,
     audio,
+    silence,
     hasTwoWayAudio,
     talking,
     onToggleTalk,

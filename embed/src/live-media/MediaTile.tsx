@@ -7,7 +7,7 @@
  */
 import type { LiveViewState } from '@dominevo/ui-library/media-player'
 import { type ReactElement, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { type QualityNote, qualityNoteOf } from '../../../src/live/live-notes'
+import { type QualityNote, qualityNoteOf, type SoundNote } from '../../../src/live/live-notes'
 import { emitDeviceLog } from '../embed/device-log'
 import type { EmbedTarget } from '../embed/set-device-command'
 import type { RecordedTrackSession } from '../playback/recorded-track-session.js'
@@ -37,6 +37,8 @@ export interface MediaTileProps {
   readonly deviceId: number
   readonly target: EmbedTarget
   readonly isMuted: boolean
+  /** The browser waits for a touch before it lets the sound out. */
+  readonly onSoundBlocked: (isBlocked: boolean) => void
   readonly posterUrl: string | undefined
   readonly reconnectSignal: number
   /** A person pressed play on this tile just now. */
@@ -68,6 +70,7 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
   const failuresRef = useRef(0)
   const [state, setState] = useState<LiveViewState | null>(null)
   const [note, setNote] = useState<QualityNote | null>(null)
+  const [soundNote, setSoundNote] = useState<SoundNote | null>(null)
   const [isTooLarge, setTooLarge] = useState(false)
 
   const [opening] = useState(() => createTileOpening(wall, deviceId))
@@ -78,7 +81,6 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
     hubUrl,
     hostOpensChannels,
     opensInRecorded: false,
-    opensMuted: isMuted,
     target,
     video: () => videoRef.current,
     run: props.run,
@@ -86,6 +88,7 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
       opening.transport(to, reason)
       if (reason === null) return
       setTooLarge(reason === 'automatic-quality')
+      latest.current.onSoundBlocked(false)
       emitDeviceLog('transport', 'live picture over WebRTC', deviceId, {
         reason,
         detail,
@@ -100,11 +103,8 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
     }
   }, [transportRef, controls])
 
-  useEffect(() => {
-    if (!isMuted) controls.leave('sound')
-  }, [controls, isMuted])
   // It left for its size alone, and is a small one again, or the hub was updated.
-  const isBack = kind === 'webrtc' && isTooLarge && missing === null && isMuted
+  const isBack = kind === 'webrtc' && isTooLarge && missing === null
   useEffect(() => {
     if (isBack) latest.current.onSmallAgain()
   }, [isBack])
@@ -138,7 +138,7 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
   )
   if (kind === 'webrtc') return props.renderWebrtc({ ...taken, posterUrl: still ?? posterUrl })
 
-  const word = tileWord(state, seat, seats.isHubThere, note)
+  const word = tileWord(state, seat, seats.isHubThere, note, soundNote)
   return (
     <div className="relative w-full h-full">
       {seat.kind === 'link' ? (
@@ -152,6 +152,7 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
           token={token}
           reconnectSignal={reconnectSignal}
           isAsked={asked === reconnectSignal}
+          isMuted={isMuted}
           {...(posterUrl === undefined ? {} : { posterUrl })}
           onVideoElement={taken.onVideoElement}
           onSession={opening.session}
@@ -176,6 +177,11 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
             if (served !== null) opening.servedProfile(served)
           }}
           onClimb={() => undefined}
+          onSoundNote={(next) => {
+            setSoundNote(next)
+            props.onSoundBlocked(next === 'sound-blocked')
+          }}
+          onSoundLine={(data) => emitDeviceLog('live-audio', 'sound after unmute', deviceId, data)}
         />
       ) : posterUrl === undefined ? null : (
         <img src={posterUrl} alt="" className="absolute inset-0 w-full h-full object-contain pointer-events-none" />

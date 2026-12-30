@@ -29,7 +29,6 @@ export interface LiveTransportInput<S> {
   /** The host opens data channels for the page (`src/live/page-channel.ts`). */
   readonly hostOpensChannels: boolean
   readonly opensInRecorded: boolean
-  readonly opensMuted: boolean
   /** The quality of the view now. */
   readonly target: EmbedTarget
   readonly video: () => HTMLVideoElement | null
@@ -62,6 +61,8 @@ export interface LiveTransport<S> extends Pick<Choice, 'kind' | 'link' | 'still'
 export interface LiveTransportControls<S> {
   readonly isMedia: () => boolean
   readonly holdSession: (session: LiveSession | null) => void
+  /** To be called in the touch that asks for it, which a browser may want. No effect on WebRTC. */
+  readonly setMuted: (isMuted: boolean) => void
   /** The viewer wants what only WebRTC has. No effect there. */
   readonly leave: (reason: MissingFunction, detail?: string | null) => void
   /** The media player handed over. */
@@ -74,11 +75,10 @@ export interface LiveTransportControls<S> {
 }
 
 function openingChoice<S>(input: LiveTransportInput<S>): Choice {
-  const { media, hubUrl, hostOpensChannels, opensInRecorded, opensMuted, target } = input
+  const { media, hubUrl, hostOpensChannels, opensInRecorded, target } = input
   const webrtc = (why: HandOverReason | null): Choice => ({ kind: 'webrtc', link: null, why, still: null })
   if (media === null) return webrtc(null)
   if (opensInRecorded) return webrtc('command')
-  if (!opensMuted) return webrtc('sound')
   const why = media.limit(hubUrl, hostOpensChannels) ?? missingForQuality(target, media.hub.of(hubUrl))
   if (why !== null) return webrtc(why)
   return { kind: 'media', link: media.linkTo(hubUrl, hostOpensChannels), why: null, still: null }
@@ -120,6 +120,7 @@ export function useLiveTransport<S>(input: LiveTransportInput<S>): LiveTransport
       holdSession: (next) => {
         session = next
       },
+      setMuted: (isMuted) => session?.setMuted(isMuted),
       leave,
       left,
       ignores: (what) => held !== null && isStray(held, what),

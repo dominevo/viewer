@@ -549,6 +549,8 @@ export interface TheaterTimelineProps {
    * `resolveClipIncompleteNotice` keeps exactly one caller.
    */
   readonly clipIncomplete?: ClipIncompleteNotice
+  /** Why the live picture is not heard although its sound is on (`live/use-live-notes.ts`). */
+  readonly silence?: string
   /**
    * WHICH clip holds the frame, by id — what {@link clipHeld} leaves out.
    *
@@ -2550,6 +2552,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
           // The camera cut the held clip short. Its own row in the chrome
           // stack: not a fault (nothing failed to LOAD) and not retryable.
           clipIncomplete={props.clipIncomplete}
+          silence={props.silence}
           scope={scopeGaps}
           clipsStatus={clipsStatus}
           clipsStatusValues={clipsStatusValues}

@@ -282,6 +282,8 @@ export interface LiveViewHandle {
    * has no picture to give, or does not answer (an older cached page).
    */
   captureSnapshot(): Promise<FrameSnapshot>
+  /** The sound is on and the browser held it back: a person asks for it again. Call it in their touch. */
+  unmuteAgain(): void
   /**
    * Try again NOW, resetting the auto-retry budget: the page itself when it does that, else with a new surface.
    *
@@ -311,6 +313,7 @@ export const LIVE_VIEW_HANDLE_METHODS = [
   'measureGesture',
   'timelineWarm',
   'retry',
+  'unmuteAgain',
   'startLiveCapture',
   'stopLiveCapture',
   'captureSnapshot',

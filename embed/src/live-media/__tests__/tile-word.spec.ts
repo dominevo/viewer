@@ -11,3 +11,10 @@ it('tells of a smaller picture only while there is one', () => {
   expect(tileWord({ state: 'trying-again', reason: 'frozen', isLong: false }, seat, true, 'link-slow')).toBe('frozen')
   expect(tileWord({ state: 'playing' }, SEAT, true, 'link-slow')).toBe('busy')
 })
+
+it('says first why nothing is heard: that was asked for just now', () => {
+  const seat = { kind: 'link', at: 0, link: Object.create(null) } as const
+  expect(tileWord({ state: 'playing' }, seat, true, 'link-slow', 'sound-failed')).toBe('sound-failed')
+  expect(tileWord({ state: 'playing' }, seat, true, 'link-slow', 'sound-blocked')).toBe('link-slow')
+  expect(tileWord({ state: 'trying-again', reason: 'frozen', isLong: false }, seat, true, null, 'sound-failed')).toBe('frozen')
+})

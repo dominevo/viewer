@@ -93,6 +93,8 @@ interface Host {
   readonly channelAnswers: () => unknown[]
   /** Every quality the page was told. */
   readonly targets: () => unknown[]
+  /** Every mute the page was told. */
+  readonly mutes: () => unknown[]
 }
 
 const HOSTS: readonly Host[] = [
@@ -118,6 +120,11 @@ const HOSTS: readonly Host[] = [
       view.scripts.flatMap((script) => {
         const found = /\.setTarget\((\{.*\})\); true;$/.exec(script)
         return found === null ? [] : [JSON.parse(found[1] ?? '')]
+      }),
+    mutes: () =>
+      view.scripts.flatMap((script) => {
+        const found = /\.setMuted\((true|false)\)/.exec(script)
+        return found === null ? [] : [found[1] === 'true']
       }),
   },
   {
@@ -150,6 +157,11 @@ const HOSTS: readonly Host[] = [
       posted.flatMap((m) => {
         const command: unknown = Reflect.get(Object(m), 'command')
         return Reflect.get(Object(command), 'kind') === 'setTarget' ? [Reflect.get(Object(command), 'value')] : []
+      }),
+    mutes: () =>
+      posted.flatMap((m) => {
+        const command: unknown = Reflect.get(Object(m), 'command')
+        return Reflect.get(Object(command), 'kind') === 'setMuted' ? [Reflect.get(Object(command), 'value')] : []
       }),
   },
 ]
@@ -389,11 +401,19 @@ describe.each(HOSTS)('the $name host', (host) => {
     expect(Object.keys(Object(await host.config()))).not.toContain('hubFeatures')
   })
 
+  it('asks the page for the sound again, although it is on already', () => {
+    const player = React.createRef<LiveViewHandle>()
+    mount({ ref: player, muted: false })
+    const before = host.mutes().length
+    act(() => player.current?.unmuteAgain())
+    expect(host.mutes().slice(before)).toEqual([false])
+  })
+
   it('passes on what the page says of its picture', async () => {
     const onLiveNotes = vi.fn()
     mount({ onLiveNotes })
-    await host.say({ type: 'liveNotes', deviceId: 7, quality: 'link-slow' })
-    expect(onLiveNotes.mock.calls).toEqual([[{ deviceId: 7, quality: 'link-slow' }]])
+    await host.say({ type: 'liveNotes', deviceId: 7, quality: 'link-slow', sound: 'sound-failed' })
+    expect(onLiveNotes.mock.calls).toEqual([[{ deviceId: 7, quality: 'link-slow', sound: 'sound-failed' }]])
   })
 
   it('says to every page that it opens data channels', async () => {

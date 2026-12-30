@@ -41,12 +41,10 @@
  * Presentational: the caller owns the notice; there is no action to own.
  */
 import React from 'react'
-import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
 import { TriangleAlert } from '../../../lib/icons.js'
-import { useTheme } from '../../../theme/theme-provider.js'
-import { useTimelineScale } from './TimelineScaleProvider.js'
+import { TimelineNoticeBand } from './TimelineNoticeBand.js'
 import type { ClipIncompleteNotice } from '../../../clips/clip-incomplete-notice.js'
 import type { ClipIncompleteCode } from '../../../recording/recording-messages.js'
 
@@ -72,79 +70,20 @@ export function TimelineClipIncompleteNotice({
   notice,
 }: TimelineClipIncompleteNoticeProps): React.JSX.Element | null {
   const { t } = useTranslation()
-  const { colors } = useTheme()
-  const ui = useTimelineScale()
 
   // A clip that arrived whole draws NOTHING — the same discipline as the fault
   // band above it. A notice that shows on the common case teaches the operator
   // to ignore it on the day it matters.
   if (notice === null) return null
 
-  const title = t(TITLE_KEY[notice.kind])
-
+  // The hub's sentence is a whole measurement ("4.3 s of 45.0 s arrived, 40.7 s
+  // short"): its figures are the only part an operator can act on.
   return (
-    <View
-      style={[
-        styles.container,
-        { backgroundColor: colors.background, borderBottomColor: colors.border },
-      ]}
-      accessibilityRole="alert"
-      // The heading and the hub's sentence, as ONE label: a screen reader that
-      // announced only the title would say a clip is short and never say by
-      // how much, which is the entire content of the report.
-      accessibilityLabel={`${title} — ${notice.reason}`}
-    >
-      <View
-        style={[
-          styles.row,
-          { paddingHorizontal: ui.space.md, paddingVertical: ui.space.sm, gap: ui.space.sm },
-        ]}
-      >
-        <TriangleAlert size={ui.icon.sm} color={colors.danger} />
-        <View style={styles.text}>
-          <Text style={[styles.title, { color: colors.foreground, fontSize: ui.font.xs }]}>
-            {title}
-          </Text>
-          {/* Up to three lines, and no `numberOfLines={1}`: the hub's sentence
-              is a whole measurement ("4.3 s of 45.0 s arrived, 40.7 s short")
-              and truncating it to one line on a phone would cut off the
-              figures, which are the only part an operator can act on. Nothing
-              competes for the width here — there is no chip. */}
-          <Text
-            numberOfLines={3}
-            style={[styles.reason, { color: colors.foregroundMuted, fontSize: ui.font.xs }]}
-          >
-            {notice.reason}
-          </Text>
-        </View>
-      </View>
-    </View>
+    <TimelineNoticeBand
+      icon={TriangleAlert}
+      tone="danger"
+      title={t(TITLE_KEY[notice.kind])}
+      detail={notice.reason}
+    />
   )
 }
-
-const styles = StyleSheet.create({
-  container: {
-    // The SAME hairline the fault band and the playback bar close with, so the
-    // stacked chrome reads as one unit rather than as unrelated bars.
-    borderBottomWidth: 1,
-    // Below the fault band (10) and the playback bar's dropdown (15), above
-    // the body. The rank only matters against what OVERLAPS: these notices are
-    // laid-out siblings in one column and never cover each other, so it shares
-    // the history notice's 9 rather than inventing a rung between them.
-    zIndex: 9,
-    elevation: 9,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  text: {
-    flex: 1,
-  },
-  title: {
-    fontWeight: '700',
-  },
-  reason: {
-    fontWeight: '500',
-  },
-})

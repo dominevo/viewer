@@ -63,6 +63,6 @@ describe('the screen', () => {
 describe('the disc cluster', () => {
   it('passes the notice into the shared builder rather than painting a badge', () => {
     const src = read('src/components/camera/StreamOverlayControls.tsx')
-    expect(src).toContain('muteDisc({ muted, onToggleMute, cluster: \'left\', t, audio })')
+    expect(src).toContain('muteDisc({ muted, onToggleMute, cluster: \'left\', t, audio, silence })')
   })
 })

@@ -12,6 +12,7 @@ const nothing = (): void => undefined
 const controls: LiveTransportControls<never> = {
   isMedia: () => true,
   holdSession: nothing,
+  setMuted: nothing,
   leave: nothing,
   left: nothing,
   ignores: () => false,
@@ -50,12 +51,15 @@ function onPage() {
       token="t"
       reconnectSignal={0}
       isAsked
+      isMuted
       onVideoElement={nothing}
       onSession={nothing}
       onState={nothing}
       onServed={nothing}
       onClimb={nothing}
       onTrouble={nothing}
+      onSoundNote={nothing}
+      onSoundLine={nothing}
       onSample={nothing}
     />,
   )

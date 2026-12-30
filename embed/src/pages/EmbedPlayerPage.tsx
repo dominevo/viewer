@@ -460,8 +460,12 @@ function EmbedPlayer({
     [media],
   )
   /** What there is to say of the media connection's picture. The camera page draws it, where it already says such things. */
+  const notesRef = useRef<Omit<LiveNotes, 'deviceId'>>({ quality: null, sound: null })
   const tellNotes = useCallback(
-    (notes: Omit<LiveNotes, 'deviceId'>): void => emitHost({ type: LIVE_NOTES_MESSAGE, deviceId, ...notes }),
+    (changed: Partial<Omit<LiveNotes, 'deviceId'>>): void => {
+      notesRef.current = { ...notesRef.current, ...changed }
+      emitHost({ type: LIVE_NOTES_MESSAGE, deviceId, ...notesRef.current })
+    },
     [deviceId, emitHost],
   )
   // How far this opening got, for the host's one `live:open` line. The player remounts per camera, and so does this.
@@ -481,7 +485,6 @@ function EmbedPlayer({
     hubUrl: system.serverUrl,
     hostOpensChannels: attachment.config.mediaChannel === true,
     opensInRecorded: opensInRecorded({ initialClipId, initialSeekMs }),
-    opensMuted: initialMuted,
     target,
     video: () => videoElRef.current,
     run: ({ what, run }) => commandRouterRef.current.run(what, run),
@@ -491,7 +494,7 @@ function EmbedPlayer({
       // The other player starts from nothing, whatever this one had reached.
       setPlayerState('connecting')
       setServedProfile(null)
-      tellNotes({ quality: null })
+      tellNotes({ quality: null, sound: null })
       emitHost({
         type: 'log',
         scope: 'transport',
@@ -756,6 +759,8 @@ function EmbedPlayer({
           data: { restored },
         })
       }
+      // The media connection's player says itself how its sound goes (`sound-lines.ts`).
+      if (!onWebrtc) return undefined
       const report = setTimeout(() => {
         const { verdict, elements } = readSound(document)
         emitHost({
@@ -794,7 +799,7 @@ function EmbedPlayer({
       }
     }, 1000)
     return () => clearInterval(id)
-  }, [muted])
+  }, [muted, onWebrtc])
 
   useEffect(
     () => () => {
@@ -859,7 +864,10 @@ function EmbedPlayer({
     window.__dominevoEmbed = {
       setMuted: (next) => {
         setMuted(next)
-        if (!next) transportControls.leave('sound')
+        // At once, for the browser that wants it in the touch; and again when it is asked for again.
+        transportControls.setMuted(next)
+        // The app writes on the element as well (`mute-inject.ts`). This picture has no sound of its own.
+        if (transportControls.isMedia() && videoElRef.current !== null) videoElRef.current.muted = true
         // The acknowledgement half of the handoff (planning#937): the host logs
         // what it sent, this line says it ARRIVED and what the owner now holds.
         emitHost({
@@ -1535,6 +1543,7 @@ function EmbedPlayer({
           token={probeAuthToken}
           reconnectSignal={reconnectNonce}
           isAsked={isAsked}
+          isMuted={muted}
           {...(snapshot === undefined || isDenied ? {} : { posterUrl: snapshot })}
           onVideoElement={holdVideoElement}
           onSession={(session) => {
@@ -1577,6 +1586,8 @@ function EmbedPlayer({
             liveOpen.servedProfile(served)
             setServedProfile(served)
           }}
+          onSoundNote={(sound) => tellNotes({ sound })}
+          onSoundLine={(data) => emitHost({ type: 'log', scope: 'live-audio', msg: 'sound after unmute', data })}
           onClimb={(report) =>
             emitHost({ type: 'log', scope: 'transport', msg: 'automatic quality', data: { deviceId, ...report } })
           }
