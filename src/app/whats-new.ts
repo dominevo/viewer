@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.257',
+    date: '2026-12-30',
+    notes: {
+      en: ['With an updated hub, a doorbell notification arrives at once and its GIF loads inside it.'],
+      it: ['Con l\'hub aggiornato, la notifica del campanello arriva subito e la GIF si carica al suo interno.'],
+    },
+  },
+  {
     version: '0.1.256',
     date: '2026-12-29',
     notes: {
