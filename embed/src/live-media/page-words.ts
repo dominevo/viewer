@@ -14,6 +14,7 @@ type PageLanguage = 'en' | 'it'
 export const PAGE_TEXTS: Readonly<Record<PageLanguage, Readonly<Record<string, string>>>> = {
   en: {
     'v2.live.error': 'Unable to load the live stream.',
+    'v2.live.retry': 'Retry',
     'v2.live.refused.notFound': 'Not available: this camera may have been removed, or you may not have access to it.',
     'v2.live.refused.scope': 'You are not allowed to see this camera.',
     'v2.live.refused.asleep': 'The camera is asleep and did not wake up.',
@@ -46,6 +47,7 @@ export const PAGE_TEXTS: Readonly<Record<PageLanguage, Readonly<Record<string, s
   },
   it: {
     'v2.live.error': 'Impossibile caricare lo stream live.',
+    'v2.live.retry': 'Riprova',
     'v2.live.refused.notFound': 'Non disponibile: questa telecamera potrebbe essere stata rimossa, o potresti non avere accesso.',
     'v2.live.refused.scope': 'Non hai il permesso di vedere questa telecamera.',
     'v2.live.refused.asleep': 'La telecamera dorme e non si è svegliata.',
@@ -84,6 +86,8 @@ export const VIEW_OVER = 'view-over'
 /** Where the app sends a person to its settings, or a sentence is of this page alone. */
 const OF_THIS_PAGE: Readonly<Record<string, string>> = {
   [VIEW_OVER]: 'v2.live.notification.over',
+  // The button under a camera that did not wake.
+  retry: 'v2.live.retry',
   'no-media-source': 'v2.live.notification.noMediaSource',
   'insecure-address': 'v2.live.notification.address',
   'old-hub': 'v2.live.notification.oldHub',

@@ -20,6 +20,8 @@ interface HeldPlayer {
   readonly link: HubLink
   readonly camera: number
   readonly isMuted: boolean
+  readonly isAsked: boolean
+  readonly reconnectSignal: number
   readonly posterUrl?: string
   readonly onVideoElement: (video: HTMLVideoElement | null) => void
   readonly onState: (state: object) => void
@@ -67,6 +69,8 @@ const player = (): HeldPlayer => {
 }
 const note = (): string | null => document.querySelector('[data-device-id] [role="status"]')?.textContent ?? null
 const button = (label: string): HTMLElement | null => document.querySelector(`[aria-label="${label}"]`)
+const again = (): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll('button')].find((found) => found.textContent === 'Retry')
 const plays = (): void => act(() => player().onState({ state: 'playing' }))
 const mints = (): number => asked.filter(({ url }) => url === MINT).length
 /** The connection ended, and the player asks for another one. */
@@ -135,6 +139,24 @@ describe('the live page of a notification, with live=hub', () => {
     expect(FakePeer.all).toEqual([])
     expect(said).toEqual([])
     expect(location.hash).toBe('')
+  })
+
+  it('wakes a camera on battery: opening the notification is the person asking', async () => {
+    await open('&live=hub')
+    expect(player().isAsked).toBe(true)
+  })
+
+  it.each(['battery-asleep', 'battery-unavailable'])('offers to ask again when the camera did not wake: %s', async (reason) => {
+    await open('&live=hub')
+    plays()
+    act(() => player().onState({ state: 'trying-again', reason: 'frozen', isLong: false }))
+    expect(player().isAsked).toBe(false)
+    expect(again()).toBeUndefined()
+    act(() => player().onState({ state: 'error', reason, isFinal: false }))
+    const before = player().reconnectSignal
+    act(() => again()?.click())
+    expect(player().reconnectSignal).toBeGreaterThan(before)
+    expect(player().isAsked).toBe(true)
   })
 
   it('has the still at once, before the connection stands', async () => {

@@ -492,7 +492,12 @@ function EmbedPlayer({
   })
   const { controls: transportControls } = transport
   // The host's talk button: the wall's controller, driven by this one camera.
-  const intercom = usePageTalk({ hubUrl: system.serverUrl, token: probeAuthToken, isOnMedia: media !== null })
+  const intercom = usePageTalk({
+    hubUrl: system.serverUrl,
+    token: probeAuthToken,
+    isOnMedia: media !== null,
+    features: (hubUrl) => media?.hub.of(hubUrl) ?? null,
+  })
   const { setActiveMic } = intercom
   /** When the media connection's view began, on the page's clock. */
   const mediaSinceRef = useRef(0)

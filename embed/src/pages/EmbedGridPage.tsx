@@ -203,6 +203,7 @@ function Grid({ system, config }: GridProps) {
     hubUrl: system.serverUrl,
     token: wallToken,
     isOnMedia: wallMedia !== null,
+    features: (hubUrl) => wallMedia?.media.hub.of(hubUrl) ?? null,
   })
   const { trouble: talkTrouble } = intercom
   // A host older than these words gets no raw one on its wall.

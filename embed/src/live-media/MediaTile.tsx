@@ -3,7 +3,9 @@
  * camera (`use-live-transport.ts`, `MediaPicture.tsx`), on the connection that `wall-seats.ts` gives it. A tile that
  * can have no picture that way says why.
  *
- * A tile opens by itself. Only a person who pressed play on it wakes a camera that sleeps on its battery, and once.
+ * A tile of a wall opens by itself. Only a person who pressed play on it wakes a camera that sleeps on its battery, and
+ * once. The page of a notification (`wall.own`) is opened by a person, so its opening is that press; a camera that did
+ * not wake there is asked again by a button.
  */
 import type { LiveViewState } from '@dominevo/ui-library/media-player'
 import { type ReactElement, type RefObject, useLayoutEffect, useRef, useState } from 'react'
@@ -20,6 +22,9 @@ import { useHeldTarget } from './use-held-target'
 import { useLiveTransport } from './use-live-transport'
 import type { MediaTalkPlane } from './use-page-talk'
 import { useIsViewOver, useWallSeat, type WallMedia } from './use-wall-media'
+
+/** The player's words for a camera on battery that did not wake. */
+const ASLEEP: ReadonlySet<string> = new Set(['battery-asleep', 'battery-unavailable'])
 
 /** What the wall asks of a tile on the media connection. */
 export interface TileMedia {
@@ -113,8 +118,16 @@ export function MediaTile(props: MediaTileProps): ReactElement {
   const isOver = useIsViewOver(wall)
   const isWanted = end === null && !isOver
   const seat = useWallSeat(seats, deviceId, isWanted)
-  // Whoever pressed play waits for one picture. What is opened later is nobody's action.
-  const [asked, setAsked] = useState(() => (props.isAsked() ? reconnectSignal : null))
+  // Whoever pressed play, or opened the notification, waits for one picture. What is opened later is nobody's action.
+  const [asked, setAsked] = useState(() => (wall.own !== null || props.isAsked() ? reconnectSignal : null))
+  /** How often the person asked on this tile. */
+  const [again, setAgain] = useState(0)
+  const signal = reconnectSignal + again
+  const isAsleep = state?.state === 'error' && ASLEEP.has(state.reason)
+  const askAgain = (): void => {
+    setAgain(again + 1)
+    setAsked(signal + 1)
+  }
 
   const holdVideo = (video: HTMLVideoElement | null): void => {
     // First: an element is watched for its first picture once, and in a notification that is the tile's to report.
@@ -139,8 +152,8 @@ export function MediaTile(props: MediaTileProps): ReactElement {
           deviceId={deviceId}
           target={target}
           token={token}
-          reconnectSignal={reconnectSignal}
-          isAsked={asked === reconnectSignal}
+          reconnectSignal={signal}
+          isAsked={asked === signal}
           isMuted={isMuted}
           {...(posterUrl === undefined ? {} : { posterUrl })}
           onVideoElement={holdVideo}
@@ -176,7 +189,13 @@ export function MediaTile(props: MediaTileProps): ReactElement {
       ) : posterUrl === undefined ? null : (
         <img src={posterUrl} alt="" className="absolute inset-0 w-full h-full object-contain pointer-events-none" />
       )}
-      {text === null ? null : <TileNote text={text} isAboveButtons={wall.own !== null} />}
+      {text === null ? null : (
+        <TileNote
+          text={text}
+          isAboveButtons={wall.own !== null}
+          {...(wall.own !== null && isWanted && isAsleep ? { action: { label: words.retry ?? '', onPress: askAgain } } : {})}
+        />
+      )}
     </div>
   )
 }

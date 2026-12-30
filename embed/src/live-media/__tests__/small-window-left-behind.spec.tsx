@@ -50,7 +50,7 @@ afterEach(() => {
 
 const talk = {
   talks: new MediaTalks(nothing),
-  options: { askForSession: createTalkSessionRequest({ hubUrl: 'https://hub.test', token: () => 't' }) },
+  options: { askForSession: createTalkSessionRequest({ hubUrl: 'https://hub.test', token: () => 't', features: () => null }) },
 }
 
 function onPage() {

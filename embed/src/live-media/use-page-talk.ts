@@ -22,6 +22,8 @@ export interface PageTalkInput {
   readonly token: string
   /** Which way the pictures of this page come. */
   readonly isOnMedia: boolean
+  /** What the hub said last that it can do. `null`: nothing is known. */
+  readonly features: (hubUrl: string) => readonly string[] | null
 }
 
 export interface PageTalk {
@@ -46,7 +48,11 @@ export function usePageTalk(input: PageTalkInput): PageTalk {
   // The player keeps the one it was mounted with, so the login is read for each request.
   const askForSession = useCallback<AskForTalkSession>((ask) => {
     const { hubUrl } = latest.current.input
-    return createTalkSessionRequest({ hubUrl, token: () => latest.current.input.token })(ask)
+    return createTalkSessionRequest({
+      hubUrl,
+      token: () => latest.current.input.token,
+      features: () => latest.current.input.features(hubUrl),
+    })(ask)
   }, [])
   const plane = useMemo((): MediaTalkPlane => ({ talks, options: { askForSession } }), [talks, askForSession])
   const media = useSyncExternalStore(talks.subscribe, talks.state)

@@ -164,6 +164,17 @@ describe('the page of one camera', () => {
     ])
   })
 
+  it('names the talk session in a header to a hub that takes it there', async () => {
+    const asked = vi.fn<typeof fetch>(async () => new Response('{"sid":"s"}'))
+    vi.stubGlobal('fetch', asked)
+    await openPage(config(A, { media: true, hubFeatures: ['sound-only'] }))
+    shows(A)
+    asked.mockClear()
+    await player(A).talk?.askForSession({ camera: A, sid: 's', signal: new AbortController().signal })
+    expect(asked.mock.calls[0]?.[0]).toBe(`${HUB}/addon/stream-broker/talk/7/session`)
+    expect(new Headers(asked.mock.calls[0]?.[1]?.headers).get('x-dominevo-talk-session')).toBe('s')
+  })
+
   it('on WebRTC it talks as it always did', async () => {
     await openPage(config(A))
     await playing()
@@ -263,6 +274,14 @@ describe('a wall', () => {
     expect(await ask()).toBe(`Bearer ${TOKEN}`)
     act(() => window.__dominevoEmbedPage?.setToken('renewed'))
     expect(await ask()).toBe('Bearer renewed')
+  })
+
+  it('names the talk session in a header to a hub that takes it there', async () => {
+    const asked = vi.fn<typeof fetch>(async () => new Response('{"sid":"s"}'))
+    await openWall({ ...OFFER, hubFeatures: ['sound-only'] })
+    vi.stubGlobal('fetch', asked)
+    await player(A).talk?.askForSession({ camera: A, sid: 's', signal: new AbortController().signal })
+    expect(new Headers(asked.mock.calls[0]?.[1]?.headers).get('x-dominevo-talk-session')).toBe('s')
   })
 
   it('that was not offered the media connection talks over WebRTC', async () => {
