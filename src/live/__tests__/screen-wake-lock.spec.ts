@@ -68,7 +68,7 @@ describe('the web hook', () => {
 describe('the native twin is a no-op', () => {
   it('holds nothing — the video session keeps the screen on', () => {
     const native = read('live/use-screen-wake-lock.ts')
-    expect(native).toContain('export function useScreenWakeLock(): void')
+    expect(native).toContain('export function useScreenWakeLock(_isWanted?: boolean): void')
     expect(native).not.toContain('wakeLock')
   })
 })
@@ -78,7 +78,7 @@ describe('both web hosts mount the hook', () => {
     it(`${host} holds the lock while it is on screen`, () => {
       const src = read(host)
       expect(src).toMatch(/import \{ useScreenWakeLock \} from '[./]+(live\/)?use-screen-wake-lock\.js'/)
-      expect(src).toContain('useScreenWakeLock()')
+      expect(src).toMatch(/useScreenWakeLock\((!isTile)?\)/)
     })
   }
 })

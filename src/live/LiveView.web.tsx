@@ -62,6 +62,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     target: wantedTarget = DEFAULT_TARGET,
     targetChoice,
     muted = true,
+    isTile = false,
     videoStyle,
     showStats = false,
     highlight,
@@ -92,8 +93,8 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   const { target, pageReported } = useViewTarget({ deviceId, target: wantedTarget, targetChoice, offersMedia })
   // A live picture on screen keeps the screen on: the muted iframe video does
   // not reliably inhibit auto-lock in a PWA, and native gets this from its
-  // audio session for free.
-  useScreenWakeLock()
+  // audio session for free. A tile asks for no lock.
+  useScreenWakeLock(!isTile)
   // State AND its reason as one value — see `PlayerStatus`.
   const [status, setStatus] = useState<PlayerStatus>({ state: 'connecting' })
   const state = status.state
@@ -316,10 +317,12 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   )
 
   useEffect(() => {
+    // The registered channel is where the camera's talk goes; a tile is never that.
+    if (isTile) return undefined
     const channel = createEmbedChannel((command: PlayerCommand) => sendRef.current(command))
     channelRef.current = channel
     return registerEmbedChannel(deviceId, channel)
-  }, [deviceId])
+  }, [deviceId, isTile])
 
   useEffect(() => postCommand({ kind: 'setMuted', value: muted }), [muted, postCommand])
   useEffect(() => postCommand({ kind: 'setTarget', value: target }), [target, postCommand])

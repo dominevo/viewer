@@ -30,9 +30,9 @@ function wakeLockSupported(): boolean {
   return typeof navigator !== 'undefined' && 'wakeLock' in navigator && navigator.wakeLock !== undefined
 }
 
-export function useScreenWakeLock(): void {
+export function useScreenWakeLock(isWanted = true): void {
   useEffect(() => {
-    if (typeof document === 'undefined') return
+    if (!isWanted || typeof document === 'undefined') return
     const supported = wakeLockSupported()
     if (!supported) return
 
@@ -77,5 +77,5 @@ export function useScreenWakeLock(): void {
       sentinel = null
       if (held !== null && !held.released) void held.release().catch(() => {})
     }
-  }, [])
+  }, [isWanted])
 }

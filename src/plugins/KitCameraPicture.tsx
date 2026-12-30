@@ -4,7 +4,7 @@
  * camera page, the stream choice of the wall.
  *
  * - `auto` NEVER opens a stream on a battery camera; only `playing`, a person's ask, does.
- * - A stream is closed, not hidden, when the picture is not looked at. An ask ends with it; `auto` resumes.
+ * - A stream is closed, not hidden, when the picture is not looked at. An ask ends with it, and with the tile; `auto` resumes.
  * - A failure returns to the still and says `unavailable`. Nothing tries again before the next visit or ask.
  */
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -26,6 +26,7 @@ import { useContribution, type ContributedBlock } from '../shell/contributions.j
 import { useKitFrameActive } from './kit-frame.js'
 import { liveSlots } from './kit-live-slots.js'
 import { useOnScreen, usePageSeen } from './kit-on-screen.js'
+import { photoDesk } from './kit-photo-desk.js'
 
 /** A stream that shows no picture for this long is given up. Longer than a camera on battery may take to wake. */
 export const KIT_LIVE_START_TIMEOUT_MS = 35_000
@@ -45,7 +46,7 @@ export interface KitCameraPictureProps {
   readonly live: KitCameraLive
   /** A person asked to see it live. */
   readonly playing?: boolean
-  /** Told `false` when the ask ends without the person: not looked at, failed, another camera. */
+  /** Told `false` when the ask ends without the person: not looked at, failed, another camera, the tile removed. */
   readonly onPlayingChange?: (playing: boolean) => void
   readonly fit?: CameraPictureFit
   readonly accessibilityLabel: string
@@ -57,11 +58,41 @@ const LOW: WebrtcTarget = { kind: 'profile', profile: 'low' }
 const ADAPTIVE: WebrtcTarget = { kind: 'adaptive' }
 
 export function KitCameraPicture(props: KitCameraPictureProps): React.JSX.Element {
-  const { deviceId } = props
-  const [seen, setSeen] = useState({ deviceId, changed: false })
-  if (seen.deviceId !== deviceId) setSeen({ deviceId, changed: true })
-  // One instance per camera: nothing of the one before stays, and an ask made for it is not an ask for this one.
-  return <Picture key={deviceId} {...props} isAskStale={seen.changed} />
+  const { deviceId, playing = false, onPlayingChange } = props
+  const [seen, setSeen] = useState({ deviceId, playing, isStale: false })
+  // An ask that was there before the camera changed was for the other one; one made together with the change is not.
+  if (seen.deviceId !== deviceId) setSeen({ deviceId, playing, isStale: seen.playing && playing })
+  else if (seen.playing !== playing) setSeen({ ...seen, playing })
+  useAskEndsWithTile(playing, onPlayingChange)
+  // One instance per camera: nothing of the one before stays.
+  return <Picture key={deviceId} {...props} isAskStale={seen.isStale} />
+}
+
+/**
+ * A tile that is removed ends its ask: shown again, it would otherwise stream, and wake a camera, with no tap. Said a
+ * moment later, and not when the tile is there again by then: StrictMode runs the effects twice.
+ */
+function useAskEndsWithTile(playing: boolean, onPlayingChange: KitCameraPictureProps['onPlayingChange']): void {
+  const isMounted = useRef(false)
+  const latest = useRef({ playing, onPlayingChange })
+  useEffect(() => {
+    latest.current = { playing, onPlayingChange }
+  })
+  useEffect(() => {
+    isMounted.current = true
+    return () => {
+      isMounted.current = false
+      queueMicrotask(() => {
+        if (!isMounted.current && latest.current.playing) latest.current.onPlayingChange?.(false)
+      })
+    }
+  }, [])
+}
+
+/** The camera of a photo is the one screen of the viewer that covers an app whole without leaving it. */
+function useCovered(): boolean {
+  const isTakingPhoto = (): boolean => photoDesk.view().capture !== null
+  return useSyncExternalStore(photoDesk.subscribe, isTakingPhoto, isTakingPhoto)
 }
 
 function Picture({
@@ -76,7 +107,8 @@ function Picture({
 }: KitCameraPictureProps & { readonly isAskStale: boolean }): React.JSX.Element {
   const frameActive = useKitFrameActive()
   const pageSeen = usePageSeen()
-  const active = frameActive && pageSeen
+  const isCovered = useCovered()
+  const active = frameActive && pageSeen && !isCovered
 
   const cameras = useCameras({ includeHidden: true }).data
   const camera = cameras?.find((c) => c.id === deviceId)
@@ -201,6 +233,7 @@ function Picture({
           deviceId={deviceId}
           target={target}
           muted
+          isTile
           power={isBattery ? 'battery' : 'mains'}
           onPlayerState={onPlayerState}
         />

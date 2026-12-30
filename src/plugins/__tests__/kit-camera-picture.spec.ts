@@ -17,6 +17,7 @@ import { contribute } from '../../shell/contributions.js'
 import { ThemeProvider } from '../../theme/theme-provider.js'
 import type { LiveViewProps, PlayerStatus } from '../../live/live-view-types.js'
 import type { WebrtcTarget } from '../../live/signaling-types.js'
+import { photoDesk } from '../kit-photo-desk.js'
 import { KitFrameContext } from '../kit-frame.js'
 import { KIT_MAX_LIVE_PICTURES } from '../kit-live-slots.js'
 import { ON_SCREEN_CHECK_MS } from '../kit-on-screen.js'
@@ -33,6 +34,7 @@ interface Player {
   readonly deviceId: number
   readonly muted: boolean
   readonly target: WebrtcTarget
+  readonly isTile: boolean | undefined
   readonly say: (status: PlayerStatus) => void
 }
 
@@ -42,6 +44,8 @@ const world = vi.hoisted(() => ({
   /** The players mounted now: a mounted player IS an open stream. */
   players: new Map<number, unknown>(),
   opened: [] as number[],
+  /** Players mounted now, two of one camera counted twice. */
+  mounted: 0,
   snapshotCalls: [] as unknown[][],
   /** Where each tile says it is; absent: on screen. */
   away: new Set<string>(),
@@ -64,15 +68,17 @@ vi.mock('../../data/use-snapshot.js', () => ({
   },
 }))
 /** Stands for the player Cameras puts in the Shell's place. */
-function FakePlayer({ deviceId, muted, target, onPlayerState }: LiveViewProps): null {
+function FakePlayer({ deviceId, muted, target, isTile, onPlayerState }: LiveViewProps): null {
   useEffect(() => {
     world.opened.push(deviceId)
+    world.mounted += 1
     return () => {
+      world.mounted -= 1
       world.players.delete(deviceId)
     }
   }, [deviceId])
   useEffect(() => {
-    world.players.set(deviceId, { deviceId, muted, target, say: onPlayerState })
+    world.players.set(deviceId, { deviceId, muted, target, isTile, say: onPlayerState })
   })
   return null
 }
@@ -95,6 +101,7 @@ beforeEach(() => {
   world.sleeping = false
   world.players.clear()
   world.opened = []
+  world.mounted = 0
   world.snapshotCalls = []
   world.away = new Set()
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -106,6 +113,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  photoDesk.setHost(false)
   setTestAppState('active')
   setTestFocused(true)
   vi.useRealTimers()
@@ -289,15 +297,15 @@ describe('a picture that is not looked at', () => {
   })
 })
 
+function wall(shown: readonly number[]): React.JSX.Element {
+  return tree(
+    shown.map((id) => React.createElement(KitCameraPicture, { key: id, deviceId: id, live: 'auto', accessibilityLabel: 'camera' })),
+    true,
+  )
+}
+
 describe('many pictures set to `auto`', () => {
   const ids = Array.from({ length: 12 }, (_, index) => index + 1)
-
-  function wall(shown: readonly number[]): React.JSX.Element {
-    return tree(
-      shown.map((id) => React.createElement(KitCameraPicture, { key: id, deviceId: id, live: 'auto', accessibilityLabel: 'camera' })),
-      true,
-    )
-  }
 
   it('opens at most the named number; the others are stills and take a freed place in order', () => {
     world.cameras = ids.map((id) => camera(id))
@@ -436,6 +444,15 @@ describe('props that change', () => {
     expect(tile.asks).toEqual([false])
   })
 
+  it('a tap that changes camera and asks in one update plays the new one, battery or not', () => {
+    world.cameras = [camera(1), battery(2)]
+    world.sleeping = true
+    const tile = mount({ live: 'request' })
+    tile.set({ deviceId: 2, playing: true })
+    expect(streaming()).toEqual([2])
+    expect(tile.asks).toEqual([])
+  })
+
   it('`auto` follows the camera it is given', () => {
     const tile = mount({ live: 'auto' })
     tile.set({ deviceId: 2 })
@@ -455,16 +472,156 @@ describe('props that change', () => {
 
 describe('a tile removed while the stream starts', () => {
   it('leaves no player, no timer and no place taken', () => {
+    const ids = Array.from({ length: KIT_MAX_LIVE_PICTURES }, (_, index) => index + 2)
+    world.cameras = [camera(1), ...ids.map((id) => camera(id))]
     const tile = mount({ live: 'auto' })
     tile.view.unmount()
     expect(streaming()).toEqual([])
     expect(vi.getTimerCount()).toBe(0)
-    mount({ deviceId: 2 })
-    expect(streaming()).toEqual([2])
+    // Every place is free: one leaked place would keep the last of them a still.
+    const view = render(wall(ids))
+    layout(view)
+    settle()
+    expect(streaming()).toEqual(ids)
+  })
+
+  it('two pictures of one camera take a place each, and each gives its own back', () => {
+    const others = Array.from({ length: KIT_MAX_LIVE_PICTURES - 1 }, (_, index) => index + 2)
+    world.cameras = [camera(1), ...others.map((id) => camera(id))]
+    const pictures = (twice: boolean) =>
+      tree(
+        [
+          React.createElement(KitCameraPicture, { key: 'a', deviceId: 1, live: 'auto', accessibilityLabel: 'camera' }),
+          twice ? React.createElement(KitCameraPicture, { key: 'b', deviceId: 1, live: 'auto', accessibilityLabel: 'camera' }) : null,
+          ...others.map((id) => React.createElement(KitCameraPicture, { key: id, deviceId: id, live: 'auto', accessibilityLabel: 'camera' })),
+        ],
+        true,
+      )
+    const view = render(pictures(true))
+    layout(view)
+    settle()
+    expect(world.mounted).toBe(KIT_MAX_LIVE_PICTURES)
+    expect(world.opened).not.toContain(others.at(-1))
+    view.rerender(pictures(false))
+    settle()
+    expect(world.mounted).toBe(KIT_MAX_LIVE_PICTURES)
+    expect(world.opened).toContain(others.at(-1))
+  })
+})
+
+/** An app that holds the ask itself and shows its tile by conditional render. */
+interface App {
+  readonly asks: boolean[]
+  readonly tap: () => Promise<void>
+  readonly show: (shown: boolean) => Promise<void>
+}
+
+function mountApp(options: { readonly strict?: boolean; readonly isShown?: boolean; readonly obeys?: boolean } = {}): App {
+  const { strict = false, isShown = true, obeys = true } = options
+  const asks: boolean[] = []
+  const controls = { tap: () => undefined as void, show: (_shown: boolean) => undefined as void }
+  function Holder(): React.JSX.Element | null {
+    const [playing, setPlaying] = useState(false)
+    const [shown, setShown] = useState(isShown)
+    useEffect(() => {
+      controls.tap = () => {
+        setPlaying(true)
+        setShown(true)
+      }
+      controls.show = setShown
+    }, [])
+    if (!shown) return null
+    return React.createElement(KitCameraPicture, {
+      deviceId: 1,
+      live: 'request',
+      playing,
+      accessibilityLabel: 'camera',
+      onPlayingChange: (next: boolean) => {
+        asks.push(next)
+        if (obeys) setPlaying(next)
+      },
+    })
+  }
+  const element = tree(React.createElement(Holder), true)
+  render(strict ? React.createElement(React.StrictMode, null, element) : element)
+  return {
+    asks,
+    tap: () => flush(() => controls.tap()),
+    show: (shown) => flush(() => controls.show(shown)),
+  }
+}
+
+/** Lets the deferred report and the layout of what `App` did happen. */
+async function flush(change: () => void = () => undefined): Promise<void> {
+  await act(async () => change())
+  for (const node of document.querySelectorAll('[data-testid^="kit-camera-picture-"]')) deliverLayoutTo(node, { width: 200, height: 112 })
+  settle()
+  await act(async () => undefined)
+}
+
+describe('a tile that is removed while asked', () => {
+  beforeEach(() => {
+    world.cameras = [battery(1)]
+    world.sleeping = true
+  })
+
+  it('ends the ask, once: shown again it is a still and wakes nothing', async () => {
+    const app = mountApp({ obeys: true })
+    await app.tap()
+    expect(streaming()).toEqual([1])
+    await app.show(false)
+    expect(app.asks).toEqual([false])
+    await app.show(true)
+    expect(streaming()).toEqual([])
+    expect(world.opened).toEqual([1])
+  })
+
+  it('says nothing when it was not playing', async () => {
+    const app = mountApp()
+    await flush()
+    await app.show(false)
+    expect(app.asks).toEqual([])
+  })
+
+  it('a tile shown by the very tap that asks plays', async () => {
+    const app = mountApp({ isShown: false })
+    await app.tap()
+    expect(streaming()).toEqual([1])
+    expect(app.asks).toEqual([])
+  })
+
+  it('also in StrictMode, whose second run of the effects ends nothing', async () => {
+    const app = mountApp({ isShown: false, strict: true })
+    await app.tap()
+    expect(app.asks).toEqual([])
+    expect(streaming()).toEqual([1])
+    await app.show(false)
+    expect(app.asks).toEqual([false])
+  })
+})
+
+describe('a picture under a screen of the viewer that covers the app', () => {
+  it('the camera of a photo closes the stream and ends the ask; `auto` resumes', () => {
+    photoDesk.setHost(true)
+    const tile = mount({ live: 'auto' })
+    tile.set({ playing: true })
+    expect(streaming()).toEqual([1])
+    act(() => void photoDesk.capture())
+    settle()
+    expect(streaming()).toEqual([])
+    expect(tile.asks).toEqual([false])
+    act(() => photoDesk.captured(photoDesk.view().capture ?? 0, { state: 'closed' }))
+    settle()
+    expect(streaming()).toEqual([1])
   })
 })
 
 describe('the stream it asks for', () => {
+  it('is that of a tile: the player keeps no screen awake and is nobody\'s talk target', () => {
+    mount({ live: 'auto' })
+    expect(player(1)?.isTile).toBe(true)
+  })
+
   it('is the low one for a small box, and adaptive once when the camera has no low one', () => {
     mount({ live: 'auto' })
     expect(player(1)?.target).toEqual({ kind: 'profile', profile: 'low' })
