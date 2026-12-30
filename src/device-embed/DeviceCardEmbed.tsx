@@ -112,8 +112,13 @@ export function DeviceCardEmbed({
   )
 
   // The page reports a control's drag; this card holds at most ONE claim on the
-  // lock and gives it up with the card, so a sheet is never left frozen.
+  // lock and gives it up with the page or the card, so a sheet is never left frozen.
   const claimedRef = useRef(false)
+  const releaseDrag = useCallback((): void => {
+    if (!claimedRef.current) return
+    claimedRef.current = false
+    endControlDrag()
+  }, [])
   const onMessage = useCallback(
     (raw: string): void => {
       const drag = parseControlDragMessage(raw)
@@ -128,15 +133,14 @@ export function DeviceCardEmbed({
     },
     [doc.onPageMessage],
   )
-  useEffect(
-    () => () => {
-      if (claimedRef.current) {
-        claimedRef.current = false
-        endControlDrag()
-      }
-    },
-    [],
-  )
+  // The WebView is gone (card unavailable) or replaced (a retry), or the card is.
+  const isDrawn = uri !== null && doc.state !== 'failed' && doc.documentUri !== null
+  useEffect(() => releaseDrag, [isDrawn, doc.webViewKey, releaseDrag])
+  // A new page never ends a drag the one before it began.
+  const onLoadStart = useCallback((): void => {
+    releaseDrag()
+    doc.onLoadStart()
+  }, [doc.onLoadStart, releaseDrag])
 
   useEffect(() => {
     if (active && doc.state === 'ready') markDeviceEmbed('visible', deviceId)
@@ -174,7 +178,7 @@ export function DeviceCardEmbed({
         injectedJavaScript={CONTROL_DRAG_BRIDGE_SCRIPT}
         onShouldStartLoadWithRequest={allowLoad}
         onNavigationStateChange={onNavigation}
-        onLoadStart={doc.onLoadStart}
+        onLoadStart={onLoadStart}
         onLoadEnd={doc.onLoadEnd}
         onMessage={(event) => onMessage(event.nativeEvent.data)}
         onError={doc.fail}

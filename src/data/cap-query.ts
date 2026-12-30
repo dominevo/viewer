@@ -211,6 +211,9 @@ export async function capMutateUntyped(
   }
 }
 
+/** This hub or client has no such cap or method: the command was not sent. */
+export class CapUnavailableError extends Error {}
+
 /**
  * Mutation variant that KEEPS the reason it failed.
  *
@@ -229,14 +232,19 @@ export async function capMutateOrThrowUntyped(
   cap: string,
   method: string,
   input: unknown,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const router = (client as Record<string, unknown>)[cap]
-  if (router === undefined || router === null) throw new Error(`${cap} is not available`)
+  if (router === undefined || router === null) throw new CapUnavailableError(`${cap} is not available`)
   const fn = (router as Record<string, unknown>)[method]
   const mutate = fn != null ? (fn as { mutate?: unknown }).mutate : undefined
-  if (typeof mutate !== 'function') throw new Error(`${cap}.${method} is not available`)
+  if (typeof mutate !== 'function') throw new CapUnavailableError(`${cap}.${method} is not available`)
   try {
-    return await (mutate as (i: unknown) => Promise<unknown>)(input)
+    // The signal is the SDK's command delivery's (D1248): before the write it takes the command back, after it the
+    // caller only stops waiting.
+    return await (signal === undefined
+      ? (mutate as (i: unknown) => Promise<unknown>)(input)
+      : (mutate as (i: unknown, o: { readonly signal: AbortSignal }) => Promise<unknown>)(input, { signal }))
   } catch (e) {
     reportSessionEnded(e)
     throw e

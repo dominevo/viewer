@@ -6,6 +6,7 @@
 import { useEffect, useSyncExternalStore, type ComponentType } from 'react'
 
 import type { GalleryEntry } from '../gallery/gallery-types.js'
+import type { LiveViewProps } from '../live/live-view-types.js'
 import type { LazyBlockControls } from '../lib/lazy-block.js'
 import { log } from '../lib/logger.js'
 
@@ -25,13 +26,15 @@ export interface ShellContributions {
   readonly callScreen: ContributedBlock<CallScreenProps>
   /** The on-demand player, drawn while one is asked for (`shell/OnDemandPlayerPlace.tsx`). */
   readonly onDemandPlayer: ContributedBlock
+  /** The live player of one camera, for the camera picture of an app's tile (`plugins/KitCameraPicture.tsx`). */
+  readonly livePlayer: ContributedBlock<LiveViewProps>
   /** The blocks of the design gallery that show the player's controls. */
   readonly playerSamples: readonly GalleryEntry[]
 }
 
 type Held = { readonly [Place in keyof ShellContributions]: ShellContributions[Place] | null }
 
-let held: Held = { callScreen: null, onDemandPlayer: null, playerSamples: null }
+let held: Held = { callScreen: null, onDemandPlayer: null, livePlayer: null, playerSamples: null }
 const listeners = new Set<() => void>()
 
 /** Fill places; a place filled before takes the new value. */

@@ -28,7 +28,7 @@ import { Adjustments } from './Adjustments.js'
 import { AlarmBlock } from './AlarmBlock.js'
 import { sinceText, useClock } from './age.js'
 import { CameraBlock } from './camera/CameraBlock.js'
-import { ClimateDial } from './ClimateDial.js'
+import { ClimateBlock } from './ClimateBlock.js'
 import { FEED_ID } from './command-safety.js'
 import { ConsumptionCard } from './ConsumptionCard.js'
 import { ColorSwatches, FanAxes, SirenBlock } from './KindBlocks.js'
@@ -181,7 +181,7 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOpen
       )}
       {view.progress === null ? null : <CycleProgress percent={view.progress} tone={view.tone} />}
       {view.seek === null ? null : <SeekBlock {...shared} seek={view.seek} />}
-      {view.climate === null ? null : <ClimateDial {...shared} held={held} view={view.climate} icon={view.icon} />}
+      {view.climate === null ? null : <ClimateBlock {...shared} held={held} view={view.climate} icon={view.icon} />}
       <PowerButtons {...shared} power={view.power} timerDeviceId={view.timer ? deviceId : null} timerUntil={view.timerUntil} />
       {kind?.feed == null ? null : <FeedBlock {...shared} feed={kind.feed} now={now} />}
       {view.actions.map((row) => (

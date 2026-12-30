@@ -73,6 +73,8 @@ export function parseControlDragMessage(raw: string): ControlDragMessage | null 
  * `touch-action: none` (dial, grip, slider thumb — the page's own scroll would
  * otherwise take the drag), so that declaration is what marks one: a touch that
  * starts on such an element tells the app, and its end/cancel releases it.
+ * The end is heard on the touched element too: a page that redraws the control
+ * mid-drag removes it, and its end then never reaches the document.
  */
 export const CONTROL_DRAG_BRIDGE_SCRIPT =
   `(function(){try{if(window.__csControlDrag)return;window.__csControlDrag=true;` +
@@ -82,6 +84,9 @@ export const CONTROL_DRAG_BRIDGE_SCRIPT =
   `function owns(el){for(var n=el;n&&n.nodeType===1;n=n.parentElement){` +
   `if(getComputedStyle(n).touchAction==='none')return true;` +
   `var r=n.getAttribute&&n.getAttribute('role');if(r==='slider')return true;}return false;}` +
-  `document.addEventListener('touchstart',function(e){if(owns(e.target))post(true);},{capture:true,passive:true});` +
+  `document.addEventListener('touchstart',function(e){var el=e.target;if(!owns(el))return;post(true);` +
+  `function done(){el.removeEventListener('touchend',done);el.removeEventListener('touchcancel',done);post(false);}` +
+  `el.addEventListener('touchend',done,{passive:true});el.addEventListener('touchcancel',done,{passive:true});` +
+  `},{capture:true,passive:true});` +
   `['touchend','touchcancel'].forEach(function(t){document.addEventListener(t,function(){post(false);},{capture:true,passive:true});});` +
   `}catch(e){}})(); true;`

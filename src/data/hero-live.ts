@@ -14,7 +14,7 @@ import { readEventField } from './device-status-event.js'
 /** When the hub last read the device; the one field of a slice that is not about the device. */
 const READ_AT = 'lastFetchedAt'
 
-function contentOf(slice: unknown): string | null {
+export function contentOf(slice: unknown): string | null {
   if (typeof slice !== 'object' || slice === null) return null
   return JSON.stringify(slice, (key, value: unknown) => (key === READ_AT ? undefined : value))
 }

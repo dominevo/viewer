@@ -1,10 +1,10 @@
-# Plugin host API (version 36)
+# Plugin host API (version 37)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 36 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 36 and refuses 37 with
+Versions 2 to 19 and 21 to 37 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 37 and refuses 38 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
-built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
+built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`, and API 37 `react-native-svg`.
 
 ## App entry
 
@@ -25,10 +25,10 @@ Root props: `{ appId: string, initialPath: string }`. The root is mounted inside
 `react-native`, `react-native-video`, `expo-image`, `react-native-safe-area-context`,
 `expo-linear-gradient`, `@tanstack/react-query` (the app's own client), `@react-navigation/native`,
 `@react-navigation/native-stack`, `@dominevo/viewer-kit`, and (API 2, native code already in the binary)
-`@react-native-async-storage/async-storage`, `expo-screen-orientation`, `react-native-volume-manager`, and (API 5) `react-native-webview` (native only: it has no web build and fails there with `module react-native-webview is not available in this build of the app (host API 5)`, so a plugin renders DOM on web and declares `hostApi: 5` when it requires it)
+`@react-native-async-storage/async-storage`, `expo-screen-orientation`, `react-native-volume-manager`, and (API 5) `react-native-webview` (native only: it has no web build and fails there with `module react-native-webview is not available in this build of the app (host API 5)`, so a plugin renders DOM on web and declares `hostApi: 5` when it requires it), and (API 37) `react-native-svg`
 (on web the volume manager is a no-op stub with the same API). Pure-JS dependencies (zustand, …) are bundled
 by the plugin; `expo-router` is not provided: a plugin navigates with `@react-navigation/native-stack` inside
-its own independent navigation tree. The server's plugin build (`scripts/build-rn-plugin.ts`, `RN_PLUGIN_HOST_MODULES`) must list `react-native-webview` too, or a plugin bundles its own copy.
+its own independent navigation tree. The server's plugin build (`scripts/build-rn-plugin.ts`, `RN_PLUGIN_HOST_MODULES`) must list `react-native-webview` and `react-native-svg` too, or a plugin bundles its own copy.
 
 ## `@dominevo/viewer-kit` v2
 
@@ -39,7 +39,7 @@ useCapQuery<T = unknown>(cap: string, method: string, input?: object, opts?: { e
   // deadlineMs: a call the hub never answers errors after that long; keepPrevious: keep the last answer while the input changes
 useCapMutation<TIn extends object = Record<string, unknown>, TOut = unknown>(cap: string, method: string): UseMutationResult<TOut, Error, TIn>
   // TIn / TOut are the plugin's own declaration of the cap (PluginCaps in the plugin's types); the host only carries them
-useCapClient(): { query(cap, method, input?, opts?: { deadlineMs?: number }): Promise<unknown>; mutate(cap, method, input?): Promise<unknown> }   // for useQueries / fan-out / writers
+useCapClient(): { query(cap, method, input?, opts?: { deadlineMs?: number }): Promise<unknown>; mutate(cap, method, input?, opts?): Promise<unknown> }   // for useQueries / fan-out / writers; `opts` of mutate is host API 37
 useHubUrl(): (path: string) => string                       // absolute URL on the connected hub
 useAuthHeaders(): (url: string) => Record<string, string> | undefined   // for Image / Video `source.headers` and requests; the connected hub and `useKitMediaOrigin().origin` only (see below)
 Icon(props: { name: string; size?: number; color?: string })   // icon-catalog key, e.g. 'film'
@@ -1141,3 +1141,140 @@ AiAbilityChoices = { ...; seeing: { label: string | null; reach: AiReach; provid
 - **`keep`** when the id is written down in the app's own files. A photo that was added and not kept is deleted at the next start of the app. `false`: one of them is not there, or could not be kept. **`remove`** when what named it is deleted.
 - **They follow the person**, like the files of an app: deleted when another person signs in on that hub and when the hub is removed. In a browser they last as long as the page, and are never found again after it is loaded anew.
 - **`seeing`**, next to `choices`, is who looks at a photo when the hub answers with a model that cannot: the hub's own model for photos. `label` is `null` when the hub does not say which model it is; name `provider` then, or your hub. `seeing` is `null` when nobody can. It is not somebody to pick, and it never stands in for this device.
+
+## Host API 37
+
+What an app needs to draw its own controls (planning#1696). It adds the module id `react-native-svg` and the kit exports below. The exports and the theme values are detected by presence; a bundle with `react-native-svg` at the top of a file declares `hostApi: 37`.
+
+**A value that is dragged** (`useKitValueDrag`): a tile whose fill is its level, a tall slider in a sheet. It is the gesture of the viewer's own slider, on a box the app draws. Decide once, at module level, with `typeof kit.useKitValueDrag === 'function'`.
+
+```
+useKitValueDrag({ value: number | null; min; max; step; axis?: 'x' | 'y'; start?: 'value' | 'finger'; inset?: number;
+                  label: string; valueText: string; disabled?: boolean;
+                  onPreview?(value: number | null): void; onCommit(value: number): void; onActivate?(): void }): KitValueDrag
+KitValueDrag = { bind(style?): ViewProps; shown: number | null; fraction: number | null; dragging: boolean; length: number; cancel(): void }
+
+const drag = useKitValueDrag({ value: level, min: 0, max: 100, step: 1, label: name, valueText, onCommit: send, onActivate: toggle })
+<View {...drag.bind(styles.tile)}>
+  <View style={{ width: `${(drag.fraction ?? 0) * 100}%`, ... }} />
+  <Pressable onPress={toggle} onLongPress={() => { drag.cancel(); openSheet() }} tabIndex={-1}>...</Pressable>
+</View>
+```
+
+- **`bind(style)`** goes on the box that is dragged, with the box's style as its argument, not as a prop of its own. The hook measures that box: the whole of it is the way from `min` to `max`. `inset` leaves out half a thumb at each end.
+- **A movement along the axis takes the finger**, one across it scrolls, for as long as the finger stays down. Until about 8 points it is neither. A drag that began ends the press and the long press of a `Pressable` inside the box. The other way round is the app's: call `cancel()` when a long press opens something, or the same finger would go on to drag.
+- **The page holds still** during a drag when it is a `KitScreenScroll` or a `SheetModal`. A plain `ScrollView` or list does not. With `axis: 'y'` the drag goes the way the page scrolls: a scroll that starts on the box moves the value and sends it, so leave room beside the box for the thumb that scrolls, and do not make a whole row of the page such a box.
+- **The values** are counted from `min`, `step` by `step`, however the control is moved: from 16.5 by 1 they are 16.5, 17.5 and so on, and `max` ends them. `ClimateDial` counts the same way.
+- **`onPreview`** gives each new value once, and `null` at the end. **`onCommit`** comes once, at the release, also when the value is the one it had. After it `shown` is `value` again: keep the sent value on the screen until the hub answers.
+- **Nothing is sent** when a second finger comes down, when the app leaves the screen, when the system takes the touch away, or after `cancel()`. The old value is back, and that finger can do no more. The same when what was touched is replaced on the screen while the page is held: a live update that swaps the view under the finger (another `key`, an icon for a spinner) ends the gesture, and the page scrolls again. Change the props of what is inside instead of swapping it, or give it `pointerEvents: 'none'`.
+- **`disabled`**: nothing on the box does anything, by finger, screen reader or key: no drag, no step, no `onActivate`, and a `Pressable` inside is not pressed. A screen reader says it is disabled. What must still work, such as a way to its details, goes beside the box.
+- **Where a drag begins.** By default at the value there is: a finger put down anywhere on a tile makes no jump, and an unknown value (`null`) cannot be dragged. With `start: 'finger'` it begins at the place that is touched, also for an unknown value. Give everything inside the box `pointerEvents: 'none'` then: a phone measures the place in the innermost view.
+- **A screen reader** finds one adjustable element with `label` and `valueText`, a step at a time. What is inside the box is not found by it: `onActivate` is what a double tap, Enter or Space does.
+
+**The dial of a thermostat** (`ClimateDial`), the one of the viewer's device page. `typeof kit.ClimateDial === 'function'`.
+
+```
+ClimateDial(props: { label: string | null; valueText: string; range: { min; max; step } | null;
+                     current: number | null; target: number | null; band?: { low; high } | null;
+                     activity: 'works' | 'waits' | 'ring' | 'off'; color: string; background?: string;
+                     movable?: boolean; onPreview?(value: ClimateDialValue | null): void; onCommit?(value: ClimateDialValue): void;
+                     size?: number; children?: ReactNode; testID?: string })
+ClimateDialValue = { kind: 'target'; target: number } | { kind: 'band'; low: number; high: number }
+```
+
+- The coloured stretch goes from the room (`current`) to the `target`, or between the two ends of the `band`. `activity` says how it is drawn: filled, an outline while the device waits, a thin line for a mode without a temperature, or nothing.
+- `color` is a colour of the theme, the one of the mode. `background` is the colour of the tile it is drawn on, seen inside the outline; the grey track is then drawn to be seen on any colour. Without it the dial is drawn for the page.
+- Only a finger put down on a handle moves it. The numbers in the middle are `children`, drawn by the app: `onPreview` tells which ones to show during a drag. The height is about 0.85 of `size`.
+- `label` makes a dial with one target adjustable by a screen reader. A dial with a band is only read out: put steps for each end beside it. `label: null` when steps beside the dial do the same.
+
+**A trend that fills its tile**: `Sparkline` with `fill` is as wide as its box, a column or a row, from edge to edge (beside something else in a row it takes the room that is left), `height` tall, with the area under the line filled. A `null` is a gap in the line and in the area. An older host ignores `fill` and draws the small line. `tone` gains `heat`.
+
+**Drawing**: `import { Svg, Path } from 'react-native-svg'`, by name and from the root; a subpath (`react-native-svg/css`) is refused. It is the viewer's own copy, today 15.x, on iOS, Android and the web. Keep to the shapes, `Path`, `G`, `Defs` with gradients and `ClipPath`. Prefer `Sparkline`, `ProgressRing` and `ClimateDial` where they fit.
+
+**Theme**: `useKitTheme()` gains `radius.tile` (24), and `sky.clearTop` / `sky.clearBottom`, a clear sky that is the same in both themes. A blind is drawn with tokens that were there: the slats in `foregroundSubtle`, the lines between them in `neutralFill`, over that sky.
+
+**`KitScreenScroll`** stands still while a control on it is being dragged.
+
+**The picture of a camera tile** (`KitCameraPicture`): a still, live on a tap, or live by itself. `typeof kit.KitCameraPicture === 'function'`.
+
+```
+KitCameraPicture(props: {
+  deviceId: number
+  live: 'never' | 'request' | 'auto'
+  playing?: boolean                       // the person asked to see it live
+  onPlayingChange?: (playing: boolean) => void
+  fit?: 'cover' | 'contain'               // 'cover'
+  accessibilityLabel: string
+  onStatusChange?: (status: { state: 'still' | 'starting' | 'live' | 'asleep' | 'offline' | 'unavailable'; stillAt: number | null }) => void
+})
+KIT_MAX_LIVE_PICTURES: number             // 4
+```
+
+- It fills the box it is put in, is always muted, draws no control and takes no touch: the tile around it owns tap, long press and drag.
+- **The still** is the camera's snapshot, refreshed as the camera cards do and never forced, so a camera that sleeps is answered from what the hub has. `stillAt` is when it was taken (epoch ms, `null` when the hub did not say): the age is `Date.now() - stillAt`.
+- **`request`** is live while `playing`. **`auto`** is live by itself, **except a camera on battery**, which stays a still until `playing`: only a person's tap may wake a camera. `never` ignores `playing`.
+- **The stream is closed** when the picture is off screen, the app is in the background, another app is in front or the page was left. `auto` opens it again on return. An ask ends: `onPlayingChange(false)`, and the return shows the still. The same happens on a failure, for a camera that is offline, disabled or not the person's to see, and when a later tap elsewhere takes its place. `playing` counts again after it has been `false`.
+- **A tile that is removed ends its ask**: while `playing`, it reports `onPlayingChange(false)` once, so that showing it again wakes nothing. This includes a tile the app moves to another place in its tree. A tile first drawn with `playing` already `true` plays.
+- **Another `deviceId`**: an ask that was there before the change ends (`onPlayingChange(false)`). `playing` turned on in the same update as `deviceId` is the new camera's and plays.
+- **What covers the app and stops the stream**: a page of the viewer or of the shell over it (General settings, Account, the answered doorbell call, a camera or device page), and the camera of a photo the app asked for. **What does not**: the floating on-demand player, the assistant's consent sheet, and the app's own sheets and dialogs. These cover part of the app, or are not the shell's to know; an app that covers a tile with its own sheet takes the tile out, or sets `live: 'never'`.
+- The picture does not keep the screen awake and is not the camera's talk target; a camera page opened elsewhere is.
+- **At most `KIT_MAX_LIVE_PICTURES` streams** at once. A tap takes a place at once; the other `auto` pictures are stills and take a free place in the order they came.
+- **A start** keeps the still in sight until the stream draws. A failure, or no picture within 35 seconds, returns to the still with `unavailable`; nothing tries again before the next visit or tap.
+- `unavailable` is also a device that is not a camera, was removed, is disabled or may not be seen: there is no picture then, except for a disabled camera and a failed start.
+- The stream is the camera's low one while the box is small, as on the camera wall.
+
+**The TV remote of a device** (`KitRemotePad`): the pad of the viewer's remote sheet. `typeof kit.KitRemotePad === 'function'`.
+
+```
+KitRemotePad(props: {
+  deviceId: number
+  maxWidth?: number                       // 320, as in the viewer's sheet
+  onStatusChange?: (status: 'loading' | 'ready' | 'no-remote' | 'no-layout' | 'unavailable' | 'failed') => void
+})
+```
+
+- It brings no sheet, title or scroll: the app places it. It draws the device's saved remote layout, repeats a held arrow, volume, channel or seek key, opens the source picker and says why a press did not land.
+- `onStatusChange` is told at the start and on each change. `no-remote` and `no-layout` are said only after the hub answered; before that the state is `loading`, and a read that failed is `failed`, with a retry. `unavailable` is a device the hub refuses to this person, a person who may see it but not act, or a person without the remote feature. The pad names no device and shows no error text of a read.
+- **A held key stops** when the hub is lost, the app goes to the background, another app or page covers it, the pad is unmounted or `deviceId` changes; the source picker closes then too. A refused command also stops it and shows the reason. A command nobody answered is said as that, not as refused.
+
+**Whether the hub is there** (`useKitHubConnection`): the link to the hub, where `useKitNetwork` is the link of the phone. `typeof kit.useKitHubConnection === 'function'`.
+
+```
+useKitHubConnection(): { status: 'connected' | 'connecting' | 'offline'; since: number }
+```
+
+- `connecting` is the first dial, a return from the background and the first seconds after a loss; `offline` is a loss that lasted about 3 seconds.
+- `since` is in epoch ms. Connected: since when. Otherwise: when the app noticed the hub was gone, which may be later than when it was lost (a link can die without saying), or when the app began to dial it; it does not move from `connecting` to `offline`. How old a value on the screen is, is the time of its last answer (`dataUpdatedAt`), which the app has.
+- Back from the background, a link that died without saying may read `connected` until the viewer's check of it, a few seconds at most, finds it out.
+
+**A command, now or not at all** (`useCapClient().mutate`): a tile that switches, unlocks or arms.
+
+```
+mutate(cap, method, input?, opts?: { signal?: AbortSignal; deadlineMs?: number }): Promise<unknown>
+// rejects with an Error that also has: failure: 'not-sent' | 'refused' | 'unknown'; code?: string (meaningful only for 'refused')
+```
+
+| `error.failure` | What happened | What the app may say |
+| --- | --- | --- |
+| `not-sent` | No connection, no such method here, or cancelled or timed out before it left. It will never run. | Not sent; ask again. |
+| `refused` | The hub answered with an error; `error.code` is its code, and means something in this case only (`FORBIDDEN`, `BAD_REQUEST`, …), or `MESSAGE_TOO_LARGE`. A code such as `TIMEOUT` or `INTERNAL_SERVER_ERROR` does not prove the device did nothing. | Not done, with the reason; read the state. |
+| `unknown` | It left and no answer came: the deadline, the abort or a link lost. It may have run. | Read the state before asking again. |
+
+- A command is never sent again, by the viewer or the SDK. One that finds no open socket waits at most 5 seconds for it, then is `not-sent`; a shorter `deadlineMs` takes it back sooner.
+- An answer that arrives after the deadline or the abort changes nothing.
+- A hub that took the command and did not carry it out answers without an error (`accepted: false`): read the answer as before.
+- `useCapMutation` is as it was. The options and `failure` are host API 37 and have no export of their own: an older host ignores `opts` and sets no `failure`, so read one that is absent as `unknown`, and decide once with `typeof kit.useKitDeviceChanges === 'function'`, which came with them.
+
+**A device that changed** (`useKitDeviceChanges`): an app reads it again at once instead of at its next interval. `typeof kit.useKitDeviceChanges === 'function'`.
+
+```
+useKitDeviceChanges(ids: readonly number[], changed: (ids: readonly number[]) => void): void
+
+useKitDeviceChanges(tileIds, (changedIds) => changedIds.forEach((id) => void queries.invalidateQueries({ queryKey: stateKey(id) })))
+```
+
+- **What is heard**: the state of a device, its name, place and other fields, and its being enabled, disabled, added or removed. A state that changed only in when the hub read it is not told, so reading again cannot echo for ever. Nor is the audio meter (`audio-metrics`), which moves many times a second.
+- **Grouped**: the events of 300 ms come in one call, each id once. A device that never stops is still told, about three times a second at most.
+- **Events missed** (the app went to the background and back, the link fell and returned, or the page was mounted before the hub answered): one call with all of them, meaning any may have changed.
+- The `ids` may be a new array on every render, and `changed` a new function: nothing is subscribed again, and the newest function is called. All hooks share the viewer's subscriptions.
+- Events may be dropped: keep the interval, longer, as a backstop.

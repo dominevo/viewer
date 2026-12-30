@@ -15,6 +15,7 @@
 export type WebViewMessageHandler = (event: { nativeEvent: { data: string } }) => void
 
 const handlers = new Set<WebViewMessageHandler>()
+const loadStarts = new Set<() => void>()
 let injected: string[] = []
 
 /** Wired by the stub for as long as a WebView is mounted; returns the remover. */
@@ -23,6 +24,19 @@ export function registerTestWebView(handler: WebViewMessageHandler): () => void 
   return () => {
     handlers.delete(handler)
   }
+}
+
+/** Wired by the stub for a WebView that watches its documents start; returns the remover. */
+export function registerTestWebViewLoadStart(handler: () => void): () => void {
+  loadStarts.add(handler)
+  return () => {
+    loadStarts.delete(handler)
+  }
+}
+
+/** A new document starts in every mounted WebView: a reload, a navigation. Wrap the call in `act()`. */
+export function emitWebViewLoadStart(): void {
+  for (const handler of [...loadStarts]) handler()
 }
 
 /** Called by the stub's imperative handle, once per `injectJavaScript`. */

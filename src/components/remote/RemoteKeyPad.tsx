@@ -66,6 +66,8 @@ export interface RemoteKeyPadProps {
   readonly currentSource?: string | null
   /** A pick in the source picker: the declared source's name. */
   readonly onSelectSource?: (name: string) => void
+  /** Ends a repeat and closes the source picker: the pad is not looked at, or the hub is gone. */
+  readonly halted?: boolean
 }
 
 interface KeyLook {
@@ -172,6 +174,7 @@ interface KeyProps {
   readonly commandName?: string
   /** Sends the key; resolves `true` when the hub took it (a held key keeps repeating only while it does). */
   readonly onPress: (role: string) => Promise<boolean>
+  readonly halted: boolean
 }
 
 function barColour(key: ColourKey, colors: ColorTokens): string {
@@ -189,13 +192,16 @@ interface SourceKeyProps {
   readonly sources: readonly RemoteSource[]
   readonly current: string | null
   readonly onSelect: (name: string) => void
+  readonly halted: boolean
 }
 
 /** The source picker widget: a selector spanning its cell, current source on it; a tap opens the picker. */
-function SourceSelectKey({ layout, button, sources, current, onSelect }: SourceKeyProps): React.JSX.Element {
+function SourceSelectKey({ layout, button, sources, current, onSelect, halted }: SourceKeyProps): React.JSX.Element {
   const { colors } = useTheme()
   const { i18n } = useTranslation()
   const [open, setOpen] = useState(false)
+  // A sheet left open would stand over whatever came in front.
+  if (halted && open) setOpen(false)
   const name = current ?? keyName(button, vocabLocale(i18n.language))
   return (
     <View style={[cellStyle(layout, button), styles.cell]}>
@@ -250,7 +256,7 @@ function BrandMark({ brand, color }: { readonly brand: AppBrand; readonly color:
   )
 }
 
-function Key({ layout, button, bound, commandName, onPress }: KeyProps): React.JSX.Element {
+function Key({ layout, button, bound, commandName, onPress, halted }: KeyProps): React.JSX.Element {
   const { colors } = useTheme()
   const { i18n } = useTranslation()
   const look = keyLook(button.tone, bound, colors)
@@ -264,11 +270,11 @@ function Key({ layout, button, bound, commandName, onPress }: KeyProps): React.J
     () => createHoldRepeater({ send: () => onPress(button.role), onRepeat: hapticTap }),
     [onPress, button.role],
   )
-  // Release, unmount and a key that stops being bound all end a repeat.
+  // Release, unmount, a key that stops being bound and a halted pad all end a repeat.
   useEffect(() => () => repeater.pressOut(), [repeater])
   useEffect(() => {
-    if (!bound) repeater.pressOut()
-  }, [bound, repeater])
+    if (!bound || halted) repeater.pressOut()
+  }, [bound, halted, repeater])
   const round = button.shape === 'round'
   const radius = button.shape === 'pill' || round ? RADIUS.pill : button.shape === 'rect' ? RADIUS.sm : RADIUS.lg
   return (
@@ -332,7 +338,7 @@ function Key({ layout, button, bound, commandName, onPress }: KeyProps): React.J
   )
 }
 
-export function RemoteKeyPad({ layout, bound, onPress, maxWidth, names, sources, currentSource, onSelectSource }: RemoteKeyPadProps): React.JSX.Element {
+export function RemoteKeyPad({ layout, bound, onPress, maxWidth, names, sources, currentSource, onSelectSource, halted = false }: RemoteKeyPadProps): React.JSX.Element {
   return (
     <View
       testID="remote-grid"
@@ -353,11 +359,12 @@ export function RemoteKeyPad({ layout, bound, onPress, maxWidth, names, sources,
             sources={sources}
             current={currentSource ?? null}
             onSelect={onSelectSource}
+            halted={halted}
           />
         )
       })}
       {layout.buttons.filter((b) => !isSourceSelect(b)).map((button) => (
-        <Key key={button.id} layout={layout} button={button} bound={isBound(button, bound)} commandName={names?.get(button.role)} onPress={onPress} />
+        <Key key={button.id} layout={layout} button={button} bound={isBound(button, bound)} commandName={names?.get(button.role)} onPress={onPress} halted={halted} />
       ))}
     </View>
   )

@@ -66,8 +66,8 @@ describe('what the installed app has', () => {
     Reflect.deleteProperty(NativeModules, 'VolumeManager')
   })
   it('a module this app does not know, or whose native code the binary lacks, is missing', () => {
-    expect(missingModules(['react', 'react-native-webview'])).toEqual([])
-    expect(missingModules(['react-native-svg', 'expo-screen-orientation', 'react-native-volume-manager'])).toEqual(['react-native-svg', 'expo-screen-orientation', 'react-native-volume-manager'])
+    expect(missingModules(['react', 'react-native-webview', 'react-native-svg'])).toEqual([])
+    expect(missingModules(['react-native-maps', 'expo-screen-orientation', 'react-native-volume-manager'])).toEqual(['react-native-maps', 'expo-screen-orientation', 'react-native-volume-manager'])
     Reflect.set(NativeModules, 'VolumeManager', {})
     expect(missingModules(['react-native-volume-manager'])).toEqual([])
   })

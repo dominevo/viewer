@@ -18,6 +18,13 @@
 export const DEVICE_STATUS_CAP = 'device-status'
 
 /**
+ * Caps that tick at telemetry rate and whose slices only the pinned live
+ * readouts draw. `audio-metrics` (the dB meter) was 243 of 267 state events in a
+ * 20 s sample of the live hub.
+ */
+export const TELEMETRY_CAPS: ReadonlySet<string> = new Set(['audio-metrics'])
+
+/**
  * Read one field from a bus event, top level or nested under `data`.
  * Returns `undefined` for anything that is not an object.
  */

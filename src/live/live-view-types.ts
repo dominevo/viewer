@@ -76,6 +76,11 @@ export interface LiveViewProps {
   /** Optional animated transform applied to the inner video (pinch-to-zoom).
    *  Owned by the parent (reanimated shared values). */
   readonly videoStyle?: StyleProp<ViewStyle>
+  /**
+   * A small picture among others, not the camera's player: it keeps no screen awake and is not the camera's talk
+   * target. Only the kit's camera tile gives it.
+   */
+  readonly isTile?: boolean
   /** How the camera is powered, when the screen knows; only the `live:open` line reads it. */
   readonly power?: CameraPower
   /** Show the WebView player's in-embed client-side stats overlay (option A).

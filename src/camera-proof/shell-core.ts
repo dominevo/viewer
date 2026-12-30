@@ -137,7 +137,6 @@ export const SHELL_PACKAGES: ShellModules = {
   'react-i18next': () => ReactI18next,
   'react-native-gesture-handler': () => require('react-native-gesture-handler'),
   'react-native-reanimated': () => require('react-native-reanimated'),
-  'react-native-svg': () => require('react-native-svg'),
   'react-native-webrtc': () => require('react-native-webrtc'),
   // The page is drawn by a route of the shell, so it uses the shell's router.
   'expo-router': () => require('expo-router'),

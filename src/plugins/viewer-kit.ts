@@ -26,7 +26,7 @@ import { log } from '../lib/logger.js'
 import { pluginCapMutate, pluginCapQuery } from './kit-cap-client.js'
 import { kitText, type KitTextVars } from './kit-text.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { RADIUS, SPACING, TYPOGRAPHY, type ColorTokens, type ThemeMode } from '../theme/tokens.js'
+import { RADIUS, SKY, SPACING, TYPOGRAPHY, type ColorTokens, type ThemeMode } from '../theme/tokens.js'
 import React from 'react'
 
 export { PickerSheet } from '../components/ui/PickerSheet.js'
@@ -91,12 +91,16 @@ export interface KitTheme {
   readonly colors: ColorTokens
   readonly spacing: typeof SPACING
   readonly radius: typeof RADIUS
+  /** Host API 37: a clear sky, the same in both themes. */
+  readonly sky: Pick<typeof SKY, 'clearTop' | 'clearBottom'>
   readonly typography: typeof TYPOGRAPHY
 }
 
+const KIT_SKY: KitTheme['sky'] = { clearTop: SKY.clearTop, clearBottom: SKY.clearBottom }
+
 export function useKitTheme(): KitTheme {
   const { mode, colors } = useTheme()
-  return { mode, colors, spacing: SPACING, radius: RADIUS, typography: TYPOGRAPHY }
+  return { mode, colors, spacing: SPACING, radius: RADIUS, sky: KIT_SKY, typography: TYPOGRAPHY }
 }
 
 export interface CapQueryOpts {
@@ -142,7 +146,7 @@ export function useCapMutation<TInput extends object = Record<string, unknown>, 
   })
 }
 
-export { useCapClient, type KitCapClient } from './kit-cap-client.js'
+export { useCapClient, type KitCapClient, type KitCommandError, type KitCommandFailure, type KitCommandOptions } from './kit-cap-client.js'
 
 export { useHubUrl, useAuthHeaders } from './kit-hub-url.js'
 
@@ -448,3 +452,16 @@ export { fuzzyScore, fuzzySearch } from '../components/ui/fuzzy-search-model.js'
 export { SelectionBar, type SelectionBarAction, type SelectionBarProps } from '../components/ui/SelectionBar.js'
 export { SwipeRow, type SwipeRowProps } from '../components/ui/SwipeRow.js'
 export { swipeAccessibility, type SwipeAccessibilityEvent, type SwipeAccessibilityProps } from '../components/ui/swipe-row-model.js'
+
+// Host API 37: a value dragged on a box the app draws, and the climate dial; `Sparkline` gains `fill`, the theme `radius.tile` and `sky` (planning#1696).
+export { useValueDrag as useKitValueDrag, type ValueDrag as KitValueDrag, type ValueDragOptions as KitValueDragOptions } from '../components/ui/use-value-drag.js'
+export { ClimateDial, type ClimateDialActivity, type ClimateDialBand, type ClimateDialProps, type ClimateDialValue } from '../components/ui/ClimateDial.js'
+// Host API 37: an app is told that its devices changed.
+export { useKitDeviceChanges } from './kit-device-changes.js'
+// Host API 37: whether the hub is there, and since when.
+export { useKitHubConnection, type KitHubConnection, type KitHubConnectionStatus } from './kit-hub-connection.js'
+// Host API 37: the picture of a camera tile, a still that can turn live.
+export { KitCameraPicture, type KitCameraLive, type KitCameraPictureProps, type KitCameraPictureState, type KitCameraPictureStatus } from './KitCameraPicture.js'
+export { KIT_MAX_LIVE_PICTURES } from './kit-live-slots.js'
+// Host API 37: the TV remote of a device, with no sheet of its own.
+export { KitRemotePad, type KitRemotePadProps, type KitRemotePadStatus } from './KitRemotePad.js'

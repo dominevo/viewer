@@ -17,6 +17,11 @@ vi.mock('react-native-video', () => {
   Object.defineProperty(mod, '__esModule', { value: true, enumerable: false })
   return mod
 })
+vi.mock('react-native-svg', () => {
+  const mod = { default: function SvgRoot() { return null }, Svg: function Svg() { return null }, Path: function Path() { return null } }
+  Object.defineProperty(mod, '__esModule', { value: true, enumerable: false })
+  return mod
+})
 vi.mock('../viewer-kit.js', () => ({}))
 vi.mock('expo-image', () => ({}))
 vi.mock('expo-linear-gradient', () => ({}))
@@ -26,6 +31,8 @@ vi.mock('../marking-video.js', () => ({ MarkingVideo: function MarkingVideo() { 
 vi.mock('../remembering-navigation.js', () => ({
   RememberingNavigationContainer: function RememberingNavigationContainer() { return null },
 }))
+
+import * as NativeSvg from 'react-native-svg'
 
 import { hostRequire } from '../host-modules.js'
 import { MarkingVideo } from '../marking-video.js'
@@ -48,5 +55,10 @@ describe('host modules through a bundler interop', () => {
     expect(
       runAsPlugin("import { NavigationContainer } from '@react-navigation/native'; export const N = NavigationContainer").N,
     ).toBe(RememberingNavigationContainer)
+  })
+
+  it('the drawing library is the viewer\'s own copy, by name and by default (host API 37)', () => {
+    const app = runAsPlugin("import Root, { Svg, Path } from 'react-native-svg'; export const all = [Root, Svg, Path]")
+    expect(app.all).toEqual([NativeSvg.default, NativeSvg.Svg, NativeSvg.Path])
   })
 })

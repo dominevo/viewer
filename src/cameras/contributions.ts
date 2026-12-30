@@ -12,6 +12,8 @@ import { PLAYER_ENTRIES } from './player-sample-entries.js'
 const CallScreen = lazyBlock(async () => (await import('../screens/CallScreen.js')).CallScreen)
 const OnDemandPlayer = lazyBlock(async () => (await import('../components/camera/OnDemandPlayerHost.js')).OnDemandPlayerHost)
 
+const LivePlayer = lazyBlock(async () => (await import('../live/LiveView.js')).LiveView)
+
 export function registerCameraContributions(): void {
-  contribute({ callScreen: CallScreen, onDemandPlayer: OnDemandPlayer, playerSamples: PLAYER_ENTRIES })
+  contribute({ callScreen: CallScreen, onDemandPlayer: OnDemandPlayer, livePlayer: LivePlayer, playerSamples: PLAYER_ENTRIES })
 }
