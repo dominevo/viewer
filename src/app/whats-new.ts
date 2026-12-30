@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.259',
+    date: '2026-12-30',
+    notes: {
+      en: [
+        'A command that went out is no longer reported as not sent.',
+        'In the browser, dragging a slider no longer presses what is under it.',
+        'Ready for the native dashboards: camera pictures, sliders and the TV remote for apps.',
+      ],
+      it: [
+        'Un comando partito non viene più segnalato come non inviato.',
+        'Nel browser, trascinare un cursore non preme più ciò che sta sotto.',
+        'Pronta per le dashboard native: immagini delle telecamere, cursori e telecomando TV per le app.',
+      ],
+    },
+  },
+  {
     version: '0.1.258',
     date: '2026-12-30',
     notes: {

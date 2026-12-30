@@ -105,6 +105,20 @@ describe('useCapClient().mutate', () => {
     expect(sent()).toBe(1)
   }, 15_000)
 
+  it('says `unknown` too after a call that does not go over the socket: the wire has other ids then', async () => {
+    await act(async () => {
+      await rig.connection().controller.getSystem()?.trpcClient.auth.getServerName.query().catch(() => undefined)
+    })
+    expect(hub.received.map((call) => call.path)).not.toContain('auth.getServerName')
+    hub.answer(PATH, () => 'silent')
+    const command = failureOf(unlock())
+    await vi.waitFor(() => expect(sent()).toBe(1))
+    await act(async () => {
+      hub.drop()
+    })
+    expect((await command).failure).toBe('unknown')
+  }, 15_000)
+
   it('says `not-sent` at the deadline with no link, and the command does not go when the link returns', async () => {
     await act(async () => {
       hub.reachable(false)
