@@ -347,6 +347,7 @@ public final class LiveCall {
     guard end == nil else { return }
     switch news {
     case .ready: isGreeted = true
+    case .reopening: sourceLost()
     case .opened(_, let canTalk):
       self.canTalk = canTalk
       if !canTalk, usesMicrophone {
@@ -359,6 +360,20 @@ public final class LiveCall {
     // next activation asks again.
     case .talk(.ended): if isAudioOn { isMuted = true }
     default: break
+    }
+  }
+
+  /// The line stays and its sound is asked for again: the microphone is shut and the person is muted, as after a
+  /// lost link, and the same time is given for the sound to come back.
+  private func sourceLost() {
+    buffer.clear()
+    closeMicrophone()
+    usesMicrophone = false
+    isMuted = true
+    canTalk = nil
+    if lostMs == nil {
+      lostMs = clock.now
+      isReconnecting = wasLive
     }
   }
 

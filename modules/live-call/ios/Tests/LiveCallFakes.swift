@@ -54,6 +54,7 @@ final class FakeCarrier: Carrier {
   var isClosed = false
   var pongs = false
   private(set) var voices: [[UInt8]] = []
+  private(set) var opened: [Int] = []
 
   init(log: Log) { self.log = log }
 
@@ -68,6 +69,7 @@ final class FakeCarrier: Carrier {
   func send(_ message: PageMessage) {
     let fields = try? JSONSerialization.jsonObject(with: Data(message.text.utf8)) as? [String: Any]
     log.lines.append("send \(fields?["t"] ?? "?")")
+    if case .open(let stream, _) = message { opened.append(stream) }
     if pongs, case .ping(let id) = message { emit(.text(#"{"t":"pong","id":\#(id)}"#)) }
   }
 
@@ -233,6 +235,8 @@ final class Phone {
 
   var carrier: FakeCarrier { hub.carriers.last! }
   var voices: [[UInt8]] { hub.carriers.flatMap(\.voices) }
+  /// The numbers of the streams asked of the line that is on.
+  var opened: [Int] { carrier.opened }
   var refusals: [TalkRefusal] { news.compactMap { if case .talkRefused(let why) = $0 { return why } else { return nil } } }
 
   var statuses: [LiveCallStatus] { news.compactMap { if case .status(let status) = $0 { return status } else { return nil } } }
@@ -278,26 +282,26 @@ final class Phone {
     sound(frames: 4)
   }
 
-  func config(rate: Int = 32_000, epoch: Int = 1) {
+  func config(rate: Int = 32_000, epoch: Int = 1, stream: Int = 1) {
     let codec = Array("mp4a.40.2".utf8)
     var payload: [UInt8] = [1, 1, UInt8(codec.count), 2, 0, 0, UInt8(rate >> 8 & 0xff), UInt8(rate & 0xff)]
     payload += codec + [0x12, 0x88]
-    carrier.emit(.bytes(Self.message(kind: .audioConfig, epoch: epoch, timeMs: 0, payload: payload)))
+    carrier.emit(.bytes(Self.message(kind: .audioConfig, epoch: epoch, timeMs: 0, payload: payload, stream: stream)))
   }
 
   /// Frames that arrive and whose moment has not come.
-  func send(frames: Int, epoch: Int = 1) {
+  func send(frames: Int, epoch: Int = 1, stream: Int = 1) {
     for _ in 0..<frames {
       // The clock of the camera goes as the phone's does.
       soundMs = max(soundMs + 1, clock.now)
-      carrier.emit(.bytes(Self.message(kind: .audioFrame, epoch: epoch, timeMs: soundMs, payload: [UInt8(epoch), 0])))
+      carrier.emit(.bytes(Self.message(kind: .audioFrame, epoch: epoch, timeMs: soundMs, payload: [UInt8(epoch), 0], stream: stream)))
     }
   }
 
   /// Frames at the pace of the camera, and then the time the buffer holds them.
-  func sound(frames: Int, epoch: Int = 1) {
+  func sound(frames: Int, epoch: Int = 1, stream: Int = 1) {
     for _ in 0..<frames {
-      send(frames: 1, epoch: epoch)
+      send(frames: 1, epoch: epoch, stream: stream)
       clock.advance(32)
     }
     clock.advance(100)
@@ -325,11 +329,11 @@ final class Phone {
     clock.settle()
   }
 
-  private static func message(kind: MediaKind, epoch: Int, timeMs: Int, payload: [UInt8]) -> Data {
+  private static func message(kind: MediaKind, epoch: Int, timeMs: Int, payload: [UInt8], stream: Int) -> Data {
     var bytes: [UInt8] = [kind.rawValue, 0, 0, UInt8(LiveProtocol.headerBytes), 0, 0, 0, 0]
     bytes += [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: timeMs >> $0) }
     // No presentation offset, then epoch, run and stream.
-    bytes += [0, 0, 0, UInt8(epoch), 0, 1, 0, 1]
+    bytes += [0, 0, 0, UInt8(epoch), 0, 1, 0, UInt8(stream)]
     return Data(bytes + payload)
   }
 }

@@ -11,7 +11,8 @@
  *   POST /bench/ticket                                a one-shot ticket for the socket
  *   GET  /addon/stream-broker/live-ws?ticket=…        the socket, over TLS only
  *   POST /bench/channel        (offer) -> {answer}    a data channel, as `auth.openMediaChannel` answers it
- *   POST /addon/stream-broker/talk/42/session[?sid=…] the talk session, as the talk plane has it
+ *   POST /addon/stream-broker/talk/42/session         the talk session, as the talk plane has it, the one to renew
+ *                                                     in the header `x-dominevo-talk-session`
  *   GET  /bench/report                                what happened, with times
  *
  * Whoever reaches it may use it: it has no login, so it belongs on a trial network and for the time of a trial.
@@ -29,13 +30,11 @@ import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
 import { makeCertificate } from './certificate.mjs'
 import { hubDir, importFromHub } from './hub-source.mjs'
-import { withoutPictures } from './sound-only-hub.mjs'
 
 const CAMERA = 42
 const OWNER = 'bench'
 const RATE = 32_000
 const FRAME_SAMPLES = 1024
-const PICTURE_EVERY_MS = 200
 const BODY_MAX_BYTES = 16 * 1024
 
 const { values: args } = parseArgs({
@@ -69,7 +68,7 @@ const hub = await importFromHub(hubDir(args.hub), `
 
 const began = performance.now()
 const steps = []
-const counts = { soundFrames: 0, voiceFrames: 0, voiceToCamera: 0, picturesTakenOut: 0 }
+const counts = { soundFrames: 0, voiceFrames: 0, voiceToCamera: 0 }
 const seen = new Set()
 function step(what, details = {}) {
   const atMs = Math.round(performance.now() - began)
@@ -94,6 +93,27 @@ const tellFor = (connection) => (who, message) => {
   if (message[0] === 6) firstOf(connection, 'phone: first frame of voice')
   if (message[0] === 4) firstOf(connection, 'hub: first frame of sound')
   return undefined
+}
+/** The carrier, with what goes over it either way told. The carrier itself goes back: the channel door uses it too. */
+const listened = (carrierOf, tell) => (events) => {
+  const carrier = carrierOf({
+    ...events,
+    text: (message) => {
+      tell('phone', message)
+      events.text(message)
+    },
+    binary: (message) => {
+      tell('phone', message)
+      events.binary(message)
+    },
+  })
+  const send = carrier.send.bind(carrier)
+  return Object.assign(carrier, {
+    send(message) {
+      tell('hub', message)
+      return send(message)
+    },
+  })
 }
 const quiet = () => undefined
 const loud = (level) => (message, extras) => console.log(`           [${level}] ${message} ${JSON.stringify(extras?.meta ?? {})}`)
@@ -126,8 +146,6 @@ function voiceFrames() {
 }
 const camera = voiceFrames()
 const config = hub.aacLcConfig({ sampleRate: RATE, channels: 1 })
-/** One black picture, a whole one each time: the session of today needs some. */
-const picture = execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=black:s=64x64', '-frames:v', '1', '-c:v', 'libx264', '-profile:v', 'baseline', '-f', 'h264', '-'])
 const durationMs = (FRAME_SAMPLES * 1000) / RATE
 
 /** Calls `run(n)` on time, however late the timers of Node are. */
@@ -143,30 +161,6 @@ function every(ms, run) {
   return () => clearInterval(timer)
 }
 
-function attach(handlers) {
-  let phase = 'waiting-keyframe'
-  const handle = {
-    get phase() { return phase },
-    close() {
-      phase = 'closed'
-      stop()
-    },
-  }
-  let isStarted = false
-  const stop = every(PICTURE_EVERY_MS, (count) => {
-    if (phase === 'closed') return
-    const start = { run: 1, source: 'next-keyframe', codec: 'h264', reordering: 'none', reorderingBasis: 'pictures', parameterSets: 'in-band' }
-    if (!isStarted) {
-      isStarted = true
-      phase = 'live'
-      handlers.onStart(start, handle)
-    }
-    counts.picturesTakenOut += 1
-    handlers.onUnit({ data: picture, keyframe: true, mediaMs: count * PICTURE_EVERY_MS, burst: count === 0 }, handle)
-    if (count === 0) handlers.onAttached?.({ ...start, requestedMs: 0, burstUnits: 1, burstBytes: picture.length, burstMs: 0, waitedMs: 0, drainMs: 0, skippedUnits: 0 })
-  })
-  return handle
-}
 const sound = () => ({
   listen(listener) {
     const stop = every(durationMs, (count, heardAtMs) => {
@@ -176,9 +170,12 @@ const sound = () => ({
   },
   release: quiet,
 })
+/** A camera that is heard without its pictures: a call asks for no other stream. */
+const unused = async () => ({ ok: false, refusal: { reason: 'source-unavailable', fallback: false } })
 const live = {
-  open: async () => ({
-    ok: true, attach, release: quiet, sound: sound(),
+  open: unused,
+  openSoundOnly: async () => ({
+    ok: true, release: quiet, sound: sound(),
     opened: { profiles: ['low'], served: 'low', codecPath: 'as-is', reduced: null, audio: true, talk: true, recorded: false },
   }),
 }
@@ -210,7 +207,7 @@ const connections = new hub.MediaConnections({
 const start = connections.start.bind(connections)
 connections.start = (caller, carrierOf) => {
   step('carrier open', { connection: caller.connectionId })
-  return start(caller, withoutPictures(carrierOf, tellFor(caller.connectionId)))
+  return start(caller, listened(carrierOf, tellFor(caller.connectionId)))
 }
 let callers = 0
 const callerOf = () => {
@@ -261,7 +258,7 @@ async function answerTo(req, body) {
     case 'POST /bench/channel':
       step('offer came', { sections: body.match(/^m=.*$/gm)?.map((line) => line.split(' ')[0]).join(',') ?? 'none', characters: body.length })
       return openChannel(body)
-    case `POST /addon/stream-broker/talk/${CAMERA}/session`: return openTalk(url.searchParams.get('sid'))
+    case `POST /addon/stream-broker/talk/${CAMERA}/session`: return openTalk(req.headers['x-dominevo-talk-session'] ?? null)
     case 'GET /bench/report': return { status: 200, body: JSON.stringify({ steps, counts, connections: connections.size }) }
     default: return { status: 404, body: '{}' }
   }

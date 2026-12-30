@@ -4,6 +4,8 @@ public enum LiveProtocol {
   /// Behind the address of the hub.
   public static let route = "/addon/stream-broker/live-ws"
   public static let headerBytes = 20
+  /// The talk session of a request is named here, never in its address.
+  public static let talkSessionHeader = "x-dominevo-talk-session"
   /// One message on the carrier, with its header.
   public static let messageMaxBytes = 60 * 1024
   /// In UTF-16 units, as the hub counts.

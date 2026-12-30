@@ -188,7 +188,7 @@ final class ProtocolTests: XCTestCase {
     case .refused(let stream, let command, let reason, let retryAfterS):
       return ["t": "refused", "stream": stream, "command": command, "reason": reason, "retryAfterS": retryAfterS ?? NSNull()]
     case .state(let stream, let word): return ["t": "state", "stream": stream, "state": word]
-    case .ended(let stream, let reason): return ["t": "ended", "stream": stream, "reason": reason]
+    case .ended(let stream, let reason, _): return ["t": "ended", "stream": stream, "reason": reason]
     case .audio(let stream, let isOn, let reason):
       return ["t": "audio", "stream": stream, "on": isOn, "reason": reason ?? NSNull()]
     case .talk(let stream, .started): return ["t": "talk.started", "stream": stream]

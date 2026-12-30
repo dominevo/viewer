@@ -18,6 +18,14 @@ export function hubDir(named = process.env.HUB_DIR) {
   return path.resolve(named)
 }
 
+/** The checkout's own types, from source: a build of them may be older than the checkout. */
+const typesFromSource = (hub) => ({
+  name: 'types-from-source',
+  setup(build) {
+    build.onResolve({ filter: /^@dominevo\/types$/ }, () => ({ path: path.join(hub, 'packages/types/src/index.ts') }))
+  },
+})
+
 /** Imports `source`, a module whose import paths begin at the checkout. */
 export async function importFromHub(hub, source, { external = [] } = {}) {
   const work = mkdtempSync(path.join(tmpdir(), 'live-call-hub-'))
@@ -26,6 +34,7 @@ export async function importFromHub(hub, source, { external = [] } = {}) {
     await build({
       stdin: { contents: source, resolveDir: hub, loader: 'ts' },
       bundle: true, format: 'esm', platform: 'node', target: 'node22', outfile, external, logLevel: 'error',
+      plugins: [typesFromSource(hub)],
       // Dependencies in CommonJS ask for Node's own modules with `require`.
       banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
     })

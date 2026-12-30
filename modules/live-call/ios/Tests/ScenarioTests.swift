@@ -239,6 +239,7 @@ final class ScenarioTests: XCTestCase {
   private static func said(_ news: CallNews) -> String {
     switch news {
     case .ready: return "ready"
+    case .reopening: return "reopening"
     case .opened(let hasSound, let canTalk): return "opened \(hasSound) \(canTalk)"
     case .state(let word): return "state \(word)"
     case .silent(let reason): return "silent \(reason)"

@@ -19,6 +19,10 @@ For whoever uses `CallLine`:
 
 - A talk session is asked for with a `TalkAsk` (`askTalkSession`, `renewTalkSession`). Give it back with the reply to
   `sessionGranted` or `sessionRefused`; a reply to a retired ask does nothing, also one of an earlier line.
+- A talk session goes on in the header `x-dominevo-talk-session`, never in an address.
+- A camera that goes away under the call (`ended` `source-lost` with `fallback:false`) does not end the line: it says
+  `reopening`, forgets its talk and asks for the sound again 1 s later, under a new stream number, at most 5 times
+  until sound comes.
 - `carrierEnded` ends the line and its talk (`connection-lost`), with nothing to send. To get the call back, open another
   carrier with a new `CallLine`, which begins muted. Nothing here retries.
 
@@ -28,6 +32,8 @@ For whoever uses `LiveCall`, the one owner of an answered call:
 - `prepare` while it rings, `answer`, `systemActivated` and `systemDeactivated` as the system says, `setMuted`,
   `setRoute`, `end`. It says `status` when something of it changes, and `talkRefused` once for each refusal.
 - Nothing is played or recorded before both the answer and the activation.
+- While the sound is asked for again the call is `reconnecting`, the microphone shut and the person muted, within the
+  same 10 s as for a lost link.
 - It ends the call by itself: no activation 2 s after the answer, no sound 3 s after it, a link that does not come back
   in 10 s, 10 minutes, or a word of the hub. A call that came back after a lost link is muted.
 - The microphone and the mute button:

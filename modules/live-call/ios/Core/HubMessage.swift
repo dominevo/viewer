@@ -8,7 +8,8 @@ public enum HubMessage: Equatable, Sendable {
   case opened(stream: Int, hasSound: Bool, canTalk: Bool)
   case refused(stream: Int, command: String, reason: String, retryAfterS: Int?)
   case state(stream: Int, word: String)
-  case ended(stream: Int, reason: String)
+  /// `fallback`: the hub says the client should look for another way, `false` that the same one may work again.
+  case ended(stream: Int, reason: String, fallback: Bool?)
   case audio(stream: Int, isOn: Bool, reason: String?)
   case talk(stream: Int, word: TalkWord)
 }
@@ -78,7 +79,7 @@ extension HubMessage {
     },
     "ended": { fields in
       guard let stream = fields.stream, let reason = fields.word("reason", of: Words.ended) else { return nil }
-      return .ended(stream: stream, reason: reason)
+      return .ended(stream: stream, reason: reason, fallback: fields.flag("fallback"))
     },
     "audio": { fields in
       guard let stream = fields.stream, let isOn = fields.flag("on") else { return nil }

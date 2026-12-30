@@ -24,6 +24,8 @@ public enum CallNews: Equatable, Sendable {
   case state(String)
   case silent(reason: String)
   case talk(TalkState)
+  /// The camera went away and the line stays: the sound is asked for again. No talk and no voice meanwhile.
+  case reopening
   case ended(CallEnd)
 }
 
@@ -44,12 +46,16 @@ public enum CallEffect: Equatable, Sendable {
 /// The whole order of one call on one carrier: the greeting while it rings, the sound from the answer on, the talk
 /// from the first unmute on, and the end. Pure, like `TalkOrder`.
 public struct CallLine: Sendable {
-  static let stream = 1
+  /// A camera that went away is asked for again after so long, at most so many times until sound comes.
+  static let reopenAfterMs = 1000
+  static let reopenMax = 5
+  /// The refusals of an `open` that a camera on its way back gives.
+  private static let passing: Set = ["source-unavailable", "producer-failed", "busy", "capacity"]
   static let welcomeMaxMs = 10_000
   static let pingEveryMs = 25_000
   static let pongMaxMs = 5000
 
-  private enum Phase { case connecting, greeting, ready, open, over }
+  private enum Phase { case connecting, greeting, ready, open, reopening, over }
 
   private let camera: Int
   private var phase = Phase.connecting
@@ -63,6 +69,10 @@ public struct CallLine: Sendable {
   /// Asked, and nothing came since.
   private var askedAliveMs: Int?
   private var pingId = 0
+  /// The number of the stream that is on: each `open` takes a new one, as the hub wants it.
+  private var stream = 1
+  private var reopens = 0
+  private var reopenAtMs = 0
 
   public init(camera: Int) { self.camera = camera }
 
@@ -132,7 +142,7 @@ public struct CallLine: Sendable {
   public mutating func binary(_ message: Data, now: Int) -> [CallEffect] {
     guard phase != .over else { return [] }
     askedAliveMs = nil
-    guard phase == .open, case .success(let read) = MediaWire.read(message), Int(read.header.stream) == Self.stream else {
+    guard phase == .open, case .success(let read) = MediaWire.read(message), Int(read.header.stream) == stream else {
       skipped += 1
       return []
     }
@@ -143,6 +153,7 @@ public struct CallLine: Sendable {
       soundEpoch = epoch
       return [.soundConfig(config)]
     case .audioFrame where soundEpoch == epoch:
+      reopens = 0
       return [
         .sound(
           SoundFrame(
@@ -163,6 +174,7 @@ public struct CallLine: Sendable {
     case .connecting, .over: return nil
     case .greeting: return greetedMs + Self.welcomeMaxMs
     case .ready, .open: return min(askedAliveMs.map { $0 + Self.pongMaxMs } ?? pingAtMs, talk.nextMs ?? .max)
+    case .reopening: return min(askedAliveMs.map { $0 + Self.pongMaxMs } ?? pingAtMs, reopenAtMs)
     }
   }
 
@@ -170,7 +182,7 @@ public struct CallLine: Sendable {
     switch phase {
     case .connecting, .over: return []
     case .greeting: return now >= greetedMs + Self.welcomeMaxMs ? end(.noAnswer, now: now) : []
-    case .ready, .open: break
+    case .ready, .open, .reopening: break
     }
     if let askedAliveMs, now >= askedAliveMs + Self.pongMaxMs { return end(.connectionLost, now: now) }
     var effects = told(talk.tick(now: now))
@@ -179,6 +191,10 @@ public struct CallLine: Sendable {
       pingAtMs = now + Self.pingEveryMs
       askedAliveMs = now
       effects.append(.send(.ping(id: pingId)))
+    }
+    if phase == .reopening, now >= reopenAtMs {
+      stream += 1
+      effects += open()
     }
     return effects
   }
@@ -195,25 +211,41 @@ public struct CallLine: Sendable {
       return [.told(.ready)] + (isAnswered ? open() : [])
     case .bye(let reason): return end(.goodbye(reason), now: now)
     case .pong: return []
-    case .opened(Self.stream, let hasSound, let canTalk):
+    case .opened(stream, let hasSound, let canTalk):
       guard phase == .open else { return [] }
       self.canTalk = canTalk
       let unmutes = isUnmuteWaiting && canTalk
       isUnmuteWaiting = false
       return [.told(.opened(hasSound: hasSound, canTalk: canTalk))]
         + (unmutes ? told(talk.setMuted(false, now: now)) : [])
-    case .refused(Self.stream, "open", let reason, _): return end(.refused(reason), now: now)
-    case .state(Self.stream, let word): return [.told(.state(word))]
-    case .ended(Self.stream, let reason): return end(.ended(reason), now: now)
-    case .audio(Self.stream, let isOn, let reason): return isOn ? [] : [.told(.silent(reason: reason ?? "other"))]
-    case .talk(Self.stream, let word): return told(talk.heard(word, now: now))
+    case .refused(stream, "open", let reason, _):
+      return reopens > 0 && Self.passing.contains(reason) ? reopen(or: .refused(reason), now: now) : end(.refused(reason), now: now)
+    case .state(stream, let word): return [.told(.state(word))]
+    case .ended(stream, "source-lost", false?) where phase == .open: return reopen(or: .ended("source-lost"), now: now)
+    case .ended(stream, let reason, _): return end(.ended(reason), now: now)
+    case .audio(stream, let isOn, let reason): return isOn ? [] : [.told(.silent(reason: reason ?? "other"))]
+    case .talk(stream, let word): return told(talk.heard(word, now: now))
     default: return []
     }
   }
 
+  /// The hub has ended the stream, and its talk with it: nothing is sent. What the old stream still says is skipped
+  /// by its number.
+  private mutating func reopen(or last: CallEnd, now: Int) -> [CallEffect] {
+    guard reopens < Self.reopenMax else { return end(last, now: now) }
+    reopens += 1
+    reopenAtMs = now + Self.reopenAfterMs
+    phase = .reopening
+    talk = TalkOrder()
+    soundEpoch = nil
+    canTalk = false
+    isUnmuteWaiting = false
+    return [.told(.reopening)]
+  }
+
   private mutating func open() -> [CallEffect] {
     phase = .open
-    return [.send(.open(stream: Self.stream, camera: camera))]
+    return [.send(.open(stream: stream, camera: camera))]
   }
 
   /// Microphone, talk, stream, connection: in this order, and once.
@@ -221,9 +253,9 @@ public struct CallLine: Sendable {
     guard phase != .over else { return [] }
     var effects = told(reason == .connectionLost ? talk.giveUp(now: now) : talk.hangUp(now: now))
     if case .goodbye = reason {
-      effects = effects.filter { $0 != .send(.talkStop(stream: Self.stream)) }
+      effects = effects.filter { $0 != .send(.talkStop(stream: stream)) }
     } else if phase != .connecting {
-      if phase == .open { effects.append(.send(.close(stream: Self.stream))) }
+      if phase == .open { effects.append(.send(.close(stream: stream))) }
       effects.append(.send(.bye(reason: "normal")))
     }
     phase = .over
@@ -235,10 +267,10 @@ public struct CallLine: Sendable {
       switch effect {
       case .askSession(let ask): return .askTalkSession(ask)
       case .renewSession(let session, let ask): return .renewTalkSession(session, ask)
-      case .start(let session): return .send(.talkStart(stream: Self.stream, session: session))
-      case .stop: return .send(.talkStop(stream: Self.stream))
+      case .start(let session): return .send(.talkStart(stream: stream, session: session))
+      case .stop: return .send(.talkStop(stream: stream))
       case .voice(let seq, let timeMs, let payload):
-        return MediaWire.voice(seq: seq, timeMs: timeMs, stream: Self.stream, payload: payload).map { .sendVoice($0) }
+        return MediaWire.voice(seq: seq, timeMs: timeMs, stream: stream, payload: payload).map { .sendVoice($0) }
       case .told(let state): return .told(.talk(state))
       }
     }

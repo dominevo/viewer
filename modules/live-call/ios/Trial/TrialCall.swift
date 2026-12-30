@@ -118,11 +118,12 @@ public final class TrialCall {
     }
   }
 
-  private func post(_ path: String, _ body: String = "", _ answered: @escaping (Int?, [String: String]) -> Void) {
+  private func post(_ path: String, _ body: String = "", headers: [String: String] = [:], _ answered: @escaping (Int?, [String: String]) -> Void) {
     guard let url = URL(string: path, relativeTo: hub.appendingPathComponent("")) else { return answered(nil, [:]) }
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
     request.httpBody = Data(body.utf8)
+    for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
     http.dataTask(with: request) { [queue] data, response, _ in
       let fields = data.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
       queue.async { answered((response as? HTTPURLResponse)?.statusCode, fields) }
@@ -130,9 +131,8 @@ public final class TrialCall {
   }
 
   private func askTalk(_ session: Secret?, _ ask: TalkAsk) {
-    // The talk plane of today takes the number of a session in the address.
-    let query = session.map { "?sid=\($0.exposed)" } ?? ""
-    post("addon/stream-broker/talk/\(camera)/session\(query)") { [self] status, body in
+    let headers = session.map { [LiveProtocol.talkSessionHeader: $0.exposed] } ?? [:]
+    post("addon/stream-broker/talk/\(camera)/session", headers: headers) { [self] status, body in
       if status == 201, let sid = body["sid"] {
         act(line.sessionGranted(Secret(sid), ask: ask, now: now))
       } else {
