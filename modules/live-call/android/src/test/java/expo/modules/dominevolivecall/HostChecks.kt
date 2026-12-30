@@ -152,6 +152,7 @@ internal fun checkRingHost() {
   checkRefusedService()
   checkTwoCalls()
   checkRoutes()
+  checkSystemMute()
   checkScreens()
 }
 
@@ -387,18 +388,87 @@ private fun checkRoutes() {
     phone.settle()
     expect("not a word of the app", "speaker", phone.last["route"])
   }
+}
 
-  test("the system's mute button is the person's after its first word") {
+/** The person unmutes, in the app. */
+private fun Handset.unmute(callId: String = "cid-1") {
+  host.setMuted(callId, false)
+  settle()
+}
+
+private fun Handset.systemSays(isMuted: Boolean, callId: String = "cid-1") {
+  events.getValue(callId).onMuted(isMuted)
+  settle()
+}
+
+private fun checkSystemMute() {
+  test("a muted system at the start that is cleared opens no microphone") {
     val phone = Handset()
     phone.live()
-    val events = phone.events.getValue("cid-1")
-    events.onMuted(false)
+    phone.systemSays(true)
+    phone.systemSays(false)
+    expect("muted", true, phone.last["muted"])
+    expect("never opened", 0, phone.audios[0].opens)
+  }
+
+  test("a system that was never muted opens no microphone") {
+    val phone = Handset()
+    phone.live()
+    phone.systemSays(false)
+    expect("muted", true, phone.last["muted"])
+    expect("never opened", 0, phone.audios[0].opens)
+  }
+
+  test("the system's mute closes the person's microphone and its release opens it again") {
+    val phone = Handset()
+    phone.live()
+    phone.unmute()
+    phone.systemSays(true)
+    expect("closed", true, phone.last["muted"])
+    phone.systemSays(false)
+    expect("open again", false, phone.last["muted"])
+  }
+
+  test("a mute by the person after the system's cancels the memory") {
+    val phone = Handset()
+    phone.live()
+    phone.unmute()
+    phone.systemSays(true)
+    phone.host.setMuted("cid-1", true)
+    phone.systemSays(false)
+    expect("closed", true, phone.last["muted"])
+  }
+
+  test("a link lost under the system's mute cancels the memory") {
+    val phone = Handset()
+    phone.live()
+    phone.unmute()
+    phone.systemSays(true)
+    phone.carriers.last().drop()
+    phone.clock.advance(1100)
+    val line = phone.carriers.last()
+    line.emit(CarrierEvent.Opened)
+    line.emit(CarrierEvent.Text("""{"t":"welcome","limits":{"streams":4},"features":["sound","talk","sound-only"]}"""))
+    line.emit(CarrierEvent.Text("""{"t":"opened","stream":1,"audio":true,"talk":true}"""))
     phone.settle()
-    expect("how the phone is", true, phone.last["muted"])
-    events.onMuted(true)
-    events.onMuted(false)
+    expect("back", "live", phone.last["state"])
+    phone.systemSays(false)
+    expect("closed", true, phone.last["muted"])
+  }
+
+  test("nothing of the system's mute is carried to the next call") {
+    val phone = Handset()
+    phone.live()
+    phone.unmute()
+    phone.systemSays(true)
+    phone.host.hangUp("cid-1")
     phone.settle()
-    expect("unmuted", false, phone.last["muted"])
+    phone.ringing(gate)
+    phone.answer("cid-2")
+    phone.hear()
+    phone.systemSays(false, "cid-2")
+    expect("muted", true, phone.states("cid-2").last().second["muted"])
+    expect("never opened", 0, phone.audios[1].opens)
   }
 }
 

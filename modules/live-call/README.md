@@ -170,6 +170,8 @@ payloads and words of `PushKitRing` are the iPhone's.
 - Answer starts the sound at once. On a locked phone the unlock is asked for the app and its picture only; a cancelled
   unlock leaves the call on.
 - Another call that takes the phone ends this one (`interrupted`); there is no hold.
+- The system's mute always mutes. Its release opens the microphone only when that mute had closed one the person had
+  opened in this call, and neither a mute in the app nor a lost link came in between. The first unmute is made in the app.
 - A headset or Bluetooth takes the sound, else the speaker; `speaker` is the person's choice over it.
 - `onRingCall` has `microphoneSilenced: true` while the system gives silence in place of the microphone (Android 10+).
 - This phone has no credential of its own on a hub yet, so it never asks for a pass: `handRingPass` is the only way.

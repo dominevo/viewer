@@ -21,7 +21,8 @@ class RingHost(private val platform: RingPlatform, makeCalls: (CallSystem) -> Do
     var isSystemAnswered = false
     var grant: ForegroundGrant? = null
     var isActivated = false
-    var systemMuted: Boolean? = null
+    /** The system's mute closed a microphone the person had opened: its release opens it again. */
+    var reopensMicrophone = false
     var route = CallRoute.AUTOMATIC
     var current: Endpoint? = null
     var available = emptyList<Endpoint>()
@@ -99,7 +100,11 @@ class RingHost(private val platform: RingPlatform, makeCalls: (CallSystem) -> Do
     end(entry, HostEnd.LOCAL)
   }
 
-  fun setMuted(callId: String, muted: Boolean) = calls.mute(callId, muted)
+  /** The person's own choice, in the app. It is the last word over what the system's mute remembered. */
+  fun setMuted(callId: String, muted: Boolean) {
+    hosted[callId]?.reopensMicrophone = false
+    calls.mute(callId, muted)
+  }
 
   fun setRoute(callId: String, route: String) {
     val entry = hosted[callId] ?: return
@@ -142,12 +147,19 @@ class RingHost(private val platform: RingPlatform, makeCalls: (CallSystem) -> Do
       if (isOn && entry.isAnswered) calls.fail(entry.ring.callId, LiveCallEnd.Interrupted)
     }
 
+    /**
+     * The system's word is not only the person's (the whole phone's microphone may be muted): muting is always taken,
+     * a release opens only what that mute closed. The first unmute of a call is made in the app.
+     */
     override fun onMuted(isMuted: Boolean) {
       if (!isOn) return
-      val before = entry.systemMuted
-      entry.systemMuted = isMuted
-      // The first word is how the phone is, not somebody's wish.
-      if (before != null && before != isMuted) calls.mute(entry.ring.callId, isMuted)
+      if (isMuted) {
+        if (entry.last?.status?.isMuted == false) entry.reopensMicrophone = true
+        calls.mute(entry.ring.callId, true)
+      } else if (entry.reopensMicrophone) {
+        entry.reopensMicrophone = false
+        calls.mute(entry.ring.callId, false)
+      }
     }
 
     override fun onEndpoints(current: Endpoint?, available: List<Endpoint>) {
@@ -216,6 +228,8 @@ class RingHost(private val platform: RingPlatform, makeCalls: (CallSystem) -> Do
     val callId = state.ring.callId
     val entry = hosted[callId]
     entry?.last = state
+    // A call that comes back after a lost link is muted, whatever the system's mute had closed.
+    if (state.status.state == LiveCallState.Reconnecting) entry?.reopensMicrophone = false
     val body = ringStatePayload(state, entry?.grant == ForegroundGrant.LISTEN_ONLY)
     states.remove(callId)
     states[callId] = body
