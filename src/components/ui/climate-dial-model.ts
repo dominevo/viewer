@@ -1,5 +1,5 @@
 /** The geometry of the round dial (the hub's web dial, D1275): an arc of 270 degrees open at the bottom, and where a finger is on it. */
-import type { SliderRange } from './slider-model.js'
+import { valueAt, type SliderRange } from './slider-model.js'
 
 export const DIAL = { size: 150, center: 75, radius: 58, startDeg: 135, sweepDeg: 270 } as const
 
@@ -22,15 +22,13 @@ export function arcPath(a: number, b: number): string | null {
   return `M ${start.x} ${start.y} A ${DIAL.radius} ${DIAL.radius} 0 ${large} 1 ${end.x} ${end.y}`
 }
 
-/** The value under a finger at (x, y) of the drawing; in the gap at the bottom, the nearer end. */
-export function valueUnder(x: number, y: number, { min, max, step }: SliderRange): number {
+/** The value under a finger at (x, y) of the drawing, on the steps counted from `min`; in the gap at the bottom, the nearer end. */
+export function valueUnder(x: number, y: number, range: SliderRange): number {
   const degrees = (Math.atan2(y - DIAL.center, x - DIAL.center) * 180) / Math.PI
   const turned = (degrees - DIAL.startDeg + 720) % 360
   const part = turned > DIAL.sweepDeg ? (turned > (360 + DIAL.sweepDeg) / 2 ? 0 : 1) : turned / DIAL.sweepDeg
-  return onScale(min + part * (max - min), { min, max, step })
+  return valueAt(part, range)
 }
-
-export const onScale = (value: number, { min, max, step }: SliderRange): number => clamp(Number((Math.round(value / step) * step).toFixed(2)), min, max)
 
 /** Which of the handles the finger went down on; `null` = none, and the page scrolls. */
 export function handleUnder(x: number, y: number, parts: readonly number[], reach: number): number | null {

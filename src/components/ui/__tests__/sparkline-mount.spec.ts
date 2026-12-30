@@ -22,6 +22,13 @@ describe('Sparkline', () => {
     expect(screen.queryByTestId('stub-Circle')).toBeNull()
   })
 
+  it('filled, is as wide as the box it is in whichever way that box lays out, and never pushes what is beside it out', () => {
+    render(React.createElement(Sparkline, { samples: SAMPLES, label: 'Trend', fill: true, height: 60 }), { wrapper: ThemeProvider })
+    const { width, flexShrink, height, minHeight } = getComputedStyle(screen.getByLabelText('Trend'))
+    // In a column it may not shrink: there the way to shrink is the height.
+    expect({ width, flexShrink, height, minHeight }).toEqual({ width: '100%', flexShrink: '1', height: '60px', minHeight: '60px' })
+  })
+
   it('by default has its own width, the lines alone and the mark of the last reading', () => {
     render(React.createElement(Sparkline, { samples: SAMPLES, label: 'Trend' }), { wrapper: ThemeProvider })
     expect(screen.getByLabelText('Trend').style.width).toBe('96px')

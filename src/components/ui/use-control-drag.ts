@@ -5,6 +5,12 @@
  * A finger put down has not chosen yet. Only when its movement means a drag does the control take it, hold the control lock
  * (the sheet and the scroll around it stand still) and end the press of whatever is drawn on it. The value is sent once, at
  * the release. A second finger, the app leaving the screen, `cancel` or the system taking the touch away send nothing.
+ *
+ * The end of a touch may never come. A phone and a browser send it to the view that was touched, and it reaches the control
+ * by bubbling from there: when a live update has removed that view, React Native has no instance to give the event to
+ * (`UIManagerBinding::dispatchEventToJS`, the same for iOS and Android) and a browser fires it on a node outside the page.
+ * So for as long as the page is held, the touched view is asked whether it is still there: `isConnected`, which is of the
+ * nodes of both. Gone = the gesture is lost: the page is free and nothing is sent.
  */
 import { useEffect, useRef } from 'react'
 import { AppState, Platform, type GestureResponderEvent, type ViewProps } from 'react-native'
@@ -57,10 +63,17 @@ export interface ControlDrag {
 }
 
 interface Down<Start> {
+  /** The view the finger went down on, the innermost one. */
+  readonly touched: unknown
   readonly start: Start
   readonly pageX: number
   readonly pageY: number
 }
+
+/** How often it is asked, for a view that went away without the control being drawn again. */
+const ASK_MS = 100
+
+const isGone = (view: unknown): boolean => typeof view === 'object' && view !== null && Reflect.get(view, 'isConnected') === false
 
 const several = ({ nativeEvent }: GestureResponderEvent): boolean => nativeEvent.touches.length > 1
 
@@ -77,6 +90,14 @@ export function useControlDrag<Start, Value>(options: ControlDragOptions<Start, 
     if (locked.current) return
     locked.current = true
     beginControlDrag()
+    const watch = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') latest.current()
+    })
+    const asking = setInterval(() => lose.current(), ASK_MS)
+    unwatch.current = () => {
+      watch.remove()
+      clearInterval(asking)
+    }
   }
   const letGo = (): void => {
     unwatch.current?.()
@@ -94,10 +115,17 @@ export function useControlDrag<Start, Value>(options: ControlDragOptions<Start, 
     letGo()
     if (dragging) onPreview(null)
   }
-  /** What the app going away calls: the callbacks of now, not of the moment the drag began. */
+  const forgetLost = (): void => {
+    if (locked.current && isGone(down.current?.touched)) forget()
+  }
+  /** What the app going away and the clock call: the callbacks of now, not of the moment the drag began. */
   const latest = useRef(forget)
+  const lose = useRef(forgetLost)
   useEffect(() => {
     latest.current = forget
+    lose.current = forgetLost
+    // What removes the touched view is most often an update of the control itself.
+    forgetLost()
   })
 
   const valueAt = (from: Down<Start>, { nativeEvent }: GestureResponderEvent): Value => under(from.start, nativeEvent.pageX - from.pageX, nativeEvent.pageY - from.pageY)
@@ -119,7 +147,7 @@ export function useControlDrag<Start, Value>(options: ControlDragOptions<Start, 
       const { locationX, locationY, pageX, pageY } = event.nativeEvent
       const start = begin({ x: locationX, y: locationY })
       if (start === null) return false
-      down.current = { start, pageX, pageY }
+      down.current = { touched: event.target, start, pageX, pageY }
       // A browser keeps the page still by `touch-action`.
       if (holdsPage && Platform.OS !== 'web') hold()
       return false
@@ -136,10 +164,6 @@ export function useControlDrag<Start, Value>(options: ControlDragOptions<Start, 
       if (down.current === null) return true
       hold()
       swallowDragClick()
-      const watch = AppState.addEventListener('change', (next) => {
-        if (next !== 'active') latest.current()
-      })
-      unwatch.current = () => watch.remove()
       show(valueAt(down.current, event))
       // Android: a scroll view around it may not take the touch any more.
       return true

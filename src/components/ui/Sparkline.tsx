@@ -38,7 +38,7 @@ function FilledSparkline({ samples, label, height = 28, tone = 'primary' }: Spar
   const color = toneColor(colors, tone)
   const { runs, dots } = useMemo(() => sparkFilled(samples, width, height, FILL_STROKE), [samples, width, height])
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={label} style={[styles.filled, { height }]} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+    <View accessible accessibilityRole="image" accessibilityLabel={label} style={[styles.filled, { height, minHeight: height }]} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
       {width === 0 ? null : (
         <Svg width={width} height={height}>
           {runs.map(({ line, area }) => (
@@ -76,5 +76,6 @@ function SmallSparkline({ samples, label, width = 96, height = 28, tone = 'prima
 }
 
 const styles = StyleSheet.create({
-  filled: { alignSelf: 'stretch' },
+  // Of a row too, where stretching is about the height; it gives way there to what is beside it. `minHeight`: not in a column.
+  filled: { width: '100%', flexShrink: 1 },
 })

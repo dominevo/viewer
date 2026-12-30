@@ -3,7 +3,7 @@
  * is its level, a tall slider in a sheet). The rules of the finger are in `use-control-drag`.
  */
 import { useMemo, useState } from 'react'
-import { Platform, type LayoutChangeEvent, type StyleProp, type ViewProps, type ViewStyle } from 'react-native'
+import { Platform, StyleSheet, type LayoutChangeEvent, type StyleProp, type ViewProps, type ViewStyle } from 'react-native'
 
 import { adjustableProps } from './adjustable-props.js'
 import { fractionOf, gestureOf, valueAt, type DragAxis } from './slider-model.js'
@@ -27,6 +27,7 @@ export interface ValueDragOptions {
   readonly inset?: number
   readonly label: string
   readonly valueText: string
+  /** Nothing answers: no drag, no step, no `onActivate`, and no press of what is drawn inside. */
   readonly disabled?: boolean
   /** Each new value under the finger; `null` when the drag is over, sent or not. */
   readonly onPreview?: (value: number | null) => void
@@ -81,7 +82,8 @@ export function useValueDrag(options: ValueDragOptions): ValueDrag {
     ...handlers,
     ...adjustableProps({ ...range, label, valueText, value, shown, disabled, onStep: onCommit, onActivate }),
     onLayout: ({ nativeEvent }: LayoutChangeEvent) => setLength(upright ? nativeEvent.layout.height : nativeEvent.layout.width),
-    style: [style, webTouch(axis)],
+    // A phone turns a double tap that nobody answers into a touch in the middle: a press inside may not get it.
+    style: [style, webTouch(axis), disabled ? styles.shut : null],
   })
   return { bind, shown, fraction: shown === null ? null : fractionOf(shown, range), dragging: dragged !== null, length, cancel }
 }
@@ -93,3 +95,7 @@ function webTouch(axis: DragAxis): WebTouch {
   if (Platform.OS !== 'web') return {}
   return { touchAction: axis === 'y' ? 'pan-x' : 'pan-y', userSelect: 'none' }
 }
+
+const styles = StyleSheet.create({
+  shut: { pointerEvents: 'box-only' },
+})

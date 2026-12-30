@@ -11,6 +11,7 @@ export interface AdjustableOptions extends SliderRange {
   readonly value: number | null
   /** The value on the screen, that of a drag too. */
   readonly shown: number | null
+  /** Neither a step nor a tap does anything, and it is said. */
   readonly disabled: boolean
   readonly onStep: (value: number) => void
   /** What a tap does. */
@@ -20,7 +21,8 @@ export interface AdjustableOptions extends SliderRange {
 const STEPS = [{ name: 'increment' }, { name: 'decrement' }]
 const ACTIVATE = 'activate'
 
-export function adjustableProps({ label, valueText, value, shown, disabled, onStep, onActivate, ...range }: AdjustableOptions): ViewProps {
+export function adjustableProps({ label, valueText, value, shown, disabled, onStep, onActivate: onTap, ...range }: AdjustableOptions): ViewProps {
+  const onActivate = disabled ? undefined : onTap
   const nudge = (direction: -1 | 1): void => {
     // One step from an unknown value is not a value.
     if (disabled || value === null) return
@@ -48,7 +50,7 @@ export function adjustableProps({ label, valueText, value, shown, disabled, onSt
     'aria-valuemax': range.max,
     'aria-valuenow': shown ?? undefined,
     'aria-valuetext': valueText,
-    accessibilityState: { disabled },
+    'aria-disabled': disabled,
     // iOS has the double tap apart, and would list an action named so among those of the rotor.
     accessibilityActions: onActivate !== undefined && Platform.OS === 'android' ? [...STEPS, { name: ACTIVATE }] : STEPS,
     onAccessibilityTap: onActivate,

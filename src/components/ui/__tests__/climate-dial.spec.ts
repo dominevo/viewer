@@ -9,6 +9,23 @@ import { ThemeProvider } from '../../../theme/theme-provider.js'
 import { ClimateDial, type ClimateDialProps } from '../ClimateDial.js'
 import { DIAL, partOfArc, pointAt } from '../climate-dial-model.js'
 import { isControlDragActive } from '../control-drag-lock.js'
+import type { SliderRange } from '../slider-model.js'
+
+/** The drawing with its colours: the stub every other spec uses keeps none. */
+vi.mock('react-native-svg', () => {
+  const shape = (name: string): React.ComponentType<DrawnProps> => {
+    const Shape = ({ children, stroke, fill }: DrawnProps): React.ReactElement => React.createElement('span', { 'data-testid': name, 'data-stroke': stroke, 'data-fill': fill }, children)
+    Shape.displayName = name
+    return Shape
+  }
+  return { default: shape('Svg'), Path: shape('Path'), Circle: shape('Circle') }
+})
+
+interface DrawnProps {
+  readonly children?: React.ReactNode
+  readonly stroke?: string
+  readonly fill?: string
+}
 
 afterEach(cleanup)
 
@@ -25,8 +42,8 @@ function mount(over: Partial<ClimateDialProps> = {}) {
 }
 
 /** Where a value is on the screen. */
-const place = (value: number) => {
-  const at = pointAt(partOfArc(value, RANGE))
+const place = (value: number, range: SliderRange = RANGE) => {
+  const at = pointAt(partOfArc(value, range))
   return { clientX: (at.x * SIZE) / DIAL.size, clientY: (at.y * SIZE) / DIAL.size, button: 0, buttons: 1 }
 }
 const drag = (dial: Element, from: number, ...to: readonly number[]): void => {
@@ -90,6 +107,36 @@ describe('ClimateDial', () => {
     expect(dial.getAttribute('aria-valuetext')).toBe('20.0°')
     fireEvent.keyDown(dial, { key: 'ArrowUp' })
     expect(onCommit.mock.calls).toEqual([[{ kind: 'target', target: 20.5 }]])
+  })
+
+  it.each([
+    [{ min: 16.5, max: 30.5, step: 1 }, 20.5, 21.5],
+    [{ min: 7, max: 35, step: 2 }, 21, 23],
+    [{ min: 10, max: 30, step: 0.5 }, 20, 20.5],
+  ])('a finger and a step land on the same values, counted from the lowest: %o', (range, target, next) => {
+    const { dial, onCommit } = mount({ range, target })
+    fireEvent.keyDown(dial, { key: 'ArrowUp' })
+    fireEvent.mouseDown(dial, place(target, range))
+    // A little beside the value, as a finger is.
+    fireEvent.mouseMove(dial, place(next + range.step * 0.2, range))
+    fireEvent.mouseUp(dial, place(next + range.step * 0.2, range))
+    expect(onCommit.mock.calls).toEqual([[{ kind: 'target', target: next }], [{ kind: 'target', target: next }]])
+  })
+
+  it('says it is disabled when it cannot be moved', () => {
+    expect(mount({ movable: false }).dial.getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('an outline and the mark of the room show what it is drawn on: the page, or the tile that is named', () => {
+    const seen = (background?: string): readonly (string | null)[] => {
+      mount({ activity: 'waits', ...(background === undefined ? {} : { background }) })
+      const inside = screen.getAllByTestId('Path').at(-1)?.getAttribute('data-stroke') ?? null
+      const room = screen.getAllByTestId('Circle')[0]?.getAttribute('data-fill') ?? null
+      cleanup()
+      return [inside, room]
+    }
+    expect(seen('plum')).toEqual(['plum', 'plum'])
+    expect(seen()).not.toContain('plum')
   })
 
   it('says nothing when steps beside it do the same', () => {
