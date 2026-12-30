@@ -9,6 +9,10 @@
  * element is muted (autoplay / privacy), and the canvas fallback has no audio
  * at all. Clone the live `srcObject` audio tracks onto the recorder stream so
  * the clip has sound without unmuting the speaker.
+ *
+ * A video without a `srcObject` is the media player's: the hub's own connection (planning#1368). It is recorded through
+ * the canvas everywhere, since the element's own stream ends when the player replaces its source, for another quality or
+ * after a gap. It has no sound: the media player keeps that to itself.
  */
 
 export const LIVE_CAPTURE_CHUNK_CHARS = 240_000
@@ -87,6 +91,7 @@ export function openDecodedCaptureStream(
     captureStream?: (fps?: number) => MediaStream
     mozCaptureStream?: (fps?: number) => MediaStream
   }
+  if (video.srcObject === null) return openCanvasCaptureStream(video, fps)
   try {
     if (typeof el.captureStream === 'function') {
       const stream = el.captureStream(fps)

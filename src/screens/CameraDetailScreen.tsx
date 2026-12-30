@@ -1189,11 +1189,13 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
    * and the `Date.now()` inside `startLiveCapture` then reads as an impure call
    * during render (`react-hooks/purity`).
    */
+  const isCaptureSilent = useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
   const liveCaptureBinding: LiveCaptureFlow = {
     capturing,
     // The SAME formatter the selection's duration uses, so the two chips read
     // alike in the slot they share.
     elapsedLabel: formatSelectionDuration(captureElapsedSec * 1000),
+    isSilent: isCaptureSilent,
     onStart: startLiveCapture,
     onKeep: keepLiveCapture,
     onDiscard: discardLiveCapture,
@@ -3689,7 +3691,13 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
       // retry beside it, because a second dial contends for the camera's
       // single replay lane (the operator's own choice, 2026-09-24).
       clipIncomplete={clipStage.incompleteNotice}
-      silence={wallShowing || muted ? undefined : liveNotes.silence}
+      silence={
+        capturing && isCaptureSilent
+          ? t('v2.theater.recordingSilent')
+          : wallShowing || muted
+            ? undefined
+            : liveNotes.silence
+      }
       unplayed={wallShowing ? undefined : liveNotes.unplayed}
       onStepFrame={onStepFrame}
       onSelectRate={wallPlayback.onSelectRate}

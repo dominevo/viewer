@@ -615,6 +615,9 @@ export function TimelinePlaybackBar({
     </Pressable>
   )
 
+  const recordActionLabel = (action: RecordMenuAction): string =>
+    action === 'recordLive' && record?.isSilent === true ? t('v2.theater.recordSilent') : t(`v2.recordMenu.${action}`)
+
   /** The icon a record menu entry wears. */
   const recordActionIcon = (action: RecordMenuAction): React.ReactNode => {
     switch (action) {
@@ -636,7 +639,7 @@ export function TimelinePlaybackBar({
       : recordVerbs.map((action) =>
           verbRow(
             action,
-            t(`v2.recordMenu.${action}`),
+            recordActionLabel(action),
             recordActionIcon(action),
             () => record.onMenuAction(action),
             `${RECORD_TEST_ID}-${action}`,
@@ -1180,7 +1183,7 @@ export function TimelinePlaybackBar({
             disabled: !recordIdle || recordVerbs.length === 0,
             ...(recordVerbs.length > 1 ? { expanded: openMenu === 'record' } : {}),
           }}
-          accessibilityLabel={only !== undefined ? t(`v2.recordMenu.${only}`) : t('v2.recordMenu.open')}
+          accessibilityLabel={only !== undefined ? recordActionLabel(only) : t('v2.recordMenu.open')}
         >
           <View style={[styles.recDot, { backgroundColor: colors.danger }]} />
         </Pressable>

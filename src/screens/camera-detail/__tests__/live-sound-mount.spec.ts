@@ -66,3 +66,12 @@ it('says why nothing is heard, of this camera, and only while its sound is on', 
   await notes('sound-not-offered', 2)
   expect(screen.queryByText(text)).toBeNull()
 })
+
+it('says that a recording of the live picture has no sound, on the button and while it runs', async () => {
+  const text = 'Recording without sound'
+  await press('Record without sound')
+  expect(injectedWebViewScripts().some((s) => s.includes('.startLiveCapture('))).toBe(true)
+  expect(screen.queryByText(text)).not.toBeNull()
+  await act(async () => emitWebViewMessage({ type: 'liveCaptureError', message: 'no video' }))
+  expect(screen.queryByText(text)).toBeNull()
+})

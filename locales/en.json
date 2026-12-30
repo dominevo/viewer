@@ -951,7 +951,7 @@
         "hub": "Dominevo",
         "webrtc": "WebRTC"
       },
-      "liveProtocolHint": "How the picture reaches you, live or recorded. Recording the live picture, talking in an answered call and, on some devices, picture in picture still use WebRTC. This device only.",
+      "liveProtocolHint": "How the picture reaches you, live or recorded. Talking in an answered call still uses WebRTC. This device only.",
       "hubUpdatesState": "Source: {{source}} · {{launch}} · update {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "embedded build",
       "hubUpdatesDownloaded": "downloaded update",
@@ -2970,6 +2970,8 @@
       "saveToGallery": "Save to Photos",
       "shareClip": "Share",
       "recordFailed": "Could not record the live view",
+      "recordSilent": "Record without sound",
+      "recordingSilent": "Recording without sound",
       "noRecording": "No recording",
       "noRecordingHint": "No footage at this time",
       "entryUnavailable": "The recording of that moment is not available",

@@ -115,7 +115,8 @@ export function TimelineFaultNotice({
         <TriangleAlert size={ui.icon.sm} color={colors.danger} />
         <View style={styles.words}>
           <Text
-            numberOfLines={1}
+            // Of a view that ended, the whole sentence: it says what the person can do.
+            numberOfLines={fault.offersProtocol === true ? 4 : 1}
             style={[styles.message, { color: colors.foreground, fontSize: ui.font.xs }]}
           >
             {message}

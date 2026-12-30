@@ -34,6 +34,8 @@ import type { SelectionKind } from './selection-commit.js'
  * arithmetic and the hub call is the screen's.
  */
 export interface RecordControlBinding {
+  /** What is recorded has no sound: said on the button. */
+  readonly isSilent?: boolean
   /** What the running thing is: a live clip, or a selection to export / delete.
    *  Drives the confirm chip's wording and colour. */
   readonly kind: 'capture' | SelectionKind
@@ -69,6 +71,8 @@ export interface LiveCaptureFlow {
   readonly capturing: boolean
   /** Elapsed since the press, `m:ss` — the same formatter the selection uses. */
   readonly elapsedLabel: string
+  /** The page cannot hand over the sound of this picture. */
+  readonly isSilent?: boolean
   readonly onStart: () => void
   /** Stop and keep it (the share sheet). */
   readonly onKeep: () => void
@@ -133,6 +137,7 @@ export function resolveRecordControl(
     if (menu.length === 0) return undefined
     return {
       kind: 'capture',
+      isSilent: live?.isSilent === true,
       menu,
       onMenuAction: (action): void => {
         if (action === 'snapshot') onSnapshot?.()

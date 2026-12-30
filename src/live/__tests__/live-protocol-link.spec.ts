@@ -42,6 +42,15 @@ describe('the notice of a picture that did not come', () => {
     notice()
     expect(screen.queryByText(LINK)).toBeNull()
   })
+
+  it('has room for a sentence that says what helps', () => {
+    const lines = (): string => screen.getByText('No picture yet.').style.getPropertyValue('-webkit-line-clamp')
+    notice()
+    const short = lines()
+    cleanup()
+    notice({ offersProtocol: true })
+    expect([short, lines()]).toEqual(['', '4'])
+  })
 })
 
 describe('the Cameras settings opened from there', () => {
