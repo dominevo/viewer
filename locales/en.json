@@ -2857,6 +2857,12 @@
         "stopped": "The clip was interrupted. Press play to go on from there.",
         "notAsked": "Press play to open the clip."
       },
+      "notification": {
+        "over": "This live view has ended. Open the notification again.",
+        "noMediaSource": "The Dominevo protocol cannot be played here. Open the camera in the app, or choose WebRTC in the app's settings.",
+        "address": "The Dominevo protocol does not work at this address. Open the camera in the app, or choose WebRTC in the app's settings.",
+        "oldHub": "This hub cannot send pictures over the Dominevo protocol yet. Update the hub, or choose WebRTC in the app's settings."
+      },
       "changeProtocol": "Change live protocol"
     },
     "ptz": {

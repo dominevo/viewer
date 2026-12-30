@@ -11,11 +11,20 @@ vi.mock('react-native', () => ({ Platform: { get OS() { return h.os } } }))
 vi.mock('../../../connection/ConnectionProvider.js', () => ({ useConnection: () => ({ state: h.state }) }))
 vi.mock('../../../hooks/use-screen-active.js', () => ({ useAppForeground: () => h.foreground }))
 vi.mock('../../../store/server-scope.js', () => ({ useActiveServerId: () => h.hub }))
+vi.mock('../../../store/device-settings-store.js', async () => {
+  const { create } = await import('zustand')
+  return { useDeviceSettingsStore: create(() => ({ hydrated: false, settings: { liveProtocol: 'webrtc' } })) }
+})
 vi.mock('../runtime.js', () => ({ syncPushRegistration: h.sync, getBoundHubServerId: () => h.bound }))
 
 import { FOREGROUND_REGISTRATION_MIN_GAP_MS, FOREGROUND_REGISTRATION_RETRY_GAP_MS, useForegroundRegistration } from '../use-foreground-registration.js'
+import { useDeviceSettingsStore } from '../../../store/device-settings-store.js'
+
+const choose = (liveProtocol: 'hub' | 'webrtc', hydrated = true): void =>
+  act(() => useDeviceSettingsStore.setState((s) => ({ hydrated, settings: { ...s.settings, liveProtocol } })))
 
 beforeEach(() => {
+  choose('webrtc', false)
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-12-16T10:00:00Z'))
   Object.assign(h, { os: 'ios', state: 'connected', foreground: true, hub: 'hub-a', bound: 'hub-a' })
@@ -99,6 +108,38 @@ describe('useForegroundRegistration', () => {
     rerender()
     vi.setSystemTime(Date.now() + FOREGROUND_REGISTRATION_RETRY_GAP_MS + 1)
     h.foreground = true
+    rerender()
+    expect(h.sync).toHaveBeenCalledTimes(2)
+  })
+
+  it('runs again at once when the person chooses another live protocol, once for each choice', () => {
+    renderHook(() => useForegroundRegistration())
+    choose('webrtc')
+    expect(h.sync).toHaveBeenCalledTimes(1)
+    choose('hub')
+    choose('hub')
+    expect(h.sync).toHaveBeenCalledTimes(2)
+    expect(h.sync).toHaveBeenLastCalledWith(true)
+    choose('webrtc')
+    expect(h.sync).toHaveBeenCalledTimes(3)
+  })
+
+  it('takes the choice read from the disk for no change, whichever it is', () => {
+    const { rerender } = renderHook(() => useForegroundRegistration())
+    choose('hub')
+    rerender()
+    expect(h.sync).toHaveBeenCalledTimes(1)
+    expect(h.sync).toHaveBeenLastCalledWith(false)
+  })
+
+  it('a choice made without a connection is told when there is one', () => {
+    choose('webrtc')
+    const { rerender } = renderHook(() => useForegroundRegistration())
+    h.state = 'connecting'
+    rerender()
+    choose('hub')
+    expect(h.sync).toHaveBeenCalledTimes(1)
+    h.state = 'connected'
     rerender()
     expect(h.sync).toHaveBeenCalledTimes(2)
   })

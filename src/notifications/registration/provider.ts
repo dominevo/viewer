@@ -7,6 +7,8 @@
  * receives only the public half, and nothing it returns carries a secret.
  */
 
+import type { LiveProtocol } from '../../store/device-settings-store.js'
+
 export interface PushRegistrationRequest {
   readonly apnsToken: string
   readonly appId: string
@@ -95,6 +97,8 @@ export interface PushRegistrationProvider {
   setWidgetToken(ref: PushRegistrationRef, widgetToken: string | null): Promise<PushUnregisterResult>
   /** Tells THIS hub whether the phone can be reached by a widget push (false when the token was withdrawn). */
   setWidgetPush(ref: PushRegistrationRef, enabled: boolean): Promise<PushUnregisterResult>
+  /** Tells THIS hub how this phone wants its live pictures, for the live view inside a notification (planning#1368). */
+  setLiveProtocol(ref: PushRegistrationRef, liveProtocol: LiveProtocol): Promise<PushUnregisterResult>
   /** The phone made a new key (the old one was lost, or a rotation). */
   rotateKey(ref: PushRegistrationRef, publicKeyJwk: string, keyFingerprint: string): Promise<PushUnregisterResult>
   /**

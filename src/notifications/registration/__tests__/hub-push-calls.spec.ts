@@ -154,3 +154,17 @@ describe('hub push api: the widget flag (planning#1443)', () => {
     expect(await down.setWidgetPush(input)).toEqual({ ok: false, reason: 'unreachable' })
   })
 })
+
+describe('hub push api: the live protocol (planning#1368)', () => {
+  it('sends it alone through updatePush, so nothing else of the registration is touched', async () => {
+    const sent: unknown[] = []
+    const updatePush = async (value: unknown): Promise<unknown> => {
+      sent.push(value)
+      return { ok: true }
+    }
+    const input = { deviceId: 42, installationId: 'install-1', liveProtocol: 'hub' } as const
+    expect(await createHubPushApi(client({ updatePush })).setLiveProtocol(input)).toEqual({ ok: true, value: true })
+    expect(sent).toEqual([input])
+    expect(await createHubPushApi(client({ updatePush: async () => ({ ok: false }) })).setLiveProtocol(input)).toEqual({ ok: false, reason: 'rejected' })
+  })
+})

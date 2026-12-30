@@ -40,7 +40,7 @@ import { createTilePlayback, type WallPlayback } from '../playback/grid-tile-pla
 import { MediaTile, type TileMedia } from '../live-media/MediaTile'
 import { TileNote } from '../live-media/TileNote'
 import type { MediaTalkPlane } from '../live-media/use-page-talk'
-import type { WallMedia } from '../live-media/use-wall-media'
+import { useIsViewOver, type WallMedia } from '../live-media/use-wall-media'
 
 /** How long the in-tile control overlay stays up after a tap (ms). */
 const OVERLAY_HIDE_MS = 3500
@@ -196,6 +196,7 @@ export function GridTilePlayer({
     applyDownlinkProbe,
   } = useDeviceWebrtc(system.trpcClient, deviceId)
 
+  const isViewOver = useIsViewOver(wallMedia)
   const highlightType = useTileHighlight(system, deviceId, highlight)
 
   // Notification extension only: the steps of this open (offer, answer, ICE, first picture) go to its timeline
@@ -261,11 +262,12 @@ export function GridTilePlayer({
   // decision is taken ONCE, at the first `playing`, whatever the audio state then is: a mute the viewer makes later,
   // or a reconnect, never turns it back on. Acts through the speaker's own path (`onToggleAudio`).
   const autoAudioDecided = useRef(false)
+  const [hasMediaPlayed, setMediaPlayed] = useState(false)
   useEffect(() => {
-    if (!notificationHost || autoAudioDecided.current || playerState !== 'playing') return
+    if (!notificationHost || autoAudioDecided.current || !(playerState === 'playing' || hasMediaPlayed)) return
     autoAudioDecided.current = true
     if (!audioActive) onToggleAudio(deviceId)
-  }, [notificationHost, playerState, audioActive, deviceId, onToggleAudio])
+  }, [notificationHost, playerState, hasMediaPlayed, audioActive, deviceId, onToggleAudio])
 
   // Cold-start poster: the injected last-known snapshot wins (host-provided,
   // survives restarts); otherwise mint a signed link so a tile opens on the
@@ -536,9 +538,10 @@ export function GridTilePlayer({
             posterUrl={effectivePoster}
             reconnectSignal={(reconnectSignal ?? 0) + selfReconnect}
             isAsked={() => performance.now() - playPressedAtRef.current < PLAY_PRESS_MS}
-            onVideoElement={setVideoEl}
+            onVideoElement={onTimedVideo}
             // The watchdog and its log are for the WebRTC player: the other one mends itself.
             onMedia={() => setPlayerState('idle')}
+            onPlaying={() => setMediaPlayed(true)}
             mediaRef={tileMediaRef}
           />
         )}
@@ -646,7 +649,7 @@ export function GridTilePlayer({
           >
             {speakerOn ? <SpeakerOnIcon size={18} /> : <SpeakerOffIcon size={18} />}
           </OverlayButton>
-          {talkAllowed ? (
+          {talkAllowed && !isViewOver ? (
             <OverlayButton
               label={micActive ? labels.stopTalk : labels.talk}
               active={micActive}

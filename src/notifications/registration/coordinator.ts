@@ -23,6 +23,7 @@ import type {
   WalkieTokenKind,
 } from './provider.js'
 import { RELAY_ONLY_PREFIX } from './provider.js'
+import type { LiveProtocol } from '../../store/device-settings-store.js'
 
 export type RegistrationState =
   | { readonly kind: 'not-registered' }
@@ -45,6 +46,8 @@ export interface RegistrationMeta {
   readonly widgetToken?: string
   /** The hub was told it may reload this phone's widgets by a push; absent: it was not (or was told not to). */
   readonly widgetPush?: true
+  /** The hub was told that this phone wants its live pictures over the hub's own protocol; absent: WebRTC, which it assumes. */
+  readonly liveProtocol?: 'hub'
   /** A channel token an earlier build left at the hub: present means one sync must clear it, and the save drops it. */
   readonly pttToken?: string
   /** The watch's call token both the relay and this hub hold (planning#1305); absent: none handed over. */
@@ -164,6 +167,8 @@ export interface CoordinatorDeps {
    * keeps what is held, never withdraws it. Absent: this build has none.
    */
   readonly readWidgetToken?: () => Promise<string | null | undefined>
+  /** How this phone wants its live pictures (planning#1368), once that is read from the disk. Absent: there is no such choice. */
+  readonly readLiveProtocol?: () => Promise<LiveProtocol>
   /**
    * The walkie's tokens right now: the watch's registration (null until the watch shared it). Absent: this build has no walkie.
    */
@@ -194,7 +199,8 @@ export interface CoordinatorDeps {
 }
 
 export interface RegistrationCoordinator {
-  sync(): Promise<RegistrationState>
+  /** `hasChanged`: the hub has to hear something new, so a pass that runs already is not the one that says it. */
+  sync(hasChanged?: boolean): Promise<RegistrationState>
   /**
    * Another person signed in to the hub: its slot's credential is his predecessor's and is about to be deleted. A pass that
    * started before this call stores no credential, wherever it stands, and one that has not registered yet does not. The next
@@ -229,10 +235,20 @@ function isLegacyEntry(entry: RevokeEntry): boolean {
   return entry.hubKey === undefined && !entry.deviceId.startsWith(RELAY_ONLY_PREFIX)
 }
 
+/** The pass that runs, and what it started for. */
+interface InFlight {
+  readonly hubKey: string | null
+  readonly person: number
+  readonly changes: number
+  readonly promise: Promise<RegistrationState>
+}
+
 export function createRegistrationCoordinator(deps: CoordinatorDeps): RegistrationCoordinator {
   /** Read at the start of every run: whether the native binary keeps a key per hub. */
   let perHub = false
-  let inFlight: { readonly hubKey: string | null; readonly person: number; readonly promise: Promise<RegistrationState> } | null = null
+  let inFlight: InFlight | null = null
+  /** How many times a pass was asked for because something changed. */
+  let changes = 0
 
   const flagUnsupportedSaid = new Set<string>()
 
@@ -629,6 +645,26 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     await deps.meta.save(hubKey, { ...rest, ...(widgetToken === null ? {} : { widgetPush: true as const }) })
   }
 
+  /**
+   * The live protocol goes to the hub alone. Every registration starts from nothing at the hub, and its stored meta too,
+   * so it is said again after one. WebRTC is what a hub assumes: it is said only to take the other choice back.
+   */
+  async function syncLiveProtocol(provider: PushRegistrationProvider, hubKey: string): Promise<void> {
+    if (deps.readLiveProtocol === undefined) return
+    const liveProtocol = await deps.readLiveProtocol()
+    const meta = await deps.meta.load(hubKey)
+    if (meta === null || liveProtocol === (meta.liveProtocol ?? 'webrtc')) return
+    if (!(await stillSaved(hubKey))) return
+    const told = await provider.setLiveProtocol(refOf(meta), liveProtocol)
+    if (!told.ok) {
+      deps.onError('live protocol could not be sent', told.reason)
+      return
+    }
+    if (!(await stillSaved(hubKey))) return
+    const { liveProtocol: _said, ...rest } = meta
+    await deps.meta.save(hubKey, liveProtocol === 'hub' ? { ...rest, liveProtocol } : rest)
+  }
+
   /** The relay no longer holds this token: forget what was remembered for it and ask the host for a new one. */
   async function dropGoneWalkieToken(hubKey: string, meta: RegistrationMeta, kind: WalkieTokenKind): Promise<void> {
     deps.onError('relay dropped a walkie token', kind)
@@ -677,6 +713,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     if (state.kind === 'registered' && hubKey !== null && used.provider !== null) {
       await syncCallToken(used.provider, hubKey).catch((e: unknown) => deps.onError('call token sync failed', e))
       await syncWidgetToken(used.provider, hubKey).catch((e: unknown) => deps.onError('widget token sync failed', e))
+      await syncLiveProtocol(used.provider, hubKey).catch((e: unknown) => deps.onError('live protocol sync failed', e))
       await syncWalkieTokens(used.provider, hubKey).catch((e: unknown) => deps.onError('walkie token sync failed', e))
       await deps.afterRegistered?.(hubKey).catch((e: unknown) => deps.onError('after-registered refresh failed', e))
     }
@@ -768,15 +805,19 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       .finally(() => {
         if (inFlight?.promise === promise) inFlight = null
       })
-    inFlight = { hubKey, person, promise }
+    inFlight = { hubKey, person, changes, promise }
     return promise
   }
 
   return {
-    async sync() {
-      // Concurrent calls share one run, unless the hub or its person changed meanwhile: a run belongs to those it started for.
+    async sync(hasChanged = false) {
+      // Concurrent calls share one run, unless the hub, its person or what it has to hear changed meanwhile: a run belongs
+      // to those it started for.
       const hubKey = deps.hubKey()
-      while (inFlight !== null && (inFlight.hubKey !== hubKey || inFlight.person !== personAt(hubKey))) await inFlight.promise
+      if (hasChanged) changes += 1
+      while (inFlight !== null && (inFlight.hubKey !== hubKey || inFlight.person !== personAt(hubKey) || inFlight.changes !== changes)) {
+        await inFlight.promise
+      }
       return inFlight !== null ? inFlight.promise : start(hubKey)
     },
     async personChanged(hubKey) {

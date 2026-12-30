@@ -14,6 +14,7 @@ vi.mock('../../../connection/ConnectionProvider.js', () => ({
 }))
 vi.mock('../../../hooks/use-screen-active.js', () => ({ useAppForeground: () => true }))
 vi.mock('../../../store/server-scope.js', () => ({ useActiveServerId: () => 'hub-a' }))
+vi.mock('../../../store/device-settings-store.js', () => ({ useDeviceSettingsStore: () => null }))
 vi.mock('../runtime.js', () => ({
   bindPushHubClient: (getter: unknown, id: string | null = null) => {
     h.bound = getter === null ? null : id

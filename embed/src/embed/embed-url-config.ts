@@ -16,7 +16,9 @@
  * bar (`history.replaceState`) so the token doesn't linger in history.
  */
 import { parseGridConfig, type GridConfigResult } from './embed-grid-config'
+import { pageWords } from '../live-media/page-words'
 import { decodeGridShareUrl, isShareUrl } from './share-url'
+import { claimsOf, isNotificationLogin } from './token-claims'
 
 /**
  * Parse a standalone share URL into a full grid config.
@@ -25,11 +27,17 @@ import { decodeGridShareUrl, isShareUrl } from './share-url'
  * no `#t=`) — the caller then falls through to the classic "config global is
  * not set" error. Returns a distinct `ok:false` for share links that are
  * malformed or missing their token.
+ *
+ * `live=hub` counts for the login of a notification only (planning#1368): a share link stays on WebRTC whatever its
+ * address says. There is no app around that page, so it gets its own tickets and has its own words.
+ *
+ * @param language of the device, for those words.
  */
 export function parseGridUrlConfig(
   search: string,
   hash: string,
   origin: string,
+  language?: string,
 ): GridConfigResult | null {
   if (!isShareUrl(search, hash)) return null
   const decoded = decodeGridShareUrl(search, hash)
@@ -38,6 +46,7 @@ export function parseGridUrlConfig(
     return { ok: false, error: 'share token missing — the link must end with #t=<token>' }
   }
   const p = decoded.params
+  const isOnHub = p.live === 'hub' && isNotificationLogin(claimsOf(decoded.token))
   // Same defaults a host would inject for the fields the URL doesn't carry.
   const candidate = {
     serverUrl: origin,
@@ -56,6 +65,7 @@ export function parseGridUrlConfig(
     ...(p.audioOnIds !== undefined && p.audioOnIds.length > 0
       ? { audioOnIds: [...p.audioOnIds] }
       : {}),
+    ...(isOnHub ? { media: true, ownTickets: true, mediaWords: pageWords(language) } : {}),
   }
   return parseGridConfig(candidate)
 }
@@ -68,7 +78,7 @@ export function parseGridUrlConfig(
  * arrive from a host, which doesn't exist standalone.
  */
 export function readGridUrlConfig(): GridConfigResult | null {
-  const result = parseGridUrlConfig(location.search, location.hash, location.origin)
+  const result = parseGridUrlConfig(location.search, location.hash, location.origin, navigator.language)
   if (result !== null && location.hash !== '') {
     history.replaceState(null, '', location.pathname + location.search)
   }

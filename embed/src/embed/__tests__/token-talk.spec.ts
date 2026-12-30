@@ -33,4 +33,11 @@ describe('tokenAllowsTalk — the talk control follows the token scope', () => {
     expect(tokenAllowsTalk(jwt({ scopes: [share(true), share()] }))).toBe(true)
     expect(tokenAllowsTalk(jwt({ scopes: [share(), share(true)] }))).toBe(false)
   })
+  it('follows the token of one notification, which says it by itself', () => {
+    const live = (talk?: unknown) => jwt({ kind: 'live-view', deviceId: 7, ...(talk === undefined ? {} : { talk }) })
+    expect(tokenAllowsTalk(live(true))).toBe(true)
+    expect(tokenAllowsTalk(live(false))).toBe(false)
+    expect(tokenAllowsTalk(live())).toBe(false)
+    expect(tokenAllowsTalk(live('true'))).toBe(false)
+  })
 })

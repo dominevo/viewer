@@ -7,6 +7,7 @@ import { capMutateOrThrow, capQuery } from '../../data/cap-query.js'
 import type { CapInput, CapOutput } from '../../data/cap-types.js'
 import { isForbiddenError } from '../../auth/forbidden.js'
 import { isUnauthorizedError } from '../../auth/unauthorized.js'
+import type { LiveProtocol } from '../../store/device-settings-store.js'
 import type { PushRegistrationFailureReason } from './provider.js'
 
 export type HubPushResult<T> =
@@ -55,6 +56,16 @@ export interface HubWidgetPushInput {
   readonly widgetPush: boolean
 }
 
+/**
+ * How this phone wants its live pictures (planning#1368). A hub that does not know the field drops it and answers as
+ * always: the live view of a notification then stays on WebRTC.
+ */
+export interface HubLiveProtocolInput {
+  readonly deviceId: number
+  readonly installationId: string
+  readonly liveProtocol: LiveProtocol
+}
+
 export interface HubPushApi {
   getPushRelayInfo(): Promise<HubPushResult<HubPushRelayInfo>>
   /** `register`: idempotent per (installation, user); answers the device id. */
@@ -71,6 +82,8 @@ export interface HubPushApi {
    * `widgetPush` on `updatePush` (planning#1443): the flag alone, so nothing else of the registration is touched.
    */
   setWidgetPush(input: HubWidgetPushInput): Promise<HubPushResult<true>>
+  /** The choice alone, through `updatePush` as well. */
+  setLiveProtocol(input: HubLiveProtocolInput): Promise<HubPushResult<true>>
   /** A phone with no push registration (or no device) is already unregistered: `ok`. */
   unregisterPush(deviceId: number): Promise<HubPushResult<true>>
 }
@@ -187,6 +200,8 @@ export function createHubPushApi(client: Client): HubPushApi {
     updatePush: (input) =>
       mutation(async () => ((await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)).ok === true ? true : null)),
     setWidgetPush: (input) =>
+      mutation(async () => ((await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)).ok === true ? true : null)),
+    setLiveProtocol: (input) =>
       mutation(async () => ((await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)).ok === true ? true : null)),
     async confirmDevice(input) {
       try {

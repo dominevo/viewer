@@ -250,6 +250,8 @@ export const gridConfigSchema = z.object({
   media: z.boolean().optional(),
   /** The host opens data channels for the page (`src/live/page-channel.ts`). */
   mediaChannel: z.boolean().optional(),
+  /** No host answers this page: it gets the tickets of the media connection itself, with its own login. */
+  ownTickets: z.boolean().optional(),
   /** `{ word: sentence }`: why a tile on that connection has no picture, in the app's language. */
   mediaWords: z.record(z.string(), z.string()).optional(),
   /** What the hub said last that its live connection can do (`src/lib/hub-word.ts`). */

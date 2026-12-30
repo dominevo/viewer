@@ -1388,3 +1388,88 @@ describe('registration coordinator: the widget push token (planning#1443)', () =
     expect(onInfo.mock.calls.filter(([message]) => message === 'widget push flag not sent')).toHaveLength(1)
   })
 })
+
+describe('registration coordinator: the live protocol of this phone (planning#1368)', () => {
+  const REF = { deviceId: 'fake-device-1', relayDeviceId: 'fake-relay-1', appAttestKeyId: 'fake-attest-1' }
+  const choosing = (first: 'hub' | 'webrtc') => {
+    let choice = first
+    const t = setup({ readLiveProtocol: async () => choice })
+    return { ...t, choose: (next: 'hub' | 'webrtc') => (choice = next), told: () => t.provider.liveProtocols.map((call) => call.liveProtocol) }
+  }
+
+  it('tells the hub once, and not again on the next passes', async () => {
+    const t = choosing('hub')
+    expect((await t.coordinator.sync()).kind).toBe('registered')
+    await t.coordinator.sync()
+    await t.coordinator.sync()
+    expect(t.provider.liveProtocols).toEqual([{ ref: REF, liveProtocol: 'hub' }])
+    expect(t.getMeta()?.liveProtocol).toBe('hub')
+  })
+
+  it('says nothing for the choice that a hub assumes, until the person takes the other one back', async () => {
+    const t = choosing('webrtc')
+    await t.coordinator.sync()
+    expect(t.told()).toEqual([])
+    t.choose('hub')
+    await t.coordinator.sync(true)
+    t.choose('webrtc')
+    await t.coordinator.sync(true)
+    await t.coordinator.sync()
+    expect(t.told()).toEqual(['hub', 'webrtc'])
+    expect(t.getMeta()?.liveProtocol).toBeUndefined()
+  })
+
+  it('tells it again after a new registration, which the hub begins from nothing', async () => {
+    let version = '1.0.0'
+    const t = setup({ readLiveProtocol: async () => 'hub', appVersion: () => version })
+    await t.coordinator.sync()
+    version = '1.1.0'
+    await t.coordinator.sync()
+    await t.coordinator.sync()
+    expect(t.provider.liveProtocols).toHaveLength(2)
+  })
+
+  it('tries again on the next pass when the hub did not take it, and stays registered', async () => {
+    const t = choosing('hub')
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' }, ['setLiveProtocol'])
+    expect((await t.coordinator.sync()).kind).toBe('registered')
+    expect(t.getMeta()?.liveProtocol).toBeUndefined()
+    t.provider.failNextWith(null)
+    await t.coordinator.sync()
+    expect(t.told()).toEqual(['hub', 'hub'])
+    expect(t.getMeta()?.liveProtocol).toBe('hub')
+  })
+
+  it('a change during a pass is told by a pass of its own; a pass without one is shared', async () => {
+    let letGo = (): void => undefined
+    const read = vi.fn(async () => undefined)
+    const slow = setup({
+      readLiveProtocol: async () => (read.mock.calls.length > 0 ? 'hub' : 'webrtc'),
+      afterRegistered: () => new Promise<void>((done) => { letGo = done }),
+    })
+    const first = slow.coordinator.sync()
+    await vi.waitFor(() => expect(slow.getMeta()).not.toBeNull())
+    await new Promise((done) => setTimeout(done, 5))
+    await read()
+    const changed = slow.coordinator.sync(true)
+    const shared = slow.coordinator.sync()
+    letGo()
+    await first
+    await vi.waitFor(() => expect(slow.provider.liveProtocols).toHaveLength(1))
+    letGo()
+    await Promise.all([changed, shared])
+    expect(slow.provider.liveProtocols).toHaveLength(1)
+  })
+
+  it('keeps what the other parts of the registration remember', async () => {
+    const t = setup({ readLiveProtocol: async () => 'hub', readWidgetToken: async () => 'wt-1' })
+    await t.coordinator.sync()
+    expect(t.getMeta()).toMatchObject({ widgetToken: 'wt-1', widgetPush: true, liveProtocol: 'hub' })
+  })
+
+  it('a build that has no such choice never says one', async () => {
+    const t = setup()
+    await t.coordinator.sync()
+    expect(t.provider.liveProtocols).toEqual([])
+  })
+})

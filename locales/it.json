@@ -2857,6 +2857,12 @@
         "stopped": "La clip si è interrotta. Premi play per continuare da lì.",
         "notAsked": "Premi play per aprire la clip."
       },
+      "notification": {
+        "over": "Questa vista live è terminata. Apri di nuovo la notifica.",
+        "noMediaSource": "Qui non si può riprodurre il protocollo Dominevo. Apri la telecamera nell'app, oppure scegli WebRTC nelle impostazioni dell'app.",
+        "address": "Il protocollo Dominevo non funziona a questo indirizzo. Apri la telecamera nell'app, oppure scegli WebRTC nelle impostazioni dell'app.",
+        "oldHub": "Questo hub non può ancora inviare immagini con il protocollo Dominevo. Aggiorna l'hub, oppure scegli WebRTC nelle impostazioni dell'app."
+      },
       "changeProtocol": "Cambia protocollo live"
     },
     "ptz": {

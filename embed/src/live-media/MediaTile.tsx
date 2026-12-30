@@ -12,13 +12,14 @@ import { emitDeviceLog } from '../embed/device-log'
 import type { EmbedTarget } from '../embed/set-device-command'
 import { createMediaTimeline, type MediaTimeline } from './media-timeline'
 import { MediaPicture } from './MediaPicture'
+import { VIEW_OVER } from './page-words'
 import { createTileOpening } from './tile-opening'
 import { tileWord } from './tile-word'
 import { TileNote } from './TileNote'
 import { useHeldTarget } from './use-held-target'
 import { useLiveTransport } from './use-live-transport'
 import type { MediaTalkPlane } from './use-page-talk'
-import { useWallSeat, type WallMedia } from './use-wall-media'
+import { useIsViewOver, useWallSeat, type WallMedia } from './use-wall-media'
 
 /** What the wall asks of a tile on the media connection. */
 export interface TileMedia {
@@ -48,6 +49,8 @@ export interface MediaTileProps {
   readonly onVideoElement: (video: HTMLVideoElement | null) => void
   /** The media connection draws from here. */
   readonly onMedia: () => void
+  /** The picture moves. */
+  readonly onPlaying: () => void
   /** Filled while the tile is there. */
   readonly mediaRef: RefObject<TileMedia | null>
 }
@@ -107,21 +110,25 @@ export function MediaTile(props: MediaTileProps): ReactElement {
     }
   }, [mediaRef, timeline, controls])
 
-  const seat = useWallSeat(seats, deviceId, end === null)
+  const isOver = useIsViewOver(wall)
+  const isWanted = end === null && !isOver
+  const seat = useWallSeat(seats, deviceId, isWanted)
   // Whoever pressed play waits for one picture. What is opened later is nobody's action.
   const [asked, setAsked] = useState(() => (props.isAsked() ? reconnectSignal : null))
 
   const holdVideo = (video: HTMLVideoElement | null): void => {
-    if (video !== null) opening.video(video)
+    // First: an element is watched for its first picture once, and in a notification that is the tile's to report.
     latest.current.onVideoElement(video)
+    if (video !== null) opening.video(video)
   }
 
-  const word = end ?? tileWord(state, seat, { isThere: seats.isHubThere, isOld: media.isHubOld() }, note, soundNote, recordedNote)
-  // The person has just pressed for it.
-  const text = talkNote ?? (word === null ? null : (words[word] ?? word))
+  const why = end ?? tileWord(state, seat, { isThere: seats.isHubThere, isOld: media.isHubOld() }, note, soundNote, recordedNote)
+  const word = isOver ? VIEW_OVER : why
+  // The person has just pressed for it. Of a view that is over there is nothing else to say.
+  const text = (isOver ? null : talkNote) ?? (word === null ? null : (words[word] ?? word))
   return (
     <div className="relative w-full h-full">
-      {seat.kind === 'link' && end === null ? (
+      {seat.kind === 'link' && isWanted ? (
         <MediaPicture
           link={seat.link}
           hubUrl={hubUrl}
@@ -141,6 +148,7 @@ export function MediaTile(props: MediaTileProps): ReactElement {
           onState={(next) => {
             setState(next)
             if (next.state !== 'playing') return
+            latest.current.onPlaying()
             setAsked(null)
             seats.look(deviceId)
             if (failuresRef.current === 0) return
@@ -168,7 +176,7 @@ export function MediaTile(props: MediaTileProps): ReactElement {
       ) : posterUrl === undefined ? null : (
         <img src={posterUrl} alt="" className="absolute inset-0 w-full h-full object-contain pointer-events-none" />
       )}
-      {text === null ? null : <TileNote text={text} />}
+      {text === null ? null : <TileNote text={text} isAboveButtons={wall.own !== null} />}
     </div>
   )
 }

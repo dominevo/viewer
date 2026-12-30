@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { parseGridUrlConfig } from '../embed-url-config'
 import { encodeBase64UrlJson } from '../share-url'
+import { pageWords } from '../../live-media/page-words'
 
 const ORIGIN = 'https://hub.example.com'
 
@@ -119,5 +120,37 @@ describe('chrome=watch', () => {
     const r = parseGridUrlConfig(`${q}&chrome=nope`, '#t=tok_tok', ORIGIN)
     expect(r).toMatchObject({ ok: true })
     expect(r && r.ok && r.config.chrome).toBeUndefined()
+  })
+})
+
+describe('live=hub (planning#1368)', () => {
+  const q = '?mode=grid&v=1&devices=7&layout=auto&q=auto&names=0&chrome=watch'
+  const jwt = (claims: object): string => `e30.${encodeBase64UrlJson(claims)}.sig`
+  const NOTIFICATION = `#t=${jwt({ kind: 'live-view', deviceId: 7, talk: false })}`
+  const SHARE = `#t=${jwt({ kind: 'credential', scopes: [{ type: 'share-view', grant: { deviceIds: [7] } }] })}`
+  const read = (search: string, hash: string, language?: string) => {
+    const result = parseGridUrlConfig(search, hash, ORIGIN, language)
+    if (result?.ok !== true) throw new Error('refused')
+    return result.config
+  }
+
+  it('gives the page of a notification the media connection, its own tickets, and words', () => {
+    const config = read(`${q}&live=hub`, NOTIFICATION, 'it-IT')
+    expect(config).toMatchObject({ media: true, ownTickets: true, chrome: 'watch' })
+    expect(config.mediaChannel).toBeUndefined()
+    expect(config.mediaWords).toEqual(pageWords('it-IT'))
+  })
+
+  it.each([['', 'none'], ['&live=webrtc', 'webrtc'], ['&live=', 'empty'], ['&live=HUB', 'another spelling'], ['&live=1', 'unknown']])(
+    'changes nothing for %s (%s)',
+    (more) => {
+      expect(read(`${q}${more}`, NOTIFICATION)).toEqual(read(q, NOTIFICATION))
+      expect(read(q, NOTIFICATION)).not.toHaveProperty('media')
+    },
+  )
+
+  it('does nothing on a share link, nor with a token that cannot be read', () => {
+    expect(read(`${q}&live=hub`, SHARE)).toEqual(read(q, SHARE))
+    expect(read(`${q}&live=hub`, '#t=tok_tok')).toEqual(read(q, '#t=tok_tok'))
   })
 })

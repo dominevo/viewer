@@ -23,6 +23,7 @@ import {
   type RevokeEntry,
   type RegistrationState,
 } from './coordinator.js'
+import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { chosenDeviceName } from '../../personal-device/settings-store.js'
 import { createPersonalDeviceIdentity } from './device-identity.js'
 import { createHubPushApi } from './hub-push-calls.js'
@@ -92,6 +93,7 @@ function parseMeta(parsed: unknown): LegacyRegistrationMeta | null {
     credentialAskedAt: optionalNumber(parsed, 'credentialAskedAt'),
     extensionBase: optionalString(parsed, 'extensionBase'),
     ...(Reflect.get(parsed, 'extensionBaseUnavailable') === true ? { extensionBaseUnavailable: true as const } : {}),
+    ...(Reflect.get(parsed, 'liveProtocol') === 'hub' ? { liveProtocol: 'hub' as const } : {}),
     refusedBy: stringList(Reflect.get(parsed, 'refusedBy')),
   }
 }
@@ -444,6 +446,10 @@ function getCoordinator(): RegistrationCoordinator {
     },
     readCallToken: readVoipToken,
     readWidgetToken: readWidgetPushToken,
+    readLiveProtocol: async () => {
+      await useDeviceSettingsStore.getState().hydrate()
+      return useDeviceSettingsStore.getState().settings.liveProtocol
+    },
     readWalkieTokens: readWalkie,
     onWalkieTokenGone: walkieTokenGone,
     appId: Constants.expoConfig?.ios?.bundleIdentifier ?? '',
@@ -510,9 +516,9 @@ export async function revokePushForRemovedHub(hubKey: string): Promise<void> {
   }
 }
 
-/** Call after the switch changes and whenever the app comes to the foreground. */
-export async function syncPushRegistration(): Promise<RegistrationState> {
-  const state = await getCoordinator().sync()
+/** Call after the switch changes and whenever the app comes to the foreground. `hasChanged`: as the coordinator says. */
+export async function syncPushRegistration(hasChanged = false): Promise<RegistrationState> {
+  const state = await getCoordinator().sync(hasChanged)
   // A removed hub is never connected again: its owed revokes are retried here, on the same trigger.
   try {
     const deps = removedHubDeps()

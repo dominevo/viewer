@@ -183,6 +183,7 @@ function Grid({ system, config }: GridProps) {
     hostOpensChannels: config.mediaChannel === true,
     words: config.mediaWords,
     hubFeatures: config.hubFeatures,
+    ownLogin: config.ownTickets === true ? config.token : undefined,
     onToken: setWallToken,
   })
   // The wall's cameras. Seeded from the injected config, then replaced in place

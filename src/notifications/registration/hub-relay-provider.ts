@@ -18,6 +18,7 @@ import type {
   PushRegistrationRequest,
   PushUnregisterResult,
 } from './provider.js'
+import type { LiveProtocol } from '../../store/device-settings-store.js'
 import { RELAY_ONLY_PREFIX } from './provider.js'
 import { createRelayClient, type RelayAttestPort, type RelayClient, type RelayFetch } from './relay-client.js'
 
@@ -200,6 +201,14 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
         installationId: await deps.identity.installationId(),
         widgetPush: enabled,
       })
+      return updated.ok ? { ok: true } : updated
+    },
+
+    async setLiveProtocol(ref: PushRegistrationRef, liveProtocol: LiveProtocol): Promise<PushUnregisterResult> {
+      const deviceId = parseDeviceId(ref)
+      if (deviceId === null) return { ok: false, reason: 'rejected' }
+      const installationId = await deps.identity.installationId()
+      const updated = await deps.hub.setLiveProtocol({ deviceId, installationId, liveProtocol })
       return updated.ok ? { ok: true } : updated
     },
 

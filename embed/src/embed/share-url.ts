@@ -5,7 +5,7 @@
  * A share link is:
  *   <serverUrl>/viewer/dominevo/embed/index.html?mode=grid&v=1&devices=1,5,9
  *     &layout=auto&q=auto&names=0[&audio=1,5][&activeOnly=1][&boxes=1][&chrome=watch]
- *     [&hl=<base64url JSON>]
+ *     [&hl=<base64url JSON>][&live=hub]
  *   #t=<share token — a minted token whose only scope is a share-view grant>
  *
  * The auth token travels in the FRAGMENT (`#t=…`), never the query string, so
@@ -92,6 +92,9 @@ export const gridShareParamsSchema = z.object({
   /** The tile's chrome (`chrome=watch`; optional): the video and the speaker only — no name, no linked-devices
    *  button, no PTZ. Absent = the full tile. `names=` keeps its own meaning. */
   chrome: z.literal('watch').optional(),
+  /** Which way the picture comes (`live=hub`; optional): over the hub's media connection. Absent = WebRTC. The hub
+   *  writes it for the live view of a notification; on a share link it has no effect (`embed-url-config.ts`). */
+  live: z.literal('hub').optional(),
 })
 export type GridShareParams = z.infer<typeof gridShareParamsSchema>
 
@@ -225,6 +228,7 @@ export function encodeGridShareQuery(params: GridShareParams): string {
   if (params.boxes === true) parts.push('boxes=1')
   if (params.highlight !== undefined) parts.push(`hl=${encodeBase64UrlJson(params.highlight)}`)
   if (params.chrome === 'watch') parts.push('chrome=watch')
+  if (params.live === 'hub') parts.push('live=hub')
   return parts.join('&')
 }
 
@@ -335,6 +339,8 @@ export function decodeGridShareUrl(search: string, hash: string): GridShareDecod
 
   // An unknown `chrome=` is dropped, like a retired `q=` tier: a newer hub's link still shows the full tile.
   const chromeRaw = q.get('chrome')
+  // So is an unknown `live=`.
+  const liveRaw = q.get('live')
 
   const hlRaw = q.get('hl')
   let highlight: ShareHighlight | undefined
@@ -355,6 +361,7 @@ export function decodeGridShareUrl(search: string, hash: string): GridShareDecod
     ...(boxes ? { boxes: true } : {}),
     ...(highlight !== undefined ? { highlight } : {}),
     ...(chromeRaw === 'watch' ? { chrome: 'watch' as const } : {}),
+    ...(liveRaw === 'hub' ? { live: 'hub' as const } : {}),
   }
   const params = gridShareParamsSchema.safeParse(candidate)
   if (!params.success) {

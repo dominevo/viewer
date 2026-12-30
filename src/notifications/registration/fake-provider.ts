@@ -1,3 +1,4 @@
+import type { LiveProtocol } from '../../store/device-settings-store.js'
 import type {
   ExtensionCredential,
   PushCallTokenResult,
@@ -10,7 +11,7 @@ import type {
   PushUnregisterResult,
 } from './provider.js'
 
-export type FakeProviderCall = 'register' | 'updateToken' | 'rotateKey' | 'unregister' | 'confirmOwnership' | 'setCallToken' | 'setWalkieTokens' | 'setWidgetToken' | 'setWidgetPush'
+export type FakeProviderCall = 'register' | 'updateToken' | 'rotateKey' | 'unregister' | 'confirmOwnership' | 'setCallToken' | 'setWalkieTokens' | 'setWidgetToken' | 'setWidgetPush' | 'setLiveProtocol'
 
 /** Deterministic provider for specs and the dev-only switch. It never leaves the process. */
 export class FakeRegistrationProvider implements PushRegistrationProvider {
@@ -74,6 +75,13 @@ export class FakeRegistrationProvider implements PushRegistrationProvider {
   async setWidgetPush(ref: PushRegistrationRef, enabled: boolean): Promise<PushUnregisterResult> {
     this.widgetFlags.push({ ref, enabled })
     return this.failureFor('setWidgetPush') ?? { ok: true }
+  }
+
+  readonly liveProtocols: Array<{ ref: PushRegistrationRef; liveProtocol: LiveProtocol }> = []
+
+  async setLiveProtocol(ref: PushRegistrationRef, liveProtocol: LiveProtocol): Promise<PushUnregisterResult> {
+    this.liveProtocols.push({ ref, liveProtocol })
+    return this.failureFor('setLiveProtocol') ?? { ok: true }
   }
 
   readonly walkieTokens: Array<{ ref: PushRegistrationRef; tokens: PushWalkieTokens }> = []

@@ -6,7 +6,7 @@
  * needs a live connection AND the hub client bound to the push runtime (`getBoundHubServerId`), so a pass never
  * runs against "no hub" and never stamps the debounce. At most once per foreground, and not again within
  * `FOREGROUND_REGISTRATION_MIN_GAP_MS` unless the hub changed; a failed pass may retry after
- * `FOREGROUND_REGISTRATION_RETRY_GAP_MS`.
+ * `FOREGROUND_REGISTRATION_RETRY_GAP_MS`. The live protocol that the person chooses is told to the hub at once.
  *
  * Cost of a pass: with notifications off and nothing owed it makes no hub call. With notifications on, the
  * coordinator resolves its provider first, which is one `getPushRelayInfo` call to the hub per pass; kept as is,
@@ -16,6 +16,7 @@ import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 import { useConnection } from '../../connection/ConnectionProvider.js'
 import { useAppForeground } from '../../hooks/use-screen-active.js'
+import { type LiveProtocol, useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { useActiveServerId } from '../../store/server-scope.js'
 import { getBoundHubServerId, syncPushRegistration } from './runtime.js'
 
@@ -26,12 +27,15 @@ interface LastPass {
   readonly hubKey: string
   readonly at: number
   readonly gap: number
+  /** `null`: the choice was not read from the disk yet. The pass waits for it. */
+  readonly liveProtocol: LiveProtocol | null
 }
 
 export function useForegroundRegistration(): void {
   const { state } = useConnection()
   const foreground = useAppForeground()
   const hubKey = useActiveServerId()
+  const liveProtocol = useDeviceSettingsStore((s) => (s.hydrated ? s.settings.liveProtocol : null))
   const last = useRef<LastPass | null>(null)
   const connected = state === 'connected'
   useEffect(() => {
@@ -41,16 +45,22 @@ export function useForegroundRegistration(): void {
     if (getBoundHubServerId() !== hubKey) return
     const now = Date.now()
     const prev = last.current
-    if (prev !== null && prev.hubKey === hubKey && now - prev.at < prev.gap) return
-    const stamp: LastPass = { hubKey, at: now, gap: FOREGROUND_REGISTRATION_MIN_GAP_MS }
+    const isChosen = prev !== null && prev.liveProtocol !== null && prev.liveProtocol !== liveProtocol
+    if (prev !== null && prev.hubKey === hubKey && now - prev.at < prev.gap && !isChosen) {
+      last.current = { ...prev, liveProtocol }
+      return
+    }
+    const stamp: LastPass = { hubKey, at: now, gap: FOREGROUND_REGISTRATION_MIN_GAP_MS, liveProtocol }
     last.current = stamp
-    void syncPushRegistration().then(
+    const failed = (): void => {
+      const pass = last.current
+      if (pass?.at === now && pass.hubKey === hubKey) last.current = { ...pass, gap: FOREGROUND_REGISTRATION_RETRY_GAP_MS }
+    }
+    void syncPushRegistration(isChosen).then(
       (result) => {
-        if (result.kind === 'failed' && last.current === stamp) last.current = { ...stamp, gap: FOREGROUND_REGISTRATION_RETRY_GAP_MS }
+        if (result.kind === 'failed') failed()
       },
-      () => {
-        if (last.current === stamp) last.current = { ...stamp, gap: FOREGROUND_REGISTRATION_RETRY_GAP_MS }
-      },
+      failed,
     )
-  }, [foreground, connected, hubKey])
+  }, [foreground, connected, hubKey, liveProtocol])
 }

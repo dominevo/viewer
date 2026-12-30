@@ -2,29 +2,22 @@
  * live-plane: whether the connected hub offers the live connection of its own (planning#1368), known before a view opens
  * and asked again when one is refused. It never changes how a view is carried, only what is said of one without a picture.
  *
- * The hub answers a signed GET on the route of the socket: 204, or 404 with `{"reason":"switched-off"}`. A hub that
- * answers and has no such route is starting, or is older: which, only time tells. Anything else is no answer, and what is
+ * How the hub is asked: `ask-live-plane.ts`. One that answers and has no such route is starting, or is older: which, only time tells. Anything else is no answer, and what is
  * known then stays.
  */
 import { create } from 'zustand'
 
 import { headersForOrigin } from '../trusted-origins.js'
 import { log } from '../../lib/logger.js'
+import { askPlaneAt, livePlaneUrl, type LivePlane, type LiveRequest } from './ask-live-plane.js'
+
+export { LIVE_PLANE_ASK_MAX_MS, LIVE_PLANE_WAIT_MS, LIVE_SOCKET, type LivePlane } from './ask-live-plane.js'
 
 const SCOPE = 'live:plane'
 
-/** `MEDIA_SOCKET_ROUTE` of `@dominevo/types/media-protocol`, whose schemas the app's own bundle does without. */
-export const LIVE_SOCKET = { addonId: 'stream-broker', prefix: 'live-ws' } as const
-
-export const LIVE_PLANE_ASK_MAX_MS = 5_000
-/** How long a ticket waits for the hub's word. The page gives it 1.5 s in all. */
-export const LIVE_PLANE_WAIT_MS = 1_000
 
 /** A hub that starts has all of its routes by then. */
 const MISSING_AFTER_MS = 45_000
-
-/** `off`: the hub's own word. `missing`: it has none. `unknown`: it did not say, or it may be starting. */
-export type LivePlane = 'offered' | 'off' | 'missing' | 'unknown'
 
 interface LivePlaneState {
   readonly plane: LivePlane
@@ -46,34 +39,10 @@ let missingSince: number | null = null
 let notBefore = 0
 let timer: ReturnType<typeof setTimeout> | null = null
 
-async function planeOf(response: Response): Promise<LivePlane> {
-  if (response.status === 204) return 'offered'
-  // A hub without the route answers a page of its own.
-  if (response.status === 200) return 'missing'
-  if (response.status !== 404) return 'unknown'
-  const body: unknown = await response.json().catch(() => null)
-  const reason: unknown = Reflect.get(Object(body), 'reason')
-  if (reason === undefined) return 'missing'
-  return reason === 'switched-off' ? 'off' : 'unknown'
-}
-
-export async function askLivePlane(
-  hubUrl: string,
-  token: string | null,
-  request: (url: string, init?: RequestInit) => Promise<Response> = fetch,
-): Promise<LivePlane> {
-  const url = `${hubUrl.replace(/\/+$/, '')}/addon/${LIVE_SOCKET.addonId}/${LIVE_SOCKET.prefix}`
-  const headers = token === null ? {} : headersForOrigin(hubUrl, url, { Authorization: `Bearer ${token}` })
-  const limit = new AbortController()
-  const timer = setTimeout(() => limit.abort(), LIVE_PLANE_ASK_MAX_MS)
-  try {
-    return await planeOf(await request(url, { method: 'GET', cache: 'no-store', headers, signal: limit.signal }))
-  } catch {
-    // Down, late, or an answer that says nothing.
-    return 'unknown'
-  } finally {
-    clearTimeout(timer)
-  }
+export function askLivePlane(hubUrl: string, token: string | null, request: LiveRequest = fetch): Promise<LivePlane> {
+  const headers =
+    token === null ? {} : headersForOrigin(hubUrl, livePlaneUrl(hubUrl), { Authorization: `Bearer ${token}` })
+  return askPlaneAt(hubUrl, headers, request)
 }
 
 function stopWaiting(): void {

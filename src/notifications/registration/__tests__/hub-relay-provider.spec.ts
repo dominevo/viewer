@@ -42,6 +42,10 @@ function setup(options: { hubRegisterPush?: HubPushResult<HubRegisterPushAnswer>
       hubCalls.push(['unregisterPush', id])
       return ok(true)
     },
+    setLiveProtocol: async (input) => {
+      hubCalls.push(['setLiveProtocol', input])
+      return { ok: true, value: true }
+    },
     setWidgetPush: async (input) => {
       hubCalls.push(['setWidgetPush', input])
       return ok(true)
@@ -308,6 +312,14 @@ describe('hub relay provider: the widget token (planning#1443)', () => {
       ['setWidgetPush', { deviceId: 42, installationId: 'install-1', widgetPush: true }],
       ['setWidgetPush', { deviceId: 42, installationId: 'install-1', widgetPush: false }],
     ])
+    expect(t.relayCalls).toHaveLength(0)
+  })
+
+  it('the hub alone is told the live protocol (planning#1368)', async () => {
+    const t = setup()
+    expect(await t.provider.setLiveProtocol(REF, 'hub')).toEqual({ ok: true })
+    expect(await t.provider.setLiveProtocol({ deviceId: 'x' }, 'hub')).toEqual({ ok: false, reason: 'rejected' })
+    expect(t.hubCalls).toEqual([['setLiveProtocol', { deviceId: 42, installationId: 'install-1', liveProtocol: 'hub' }]])
     expect(t.relayCalls).toHaveLength(0)
   })
 

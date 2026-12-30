@@ -47,6 +47,16 @@ describe('registration meta round trip', () => {
   })
 })
 
+describe('the live protocol the hub was told (planning#1368)', () => {
+  it('is kept across a launch: dropped, it would be sent at every start', async () => {
+    const { meta } = removedHubDeps()
+    await meta.save('hub-a', { ...base, liveProtocol: 'hub' })
+    expect((await meta.load('hub-a'))?.liveProtocol).toBe('hub')
+    storage.set('dominevo.v2.push-registration@hub-b', JSON.stringify({ ...base, liveProtocol: 'other' }))
+    expect(await meta.load('hub-b')).not.toHaveProperty('liveProtocol')
+  })
+})
+
 describe('registeredSlotHubKey', () => {
   it('names the hub for a hub-slot registration and null for a legacy one', async () => {
     const { meta } = removedHubDeps()

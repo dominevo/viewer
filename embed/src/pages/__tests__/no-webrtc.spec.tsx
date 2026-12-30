@@ -1,13 +1,17 @@
 /**
+ * @vitest-environment jsdom
+ * @vitest-environment-options { "url": "https://hub.test/" }
+ *
  * planning#1368 — the guard: with the Dominevo protocol chosen, nothing a host asks and nothing that goes wrong makes a
  * WebRTC connection. The whole media player is the real one here. On an http address the media connection itself is a
  * data channel, which needs a peer connection: that one carries no picture and no sound, and is the only one allowed.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { act, render } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { encodeBase64UrlJson } from '../../embed/share-url'
 import { EmbedGridPage } from '../EmbedGridPage'
 import { config, FakePeer, HUB, installBrowser, openPage, removeBrowser, said, settle, TOKEN } from './player-page-harness'
 
@@ -41,6 +45,7 @@ beforeEach(() => {
 afterEach(() => {
   removeBrowser()
   delete window.__DOMINEVO_GRID__
+  history.replaceState(null, '', '/')
 })
 
 /** The host answers every question of the page so, for a while. */
@@ -175,6 +180,58 @@ describe('a wall with the Dominevo protocol', () => {
     await everythingOnAWall({ serverUrl: 'http://hub.test', mediaChannel: false }, 'address')
     vi.stubGlobal('MediaSource', undefined)
     await settle(60_000)
+    expect(FakePeer.all).toEqual([])
+  })
+})
+
+describe('the live page of a notification with live=hub', () => {
+  const LOGIN = `e30.${encodeBase64UrlJson({ kind: 'live-view', deviceId: 7, talk: true })}.sig`
+  const code = (status: number, word: string): Response =>
+    new Response(JSON.stringify({ error: { json: { data: { code: word } } } }), { status })
+  /** What the hub, or whatever stands before it, answers to a ticket question. */
+  const ANSWERS: Readonly<Record<string, () => Response>> = {
+    'a ticket for a socket that never opens': () => new Response('{"result":{"data":{"json":{"ticket":"t"}}}}'),
+    'the login is over': () => code(401, 'UNAUTHORIZED'),
+    'not allowed': () => code(403, 'FORBIDDEN'),
+    'no such route': () => code(404, 'NOT_FOUND'),
+    'a proxy alone': () => new Response('<html>', { status: 502 }),
+    'no network': () => { throw new TypeError('Failed to fetch') },
+  }
+  const everythingInANotification = async (answer: () => Response, plane = 204): Promise<void> => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      String(url).includes('mintSocketTicket') ? answer() : new Response(plane === 204 ? null : '{"reason":"switched-off"}', { status: plane })))
+    history.replaceState(null, '', `/viewer/dominevo/embed/index.html?mode=grid&v=1&devices=7&chrome=watch&live=hub#t=${LOGIN}`)
+    render(createElement(EmbedGridPage))
+    for (let n = 0; n < 20; n += 1) await settle(500)
+    const wall = window.__dominevoGrid
+    if (wall === undefined) throw new Error('no wall')
+    const asks: readonly (() => void)[] = [
+      () => wall.setAudioOn([7]),
+      () => document.querySelectorAll<HTMLElement>('[aria-label="Talk"]').forEach((button) => button.click()),
+      () => wall.setActiveMic(7),
+      () => wall.setQuality('high'),
+      () => wall.setPaused([7]),
+      () => wall.setPaused([]),
+      () => wall.reconnect(),
+    ]
+    for (const ask of asks) {
+      act(ask)
+      await settle(2_000)
+    }
+    for (let n = 0; n < 60; n += 1) await settle(5_000)
+  }
+
+  it.each(Object.keys(ANSWERS))('makes no peer connection, for as long as it is open: %s', async (name) => {
+    await everythingInANotification(ANSWERS[name] ?? code.bind(null, 500, ''))
+    expect(FakePeer.all).toEqual([])
+    expect(document.querySelector('[data-device-id] [role="status"]')?.textContent).toMatch(/ .+\.$/)
+  })
+
+  it('nor when the protocol is switched off on the hub, or this browser cannot play it', async () => {
+    await everythingInANotification(() => new Response('{"result":{"data":{"json":{"ticket":"t"}}}}'), 404)
+    cleanup()
+    vi.stubGlobal('MediaSource', undefined)
+    await everythingInANotification(() => code(401, 'UNAUTHORIZED'))
     expect(FakePeer.all).toEqual([])
   })
 })
