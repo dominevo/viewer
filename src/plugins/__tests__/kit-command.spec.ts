@@ -48,6 +48,15 @@ afterEach(() => {
 })
 
 describe('useCapClient().mutate', () => {
+  it.each(['callPass', 'answerCall', 'declineCall'])('never sends personalDeviceSelf.%s: a doorbell call belongs to the shell', async (method) => {
+    const path = `personalDeviceSelf.${method}`
+    hub.answer(path, () => ({ data: { status: 'ok' } }))
+    const error = await failureOf(client.mutate('personalDeviceSelf', method, { deviceId: 1, installationId: 'i', callId: 'c' }))
+    expect(error.failure).toBe('not-sent')
+    await wait(50)
+    expect(hub.received.map((call) => call.path)).not.toContain(path)
+  })
+
   it('answers as before with no options', async () => {
     hub.answer(PATH, () => ({ data: { accepted: true } }))
     await expect(unlock()).resolves.toEqual({ accepted: true })

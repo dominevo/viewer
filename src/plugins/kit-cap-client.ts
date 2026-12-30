@@ -6,7 +6,7 @@
 import { useMemo } from 'react'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capMutateOrThrowUntyped, capQueryUntyped, isCapClient } from '../data/cap-query.js'
+import { CapUnavailableError, capMutateOrThrowUntyped, capQueryUntyped, isCapClient } from '../data/cap-query.js'
 import { notConnected, sendCommand, type KitCommandOptions } from './kit-command.js'
 
 export type { KitCommandError, KitCommandFailure, KitCommandOptions } from './kit-command.js'
@@ -19,7 +19,19 @@ export function pluginCapQuery(client: PluginCapClientArg, cap: string, method: 
   return capQueryUntyped(client, cap, method, input, { rethrow: true, ...(deadlineMs !== undefined ? { deadlineMs } : {}) })
 }
 
-export function pluginCapMutate(client: PluginCapClientArg, cap: string, method: string, input: object, signal?: AbortSignal): Promise<unknown> {
+/**
+ * The commands of a ringing or answered doorbell call: the shell's alone. The hub sees the signed-in person either way
+ * and cannot tell an app from the shell, so they are refused here (planning#1756).
+ */
+const SHELL_ONLY_COMMANDS: ReadonlySet<string> = new Set([
+  'personalDeviceSelf.answerCall',
+  'personalDeviceSelf.callPass',
+  'personalDeviceSelf.declineCall',
+])
+
+export async function pluginCapMutate(client: PluginCapClientArg, cap: string, method: string, input: object, signal?: AbortSignal): Promise<unknown> {
+  const command = `${cap}.${method}`
+  if (SHELL_ONLY_COMMANDS.has(command)) throw new CapUnavailableError(`${command} is not available to an app`)
   return capMutateOrThrowUntyped(client, cap, method, input, signal)
 }
 
