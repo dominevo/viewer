@@ -68,15 +68,16 @@ enum PassOutcome: Equatable {
   }
 
   /// `asked`: the address the question went to, which has just answered: it is tried first, `hubBase` after it. Both
-  /// only when https.
+  /// only when https; a hub with no public endpoint names no `hubBase`.
   static func read(status: Int?, body: Data, camera: Int, asked: URL?) -> PassOutcome {
     let fields = body.count <= HubRequest.bodyMaxBytes ? HubRequest.object(body) : nil
     let reason = fields?["reason"] as? String
     switch status {
     case 200:
-      guard let fields, fields["deviceId"] as? Int == camera, let token = fields["token"] as? String, !token.isEmpty,
-        let named = (fields["hubBase"] as? String).flatMap(URL.init(string:))
+      guard let fields, fields["deviceId"] as? Int == camera, let token = fields["token"] as? String, !token.isEmpty
       else { return .malformed }
+      // `hubBase` is absent from the answer of a hub with no public endpoint.
+      let named = (fields["hubBase"] as? String).flatMap(URL.init(string:))
       let usable = [asked, named].compactMap({ $0 }).filter { CarrierRoute.of($0) == .socket }
       guard let address = usable.first else { return .malformed }
       let other = usable.dropFirst().first { $0 != address }

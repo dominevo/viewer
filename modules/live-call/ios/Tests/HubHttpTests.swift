@@ -100,6 +100,14 @@ final class PassOutcomeTests: XCTestCase {
     XCTAssertEqual(read(200, body("http://named.test"), asked: nil), .malformed)
   }
 
+  func testAHubThatNamesNoAddressIsUsedAtTheOneThatAnswered() {
+    let body = #"{"deviceId":42,"talk":true,"token":"tok","expiresAt":1}"#
+    guard case .pass(let pass) = read(200, body) else { return XCTFail("\(read(200, body))") }
+    XCTAssertEqual(pass.address.absoluteString, "https://asked.test")
+    XCTAssertNil(pass.other)
+    XCTAssertEqual(read(200, body, asked: nil), .malformed, "no address at all")
+  }
+
   func testTheAddressThatAnsweredComesBeforeTheOneTheHubNames() {
     guard case .pass(let pass) = read(200, pass(hubBase: "https://named.test")) else { return XCTFail() }
     XCTAssertEqual(pass.address.absoluteString, "https://asked.test")
