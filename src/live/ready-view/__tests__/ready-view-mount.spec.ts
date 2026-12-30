@@ -51,7 +51,16 @@ function covered(): boolean {
   return cover !== null && getComputedStyle(cover).opacity !== '0'
 }
 
+const talk = vi.hoisted((): { cameras: readonly number[] } => ({ cameras: [] }))
+vi.mock('../../../data/use-cameras.js', async (original) => ({
+  ...(await original<typeof import('../../../data/use-cameras.js')>()),
+  useCameras: () => ({ data: [1, 7, 8].map((id) => ({ id, features: talk.cameras.includes(id) ? ['two-way-audio'] : [] })) }),
+}))
+
 interface PageProps {
+  readonly source?: { readonly uri: string }
+  readonly mediaCapturePermissionGrantType?: string
+  readonly onShouldStartLoadWithRequest?: (request: { url: string }) => boolean
   readonly injectedJavaScriptBeforeContentLoaded?: string
   readonly onMessage?: (event: { nativeEvent: { data: string } }) => void
   readonly onLoadStart?: () => void
@@ -177,6 +186,8 @@ beforeEach(() => {
   pages.all = []
   lease.now = null
   auth.token = 'test-token'
+  talk.cameras = []
+  useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol: 'webrtc' } }))
   setTestAppState('active')
   useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, readyLiveView: true } }))
   info = vi.spyOn(log, 'info')
@@ -189,6 +200,32 @@ afterEach(() => {
 })
 
 describe('the ready page', () => {
+  it('stays on the page it was given', () => {
+    prepare()
+    const page = readyPage()
+    const uri = page.props.source?.uri ?? ''
+    expect(page.props.onShouldStartLoadWithRequest?.({ url: uri })).toBe(true)
+    expect(page.props.onShouldStartLoadWithRequest?.({ url: 'https://elsewhere.example.test/' })).toBe(false)
+  })
+
+  it('has the microphone only while it shows a camera that takes talk, with the hub protocol chosen', () => {
+    useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol: 'hub' } }))
+    talk.cameras = [7]
+    prepare()
+    const page = readyPage()
+    const grant = (): string | undefined => page.props.mediaCapturePermissionGrantType
+    expect(grant()).toBeUndefined()
+    open(7)
+    answer(page)
+    expect(grant()).toBe('grant')
+    open(8)
+    expect(grant()).toBeUndefined()
+    open(7)
+    expect(grant()).toBe('grant')
+    act(() => useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol: 'webrtc' } })))
+    expect(grant()).toBeUndefined()
+  })
+
   it('is not there at the start, and is made after the first camera, which had its own page', () => {
     mountScreen(React.createElement(App))
     tick(60_000)

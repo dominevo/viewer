@@ -171,6 +171,9 @@ export class ReadyView {
 
   readonly getSnapshot = (): ReadyViewSnapshot => this.snapshot
 
+  /** The camera the page has, or `null`. */
+  readonly camera = (): number | null => this.use?.deviceId ?? null
+
   /** The host is there; the returned call takes everything down with it. */
   open(): () => void {
     this.hosted = true
@@ -291,6 +294,7 @@ export class ReadyView {
         if (this.use !== mine) return false
         mine.deviceId = next.config.deviceId
         mine.muted = next.config.muted
+        this.publish({})
         this.ask((request) => pageCameraScript({ kind: 'takeCamera', value: { request, ...next } }))
         return true
       },

@@ -116,6 +116,7 @@ import { parseTimelineGestureReport } from './timeline-gesture-report.js'
 import { useLiveOpen } from './use-live-open.js'
 import { takeOf } from './ready-view/ready-view.js'
 import { useReadyView, type PlayerSurface } from './ready-view/use-ready-view.js'
+import { stayOnPage, useMediaCaptureGrant } from './web-view-page.js'
 
 /**
  * Recorded-playback modes in which the embed's picture makes no sound. `error` is not one: the embed also sends it
@@ -548,6 +549,7 @@ go();})(); true;`
   // Single-camera player = the local stream-broker embed in `?mode=player`.
   // Auth always rides in the injected body config, never in the local asset URI.
   const { source, readAccessUri, reportLoadFailure, reportEmbedAlive } = useNativeEmbedSource(serverUrl, 'player')
+  const captureGrant = useMediaCaptureGrant(deviceId)
 
   const bootConfig = serverUrl
     ? buildPlayerEmbedConfig({
@@ -1399,6 +1401,7 @@ go();})(); true;`
         // the file alone, and that grant is what the Mac failure was made of.
         {...(readAccessUri === null ? {} : { allowingReadAccessToURL: readAccessUri })}
         originWhitelist={['*']}
+        onShouldStartLoadWithRequest={stayOnPage(source.uri, deviceId)}
         injectedJavaScriptBeforeContentLoaded={injectedBefore}
         onMessage={handleMessage}
         onLoadStart={() => {
@@ -1419,8 +1422,8 @@ go();})(); true;`
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
         allowsPictureInPictureMediaPlayback
-        // The page has the microphone while a person talks (planning#1368); the system asks them once, not the page.
-        mediaCapturePermissionGrantType="grant"
+        // The page has the microphone while a person talks (planning#1368).
+        {...captureGrant}
         // Transparent style background so the black container shows through
         // before first paint (WKWebView inherits the view's bg color).
         style={[styles.web, { backgroundColor: colors.mediaBlack }, videoStyle]}
