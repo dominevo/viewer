@@ -451,7 +451,8 @@ public final class LiveCall {
     if !isGreeted, hubs.count > 1 { hubs.append(hubs.removeFirst()) }
     isGreeted = false
     canTalk = nil
-    sound = .pending
+    // A camera that is waking keeps its longer wait, from the same start, until a line opens.
+    if sound != .waking { sound = .pending }
     buffer.clear()
     closeMicrophone()
     usesMicrophone = false

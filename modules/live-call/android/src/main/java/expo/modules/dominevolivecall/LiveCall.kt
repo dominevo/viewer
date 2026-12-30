@@ -435,7 +435,8 @@ class LiveCall(
     if (!isGreeted && hubs.size > 1) hubs = hubs.drop(1) + hubs.first()
     isGreeted = false
     canTalk = null
-    sound = CameraSound.PENDING
+    // A camera that is waking keeps its longer wait, from the same start, until a line opens.
+    if (sound != CameraSound.WAKING) sound = CameraSound.PENDING
     buffer.clear()
     closeMicrophone()
     usesMicrophone = false

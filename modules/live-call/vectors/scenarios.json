@@ -1,5 +1,5 @@
 {
- "about": "Written by hand, run by the Swift and the Kotlin tests. A step is what happens ('<ms> <event> ...') and then everything that must come of it, in order. 'voices <ms>' speaks a frame every 40 ms until then.",
+ "about": "Written by hand, run by the Swift and the Kotlin tests. A step is what happens ('<ms> <event> ...') and then everything that must come of it, in order; in 'owner', the steps of the answered call, it is the state, the sound and the end after it. 'voices <ms>' speaks a frame every 40 ms until then.",
  "talk": [
   { "name": "the first unmute opens the talk, and its time counts from talk.start", "steps": [
     ["1000 unmute", "told asking", "ask"],
@@ -386,6 +386,33 @@
     ["10 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "told ready", "send open"],
     ["20 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}", "told opened true true"],
     ["100 text {\"t\":\"ended\",\"stream\":1,\"reason\":\"source-lost\",\"fallback\":true}", "send close", "send bye", "close 1000", "told ended ended source-lost"]
+  ]}
+ ],
+ "owner": [
+  { "name": "a waking camera keeps its 20 s when the line drops, and no more", "steps": [
+    ["0 prepare", "preparing pending"],
+    ["0 opened", "preparing pending"],
+    ["0 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "ringing pending"],
+    ["0 answer", "connecting pending"],
+    ["0 activated", "connecting pending"],
+    ["100 text {\"t\":\"state\",\"stream\":1,\"state\":\"waking\"}", "connecting waking"],
+    ["200 lost", "connecting waking"],
+    ["3000 tick", "connecting waking"],
+    ["19999 tick", "connecting waking"],
+    ["20000 tick", "ended waking failed"]
+  ]},
+  { "name": "a waking camera that lost its line is live on the next one", "steps": [
+    ["0 prepare", "preparing pending"],
+    ["0 opened", "preparing pending"],
+    ["0 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "ringing pending"],
+    ["0 answer", "connecting pending"],
+    ["0 activated", "connecting pending"],
+    ["100 text {\"t\":\"state\",\"stream\":1,\"state\":\"waking\"}", "connecting waking"],
+    ["200 lost", "connecting waking"],
+    ["9000 opened", "connecting waking"],
+    ["9000 text {\"t\":\"welcome\",\"limits\":{\"streams\":4},\"features\":[\"sound\",\"talk\",\"sound-only\"]}", "connecting waking"],
+    ["9100 text {\"t\":\"opened\",\"stream\":1,\"audio\":true,\"talk\":true}", "live on"],
+    ["30000 tick", "live on"]
   ]}
  ]
 }

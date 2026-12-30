@@ -29,6 +29,26 @@ final class ScenarioTests: XCTestCase {
     try run("call") { Asking(CallLine(camera: 42)) } step: { call, event in Self.call(&call.subject, &call.asks, event) }
   }
 
+  /// The whole answered call: what it is after each step. Times count from the first.
+  func testOwner() throws {
+    try run("owner") { Phone() } step: { phone, event in
+      phone.clock.advance(1000 + event.now - phone.clock.now)
+      switch event.name {
+      case "prepare": phone.call.prepare(camera: 42, hub: phone.hub.access)
+      case "opened": phone.carrier.emit(.opened)
+      case "text": phone.carrier.emit(.text(event.rest))
+      case "answer": phone.call.answer()
+      case "activated": phone.call.systemActivated()
+      case "lost": phone.carrier.drop()
+      default: break
+      }
+      phone.clock.settle()
+      let status = phone.call.status
+      if case .ended(let end) = status.state { return ["ended \(status.sound) \(end)"] }
+      return ["\(status.state) \(status.sound)"]
+    }
+  }
+
   func testAReplyToTheLineThatWasLostIsNotTakenByTheNextOne() throws {
     var (lost, old) = Self.lineAtTheFirstAsk()
     _ = lost.carrierEnded(now: 200)

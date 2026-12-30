@@ -16,7 +16,25 @@ internal fun checkScenarios(file: Fields) {
   run(file, "talk", { Asking(TalkOrder()) }) { talk, event -> talk(talk.subject, talk.asks, event) }
   run(file, "jitter", ::JitterBuffer, ::jitter)
   run(file, "call", { Asking(CallLine(42)) }) { call, event -> call(call.subject, call.asks, event) }
+  run(file, "owner", ::Phone, ::owner)
   checkTheNextLine()
+}
+
+/** The whole answered call: what it is after each step. Times count from the first. */
+private fun owner(phone: Phone, event: Event): List<String> {
+  phone.clock.advance(1000 + event.now - phone.clock.now)
+  when (event.name) {
+    "prepare" -> phone.call.prepare(42, phone.hub.access)
+    "opened" -> phone.carrier.emit(CarrierEvent.Opened)
+    "text" -> phone.carrier.says(event.rest)
+    "answer" -> phone.call.answer()
+    "activated" -> phone.call.systemActivated()
+    "lost" -> phone.carrier.drop()
+  }
+  phone.clock.settle()
+  val status = phone.call.status
+  val end = (status.state as? LiveCallState.Ended)?.end?.word
+  return listOf(listOfNotNull(status.state.word, status.sound.word, end).joinToString(" "))
 }
 
 /** A reply to the line that was lost is not taken by the next one. */
