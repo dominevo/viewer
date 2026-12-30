@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -22,7 +23,7 @@ class RingModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("PushKitRing")
 
-    Events("onVoipToken", "onRingAnswered", "onRingEnded")
+    Events("onVoipToken", "onRingAnswered", "onRingEnded", "onRingCall", "onRingTalkRefused")
 
     OnCreate { RingBus.emit = { event, body -> sendEvent(event, body) } }
 
@@ -39,13 +40,30 @@ class RingModule : Module() {
 
     AsyncFunction("simulateRing") { ring: Map<String, Any?> ->
       val call = RingCall.fromMap(ring) ?: return@AsyncFunction false
-      RingNotifier.showIncoming(context, call)
-    }
+      RingLive.ring(context, call) ?: RingNotifier.showIncoming(context, call)
+    }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("endCall") { callId: String ->
+      RingLive.hangUp(callId)
       RingTalkService.stop(context)
       RingNotifier.cancelIncoming(context, RingCall(callId, 1, null, null, null))
-    }
+    }.runOnQueue(Queues.MAIN)
+
+    // The native sound of a call (the hub's live protocol), under the names of the iPhone.
+    AsyncFunction("setLiveProtocol") { word: String -> RingLive.setLiveProtocol(context, word) }
+      .runOnQueue(Queues.MAIN)
+
+    AsyncFunction("ringCallState") { callId: String -> RingLive.state(callId) }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("setRingRoute") { callId: String, route: String -> RingLive.setRoute(callId, route) }
+      .runOnQueue(Queues.MAIN)
+
+    AsyncFunction("handRingPass") { callId: String, address: String, token: String, deviceId: Int ->
+      RingLive.handPass(callId, address, token, deviceId)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("setMuted") { callId: String, muted: Boolean -> RingLive.setMuted(callId, muted) }
+      .runOnQueue(Queues.MAIN)
 
     AsyncFunction("canUseFullScreenIntent") { RingNotifier.canUseFullScreenIntent(context) }
 

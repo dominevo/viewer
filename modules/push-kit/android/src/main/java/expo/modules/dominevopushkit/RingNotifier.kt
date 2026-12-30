@@ -123,7 +123,7 @@ object RingNotifier {
     NotificationManagerCompat.from(context).cancel(call.notificationId)
   }
 
-  /** The notification the talk service runs under. */
+  /** The notification the talk service and the call service run under. */
   fun ongoing(context: Context, call: RingCall): Notification {
     ensureChannels(context)
     val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
@@ -143,6 +143,8 @@ object RingNotifier {
 
   /** Answer: remember it for JS, stop the ring, bring the app up over the keyguard. */
   fun answer(activity: android.app.Activity, call: RingCall) {
+    // With native sound the call is heard and talked at once; the unlock below is for the picture only.
+    val isNative = RingLive.answer(activity, call)
     AnsweredRingStore(activity).write(call)
     cancelIncoming(activity, call)
     RingBus.answered(call)
@@ -156,8 +158,10 @@ object RingNotifier {
       keyguard.requestDismissKeyguard(activity, object : KeyguardManager.KeyguardDismissCallback() {
         override fun onDismissSucceeded() = start()
         override fun onDismissCancelled() {
-          AnsweredRingStore(activity).clear()
-          RingBus.ended(call, "unlock-cancelled", false)
+          if (!isNative) {
+            AnsweredRingStore(activity).clear()
+            RingBus.ended(call, "unlock-cancelled", false)
+          }
           activity.finish()
         }
       })
@@ -168,7 +172,7 @@ object RingNotifier {
 
   fun decline(context: Context, call: RingCall) {
     cancelIncoming(context, call)
-    RingBus.ended(call, "declined", false)
+    if (!RingLive.hangUp(call.callId)) RingBus.ended(call, "declined", false)
     Log.i(TAG, "declined deviceId=${call.deviceId}")
   }
 }

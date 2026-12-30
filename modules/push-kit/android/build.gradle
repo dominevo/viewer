@@ -16,4 +16,8 @@ android {
 dependencies {
   // NotificationCompat.CallStyle (1.10+) and ServiceCompat.startForeground with a type (1.12+).
   implementation "androidx.core:core-ktx:1.13.1"
+  // The system's call layer for a call with native sound. Kotlin 2.2.20+, compileSdk 36+, minSdk 24.
+  implementation "androidx.core:core-telecom:1.1.0"
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
+  implementation project(":dominevo-live-call")
 }

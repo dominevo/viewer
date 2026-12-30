@@ -98,6 +98,11 @@ class AnsweredRingStore(context: Context) {
 
   fun clear() { prefs.edit().clear().apply() }
 
+  /** Only when it is this call's: another one's answer may still wait for JS. */
+  fun clear(callId: String) {
+    if (prefs.getString("cid", null) == callId) clear()
+  }
+
   /** Reads AND removes; a stale entry (the app never opened) is none. */
   fun consume(nowMs: Long = System.currentTimeMillis()): RingCall? {
     val callId = prefs.getString("cid", null)

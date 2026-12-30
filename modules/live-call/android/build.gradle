@@ -1,0 +1,20 @@
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'expo.modules.dominevolivecall'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.dominevolivecall"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // The versions the app has already: React Native's OkHttp, and the libwebrtc of react-native-webrtc.
+  implementation "com.squareup.okhttp3:okhttp:4.9.2"
+  implementation "org.jitsi:webrtc:124.+"
+}

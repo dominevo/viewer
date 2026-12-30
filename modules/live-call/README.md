@@ -2,16 +2,17 @@
 
 The native sound of an answered doorbell call over the Dominevo live protocol, for iPhone and Android. On iPhone the
 app links it: the pod `dominevo-live-call` (module `DominevoLiveCall`, without the trial apps and the tests), which the
-push-kit's pod depends on and drives from CallKit. No screen uses it yet, and Android does not link it (no
-`build.gradle`).
+push-kit's pod depends on and drives from CallKit. On Android it is
+an autolinked library (`android/build.gradle`, no JavaScript module), which the push-kit depends on and drives. No screen
+uses it yet on either phone.
 
 | Part | iPhone | Android |
 | --- | --- | --- |
 | Rules: messages, voice framing, jitter buffer, order of talk, `CallLine` | `ios/Core` | `android/src/main` |
 | Carriers: `wss`, and a data channel for an http address | `ios/Carriers` | `Carrier.kt`, `SocketCarrier.kt`, `ChannelCarrier.kt` |
 | The data channel of libwebrtc | `ios/WebRTC` | `WebrtcChannelPeer.kt` |
-| The owner of an answered call: `LiveCall`, and of the doorbell calls: `DoorbellCalls` | `ios/Call` | |
-| The audio of an answered call: engine, decoder, microphone | `ios/Audio`, behind `CallAudio` of `ios/Core` | |
+| The owner of an answered call: `LiveCall`, and of the doorbell calls: `DoorbellCalls` | `ios/Call` | `LiveCall.kt`, `DoorbellCalls.kt`, `HubHttp.kt`, `HandedAddress.kt`, `RingHost.kt` |
+| The audio of an answered call: engine, decoder, microphone | `ios/Audio`, behind `CallAudio` of `ios/Core` | `EngineCallAudio.kt`, `VoiceResampler.kt`, `AndroidAudioDevices.kt`, behind `CallAudio.kt` |
 | Trial apps, no part of the app | `ios/Trial` | `android/src/trial` |
 
 Everything is called on one serial queue that is not the main one. The rules hold no clock and no timer: they are given
@@ -153,3 +154,22 @@ node modules/live-call/scripts/build-trial-apk.mjs --webrtc <unpacked AAR> --out
 
 The trial apps print one line. `audioTouched` (iPhone) and `libraryStartedAudio`, `playing`, `recording` (Android) must be
 empty; the same apps started as `control` make a libwebrtc call with sound, and there they must not be.
+
+## The doorbell calls of an Android phone
+
+The same rules as on the iPhone; `android/src/test` has the Swift scenarios under the same names, and both run
+`vectors/`. `RingHost` joins the ring, the system's call layer, the foreground service and `DoorbellCalls`; it runs on a
+plain JVM. The adapters are in the push-kit (`RingLive`, `RingTelecom`, `RingCallService`). The JavaScript names,
+payloads and words of `PushKitRing` are the iPhone's.
+
+- The system's call layer is Core-Telecom (`androidx.core:core-telecom` 1.1.0): routes, mute, focus and other calls. It
+  needs Android 8; before that, and with `webrtc` or nothing stored, the ring is shown and answered as before.
+- An answered call is owned by a foreground service of types `phoneCall` and `microphone`, so it lives under the lock and
+  after the app is swiped away; its notification hangs it up. Refused with the microphone, or without `RECORD_AUDIO`, the
+  call only listens (`microphoneDenied` from the start); refused altogether, it ends with `no-audio`.
+- Answer starts the sound at once. On a locked phone the unlock is asked for the app and its picture only; a cancelled
+  unlock leaves the call on.
+- Another call that takes the phone ends this one (`interrupted`); there is no hold.
+- A headset or Bluetooth takes the sound, else the speaker; `speaker` is the person's choice over it.
+- `onRingCall` has `microphoneSilenced: true` while the system gives silence in place of the microphone (Android 10+).
+- This phone has no credential of its own on a hub yet, so it never asks for a pass: `handRingPass` is the only way.

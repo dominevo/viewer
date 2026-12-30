@@ -1,7 +1,10 @@
 {
-  "platforms": ["apple"],
+  "platforms": ["apple", "android"],
   "apple": {
     "podspecPath": "dominevo-live-call.podspec",
+    "modules": []
+  },
+  "android": {
     "modules": []
   }
 }

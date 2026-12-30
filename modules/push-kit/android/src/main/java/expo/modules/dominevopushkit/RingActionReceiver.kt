@@ -11,6 +11,7 @@ class RingActionReceiver : BroadcastReceiver() {
     when (intent.action) {
       ACTION_DECLINE -> RingNotifier.decline(context, call)
       ACTION_HANG_UP -> {
+        if (RingLive.hangUp(call.callId)) return
         RingTalkService.stop(context)
         RingBus.ended(call, "hangup", true)
       }
