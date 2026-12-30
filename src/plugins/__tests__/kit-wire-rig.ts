@@ -62,7 +62,11 @@ export function installFakeHub(): FakeHub {
       sockets.add(this)
       setTimeout(() => {
         if (this.readyState !== 0) return
-        if (!up) return this.end(1006)
+        if (!up) {
+          // As a browser does for a socket that never opened: an error, then the close.
+          this.dispatchEvent(new Event('error'))
+          return this.end(1006)
+        }
         this.readyState = 1
         this.dispatchEvent(new Event('open'))
       }, 1)

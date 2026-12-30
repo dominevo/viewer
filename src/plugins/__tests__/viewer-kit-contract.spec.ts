@@ -911,6 +911,11 @@ describe('host API 37 (planning#1696)', () => {
     for (const word of ['mutate(cap, method, input?, opts?: { signal?: AbortSignal; deadlineMs?: number })', '`not-sent`', '`refused`', '`unknown`', 'error.failure', 'never sent again', '5 seconds', "typeof kit.useKitDeviceChanges === 'function'"]) expect(section, word).toContain(word)
   })
 
+  it('says whether the hub is there, and since when', () => {
+    expect(kit).toMatch(/export \{ useKitHubConnection, type KitHubConnection, type KitHubConnectionStatus \} from '.\/kit-hub-connection.js'/)
+    for (const word of ["typeof kit.useKitHubConnection === 'function'", "useKitHubConnection(): { status: 'connected' | 'connecting' | 'offline'; since: number }", 'when the hub was lost', 'useKitNetwork']) expect(section, word).toContain(word)
+  })
+
   it('names the module of this step in the list of the ids a bundle may ask for', () => {
     expect(doc.slice(0, doc.indexOf('## `@dominevo/viewer-kit` v2'))).toContain('(API 37) `react-native-svg`')
   })

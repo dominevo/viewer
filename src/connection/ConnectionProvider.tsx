@@ -16,6 +16,18 @@ export interface ConnectionContextValue {
    *  placeholders and the root hub-status overlay says at most "connecting" —
    *  a cold launch never flashes "offline" while the first dial races. */
   startingUp: boolean
+  /** When the hub was last gained or lost (ms): it does not move between `connecting` and `disconnected`. A stand-in connection may not say. */
+  since?: number
+}
+
+interface Link {
+  readonly state: ConnState
+  readonly since: number
+}
+
+function moveLink(link: Link, next: ConnState, at: number): Link {
+  if (link.state === next) return link
+  return { state: next, since: (next === 'connected') === (link.state === 'connected') ? link.since : at }
 }
 
 /** Exported so a dev fixture screen (no hub) can lend a fixture-backed connection to the real hooks. */
@@ -54,7 +66,8 @@ export function ConnectionProvider({
   children,
 }: ConnectionProviderProps) {
   const controller = useMemo(() => new SystemController(config), [config])
-  const [state, setState] = useState<ConnState>('connecting')
+  const [link, setLink] = useState<Link>(() => ({ state: 'connecting', since: Date.now() }))
+  const { state, since } = link
 
   // Render-time state adjustment (the sanctioned "derive state from a prop
   // change" pattern): a fresh controller — first mount OR a config change,
@@ -71,7 +84,7 @@ export function ConnectionProvider({
   const [prevController, setPrevController] = useState(controller)
   if (prevController !== controller) {
     setPrevController(controller)
-    setState('connecting')
+    setLink({ state: 'connecting', since: Date.now() })
     setHasConnectedOnce(false)
     setStartupGraceOver(false)
   }
@@ -106,7 +119,10 @@ export function ConnectionProvider({
   useEffect(() => {
     // Debounce `disconnected` (see OfflineDebouncer): show "connecting"
     // immediately, escalate to "offline" only past the grace window.
-    const debouncer = new OfflineDebouncer(OFFLINE_GRACE_MS, setState)
+    const debouncer = new OfflineDebouncer(OFFLINE_GRACE_MS, (next) => {
+      const at = Date.now()
+      setLink((previous) => moveLink(previous, next, at))
+    })
     const detach = controller.subscribe({
       onStateChange: (next) => debouncer.handle(next),
       onUnauthorized: () => onUnauthorizedRef.current?.(),
@@ -129,8 +145,8 @@ export function ConnectionProvider({
 
   const startingUp = !hasConnectedOnce && !startupGraceOver
   const value = useMemo(
-    () => ({ controller, state, startingUp }),
-    [controller, state, startingUp],
+    () => ({ controller, state, startingUp, since }),
+    [controller, state, startingUp, since],
   )
   return <ConnectionContext.Provider value={value}>{children}</ConnectionContext.Provider>
 }

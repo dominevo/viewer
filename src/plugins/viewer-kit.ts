@@ -458,3 +458,5 @@ export { useValueDrag as useKitValueDrag, type ValueDrag as KitValueDrag, type V
 export { ClimateDial, type ClimateDialActivity, type ClimateDialBand, type ClimateDialProps, type ClimateDialValue } from '../components/ui/ClimateDial.js'
 // Host API 37: an app is told that its devices changed.
 export { useKitDeviceChanges } from './kit-device-changes.js'
+// Host API 37: whether the hub is there, and since when.
+export { useKitHubConnection, type KitHubConnection, type KitHubConnectionStatus } from './kit-hub-connection.js'

@@ -1195,6 +1195,16 @@ ClimateDialValue = { kind: 'target'; target: number } | { kind: 'band'; low: num
 
 **`KitScreenScroll`** stands still while a control on it is being dragged.
 
+**Whether the hub is there** (`useKitHubConnection`): the link to the hub, where `useKitNetwork` is the link of the phone. `typeof kit.useKitHubConnection === 'function'`.
+
+```
+useKitHubConnection(): { status: 'connected' | 'connecting' | 'offline'; since: number }
+```
+
+- `connecting` is the first dial, a return from the background and the first seconds after a loss; `offline` is a loss that lasted about 3 seconds.
+- `since` is in epoch ms. Connected: since when. Otherwise: when the hub was lost, or when the app began to dial it, and it does not move from `connecting` to `offline`. How old a value on the screen is, is the time of its last answer (`dataUpdatedAt`), which the app has.
+- Back from the background, a link that died without saying may read `connected` until the viewer's check of it, a few seconds at most, finds it out.
+
 **A command, now or not at all** (`useCapClient().mutate`): a tile that switches, unlocks or arms.
 
 ```
