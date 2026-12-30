@@ -951,7 +951,7 @@
         "hub": "Dominevo",
         "webrtc": "WebRTC"
       },
-      "liveProtocolHint": "Come arriva l'immagine dal vivo. Conversazione, registrazioni e tutto ciò che Dominevo non ha ancora usano WebRTC. Solo su questo dispositivo.",
+      "liveProtocolHint": "Come arriva l'immagine, dal vivo o registrata. Conversazione, clip salvate sulla telecamera, registrazione del live e, su alcuni dispositivi, picture in picture usano ancora WebRTC. Solo su questo dispositivo.",
       "hubUpdatesState": "Fonte: {{source}} · {{launch}} · aggiornamento {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "build incorporata",
       "hubUpdatesDownloaded": "aggiornamento scaricato",
@@ -2813,6 +2813,7 @@
         "asleep": "La telecamera dorme e non si è svegliata.",
         "camera": "La telecamera non sta inviando immagini.",
         "busy": "L'hub è occupato. Riprovo tra poco.",
+        "recorded": "Questo hub non può ancora inviare le registrazioni con il protocollo Dominevo. Aggiorna l'hub o torna al live.",
         "codec": "Video non supportato dal dispositivo."
       },
       "trouble": {
@@ -2827,6 +2828,9 @@
         "linkSlow": "Rete lenta: immagine ridotta",
         "detectionBusy": "Hub occupato: immagine ridotta",
         "soundNotOffered": "Nessun audio: questo hub non lo invia ancora",
+        "recordedNotOffered": "Questo hub non può ancora inviare le registrazioni in questo modo: aggiornalo",
+        "recordedNotAllowed": "Non hai accesso alle registrazioni di questa telecamera",
+        "recordedFailed": "La registrazione non è riproducibile in questo momento",
         "soundUnplayable": "Nessun audio: formato non riproducibile qui",
         "soundFailed": "Audio assente per ora. Nuovo tentativo."
       },

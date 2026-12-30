@@ -90,7 +90,9 @@ import type { EmbedPlayerState, PlayerStateMessage } from '../../../src/live/emb
 import { LIVE_NOTES_MESSAGE, type LiveNotes, qualityNoteOf } from '../../../src/live/live-notes'
 import { isDeniedWord } from '../../../src/live/live-refusal-text'
 import { type PlayerStateReport, stateReportOf } from '../live-media/state-report'
+import { commandsTo } from '../live-media/carried-commands'
 import { useLiveTransport } from '../live-media/use-live-transport'
+import { usePageTimeline } from '../live-media/use-page-timeline'
 
 // ── Outbound state contract (page → WebView) ───────────────────────────────
 
@@ -460,7 +462,7 @@ function EmbedPlayer({
     [media],
   )
   /** What there is to say of the media connection's picture. The camera page draws it, where it already says such things. */
-  const notesRef = useRef<Omit<LiveNotes, 'deviceId'>>({ quality: null, sound: null })
+  const notesRef = useRef<Omit<LiveNotes, 'deviceId'>>({ quality: null, sound: null, recorded: null })
   const tellNotes = useCallback(
     (changed: Partial<Omit<LiveNotes, 'deviceId'>>): void => {
       notesRef.current = { ...notesRef.current, ...changed }
@@ -484,17 +486,19 @@ function EmbedPlayer({
     media,
     hubUrl: system.serverUrl,
     hostOpensChannels: attachment.config.mediaChannel === true,
-    opensInRecorded: opensInRecorded({ initialClipId, initialSeekMs }),
+    opensOnClip: initialClipId !== undefined,
     target,
     video: () => videoElRef.current,
     run: ({ what, run }) => commandRouterRef.current.run(what, run),
+    standing: () =>
+      commandsTo(timeline.place(), deviceId, resolvePlaybackProfile(targetRef.current, liveProfileRef.current)),
     onTransport: (kind, reason, { detail, opening }) => {
       liveOpen.transport(kind, reason)
       if (reason === null) return
       // The other player starts from nothing, whatever this one had reached.
       setPlayerState('connecting')
       setServedProfile(null)
-      tellNotes({ quality: null, sound: null })
+      tellNotes({ quality: null, sound: null, recorded: null })
       emitHost({
         type: 'log',
         scope: 'transport',
@@ -526,7 +530,8 @@ function EmbedPlayer({
   // `initialSeekRef` are declared later and cleared on send, so they cannot
   // answer this. The re-offer below never carries the intent.
   const clipOfferIntentRef = useRef(
-    createClipOfferIntent(opensInRecorded({ initialClipId, initialSeekMs })),
+    // The media connection opens a recording itself: whatever follows it is asked for by a person.
+    createClipOfferIntent(onWebrtc && opensInRecorded({ initialClipId, initialSeekMs })),
   )
   const playerHandleOffer = useMemo(
     () =>
@@ -609,8 +614,24 @@ function EmbedPlayer({
   )
   // What became of the timeline gesture the host named, for its one `live:timeline` line. Silent without a name.
   const [gestureWatch] = useState(
-    () => new TimelineGestureWatch({ deviceId, pageNow: () => performance.now(), inPip: isInPictureInPicture, post: emitHost }),
+    () =>
+      new TimelineGestureWatch({
+        deviceId,
+        pageNow: () => performance.now(),
+        inPip: isInPictureInPicture,
+        readsFrames: () => !transportControls.isMedia(),
+        post: emitHost,
+      }),
   )
+  const timeline = usePageTimeline({
+    deviceId,
+    startMs: initialSeekMs,
+    post: emitHost,
+    overlay: overlayFeed,
+    gestures: gestureWatch,
+    steps: () => stepWatchRef.current,
+    tellNotes,
+  })
   // Host command → recorded session, reporting a gap once (D42).
   const commandRouterRef = useRef(
     createRecordedCommandRouter({
@@ -694,7 +715,7 @@ function EmbedPlayer({
   /** The still-unfired config-carried initial seek. Consumed when actually
    *  SENT (a channel that dies before opening leaves it for the reconnect's
    *  channel); once fired, later reconnects must NOT yank playback back. */
-  const initialSeekRef = useRef<number | null>(initialSeekMs ?? null)
+  const initialSeekRef = useRef<number | null>(onWebrtc ? (initialSeekMs ?? null) : null)
   // The clip half of the same idea. Fired from the same place, once, and
   // cleared so a later reload cannot replay a stale file.
   const initialClipRef = useRef<{ clipId: string; provider: string; profile?: string } | null>(
@@ -912,11 +933,15 @@ function EmbedPlayer({
         // The newest intent wins: a clip still waiting for a channel is older
         // than this position, and asserting it later would undo this move.
         dropWaitingClips()
+        if (transportControls.isMedia()) return timeline.seek(epochMs)
         withSession('playRecorded', (current) =>
           current.playRecorded(devId, epochMs, profile),
         )
       },
       playClip: (devId, clipId, provider, offsetMs, profile, onlyIfMissing) => {
+        // THE place where a clip leaves the media connection, which plays recordings and no clip files yet. A clip of
+        // the hub's own recordings never comes here: the host asks for its moment (`resolveClipTap`).
+        //
         // Every outcome of this call is reported, including the two that used
         // to be silent. A clip that does not play is the operator's report of
         // 2026-09-21, and the app could not tell whether the command had even
@@ -982,6 +1007,7 @@ function EmbedPlayer({
         // A ±jog press (planning#1295): its id opens the same watch a frame step does.
         if (stepId !== undefined) stepWatchRef.current.beginSeek(stepId, epochMs)
         overlayFeed.seek(epochMs)
+        if (transportControls.isMedia()) return timeline.seek(epochMs)
         // A bare seek (heatmap tap, date change) is "play from here": send it
         // as playRecorded so it carries the PLAYBACK profile — a plain seek
         // would inherit whatever the server profile last was (a scrub pinned
@@ -1002,6 +1028,7 @@ function EmbedPlayer({
       scrubCommit: (epochMs, dragId) => {
         if (!Number.isFinite(epochMs)) return
         overlayFeed.seek(epochMs)
+        if (transportControls.isMedia()) return timeline.scrubCommit(epochMs, dragId)
         releaseScrub(epochMs, dragId)
       },
       // Drag: the server pushes the keyframe train on the visible WebRTC track.
@@ -1013,10 +1040,13 @@ function EmbedPlayer({
           msg: 'scrubStart',
           data: { dragId },
         })
+        if (transportControls.isMedia()) return timeline.scrubStart(dragId)
         withSession('scrubStart', (current) => current.begin(dragId))
       },
       scrubTo: (epochMs, m, v) => {
-        if (!Number.isFinite(epochMs) || transportControls.ignores('scrubTo')) return
+        if (!Number.isFinite(epochMs)) return
+        const isOnMedia = transportControls.isMedia()
+        if (!isOnMedia && transportControls.ignores('scrubTo')) return
         overlayFeed.seek(epochMs)
         // Both halves or neither: a mode without its velocity would put a
         // guessed number into the hub's per-drag percentiles (the server
@@ -1025,6 +1055,9 @@ function EmbedPlayer({
           (m === 'fine' || m === 'coarse') && Number.isFinite(v)
             ? { mode: m, velocityPxPerS: v as number }
             : undefined
+        if (isOnMedia) {
+          return timeline.scrubTo(epochMs, hint && { mode: hint.mode, velocity: hint.velocityPxPerS })
+        }
         withSession('scrubTo', (current) => {
           if (!current.isActive()) return false
           current.retarget(epochMs, hint)
@@ -1033,6 +1066,7 @@ function EmbedPlayer({
       },
       timelineWarm: (epochMs) => {
         if (!Number.isFinite(epochMs)) return
+        if (transportControls.isMedia()) return timeline.warm(epochMs)
         // Fire-and-forget cache fill — deliberately NOT withSession: warming
         // must be silent when the session is not up yet (the timeline can
         // open before the data channel), never an error state.
@@ -1040,6 +1074,7 @@ function EmbedPlayer({
       },
       scrubEnd: (epochMs) => {
         if (!Number.isFinite(epochMs)) return
+        if (transportControls.isMedia()) return timeline.scrubCommit(epochMs)
         // Same as scrubCommit: one pointer move from drag to playback.
         releaseScrub(epochMs)
       },
@@ -1047,12 +1082,16 @@ function EmbedPlayer({
         // Defensive: a malformed command (missing rate) must be a NO-OP.
         if (!Number.isFinite(rate)) return
         overlayFeed.rate(rate)
+        if (transportControls.isMedia()) return timeline.setRate(rate)
         withSession('setRate', (current) => current.setRate(rate))
       },
       stepFrame: (dir, stepId) => {
         if (dir !== 1 && dir !== -1) return
         const watch = stepWatchRef.current
-        watch.begin(stepId, dir, { sessionUp: recordedSessionRef.current !== null })
+        watch.begin(stepId, dir, {
+          sessionUp: transportControls.isMedia() || recordedSessionRef.current !== null,
+        })
+        if (transportControls.isMedia()) return timeline.step(dir, stepId)
         const ran = withSession('stepFrame', (current) => current.stepFrame(dir, stepId))
         if (!ran) watch.refused('no open session or channel')
       },
@@ -1063,6 +1102,7 @@ function EmbedPlayer({
         // Leaving the clip un-holds it: a pending assert that fired after this
         // would drag the pointer back into a file the operator has left.
         dropWaitingClips()
+        if (transportControls.isMedia()) return timeline.goLive()
         if (withSession('goLive', (current) => current.goLive())) {
           emitHost({ type: 'recState', state: 'live' })
         }
@@ -1089,7 +1129,7 @@ function EmbedPlayer({
       if (window.__dominevoEmbed) delete window.__dominevoEmbed
     }
     // deviceId is stable for the lifetime of this player; fitBox is stable.
-  }, [deviceId, fitBox, gestureWatch, dropWaitingClips, transportControls])
+  }, [deviceId, fitBox, gestureWatch, dropWaitingClips, transportControls, timeline])
 
   // Report the intercom (talk-back) state to the host whenever it changes.
   useEffect(() => {
@@ -1538,6 +1578,7 @@ function EmbedPlayer({
           hubUrl={system.serverUrl}
           media={media}
           controls={transportControls}
+          timeline={timeline}
           deviceId={deviceId}
           target={target}
           token={probeAuthToken}
@@ -1577,8 +1618,10 @@ function EmbedPlayer({
               data: { deviceId, ...trouble },
             })
           }}
-          onServed={({ served, reduced }) => {
+          onServed={(picture) => {
+            const { served, reduced } = picture
             tellNotes({ quality: qualityNoteOf(reduced) })
+            timeline.served(picture, target)
             const connectedMs = mediaSessionRef.current?.opening.connectedMs ?? null
             if (connectedMs !== null) liveOpen.connected(mediaSinceRef.current + connectedMs)
             if (served !== 'high' && served !== 'mid' && served !== 'low') return

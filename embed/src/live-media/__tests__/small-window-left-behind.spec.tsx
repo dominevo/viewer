@@ -5,6 +5,7 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { MediaPicture } from '../MediaPicture'
+import { createMediaTimeline } from '../media-timeline'
 import { createPageMedia } from '../page-media'
 import type { LiveTransportControls } from '../use-live-transport'
 
@@ -19,6 +20,19 @@ const controls: LiveTransportControls<never> = {
   carry: () => false,
   channelUp: nothing,
 }
+
+const timeline = createMediaTimeline({
+  startMs: null,
+  hears: {
+    state: nothing,
+    shows: nothing,
+    position: nothing,
+    scrubDrawn: nothing,
+    stepRefused: nothing,
+    note: nothing,
+    notDone: nothing,
+  },
+})
 
 beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(nothing)
@@ -46,6 +60,7 @@ function onPage() {
       hubUrl="https://hub.test"
       media={media}
       controls={controls}
+      timeline={timeline}
       deviceId={7}
       target={{ kind: 'adaptive' }}
       token="t"

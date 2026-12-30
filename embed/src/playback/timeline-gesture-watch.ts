@@ -43,6 +43,8 @@ export interface TimelineGestureWatchDeps {
   readonly pageNow: () => number
   /** The picture is in the system's small window. */
   readonly inPip: (video: GestureVideo | null) => boolean
+  /** `false`: this player names a picture when it is on the screen, and its frames carry no stamp to look for. */
+  readonly readsFrames?: () => boolean
   readonly post: (report: TimelineGestureReport) => void
 }
 
@@ -248,12 +250,12 @@ export class TimelineGestureWatch {
   }
 
   private canSeeFrames(): boolean {
-    return typeof this.element?.requestVideoFrameCallback === 'function'
+    return this.deps.readsFrames?.() !== false && typeof this.element?.requestVideoFrameCallback === 'function'
   }
 
   private watchFrames(): void {
     const video = this.element
-    if (this.gesture === null || !video?.requestVideoFrameCallback) return
+    if (this.gesture === null || !video?.requestVideoFrameCallback || !this.canSeeFrames()) return
     const handle = video.requestVideoFrameCallback((_now, metadata) => {
       this.frames = null
       this.frameDrawn({ atMs: this.deps.pageNow(), stamp: metadata?.rtpTimestamp ?? null })

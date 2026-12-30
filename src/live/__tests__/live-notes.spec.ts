@@ -2,7 +2,15 @@ import { expect, it } from 'vitest'
 
 import en from '../../../locales/en.json'
 import it_ from '../../../locales/it.json'
-import { coerceLiveNotes, liveNoteTexts, parseLiveNotes, qualityNoteOf, soundNoteKey, soundNoteOf } from '../live-notes.js'
+import {
+  coerceLiveNotes,
+  liveNoteTexts,
+  parseLiveNotes,
+  qualityNoteOf,
+  recordedNoteOf,
+  soundNoteKey,
+  soundNoteOf,
+} from '../live-notes.js'
 
 it('says why the picture is smaller, and nothing where that passes by itself', () => {
   expect(qualityNoteOf('link-slow')).toBe('link-slow')
@@ -12,11 +20,13 @@ it('says why the picture is smaller, and nothing where that passes by itself', (
 })
 
 it('reads the page’s notes, and drops a word it does not know', () => {
-  const notes = { deviceId: 7, quality: 'link-slow', sound: 'sound-blocked' }
+  const notes = { deviceId: 7, quality: 'link-slow', sound: 'sound-blocked', recorded: 'recorded-failed' }
   const said = { type: 'liveNotes', ...notes }
   expect(coerceLiveNotes(said)).toEqual(notes)
   expect(parseLiveNotes(JSON.stringify(said))).toEqual(notes)
-  expect(coerceLiveNotes({ ...said, quality: 'news', sound: 'noise' })).toEqual({ deviceId: 7, quality: null, sound: null })
+  expect(coerceLiveNotes({ ...said, quality: 'news', sound: 'noise', recorded: 'tape' })).toEqual({
+    deviceId: 7, quality: null, sound: null, recorded: null,
+  })
   expect(coerceLiveNotes({ ...said, deviceId: '7' })).toBeNull()
   expect(coerceLiveNotes({ ...said, type: 'state' })).toBeNull()
   expect(parseLiveNotes('{"type":"liveNotes"')).toBeNull()
@@ -43,6 +53,15 @@ it.each([
   ['ended', null, ['sound'], null],
 ])('sound that is %s (%s) on a hub with %j: %s', (state, reason, features, note) => {
   expect(soundNoteOf({ state, reason }, features)).toBe(note)
+})
+
+it.each([
+  ['command-unsupported', 'recorded-not-offered'],
+  ['not-found', 'recorded-not-allowed'],
+  ['scope', 'recorded-not-allowed'],
+  ['busy', 'recorded-failed'],
+])('a recording refused with %s: %s', (word, note) => {
+  expect(recordedNoteOf(word)).toBe(note)
 })
 
 it('has no sentence for a sound that waits for a touch: the speaker says it', () => {

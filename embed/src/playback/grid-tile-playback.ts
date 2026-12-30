@@ -12,6 +12,7 @@
  * operator opens the single view for detail.
  */
 import type { CarriedCommand } from '../live-media/carried-commands'
+import type { MediaTimeline } from '../live-media/media-timeline'
 import { createRecordedCommandRouter } from './recorded-command-router.js'
 import {
   RecordedTrackSession,
@@ -42,8 +43,11 @@ export interface TilePlaybackDeps {
 }
 
 type Command = CarriedCommand<RecordedTrackSession>
+type OnMedia = (timeline: TilePlaybackController) => void
 
 export interface TileWaiting {
+  /** While the media connection draws the tile, its own timeline takes what is asked. `null`: WebRTC does. */
+  readonly media: () => Pick<MediaTimeline, keyof TilePlaybackController> | null
   readonly ignores: (what: string) => boolean
   /** @returns whether the command waits. */
   readonly carry: (command: Command) => boolean
@@ -61,8 +65,10 @@ export interface TilePlayback {
 export function createTilePlayback(deps: TilePlaybackDeps): TilePlayback {
   let session: RecordedTrackSession | null = null
   const router = createRecordedCommandRouter({ current: () => session, onGap: deps.onGap })
-  const run = (what: string, action: Command['run']): void => {
+  const run = (what: keyof TilePlaybackController, action: Command['run'], onMedia: OnMedia): void => {
     const waiting = deps.waiting?.() ?? null
+    const media = waiting?.media() ?? null
+    if (media !== null) return onMedia(media)
     if (waiting?.ignores(what) === true || waiting?.carry({ what, run: action }) === true) return
     router.run(what, action)
   }
@@ -70,7 +76,7 @@ export function createTilePlayback(deps: TilePlaybackDeps): TilePlayback {
 
   const controller: TilePlaybackController = {
     scrubStart: () => {
-      run('scrubStart', (s) => s.begin())
+      run('scrubStart', (s) => s.begin(), (tile) => tile.scrubStart())
     },
     scrubTo: (epochMs) => {
       if (!finite(epochMs)) return
@@ -78,22 +84,22 @@ export function createTilePlayback(deps: TilePlaybackDeps): TilePlayback {
         if (!s.isActive()) return false
         s.retarget(epochMs)
         return true
-      })
+      }, (tile) => tile.scrubTo(epochMs))
     },
     scrubCommit: (epochMs) => {
       if (!finite(epochMs)) return
-      run('scrubCommit', (s) => s.landFromScrub(deps.deviceId, epochMs, GRID_TILE_PLAYBACK_PROFILE))
+      run('scrubCommit', (s) => s.landFromScrub(deps.deviceId, epochMs, GRID_TILE_PLAYBACK_PROFILE), (tile) => tile.scrubCommit(epochMs))
     },
     seek: (epochMs) => {
       if (!finite(epochMs)) return
-      run('seek', (s) => s.playRecorded(deps.deviceId, epochMs, GRID_TILE_PLAYBACK_PROFILE))
+      run('seek', (s) => s.playRecorded(deps.deviceId, epochMs, GRID_TILE_PLAYBACK_PROFILE), (tile) => tile.seek(epochMs))
     },
     setRate: (rate) => {
       if (!finite(rate)) return
-      run('setRate', (s) => s.setRate(rate))
+      run('setRate', (s) => s.setRate(rate), (tile) => tile.setRate(rate))
     },
     goLive: () => {
-      run('goLive', (s) => s.goLive())
+      run('goLive', (s) => s.goLive(), (tile) => tile.goLive())
     },
   }
 

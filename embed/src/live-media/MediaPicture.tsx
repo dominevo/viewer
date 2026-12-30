@@ -17,6 +17,7 @@ import { type SoundNote, soundNoteOf } from '../../../src/live/live-notes'
 import type { StreamDebugSample } from '../../../src/live/stream-debug-sample'
 import type { EmbedTarget } from '../embed/set-device-command'
 import { countOf, mediaSample } from './media-sample'
+import type { MediaTimeline } from './media-timeline'
 import type { PageMedia } from './page-media'
 import { createSoundLines, type SoundLines } from './sound-lines'
 import type { LiveTransportControls } from './use-live-transport'
@@ -28,6 +29,8 @@ interface MediaPictureProps<S> {
   readonly hubUrl: string
   readonly media: PageMedia
   readonly controls: LiveTransportControls<S>
+  /** Live or a recording: where the view starts, what is asked of it, and its news. */
+  readonly timeline: MediaTimeline
   readonly deviceId: number
   readonly target: EmbedTarget
   /** For the measurement of the link only. */
@@ -52,7 +55,7 @@ interface MediaPictureProps<S> {
 }
 
 export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
-  const { link, hubUrl, media, controls, deviceId, target, token, posterUrl, reconnectSignal, isAsked } = props
+  const { link, hubUrl, media, controls, timeline, deviceId, target, token, posterUrl, reconnectSignal, isAsked } = props
   const { isMuted, onVideoElement, onSession, onState, onServed, onClimb, onTrouble, onSoundNote } = props
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const sessionRef = useRef<LiveSession | null>(null)
@@ -98,6 +101,8 @@ export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
     <MediaLivePlayer
       link={link}
       camera={deviceId}
+      start={timeline.start()}
+      onTimeline={timeline.news}
       quality={target.kind === 'adaptive' ? 'auto' : target.profile}
       measureLink={() => measureLink(hubUrl, token)}
       answers={media.answers}
@@ -113,6 +118,7 @@ export function MediaPicture<S>(props: MediaPictureProps<S>): ReactElement {
       onSession={(session) => {
         sessionRef.current = session
         controls.holdSession(session)
+        timeline.hold(session)
         onSession(session)
       }}
       onState={onState}

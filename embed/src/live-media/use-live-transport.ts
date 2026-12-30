@@ -18,7 +18,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { LiveTransportKind } from '../../../src/live/live-open-report'
 import type { EmbedTarget } from '../embed/set-device-command'
-import { type CarriedCommand, isGoLive, isStray, withCommand } from './carried-commands'
+import { type CarriedCommand, isStray, withCommand } from './carried-commands'
 import { missingForQuality } from './missing-for-quality'
 import type { PageMedia } from './page-media'
 
@@ -28,12 +28,15 @@ export interface LiveTransportInput<S> {
   readonly hubUrl: string
   /** The host opens data channels for the page (`src/live/page-channel.ts`). */
   readonly hostOpensChannels: boolean
-  readonly opensInRecorded: boolean
+  /** On a clip that the media connection does not play. */
+  readonly opensOnClip: boolean
   /** The quality of the view now. */
   readonly target: EmbedTarget
   readonly video: () => HTMLVideoElement | null
   /** Hands a command to the control channel, once that is open. */
   readonly run: (command: CarriedCommand<S>) => boolean
+  /** What the other player has to be told to stand where this one does. */
+  readonly standing: () => readonly CarriedCommand<S>[]
   /** What carries the picture, first and after a change. Not said when it was never a question. */
   readonly onTransport: (transport: LiveTransportKind, reason: HandOverReason | null, about: LeaveReport) => void
 }
@@ -75,10 +78,10 @@ export interface LiveTransportControls<S> {
 }
 
 function openingChoice<S>(input: LiveTransportInput<S>): Choice {
-  const { media, hubUrl, hostOpensChannels, opensInRecorded, target } = input
+  const { media, hubUrl, hostOpensChannels, opensOnClip, target } = input
   const webrtc = (why: HandOverReason | null): Choice => ({ kind: 'webrtc', link: null, why, still: null })
   if (media === null) return webrtc(null)
-  if (opensInRecorded) return webrtc('command')
+  if (opensOnClip) return webrtc('command')
   const why = media.limit(hubUrl, hostOpensChannels) ?? missingForQuality(target, media.hub.of(hubUrl))
   if (why !== null) return webrtc(why)
   return { kind: 'media', link: media.linkTo(hubUrl, hostOpensChannels), why: null, still: null }
@@ -101,6 +104,8 @@ export function useLiveTransport<S>(input: LiveTransportInput<S>): LiveTransport
     const left: LiveTransportControls<S>['left'] = (why, detail, opening) => {
       if (kind === 'webrtc') return
       kind = 'webrtc'
+      // What waits already is newer than where the view stood.
+      held = (held ?? []).reduce(withCommand, latest.current.standing())
       const still = opening?.drawnMs == null ? null : lastPictureOf(latest.current.video())
       latest.current.onTransport('webrtc', why, { detail, opening })
       setChoice({ kind, link: null, why, still })
@@ -127,7 +132,7 @@ export function useLiveTransport<S>(input: LiveTransportInput<S>): LiveTransport
       carry: (command) => {
         if (held === null) return false
         held = withCommand(held, command)
-        if (!isGoLive(command.what)) leave('command', command.what)
+        leave('command', command.what)
         return true
       },
       channelUp: (channel) => {

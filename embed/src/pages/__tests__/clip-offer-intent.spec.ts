@@ -50,7 +50,7 @@ describe('EmbedPlayerPage wiring', () => {
   const src = readFileSync(resolve(__dirname, '../EmbedPlayerPage.tsx'), 'utf8')
 
   it('seeds the gate from the recorded open (clip or seek), on the first offer only, never the re-offer', () => {
-    expect(src).toContain('createClipOfferIntent(opensInRecorded({ initialClipId, initialSeekMs }))')
+    expect(src).toContain('createClipOfferIntent(onWebrtc && opensInRecorded({ initialClipId, initialSeekMs }))')
     expect(src).toMatch(
       /handleOffer\(\s*webrtcTarget,\s*sdpOffer,\s*sessionId,\s*clipOfferIntentRef\.current\.forOffer\(hints\)/,
     )

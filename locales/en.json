@@ -951,7 +951,7 @@
         "hub": "Dominevo",
         "webrtc": "WebRTC"
       },
-      "liveProtocolHint": "How the live picture reaches you. Talk, recordings and anything else Dominevo does not have yet use WebRTC. This device only.",
+      "liveProtocolHint": "How the picture reaches you, live or recorded. Talk, clips stored on the camera, recording the live picture and, on some devices, picture in picture still use WebRTC. This device only.",
       "hubUpdatesState": "Source: {{source}} · {{launch}} · update {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "embedded build",
       "hubUpdatesDownloaded": "downloaded update",
@@ -2813,6 +2813,7 @@
         "asleep": "The camera is asleep and did not wake up.",
         "camera": "The camera is not sending pictures.",
         "busy": "The hub is busy. Trying again shortly.",
+        "recorded": "This hub cannot send recordings over the Dominevo protocol yet. Update the hub, or go back to live.",
         "codec": "This device cannot play this video."
       },
       "trouble": {
@@ -2827,6 +2828,9 @@
         "linkSlow": "Slow link: smaller picture",
         "detectionBusy": "Hub busy: smaller picture",
         "soundNotOffered": "No sound: this hub does not send it yet",
+        "recordedNotOffered": "This hub cannot send recordings this way yet: update it",
+        "recordedNotAllowed": "You do not have access to the recordings of this camera",
+        "recordedFailed": "The recording cannot be played right now",
         "soundUnplayable": "No sound: its format cannot be played here",
         "soundFailed": "No sound for now. Trying again."
       },

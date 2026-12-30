@@ -413,7 +413,7 @@ describe.each(HOSTS)('the $name host', (host) => {
     const onLiveNotes = vi.fn()
     mount({ onLiveNotes })
     await host.say({ type: 'liveNotes', deviceId: 7, quality: 'link-slow', sound: 'sound-failed' })
-    expect(onLiveNotes.mock.calls).toEqual([[{ deviceId: 7, quality: 'link-slow', sound: 'sound-failed' }]])
+    expect(onLiveNotes.mock.calls).toEqual([[{ deviceId: 7, quality: 'link-slow', sound: 'sound-failed', recorded: null }]])
   })
 
   it('says to every page that it opens data channels', async () => {

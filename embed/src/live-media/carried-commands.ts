@@ -1,12 +1,30 @@
 /**
  * carried-commands: what the viewer asked of the timeline while the player that can do it is being opened
- * (planning#1368). The media connection has no recordings yet, so the first such command moves the view to WebRTC, and
- * this keeps the command until the control channel there is open. Only what still counts is kept: a new position makes
- * an older one pointless.
+ * (planning#1368). The media connection plays recordings itself (`media-timeline.ts`), but not every clip: such a clip
+ * moves the view to WebRTC, as talk does, and this keeps what was asked until the control channel there is open. A
+ * recording that was on the screen is asked for again there, where it stood. Only what still counts is kept: a new
+ * position makes an older one pointless.
  */
+import type { RecordedTrackSession } from '../playback/recorded-track-session'
+import type { RecordingPlace } from './media-timeline'
+
+type Plays = Pick<RecordedTrackSession, 'playRecorded' | 'setRate'>
+
 export interface CarriedCommand<S> {
   readonly what: string
   readonly run: (session: S) => boolean
+}
+
+/** What puts a control channel where the media connection's player stood. */
+export function commandsTo(
+  place: RecordingPlace | null,
+  deviceId: number,
+  profile: string,
+): readonly CarriedCommand<Plays>[] {
+  if (place === null) return []
+  const { atMs, rate } = place
+  const plays = { what: 'playRecorded', run: (session: Plays) => session.playRecorded(deviceId, atMs, profile) }
+  return rate === 1 ? [plays] : [plays, { what: 'setRate', run: (session: Plays) => session.setRate(rate) }]
 }
 
 /** They say what is played, and end whatever was. */
@@ -32,5 +50,3 @@ export function withCommand<S>(
 /** A still is asked for in a drag; outside one it is a stray sample. */
 export const isStray = <S>(held: readonly CarriedCommand<S>[], what: string): boolean =>
   what === 'scrubTo' && !held.some((command) => command.what === 'scrubStart')
-
-export const isGoLive = (what: string): boolean => what === GO_LIVE

@@ -10,6 +10,8 @@ const KEYS: Readonly<Record<string, string>> = {
   'battery-asleep': 'v2.live.refused.asleep',
   'battery-unavailable': 'v2.live.refused.asleep',
   'codec-unsupported': 'v2.live.refused.codec',
+  // Only a view that opens in a recording is refused as a whole for it.
+  'command-unsupported': 'v2.live.refused.recorded',
   invalid: 'v2.live.error',
   expired: 'v2.live.error',
   'bad-request': 'v2.live.error',

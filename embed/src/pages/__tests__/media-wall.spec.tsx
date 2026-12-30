@@ -18,6 +18,7 @@ interface HeldPlayer {
   readonly posterUrl?: string
   readonly isMuted?: boolean
   readonly onSound?: (news: object) => void
+  readonly onTimeline: (news: object) => void
   readonly onVideoElement: (video: HTMLVideoElement | null) => void
   readonly onSession: (session: object | null) => void
   readonly onState: (state: object) => void
@@ -84,7 +85,7 @@ const OPENING = {
   codec: 'avc1.4d0033', codecPath: 'as-is', reduced: null, served: 'low', attach: 'current-gop',
   waitedFor: null, mediaSource: 'managed',
 }
-const WORDS = { 'link-slow': 'Smaller for now', busy: 'The hub is busy', 'sound-not-offered': 'No sound from this hub', 'battery-asleep': 'It is asleep', frozen: 'It stands still' }
+const WORDS = { 'link-slow': 'Smaller for now', busy: 'The hub is busy', 'sound-not-offered': 'No sound from this hub', 'recorded-not-offered': 'No recordings from this hub', 'battery-asleep': 'It is asleep', frozen: 'It stands still' }
 
 const CONFIG = {
   serverUrl: HUB, token: TOKEN, layout: 'auto', quality: 'low', showName: true, showBadges: true, muted: true,
@@ -123,6 +124,10 @@ const transportLogs = (): Record<string, unknown>[] => said.filter((m) => m.type
 
 /** What the sessions were told of the sound. */
 let mutes: [number, boolean][] = []
+/** What they were told of the timeline. */
+let moves: unknown[][] = []
+const timelineOf = (camera: number): object =>
+  new Proxy({}, { get: (_, what) => (...values: unknown[]) => void moves.push([camera, what, ...values.filter((v) => v !== undefined)]) })
 
 /** The media player as the library behaves. */
 function shows(camera: number): void {
@@ -130,6 +135,7 @@ function shows(camera: number): void {
   act(() => {
     props.onSession({
       opening: OPENING,
+      timeline: timelineOf(camera),
       setMuted: (isMuted: boolean) => void mutes.push([camera, isMuted]),
       handOver: (reason: string, detail: string | null) => props.onHandOver(reason, detail, OPENING),
     })
@@ -143,6 +149,7 @@ beforeEach(() => {
   held.players.clear()
   held.mounts = []
   mutes = []
+  moves = []
   held.links = []
   held.closed = []
   held.streams = 4
@@ -310,17 +317,42 @@ describe('a wall that was offered it', () => {
     expect(cameras()).toEqual([1, 2])
   })
 
-  it('hands a command of the timeline over with the player that can do it, once its channel is open', async () => {
-    await openWall([1])
-    shows(1)
+  it('moves its tiles along the timeline together, each on its own connection, with no peer connection', async () => {
+    await openWall([1, 2])
+    ;[1, 2].forEach(shows)
+    await tell((api) => api.scrubStart())
+    await tell((api) => api.scrubTo(5_000))
+    await tell((api) => api.scrubCommit(6_000))
+    await tell((api) => api.setRate(0))
+    await tell((api) => api.seek(7_000))
     await tell((api) => api.goLive())
-    expect(cameras()).toEqual([1])
+    const of1 = moves.filter(([camera]) => camera === 1).map(([, ...move]) => move)
+    expect(of1.filter(([what]) => what !== 'setRate')).toEqual([
+      ['scrubStart'],
+      ['scrubTo', 5_000],
+      ['scrubCommit', 6_000],
+      ['pause'],
+      ['seek', 7_000],
+      ['pause'],
+      ['goLive'],
+    ])
+    expect(moves.filter(([camera]) => camera === 2).map(([, ...move]) => move)).toEqual(of1)
+    expect(cameras()).toEqual([1, 2])
+    expect(FakePeer.all).toEqual([])
+  })
+
+  it('says on the tile why its recording is not shown, until it is live again', async () => {
+    await openWall([1, 2])
+    ;[1, 2].forEach(shows)
     await tell((api) => api.seek(5_000))
-    expect(cameras()).toEqual([])
-    const channel = FakePeer.all[0]?.channels[0]
-    expect(channel?.sent).toEqual([])
-    await act(async () => channel?.open())
-    expect(channel?.sent.join()).toContain('5000')
+    act(() => player(2).onTimeline({ kind: 'refused', command: 'seek', reason: 'command-unsupported' }))
+    expect([note(1), note(2)]).toEqual([null, 'No recordings from this hub'])
+    expect(said.filter((m) => m.scope === 'recorded:session').map((m) => m.data)).toEqual([
+      expect.objectContaining({ deviceId: 2, what: 'seek', reason: 'command-unsupported' }),
+    ])
+    await tell((api) => api.goLive())
+    expect(note(2)).toBeNull()
+    expect(FakePeer.all).toEqual([])
   })
 
   it('wakes a sleeping camera only for the person who pressed play on its tile, and once', async () => {

@@ -4,7 +4,7 @@ import { createSoundLines } from '../sound-lines'
 
 const REPORT = { askedMs: 5, heardAfterMs: null, offsetMs: null, restarts: 0 }
 const news = (state: SoundNews['state'], reason: string | null = null): SoundNews => ({
-  state, reason, isThere: true, report: REPORT,
+  state, reason, isThere: true, isServed: true, report: REPORT,
 })
 let lines: unknown[] = []
 const post = (data: Readonly<Record<string, unknown>>): void => void lines.push([data.verdict, data.reason])

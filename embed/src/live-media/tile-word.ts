@@ -4,7 +4,7 @@
  * `null`: there is nothing to say. A tile may be black for a moment, never for long without a reason.
  */
 import type { LiveViewState } from '@dominevo/ui-library/media-player'
-import type { QualityNote, SoundNote } from '../../../src/live/live-notes'
+import type { QualityNote, RecordedNote, SoundNote } from '../../../src/live/live-notes'
 import type { Seat } from './wall-seats'
 
 export function tileWord(
@@ -13,8 +13,11 @@ export function tileWord(
   isHubThere: boolean,
   note: QualityNote | null,
   sound: SoundNote | null = null,
+  recorded: RecordedNote | null = null,
 ): string | null {
   if (seat.kind === 'none') return 'busy'
+  // It is what the person asked for last.
+  if (recorded !== null) return recorded
   if (state?.state === 'playing') return sound === null || sound === 'sound-blocked' ? note : sound
   if (state === null || state.state === 'connecting') return null
   // The hub answers this page, and lets it have no further connection.

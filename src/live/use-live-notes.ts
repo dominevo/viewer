@@ -1,12 +1,12 @@
 /**
- * useLiveNotes: what the page said last of the live picture on this screen, for the places that already say such things.
+ * useLiveNotes: what the page said last of the picture on this screen, for the places that already say such things.
  * With the other protocol chosen nobody says it, and then this is empty.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useDeviceSettingsStore } from '../store/device-settings-store.js'
-import { type LiveNotes, qualityNoteKey, soundNoteKey } from './live-notes.js'
+import { type LiveNotes, qualityNoteKey, recordedNoteKey, soundNoteKey } from './live-notes.js'
 
 export interface ShownLiveNotes {
   readonly onLiveNotes: (notes: LiveNotes) => void
@@ -16,13 +16,17 @@ export interface ShownLiveNotes {
   readonly silence: string | undefined
   /** The sound is on, and the browser holds it back until somebody touches the page. */
   readonly isSoundBlocked: boolean
+  /** Why the recording that was asked for is not shown, as a sentence. Back at live nobody asks for one. */
+  readonly unplayed: string | undefined
 }
 
 export function useLiveNotes(deviceId: number, isLive: boolean): ShownLiveNotes {
   const { t } = useTranslation()
   const [notes, onLiveNotes] = useState<LiveNotes | null>(null)
   const isHubProtocol = useDeviceSettingsStore((s) => s.settings.liveProtocol === 'hub')
-  const shown = isHubProtocol && isLive && notes?.deviceId === deviceId ? notes : null
+  const said = isHubProtocol && notes?.deviceId === deviceId ? notes : null
+  const shown = isLive ? said : null
+  const recorded = isLive ? null : (said?.recorded ?? null)
   const quality = shown?.quality ?? null
   const sound = shown?.sound ?? null
   const soundKey = sound === null ? null : soundNoteKey(sound)
@@ -31,5 +35,6 @@ export function useLiveNotes(deviceId: number, isLive: boolean): ShownLiveNotes 
     reduced: quality === null ? undefined : t(qualityNoteKey(quality)),
     silence: soundKey === null ? undefined : t(soundKey),
     isSoundBlocked: sound === 'sound-blocked',
+    unplayed: recorded === null ? undefined : t(recordedNoteKey(recorded)),
   }
 }

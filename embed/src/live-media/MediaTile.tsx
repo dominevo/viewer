@@ -7,18 +7,23 @@
  */
 import type { LiveViewState } from '@dominevo/ui-library/media-player'
 import { type ReactElement, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { type QualityNote, qualityNoteOf, type SoundNote } from '../../../src/live/live-notes'
+import { type QualityNote, qualityNoteOf, type RecordedNote, type SoundNote } from '../../../src/live/live-notes'
 import { emitDeviceLog } from '../embed/device-log'
 import type { EmbedTarget } from '../embed/set-device-command'
 import type { RecordedTrackSession } from '../playback/recorded-track-session.js'
-import type { CarriedCommand } from './carried-commands'
+import { GRID_TILE_PLAYBACK_PROFILE } from '../playback/grid-tile-playback.js'
+import { type CarriedCommand, commandsTo } from './carried-commands'
+import { createMediaTimeline, type MediaTimeline } from './media-timeline'
 import { MediaPicture } from './MediaPicture'
 import { createTileOpening } from './tile-opening'
 import { tileWord } from './tile-word'
 import { type LiveTransportControls, useLiveTransport } from './use-live-transport'
 import { useWallSeat, type WallMedia } from './use-wall-media'
 
-export type TileTransport = LiveTransportControls<RecordedTrackSession>
+export interface TileTransport extends LiveTransportControls<RecordedTrackSession> {
+  /** `null`: the tile is on WebRTC. */
+  readonly media: () => MediaTimeline | null
+}
 
 /** What the tile's WebRTC player needs to know of the one before it. */
 export interface TakenOver {
@@ -71,19 +76,37 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
   const [state, setState] = useState<LiveViewState | null>(null)
   const [note, setNote] = useState<QualityNote | null>(null)
   const [soundNote, setSoundNote] = useState<SoundNote | null>(null)
+  const [recordedNote, setRecordedNote] = useState<RecordedNote | null>(null)
   const [isTooLarge, setTooLarge] = useState(false)
 
   const [opening] = useState(() => createTileOpening(wall, deviceId))
   useLayoutEffect(() => opening.ready(), [opening])
 
+  // The wall has one timeline for all its cameras, and asks no tile where it is.
+  const [timeline] = useState(() =>
+    createMediaTimeline({
+      startMs: null,
+      hears: {
+        state: () => undefined,
+        shows: () => undefined,
+        position: () => undefined,
+        scrubDrawn: () => undefined,
+        stepRefused: () => undefined,
+        note: setRecordedNote,
+        notDone: (what, reason, data) =>
+          emitDeviceLog('recorded:session', 'recording not shown', deviceId, { what, reason, ...data }),
+      },
+    }),
+  )
   const { kind, still, controls, missing } = useLiveTransport<RecordedTrackSession>({
     media,
     hubUrl,
     hostOpensChannels,
-    opensInRecorded: false,
+    opensOnClip: false,
     target,
     video: () => videoRef.current,
     run: props.run,
+    standing: () => commandsTo(timeline.place(), deviceId, GRID_TILE_PLAYBACK_PROFILE),
     onTransport: (to, reason, { detail, opening: report }) => {
       opening.transport(to, reason)
       if (reason === null) return
@@ -97,11 +120,11 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
     },
   })
   useLayoutEffect(() => {
-    transportRef.current = controls
+    transportRef.current = { ...controls, media: () => (controls.isMedia() ? timeline : null) }
     return () => {
       transportRef.current = null
     }
-  }, [transportRef, controls])
+  }, [transportRef, controls, timeline])
 
   // It left for its size alone, and is a small one again, or the hub was updated.
   const isBack = kind === 'webrtc' && isTooLarge && missing === null
@@ -138,7 +161,7 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
   )
   if (kind === 'webrtc') return props.renderWebrtc({ ...taken, posterUrl: still ?? posterUrl })
 
-  const word = tileWord(state, seat, seats.isHubThere, note, soundNote)
+  const word = tileWord(state, seat, seats.isHubThere, note, soundNote, recordedNote)
   return (
     <div className="relative w-full h-full">
       {seat.kind === 'link' ? (
@@ -147,6 +170,7 @@ function Round(props: MediaTileProps & { readonly onSmallAgain: () => void }): R
           hubUrl={hubUrl}
           media={media}
           controls={controls}
+          timeline={timeline}
           deviceId={deviceId}
           target={target}
           token={token}

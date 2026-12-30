@@ -12,11 +12,16 @@ const SOUND_NOTES = ['sound-blocked', 'sound-not-offered', 'sound-unplayable', '
 /** Why nothing is heard although it was asked for. `sound-blocked`: the browser waits for a touch. */
 export type SoundNote = (typeof SOUND_NOTES)[number]
 
+const RECORDED_NOTES = ['recorded-not-offered', 'recorded-not-allowed', 'recorded-failed'] as const
+/** Why the recording that was asked for is not shown. */
+export type RecordedNote = (typeof RECORDED_NOTES)[number]
+
 export interface LiveNotes {
   readonly deviceId: number
   /** `null`: nothing to say. */
   readonly quality: QualityNote | null
   readonly sound: SoundNote | null
+  readonly recorded: RecordedNote | null
 }
 
 export interface LiveNotesMessage extends LiveNotes {
@@ -31,6 +36,11 @@ const SOUND_KEYS: Readonly<Record<Exclude<SoundNote, 'sound-blocked'>, string>> 
   'sound-not-offered': 'v2.live.note.soundNotOffered',
   'sound-unplayable': 'v2.live.note.soundUnplayable',
   'sound-failed': 'v2.live.note.soundFailed',
+}
+const RECORDED_KEYS: Readonly<Record<RecordedNote, string>> = {
+  'recorded-not-offered': 'v2.live.note.recordedNotOffered',
+  'recorded-not-allowed': 'v2.live.note.recordedNotAllowed',
+  'recorded-failed': 'v2.live.note.recordedFailed',
 }
 /** Why the player has no sound, as the hub and the player spell it. What is not here passes, or is as it should be. */
 const SILENT_BECAUSE: ReadonlyMap<string | null, SoundNote> = new Map([
@@ -62,9 +72,18 @@ export function soundNoteOf(
 /** `null`: the speaker, shown off, says it. */
 export const soundNoteKey = (note: SoundNote): string | null => (note === 'sound-blocked' ? null : SOUND_KEYS[note])
 
+/** @param word why a recording was refused, as the hub and the player spell it. */
+export function recordedNoteOf(word: string): RecordedNote {
+  if (word === 'command-unsupported') return 'recorded-not-offered'
+  // The hub says no more than this to a person without the right to recordings.
+  return word === 'not-found' || word === 'scope' ? 'recorded-not-allowed' : 'recorded-failed'
+}
+
+export const recordedNoteKey = (note: RecordedNote): string => RECORDED_KEYS[note]
+
 /** Every note with its text: for a page that draws them itself. */
 export const liveNoteTexts = (t: (key: string) => string): Readonly<Record<string, string>> =>
-  Object.fromEntries(Object.entries({ ...QUALITY_KEYS, ...SOUND_KEYS }).map(([word, key]) => [word, t(key)]))
+  Object.fromEntries(Object.entries({ ...QUALITY_KEYS, ...SOUND_KEYS, ...RECORDED_KEYS }).map(([word, key]) => [word, t(key)]))
 
 /** Validate an already-parsed page message; `null` for anything else. */
 export function coerceLiveNotes(data: unknown): LiveNotes | null {
@@ -72,10 +91,12 @@ export function coerceLiveNotes(data: unknown): LiveNotes | null {
   const deviceId: unknown = Reflect.get(data, 'deviceId')
   if (typeof deviceId !== 'number') return null
   const sound: unknown = Reflect.get(data, 'sound')
+  const recorded: unknown = Reflect.get(data, 'recorded')
   return {
     deviceId,
     quality: qualityNoteOf(Reflect.get(data, 'quality')),
     sound: SOUND_NOTES.find((known) => known === sound) ?? null,
+    recorded: RECORDED_NOTES.find((known) => known === recorded) ?? null,
   }
 }
 

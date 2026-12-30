@@ -169,7 +169,7 @@ describe('a page that was offered it', () => {
   })
 
   it.each([
-    ['command', { initialSeekMs: 1_700_000_000_000 }],
+    ['command', { initialClipId: 'c1', initialClipProvider: 'camera' }],
     ['insecure-address', { serverUrl: 'http://hub.test' }],
     ['automatic-quality', { target: { kind: 'adaptive' }, hubFeatures: [] }],
   ])('opens on WebRTC from the start: %s', async (reason, more) => {
@@ -511,37 +511,6 @@ describe('a page that was offered it', () => {
     act(() => controls().reconnect())
     expect(player().reconnectSignal).toBe(before + 1)
     expect(isMedia()).toBe(true)
-  })
-
-  it('hands what was asked of the timeline to the control channel, the last word only', async () => {
-    await openPage(media())
-    shows()
-    act(() => controls().playRecorded(A, 1_700_000_000_000, 'low'))
-    act(() => controls().seek(1_700_000_060_000))
-    const channel = await playing()
-    const sent = channel.sent.join('\n')
-    expect(sent).toContain('1700000060000')
-    expect(sent).not.toContain('1700000000000')
-  })
-
-  it('back to live moves nothing: it is live', async () => {
-    await openPage(media())
-    shows()
-    act(() => controls().goLive())
-    expect(isMedia()).toBe(true)
-  })
-
-  it('a still asked for outside a drag moves nothing; a drag does', async () => {
-    await openPage(media())
-    shows()
-    act(() => controls().scrubTo(1_700_000_000_000))
-    await settle()
-    expect(isMedia()).toBe(true)
-    act(() => controls().scrubStart('d1'))
-    act(() => controls().scrubTo(1_700_000_060_000))
-    const channel = await playing()
-    expect(isMedia()).toBe(false)
-    expect(channel.sent.join('\n')).toContain('1700000060000')
   })
 
   it('a recording waits for the other player to have a picture, not for this one', async () => {

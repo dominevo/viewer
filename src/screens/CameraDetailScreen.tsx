@@ -3671,6 +3671,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
       // single replay lane (the operator's own choice, 2026-09-24).
       clipIncomplete={clipStage.incompleteNotice}
       silence={wallShowing || muted ? undefined : liveNotes.silence}
+      unplayed={wallShowing ? undefined : liveNotes.unplayed}
       onStepFrame={onStepFrame}
       onSelectRate={wallPlayback.onSelectRate}
     />
