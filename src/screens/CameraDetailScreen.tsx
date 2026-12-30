@@ -302,6 +302,7 @@ import { AUDIO_HIGHLIGHT_HOLD_SEC } from '../lib/audio-level.js'
 import { useHeld } from '../data/use-held.js'
 import { useCameraLocalStore } from '../store/camera-local-store.js'
 import { useDeviceSettingsStore } from '../store/device-settings-store.js'
+import { useStopAtClipsEnd } from '../clips/use-stop-at-clips-end.js'
 import { opensMuted } from '../lib/audio-on-open.js'
 import { buildTileLabels } from '../grid-embed/tile-labels.js'
 import type { OverlayPosition } from '../lib/overlay-position.js'
@@ -1262,6 +1263,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
     setRecPaused(next)
     liveRef.current?.setRate(next ? 0 : speed)
   }, [recPaused, speed, playback, deviceId, clipStage])
+  const onClipsFinished = useStopAtClipsEnd(deviceId, liveRef, setRecPaused)
   const onSelectRate = useCallback(
     (next: number) => {
       setSpeed(next)
@@ -3501,6 +3503,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
       // has to be detached for it (D570).
       onOpenClipInFrame={clipStage.open}
       onClipsChange={publishFrameClips}
+      onClipsFinished={onClipsFinished}
       // The REEL — the ~38% under the picture that `STREAM_MAX_HEIGHT_FRACTION`
       // has reserved and left empty since it was written: the other cameras'
       // snapshots, reduced to one scrolling row as soon as the wall is up

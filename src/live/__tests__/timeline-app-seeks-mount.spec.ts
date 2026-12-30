@@ -12,12 +12,14 @@ import React from 'react'
 
 import type { ClipAdvance } from '../../clips/clip-timeline.js'
 import type { Clip } from '../../clips/clip-model.js'
+import { forgetLivePlane, learnLivePlane } from '../../connection/live-plane/live-plane.js'
 import i18n from '../../app/i18n.js'
 import { log } from '../../lib/logger.js'
 import { CameraDetailScreen } from '../../screens/CameraDetailScreen.js'
+import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { deliverLayout } from '../../testing/layout-control.js'
 import { mountScreen } from '../../testing/mount.js'
-import { emitWebViewMessage, injectedWebViewScripts } from '../../testing/webview-control.js'
+import { emitWebViewMessage, injectedWebViewScripts, resetWebViewStub } from '../../testing/webview-control.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
@@ -50,6 +52,7 @@ const lines = (): unknown[] =>
   info.mock.calls.filter((call: readonly unknown[]) => call[0] === 'live:timeline').map((call: readonly unknown[]) => call[2])
 const sought = (epochMs: number): boolean =>
   injectedWebViewScripts().some((script) => script.includes('__dominevoEmbed.seek(') && script.includes(String(epochMs)))
+const paused = (): boolean => injectedWebViewScripts().some((script) => /__dominevoEmbed\.setRate\(0\)/.test(script))
 const named = (): boolean => injectedWebViewScripts().some((script) => /measureGesture\("/.test(script))
 
 async function openScreen(): Promise<void> {
@@ -82,6 +85,20 @@ it('going on to the next clip', async () => {
   expect(named()).toBe(false)
   cleanup()
   expect(lines()).toEqual([])
+})
+
+it.each([['hub', true], ['webrtc', false]] as const)('the end of the last clip, on %s: stops there %s', async (liveProtocol, stops) => {
+  resetWebViewStub()
+  useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol } }))
+  learnLivePlane(async () => 'offered')
+  await act(async () => undefined)
+  await openScreen()
+  expect(paused()).toBe(false)
+  rules.advance = { kind: 'finished' }
+  await pressClips()
+  expect(paused()).toBe(stops)
+  useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol: 'webrtc' } }))
+  forgetLivePlane()
 })
 
 it('leaving the clips at the instant the one on the frame had reached', async () => {

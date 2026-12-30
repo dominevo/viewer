@@ -360,6 +360,11 @@ export interface TheaterTimelineProps {
    * would be a second answer to "which clips does this camera have".
    */
   readonly onClipsChange?: (clips: readonly Clip[]) => void
+  /**
+   * The last clip in a row reached its end. A clip of the hub's own recordings is a stretch of the recording, which
+   * goes on after it. Without this it does.
+   */
+  readonly onClipsFinished?: () => void
   /** The screen's resolved shape. Decides where the toolbar sits and whether
    *  the chrome is a column, the landscape drawer or the wide rail. */
   /**
@@ -1918,6 +1923,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     [clipsMode, cameraClips],
   )
   const onSeekForAdvance = props.onSeek
+  const onClipsFinished = props.onClipsFinished
   useEffect(() => {
     if (!clipsMode) return
     // Two players, one sequencer: `resolveClipAdvance` advances by SEEKING, and
@@ -1944,8 +1950,9 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
       withTimelineHand({ by: 'app', atMs: Date.now() }, () => onSeekForAdvance(decision.clip.startMs, 'cluster'))
     } else if (decision.kind === 'finished') {
       setActiveClipId(null)
+      onClipsFinished?.()
     }
-  }, [clipsMode, nativeMode, clipAdvanceLayout, activeClipId, props.activeEpoch, props.seekAnchor, onSeekForAdvance])
+  }, [clipsMode, nativeMode, clipAdvanceLayout, activeClipId, props.activeEpoch, props.seekAnchor, onSeekForAdvance, onClipsFinished])
 
   // What the body says when clips mode has no cards to show. The read it waits
   // on is the TRACKS read — clips are derived from its clusters now, so "still
