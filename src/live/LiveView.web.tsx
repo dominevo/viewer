@@ -25,6 +25,7 @@ import { useHostAutoRetry } from './use-host-auto-retry.js'
 import { buildPlayerEmbedConfig, clipConfigOf } from './embed-player-config.js'
 import { answerChannelRequest } from './answer-channel-request.js'
 import { answerTicketRequest } from './answer-ticket-request.js'
+import { AwaitLivePlane } from './AwaitLivePlane.js'
 import { isAbout, useDeniedView, useMediaOffer, useOpeningPass, useViewTarget } from './use-view-opening.js'
 import { LiveProtocolLink } from './LiveProtocolLink.js'
 import { playerStatusOf } from './player-status.js'
@@ -61,7 +62,15 @@ export type { LiveViewHandle, LiveViewProps } from './live-view-types.js'
 /** Cross-fade duration for the poster cover → live video handoff (mirrors iOS). */
 const COVER_FADE_MS = 220
 
-export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveView(
+export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveView(props, ref) {
+  return (
+    <AwaitLivePlane meanwhile={<StreamPoster deviceId={props.deviceId} enabled />}>
+      <LiveViewFrame ref={ref} {...props} />
+    </AwaitLivePlane>
+  )
+})
+
+const LiveViewFrame = forwardRef<LiveViewHandle, LiveViewProps>(function LiveViewFrame(
   {
     deviceId,
     target: wantedTarget = DEFAULT_TARGET,

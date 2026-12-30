@@ -9,6 +9,7 @@ import React from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import '../../../app/i18n.js'
+import { forgetLivePlane, learnLivePlane } from '../../../connection/live-plane/live-plane.js'
 import { useCameraLocalStore } from '../../../store/camera-local-store.js'
 import { useDeviceSettingsStore } from '../../../store/device-settings-store.js'
 import { mountScreen } from '../../../testing/mount.js'
@@ -32,11 +33,14 @@ beforeEach(async () => {
   // What one case chose would be remembered for the camera in the next.
   act(() => useCameraLocalStore.getState().setCameraAudioOn(1, false))
   useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol: 'hub' } }))
+  learnLivePlane(async () => 'offered')
+  await act(async () => undefined)
   mountScreen(React.createElement(CameraDetailScreen, { deviceId: 1 }), { hub: HUB })
   await act(async () => emitWebViewMessage({ type: 'state', state: 'playing', deviceId: 1 }))
 })
 afterEach(() => {
   cleanup()
+  forgetLivePlane()
   useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol: 'webrtc' } }))
 })
 

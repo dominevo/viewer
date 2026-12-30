@@ -9,6 +9,7 @@ import React from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import '../../../app/i18n.js'
+import { forgetLivePlane, learnLivePlane } from '../../../connection/live-plane/live-plane.js'
 import { useDeviceSettingsStore } from '../../../store/device-settings-store.js'
 import { deliverLayout } from '../../../testing/layout-control.js'
 import { mountScreen } from '../../../testing/mount.js'
@@ -27,6 +28,8 @@ const TEXT = 'You do not have access to the recordings of this camera'
 async function openPage(liveProtocol: 'hub' | 'webrtc', initialSeekMs?: number): Promise<void> {
   resetWebViewStub()
   useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol } }))
+  learnLivePlane(async () => 'offered')
+  await act(async () => undefined)
   mountScreen(React.createElement(CameraDetailScreen, { deviceId: 1, initialSeekMs }), { hub: HUB })
   await screen.findByTestId('timeline-chrome')
   deliverLayout(document.body, { width: 390, height: 600 })
@@ -43,6 +46,7 @@ async function openPage(liveProtocol: 'hub' | 'webrtc', initialSeekMs?: number):
 }
 afterEach(() => {
   cleanup()
+  forgetLivePlane()
   useDeviceSettingsStore.setState((s) => ({ settings: { ...s.settings, liveProtocol: 'webrtc' } }))
 })
 
