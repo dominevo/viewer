@@ -60,10 +60,10 @@ A push can leave before its GIF is made. `att` then carries `GIF_PENDING:artifac
 
 - The service extension hands it over in `pushKitMedia` with that kind and neither downloads it nor waits for it. Alone, it still gets the category of the expanded view. A reader that does not know the kind drops the entry.
 - The expanded view asks for it from the opening (`PendingMediaRun`, `ios/Core/PendingMedia.swift`), its tile loading in the strip. `GET /addon/artifacts/a/<id>` answers 200 (the bytes), 425 (`MediaMaking`: ask again after `Retry-After`), 410 or 404 (never). 425 is `DownloadError.making`, neither bytes nor a refusal.
-- When to stop is `PendingMediaWait`: the hub's `giveUpAtMs`, measured from the `Date` of the same answer, so the phone's clock does not count; 60 s when nothing usable says until when; never more than 300 s. A hub that fails three times before its first 425 is a failure with a retry, like any other picture.
+- When to stop is `PendingMediaWait`: the hub's `giveUpAtMs`, measured from the `Date` of the same answer, so the phone's clock does not count; 60 s when nothing usable says until when, which includes a `Date` already past `giveUpAtMs` (a proxy wrote its own); never more than 300 s. A hub that fails three times before its first 425 is a failure with a retry, like any other picture.
 - When it comes, the tile is the one it would have been from the start (`MediaTileModel.arrived`), and it is shown by itself only over a picture, and only when nobody tapped a tile (`arrivalTakesPane`): a live view, a clip or a review the notification opened on stays. A picture takes the place of the still.
 - When it never comes its tile goes (`losing`). With only a live view or a review beside it, the tile stays and says that it is gone, because neither may take the pane by itself.
-- The watch's long look does the same with its own tile states (`WatchPendingMedia`, `WatchTileBoard.endPending`), at the width and within the budget of any other GIF.
+- The watch's long look does the same with its own tile states (`WatchPendingMedia`, `WatchTileBoard.endPending`), at the width and within the budget of any other GIF. A GIF that comes while another tile has the pane is kept on disk and decoded when it is selected.
 - Log: `pending media started` and `pending media ended` with `outcome` (`ready`, `gone`, `gave-up`, `failed`, `refused`, `closed`), `tries` and `ms`.
 
 ## Live attachment

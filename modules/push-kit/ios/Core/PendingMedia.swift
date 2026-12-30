@@ -129,8 +129,12 @@ public struct PendingMediaWait: Equatable {
 
   private static func limit(_ making: MediaMaking, elapsed: TimeInterval, now: Date) -> TimeInterval {
     guard let giveUpAt = making.giveUpAt else { return blindLimit }
-    if let hubNow = making.hubNow { return min(elapsed + giveUpAt.timeIntervalSince(hubNow), longestWait) }
-    // The hub never says "still being made" after `giveUpAt`: a phone that thinks it is past it, or days before, is wrong.
+    // The hub never says "still being made" after `giveUpAt`: a clock that is past it is wrong, whoever wrote it (a proxy may
+    // put its own date on the answer), and so is a phone that is days before it.
+    if let hubNow = making.hubNow {
+      let left = giveUpAt.timeIntervalSince(hubNow)
+      return left > 0 ? min(elapsed + left, longestWait) : blindLimit
+    }
     let left = giveUpAt.timeIntervalSince(now)
     return left > 0 && left <= longestWait ? min(elapsed + left, longestWait) : blindLimit
   }
@@ -233,6 +237,19 @@ public final class PendingMediaRun<Value> {
   }
 }
 
+/// What the end of a wait does to the strip.
+public enum PendingMediaEnd: Equatable {
+  /// The item came: the strip with its tile as any other.
+  case arrived(MediaTileModel)
+  /// It will never come: the strip without its tile.
+  case dropped(MediaTileModel)
+  /// It will never come and there is nothing else to show: the tile stays, to say so.
+  case gone
+  /// It could not be fetched; a tap asks again.
+  case failed
+  case closed
+}
+
 /// The strip and the pane around an item that is not there yet.
 extension MediaTileModel {
   /// The tiles that are asked for until they come, from the moment the notification opens.
@@ -267,6 +284,15 @@ extension MediaTileModel {
         return MediaTile(
           id: other.id, kind: other.kind, item: other.item, posterID: nil, name: other.name, takesStillPlace: other.takesStillPlace)
       })
+  }
+
+  public func ending(_ id: String, _ outcome: PendingMediaOutcome) -> PendingMediaEnd {
+    switch outcome {
+    case .ready: return .arrived(arrived(id))
+    case .gone, .gaveUp: return losing(id).map(PendingMediaEnd.dropped) ?? .gone
+    case .refused, .failed: return .failed
+    case .closed: return .closed
+    }
   }
 
   /// The strip once no camera was found: what came and what was given up meanwhile stays as it is.

@@ -120,9 +120,14 @@ final class PendingMediaWaitTests: XCTestCase {
     XCTAssertEqual(wait.next(after: answer(retry: "90"), elapsed: 2, now: hubNow), .ask(after: 30))
   }
 
-  func testItStopsWhenTheHubsOwnTimeIsOver() {
-    var wait = PendingMediaWait()
-    XCTAssertEqual(wait.next(after: answer(date: "Sun, 09 Sep 2001 01:47:10 GMT"), elapsed: 30, now: hubNow), .end(.gaveUp))
+  func testADatePastTheHubsOwnTimeIsAWrongClockAndLeavesThePlainBound() {
+    // 01:47:10 is `giveUpAtMs` itself; the other is an hour later. The hub never says "still being made" then.
+    for ahead in ["Sun, 09 Sep 2001 01:47:10 GMT", "Sun, 09 Sep 2001 02:47:10 GMT"] {
+      var wait = PendingMediaWait()
+      XCTAssertEqual(wait.next(after: answer(date: ahead), elapsed: 0, now: hubNow), .ask(after: 1), ahead)
+      XCTAssertEqual(wait.next(after: answer(date: ahead), elapsed: 30, now: hubNow), .ask(after: 1), ahead)
+      XCTAssertEqual(wait.next(after: answer(date: ahead), elapsed: PendingMediaWait.blindLimit, now: hubNow), .end(.gaveUp), ahead)
+    }
   }
 
   func testAWrongPhoneClockNeitherEndsItEarlyNorKeepsItForever() {
@@ -326,6 +331,33 @@ final class PendingMediaTilesTests: XCTestCase {
     XCTAssertEqual(doorbell.withoutLive(), MediaTileModel.build(items: [item(.image, "s"), item(.gif, "g", pending: true)], hasLive: false))
     XCTAssertEqual(doorbell.arrived("m1").withoutLive().pendingTiles, [])
     XCTAssertEqual(doorbell.losing("m1")?.withoutLive().tiles.map(\.id), ["m0"])
+  }
+
+  func testAPictureThatComesLateDoesNotRestartWhatPlays() {
+    let (quick, late) = (URL(fileURLWithPath: "/c/quick.jpg"), URL(fileURLWithPath: "/c/late.jpg"))
+    func signature(_ state: MediaTileState?, _ poster: URL?) -> String { MediaTileModel.paneSignature(of: "m1", state: state, poster: poster) }
+    let clip = MediaTileState.ready(URL(fileURLWithPath: "/c/clip.mp4"))
+    XCTAssertEqual(signature(clip, quick), signature(clip, late))
+    XCTAssertEqual(signature(clip, nil), signature(clip, late))
+    // With no file of its own the tile shows the poster, so the new one is drawn.
+    for waiting in [nil, MediaTileState.loading, .failed, .gone] {
+      XCTAssertNotEqual(signature(waiting, quick), signature(waiting, late), "\(String(describing: waiting))")
+    }
+    XCTAssertNotEqual(signature(.loading, quick), signature(clip, quick))
+    XCTAssertNotEqual(signature(clip, quick), signature(.ready(quick), quick))
+    XCTAssertNotEqual(signature(clip, quick), MediaTileModel.paneSignature(of: "m2", state: clip, poster: quick))
+  }
+
+  func testWhatTheEndOfAWaitDoesToTheStrip() throws {
+    XCTAssertEqual(doorbell.ending("m1", .ready), .arrived(doorbell.arrived("m1")))
+    let rest = try XCTUnwrap(doorbell.losing("m1"))
+    XCTAssertEqual(doorbell.ending("m1", .gone), .dropped(rest))
+    XCTAssertEqual(doorbell.ending("m1", .gaveUp), .dropped(rest))
+    XCTAssertEqual(doorbell.ending("m1", .failed), .failed)
+    XCTAssertEqual(doorbell.ending("m1", .refused), .failed)
+    XCTAssertEqual(doorbell.ending("m1", .closed), .closed)
+    let alone = MediaTileModel.build(items: [item(.gif, "g", pending: true)], hasLive: false)
+    XCTAssertEqual(alone.ending("m0", .gone), .gone)
   }
 
   func testATapIsRememberedAsThePersonsChoice() {

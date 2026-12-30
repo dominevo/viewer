@@ -7,13 +7,7 @@ import Foundation
 /// opening until it comes or never will (`PendingMediaRun`, planning#1754).
 @MainActor
 final class MediaSession {
-  enum State: Equatable {
-    case loading
-    case ready(URL)
-    case failed
-    /// 404 unknown|expired or 410: the media is gone. Never fetched again, not even on `retry`.
-    case gone
-  }
+  typealias State = MediaTileState
 
   private(set) var model: MediaTileModel
   private(set) var selectedID: String?
@@ -101,18 +95,18 @@ final class MediaSession {
 
   private func waitEnded(_ id: String, _ outcome: PendingMediaOutcome, _ result: Result<URL, Error>) {
     waits[id] = nil
-    switch outcome {
-    case .ready:
+    switch model.ending(id, outcome) {
+    case .arrived(let next):
       guard case .success(let url) = result else { return set(id, .failed) }
-      model = model.arrived(id)
+      model = next
       set(id, .ready(url))
       onArrival?(id)
-    case .gone, .gaveUp:
-      guard let rest = model.losing(id) else { return set(id, .gone) }
+    case .dropped(let rest):
       model = rest
       states[id] = nil
       onLoss?(id)
-    case .refused, .failed: set(id, .failed)
+    case .gone: set(id, .gone)
+    case .failed: set(id, .failed)
     case .closed: break
     }
   }

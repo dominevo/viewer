@@ -83,6 +83,8 @@ final class LongLookModel: ObservableObject {
   private var fetches: [String: Task<Void, Never>] = [:]
   /// The items the hub is still making, each asked for until it comes or never will (planning#1754).
   private var waits: [String: PendingMediaRun<PendingFetch>] = [:]
+  /// The GIFs that came after a wait and are not decoded yet.
+  private var kept: [String: WatchKeptBody] = [:]
   /// The person chose a tile: nothing that arrives later takes the pane from them.
   private var picked = false
   /// The tile the pane went to without a tap or a swipe: no click is played for it.
@@ -232,6 +234,7 @@ final class LongLookModel: ObservableObject {
   func sceneActive() {
     content.sceneActive()
     waitForPending()
+    if let selected, kept[selected] != nil { upgradePane(selected) }
   }
 
   func sceneEnded() {
@@ -349,6 +352,15 @@ final class LongLookModel: ObservableObject {
   /// the poster; an animation over budget, or whose frames do not decode, shows its first frame.
   private func requestGif(_ tile: MediaTile) async {
     guard let item = tile.item else { return }
+    if let body = kept[tile.id], let data = body.read() {
+      let frames = await Self.decodeGif(data)
+      // The page may show again: the GIF is still there to be decoded.
+      if Task.isCancelled { return board.arrivedUndecoded(tile.id) }
+      kept[tile.id] = nil
+      if !frames.isEmpty { gifFrames[tile.id] = frames }
+      board.finish(tile.id, .body(status: 200, decodable: !frames.isEmpty))
+      return
+    }
     let path = item.path
     let width = WatchTilePolicy.openWidth(for: tile.kind)
     let result = await WatchHub.shared.authorized(hub: hub, maxBody: item.byteCap) { base, token in
@@ -377,7 +389,7 @@ final class LongLookModel: ObservableObject {
   private struct PendingFetch {
     let result: WatchFetchResult
     var still: DecodedStill?
-    var frames: [CGImage] = []
+    var gif: WatchKeptBody?
   }
 
   /// Asks for every pending item that is loading and that nobody is asking for.
@@ -400,7 +412,7 @@ final class LongLookModel: ObservableObject {
     }
   }
 
-  /// At the pane width, like the still and the GIF of any other notification, and decoded within the same budget.
+  /// At the pane width, like the still and the GIF of any other notification. A GIF is not decoded here.
   private func requestPending(_ item: MediaItem) async -> PendingMediaReply<PendingFetch> {
     let path = item.path
     let result = await WatchHub.shared.authorized(hub: hub, maxBody: item.byteCap) { base, token in
@@ -415,12 +427,14 @@ final class LongLookModel: ObservableObject {
     case .unreachable: (fetched, reason) = (PendingFetch(result: .unreachable), "unreachable")
     case .oversize: (fetched, reason) = (PendingFetch(result: .oversize), "oversize")
     case .response(let data, let http):
-      var still: DecodedStill?
-      var frames: [CGImage] = []
+      fetched = PendingFetch(result: .body(status: http.statusCode, decodable: false))
       if (200..<300).contains(http.statusCode) {
-        if item.kind == .gif { frames = await Self.decodeGif(data) } else { still = await Self.decode(data) }
+        if item.kind == .gif {
+          fetched.gif = await Self.keep(data)
+        } else if let still = await Self.decode(data) {
+          fetched = PendingFetch(result: .body(status: http.statusCode, decodable: true), still: still)
+        }
       }
-      fetched = PendingFetch(result: .body(status: http.statusCode, decodable: still != nil || !frames.isEmpty), still: still, frames: frames)
       making = MediaMaking(response: http, body: data)
       reason = "http-\(http.statusCode)"
     }
@@ -429,17 +443,34 @@ final class LongLookModel: ObservableObject {
 
   private func waitEnded(_ id: String, _ outcome: PendingMediaOutcome, _ fetched: PendingFetch) {
     waits[id] = nil
-    if outcome == .gone || outcome == .gaveUp, let rest = tiles.losing(id) {
+    switch tiles.ending(id, outcome) {
+    case .dropped(let rest):
       tiles = rest
       if selected == id { moveItself(to: rest.defaultID) }
       return
-    }
-    if outcome == .ready {
-      tiles = tiles.arrived(id)
+    case .arrived(let next):
+      tiles = next
+      if let tile = next.tile(id: id), tile.kind == .gif { return gifArrived(tile, fetched.gif) }
       if let still = fetched.still { show(still, for: id) }
-      if !fetched.frames.isEmpty { gifFrames[id] = fetched.frames }
+    case .gone, .failed, .closed: break
     }
     board.endPending(id, outcome, last: fetched.result)
+    takePaneIfReady(id)
+  }
+
+  /// Decoded now for the pane, which it takes only once there is something to show; otherwise when it is selected.
+  private func gifArrived(_ tile: MediaTile, _ body: WatchKeptBody?) {
+    kept[tile.id] = body
+    board.arrivedUndecoded(tile.id)
+    guard WatchPendingMedia.decodesOnArrival(tile.id, in: tiles, selected: selected, picked: picked), board.begin(tile.id) else { return }
+    fetches[tile.id] = Task { [weak self] in
+      await self?.requestGif(tile)
+      self?.fetches[tile.id] = nil
+      self?.takePaneIfReady(tile.id)
+    }
+  }
+
+  private func takePaneIfReady(_ id: String) {
     if state(of: id) == .ready, tiles.arrivalTakesPane(id, selected: selected, picked: picked) { moveItself(to: id) }
   }
 
@@ -449,6 +480,8 @@ final class LongLookModel: ObservableObject {
   }
 
   nonisolated private static func decode(_ data: Data) async -> DecodedStill? { LongLookImages.decode(data) }
+
+  nonisolated private static func keep(_ data: Data) async -> WatchKeptBody? { WatchKeptBody(data) }
 
   nonisolated private static func decodeGif(_ data: Data) async -> [CGImage] { WatchGifDecoder.decode(data) }
 }

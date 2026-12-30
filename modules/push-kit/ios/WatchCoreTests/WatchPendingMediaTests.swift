@@ -61,4 +61,40 @@ final class WatchPendingMediaTests: XCTestCase {
     XCTAssertTrue(WatchTilePolicy.startsOnTap(.gif, state: board.state(of: "m1")))
     XCTAssertTrue(board.begin("m1"))
   }
+
+  func testAGifIsDecodedOnArrivalOnlyForThePane() {
+    let strip = MediaTileModel.build(
+      items: [MediaItem(kind: .image, path: "artifact:s"), MediaItem(kind: .gif, path: "artifact:g", pending: true)], hasLive: true
+    ).arrived("m1")
+    func decodes(_ selected: String?, picked: Bool) -> Bool {
+      WatchPendingMedia.decodesOnArrival("m1", in: strip, selected: selected, picked: picked)
+    }
+    XCTAssertTrue(decodes("m1", picked: true), "the person waits on it")
+    XCTAssertTrue(decodes("m0", picked: false), "it is about to take the pane")
+    XCTAssertFalse(decodes("m0", picked: true))
+    XCTAssertFalse(decodes("live", picked: false), "the live view keeps its memory")
+    XCTAssertFalse(decodes("live", picked: true))
+  }
+
+  func testAGifNotDecodedYetStartsWhenItIsSelected() {
+    var board = WatchTileBoard(tiles: doorbell.tiles)
+    XCTAssertFalse(WatchTilePolicy.startsOnSelection(.gif, state: board.state(of: "m1")))
+    board.arrivedUndecoded("m1")
+    XCTAssertTrue(WatchTilePolicy.startsOnSelection(.gif, state: board.state(of: "m1")))
+    XCTAssertTrue(board.begin("m1"))
+  }
+
+  func testAKeptGifIsReadBackAndItsFileGoesWithIt() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    func files() throws -> Int { try FileManager.default.contentsOfDirectory(atPath: folder.path).count }
+    var kept = WatchKeptBody(Data("gif".utf8), in: folder)
+    XCTAssertEqual(kept?.read(), Data("gif".utf8))
+    XCTAssertEqual(try files(), 1)
+    kept = nil
+    XCTAssertEqual(try files(), 0)
+    XCTAssertNil(WatchKeptBody(Data(), in: folder.appendingPathComponent("missing")), "then it is fetched again")
+    XCTAssertNil(kept)
+  }
 }

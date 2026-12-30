@@ -188,6 +188,15 @@ public struct MediaTile: Equatable {
   var takesStillPlace = false
 }
 
+/// What the phone has of a tile's own file.
+public enum MediaTileState: Equatable {
+  case loading
+  case ready(URL)
+  case failed
+  /// 404 unknown|expired or 410: the media is gone. Never fetched again, not even on a tap.
+  case gone
+}
+
 /// What the strip under the main pane shows, and what the pane shows first.
 public struct MediaTileModel: Equatable {
   public let tiles: [MediaTile]
@@ -279,6 +288,13 @@ public struct MediaTileModel: Equatable {
   /// Whether showing the live tile `id` again leaves the pane alone: its view is the one attached there. What lands around it (a
   /// still, a frame) never restarts it; whoever means to open it again ends the open first.
   public static func keepsLiveView(of id: String, open: String?, attached: Bool) -> Bool { attached && open == id }
+
+  /// What the pane shows, as one word: the same again leaves it alone, so a clip or a GIF that plays goes on. The poster is part
+  /// of it only while the tile has no file of its own.
+  public static func paneSignature(of id: String, state: MediaTileState?, poster: URL?) -> String {
+    if case .ready(let url)? = state { return "\(id)|ready|\(url.lastPathComponent)" }
+    return "\(id)|\(state.map { "\($0)" } ?? "-")|\(poster?.lastPathComponent ?? "-")"
+  }
 
   /// The tiles that show the still `id` in place of a picture of their own. The review does so only until its frame is
   /// there: a still that lands later must not cover it.

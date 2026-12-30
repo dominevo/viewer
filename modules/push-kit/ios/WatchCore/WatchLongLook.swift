@@ -324,6 +324,28 @@ public enum WatchPendingMedia {
       return PendingMediaAnswer.refusal(status: status)
     }
   }
+
+  /// Whether a GIF that just came is decoded at once: only for the pane, which it has or is about to take. Any other is decoded
+  /// when it is selected, like a GIF that was there from the start.
+  public static func decodesOnArrival(_ id: String, in model: MediaTileModel, selected: String?, picked: Bool) -> Bool {
+    selected == id || model.arrivalTakesPane(id, selected: selected, picked: picked)
+  }
+}
+
+/// A GIF that came and is not decoded yet, kept on disk so that it costs no memory and no second download. The file goes with
+/// this object.
+public final class WatchKeptBody {
+  private let url: URL
+
+  /// nil when it could not be written: then the GIF is fetched again when it is wanted.
+  public init?(_ data: Data, in directory: URL = FileManager.default.temporaryDirectory) {
+    url = directory.appendingPathComponent("pending-\(UUID().uuidString)")
+    do { try data.write(to: url) } catch { return nil }
+  }
+
+  public func read() -> Data? { try? Data(contentsOf: url, options: .mappedIfSafe) }
+
+  deinit { try? FileManager.default.removeItem(at: url) }
 }
 
 /// The per-tile states of one long look and every transition between them, so the view model only performs effects.
@@ -373,6 +395,9 @@ public struct WatchTileBoard: Equatable {
     case .closed: break
     }
   }
+
+  /// It came and is not decoded yet: from now on the tile is a GIF nobody has selected.
+  public mutating func arrivedUndecoded(_ id: String) { states[id] = .idle }
 }
 
 /// A body read as a stream, bounded: the cap is checked on every byte, while the bytes gather in a reserved 16 KB

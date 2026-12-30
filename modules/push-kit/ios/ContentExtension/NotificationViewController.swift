@@ -838,7 +838,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let state = session.states[id]
     let reviewReady = tile.kind == .review && review?.phase == .ready
     let pictureIn = id == MediaTileModel.pictureTileID && reviewPicture != nil
-    let signature = reviewReady || pictureIn ? id : "\(id)|\(String(describing: state))|\(poster?.lastPathComponent ?? "-")"
+    let signature = reviewReady || pictureIn ? id : MediaTileModel.paneSignature(of: id, state: state, poster: poster)
     guard signature != displayedSignature else { return }
     displayedSignature = signature
     if tile.kind == .review {
