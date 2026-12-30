@@ -88,7 +88,7 @@ extension RingLive: CallSystem {
     var body: [String: Any] = [
       "callId": state.ring.callId, "deviceId": state.ring.camera, "state": Self.word(state.status.state),
       "muted": state.status.isMuted, "route": state.status.route.rawValue,
-      "microphoneDenied": state.status.isMicrophoneDenied,
+      "microphoneDenied": state.status.isMicrophoneDenied, "sound": state.status.sound.rawValue,
     ]
     if let end = state.end { body["end"] = end }
     DispatchQueue.main.async {

@@ -209,13 +209,13 @@ final class LiveCallPrivacyTests: XCTestCase {
 
   // MARK: Sound that is not taken
 
-  func testFramesTheAudioDoesNotTakeAreNotALiveCall() {
+  func testFramesTheAudioDoesNotTakeDoNotEndTheCall() {
     let phone = Phone()
     phone.audio.isPlayable = false
     phone.answerAndHear()
-    XCTAssertEqual(phone.call.status.state, .connecting)
+    XCTAssertEqual(phone.call.status.state, .live)
     phone.clock.advance(3000)
-    XCTAssertEqual(phone.call.status.state, .ended(.failed))
+    XCTAssertEqual(phone.call.status.state, .live)
   }
 
   // MARK: An audio that is not given back

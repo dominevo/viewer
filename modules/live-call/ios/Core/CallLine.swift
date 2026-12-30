@@ -214,6 +214,8 @@ public struct CallLine: Sendable {
     case .opened(stream, let hasSound, let canTalk):
       guard phase == .open else { return [] }
       self.canTalk = canTalk
+      // A camera with no sound is back once it is open: there is nothing more to wait for.
+      if !hasSound { reopens = 0 }
       let unmutes = isUnmuteWaiting && canTalk
       isUnmuteWaiting = false
       return [.told(.opened(hasSound: hasSound, canTalk: canTalk))]

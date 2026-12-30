@@ -89,17 +89,16 @@ final class LiveCallTests: XCTestCase {
     phone.call.answer()
     phone.hubOpens()
     phone.clock.advance(1999)
-    XCTAssertEqual(phone.call.status.state, .connecting)
+    XCTAssertEqual(phone.call.status.state, .live)
     phone.clock.advance(1)
     XCTAssertEqual(phone.call.status.state, .ended(.audioUnavailable))
     XCTAssertEqual(phone.audio.starts, 0)
   }
 
-  func testNoSoundThreeSecondsAfterTheAnswerEndsTheCall() {
+  func testALineNotOpenThreeSecondsAfterTheAnswerEndsTheCall() {
     let phone = Phone()
     phone.ring()
     phone.call.answer()
-    phone.hubOpens()
     phone.clock.advance(1500)
     phone.call.systemActivated()
     phone.clock.advance(1499)
@@ -255,8 +254,9 @@ final class LiveCallTests: XCTestCase {
     XCTAssertFalse(phone.carrier === first)
     phone.greet()
     XCTAssertTrue(phone.log.contains("send open"))
-    phone.hubOpens()
     XCTAssertEqual(phone.call.status.state, .reconnecting)
+    phone.hubOpens()
+    XCTAssertEqual(phone.call.status.state, .live)
     phone.config()
     phone.sound(frames: 4)
     XCTAssertEqual(phone.call.status.state, .live)

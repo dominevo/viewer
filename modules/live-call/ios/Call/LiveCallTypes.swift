@@ -15,6 +15,17 @@ public enum LiveCallState: Equatable, Sendable {
   case ended(LiveCallEnd)
 }
 
+/// What there is to hear of the camera. A call is on once its line is open, whatever there is to hear.
+public enum CameraSound: String, Equatable, Sendable {
+  /// The line is not open yet, or is being opened again.
+  case pending
+  /// A sleeping camera is coming up.
+  case waking
+  /// The camera gives no sound: the person listens to nothing and can still talk.
+  case silent
+  case on
+}
+
 /// Why a call is over. The first cause wins.
 public enum LiveCallEnd: Equatable, Sendable {
   case hungUp
@@ -22,7 +33,7 @@ public enum LiveCallEnd: Equatable, Sendable {
   case cancelled
   /// The system gave no audio, or the engine did not start.
   case audioUnavailable
-  /// No sound in time after the answer.
+  /// The line to the camera did not open in time after the answer.
   case failed
   case connectionLost
   case tooLong
@@ -39,16 +50,18 @@ public struct LiveCallStatus: Equatable, Sendable {
   public var isMicrophoneDenied: Bool
   /// The hub knows this phone on the line that is on.
   public var isConnected: Bool
+  public var sound: CameraSound
 
   public init(
     state: LiveCallState, isMuted: Bool = true, route: CallRoute = .automatic, isMicrophoneDenied: Bool = false,
-    isConnected: Bool = false
+    isConnected: Bool = false, sound: CameraSound = .pending
   ) {
     self.state = state
     self.isMuted = isMuted
     self.route = route
     self.isMicrophoneDenied = isMicrophoneDenied
     self.isConnected = isConnected
+    self.sound = sound
   }
 }
 

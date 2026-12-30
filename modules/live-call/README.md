@@ -63,7 +63,10 @@ For whoever uses `EngineCallAudio`:
 
 ### What the CallKit layer does with each status
 
-`news(.status)` carries the state, `isMuted`, `route` and `isMicrophoneDenied`. The layer that owns CallKit:
+`news(.status)` carries the state, `isMuted`, `route`, `isMicrophoneDenied` and `sound`. A call is `live` once the line
+to the camera is open, whatever there is to hear: `sound` says which it is (`pending`, `waking`, `silent`, `on`), and
+with `silent` the person listens to nothing and may still talk. The line has 3 s to open after the answer holds, a
+camera that says it is waking up has 20 s. The layer that owns CallKit:
 
 | What it gets | What it does |
 | --- | --- |

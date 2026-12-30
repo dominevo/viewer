@@ -12,7 +12,10 @@ import Foundation
 /// audio session. It holds no login and writes no log.
 public final class LiveCall {
   static let activationMaxMs = 2000
-  static let firstSoundMaxMs = 3000
+  /// The line to the camera is open within this after the answer holds, whatever there is to hear.
+  static let openMaxMs = 3000
+  /// A camera that says it is waking up has this long, as talk gives it.
+  static let wakingMaxMs = 20_000
   static let reconnectMaxMs = 10_000
   static let redialEveryMs = 1000
   static let longestMs = 10 * 60 * 1000
@@ -53,7 +56,9 @@ public final class LiveCall {
   private var isActivated = false
   private var wasActivated = false
   private var isAudioOn = false
+  /// The line to the camera was open once.
   private var wasLive = false
+  private var sound = CameraSound.pending
   private var lostMs: Int?
   private var isReconnecting = false
   private var isDialDue = false
@@ -93,7 +98,7 @@ public final class LiveCall {
 
   public var status: LiveCallStatus {
     LiveCallStatus(
-      state: state, isMuted: isMuted, route: route, isMicrophoneDenied: isMicrophoneDenied, isConnected: isGreeted)
+      state: state, isMuted: isMuted, route: route, isMicrophoneDenied: isMicrophoneDenied, isConnected: isGreeted, sound: sound)
   }
 
   private var state: LiveCallState {
@@ -236,9 +241,11 @@ public final class LiveCall {
     }
     if let fulfilledMs {
       if !wasActivated { all.append((fulfilledMs + Self.activationMaxMs, .audioUnavailable)) }
-      if !wasLive { all.append((fulfilledMs + Self.firstSoundMaxMs, .failed)) }
+      if !wasLive { all.append((fulfilledMs + (sound == .waking ? Self.wakingMaxMs : Self.openMaxMs), .failed)) }
     }
-    if let lostMs, wasLive { all.append((lostMs + Self.reconnectMaxMs, .connectionLost)) }
+    if let lostMs, wasLive {
+      all.append((lostMs + (sound == .waking ? Self.wakingMaxMs : Self.reconnectMaxMs), .connectionLost))
+    }
     if let deactivatedMs { all.append((deactivatedMs + Self.interruptedMaxMs, .interrupted)) }
     return all
   }
@@ -350,9 +357,7 @@ public final class LiveCall {
     case .renewTalkSession(let session, let ask): askTalk(session, ask)
     case .soundConfig(let config): audio.sound(config)
     case .sound(let frame):
-      // The link is back, also while the audio is interrupted.
-      lostMs = nil
-      isReconnecting = false
+      sound = .on
       if isAudioOn { buffer.arrived(frame, now: clock.now) }
     case .told(let news): take(news)
     }
@@ -363,7 +368,14 @@ public final class LiveCall {
     switch news {
     case .ready: isGreeted = true
     case .reopening: sourceLost()
-    case .opened(_, let canTalk):
+    case .state("waking"): sound = .waking
+    case .silent: sound = .silent
+    case .opened(let hasSound, let canTalk):
+      // The line is open: the call is on, and the link is back, also while the audio is interrupted.
+      wasLive = true
+      lostMs = nil
+      isReconnecting = false
+      sound = hasSound ? .on : .silent
       self.canTalk = canTalk
       if !canTalk, usesMicrophone {
         closeMicrophone()
@@ -386,6 +398,7 @@ public final class LiveCall {
     usesMicrophone = false
     isMuted = true
     canTalk = nil
+    sound = .pending
     if lostMs == nil {
       lostMs = clock.now
       isReconnecting = wasLive
@@ -433,6 +446,7 @@ public final class LiveCall {
     }
     isGreeted = false
     canTalk = nil
+    sound = .pending
     buffer.clear()
     closeMicrophone()
     usesMicrophone = false
@@ -538,9 +552,7 @@ public final class LiveCall {
 
   private func play() {
     guard isAudioOn else { return }
-    for frame in buffer.due(now: clock.now + Self.leadMs) where audio.play(frame.payload) {
-      wasLive = true
-    }
+    for frame in buffer.due(now: clock.now + Self.leadMs) { _ = audio.play(frame.payload) }
   }
 
   // MARK: - The end
