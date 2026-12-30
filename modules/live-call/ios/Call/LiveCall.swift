@@ -1,0 +1,482 @@
+import Foundation
+
+#if canImport(LiveCallCore)
+  import LiveCallCarriers
+  import LiveCallCore
+#endif
+
+/// One answered doorbell call, from the ring to its end: the one owner that joins a `CallLine`, its carrier, the audio
+/// and the time. Everything is called on the call's serial queue.
+///
+/// Nothing is played and nothing of the microphone is touched before both the answer and the system's activation of the
+/// audio session. It holds no login and writes no log.
+public final class LiveCall {
+  static let activationMaxMs = 2000
+  static let firstSoundMaxMs = 3000
+  static let reconnectMaxMs = 10_000
+  static let redialEveryMs = 1000
+  static let longestMs = 10 * 60 * 1000
+  /// So long after the last change of route or hardware the engine is built again.
+  static let settleMs = 300
+  /// A frame is handed to the player so much before its moment, so that the player does not run dry between two.
+  static let leadMs = 40
+  /// Nothing happened for so long with sound waiting: the phone slept, and what waited is old.
+  static let jumpMs = 1000
+
+  private let clock: CallClock
+  private let audio: CallAudio
+  private let makers: CarrierMakers
+  private let news: (LiveCallNews) -> Void
+
+  private var hub: HubAccess?
+  private var camera = 0
+  private var line: CallLine?
+  private var carrier: Carrier?
+  /// Of the line and carrier that are on. What comes for an earlier one is nobody's.
+  private var generation = 0
+  private var isGreeted = false
+  private var canTalk: Bool?
+  private var buffer = JitterBuffer()
+  private var framer = VoiceFramer()
+
+  private var end: LiveCallEnd?
+  private var answeredMs: Int?
+  private var isActivated = false
+  private var wasActivated = false
+  private var isAudioOn = false
+  private var wasLive = false
+  private var lostMs: Int?
+  private var isReconnecting = false
+  private var isDialDue = false
+  private var dialledMs = 0
+  private var redialAtMs: Int?
+  private var rebuildAtMs: Int?
+
+  private var isMuted = true
+  /// Unmuted at least once on this line: the tap is there whenever the audio is.
+  private var usesMicrophone = false
+  private var isMicrophoneOpen = false
+  private var isMicrophoneDenied = false
+  private var route = CallRoute.automatic
+
+  private var lastMs: Int
+  private var alarmAtMs: Int?
+  private var alarm = 0
+  private var said = LiveCallStatus(state: .preparing)
+  /// Told after the work, so that who listens finds the call in order.
+  private var refusals: [TalkRefusal] = []
+
+  public init(clock: CallClock, audio: CallAudio, carriers: CarrierMakers, news: @escaping (LiveCallNews) -> Void) {
+    self.clock = clock
+    self.audio = audio
+    makers = carriers
+    self.news = news
+    lastMs = clock.now
+  }
+
+  public var status: LiveCallStatus {
+    LiveCallStatus(state: state, isMuted: isMuted, route: route, isMicrophoneDenied: isMicrophoneDenied)
+  }
+
+  private var state: LiveCallState {
+    if let end { return .ended(end) }
+    if isReconnecting { return .reconnecting }
+    if wasLive { return .live }
+    if answeredMs != nil { return .connecting }
+    return isGreeted ? .ringing : .preparing
+  }
+
+  // MARK: - Inputs
+
+  /// While it rings: the way to the hub is opened, and no sound is asked for.
+  public func prepare(camera: Int, hub: HubAccess) {
+    enter {
+      guard self.hub == nil else { return }
+      self.camera = camera
+      self.hub = hub
+      self.dial()
+    }
+  }
+
+  public func answer() {
+    enter {
+      guard self.answeredMs == nil else { return }
+      self.answeredMs = self.clock.now
+      if self.isDialDue { self.dial() }
+      self.onLine { $0.answer(now: $1) }
+      self.startAudio()
+    }
+  }
+
+  /// The system activated the audio session.
+  public func systemActivated() {
+    enter {
+      self.isActivated = true
+      self.wasActivated = true
+      self.startAudio()
+    }
+  }
+
+  /// The system took the audio session, for an interruption or at the end. The line to the hub stays.
+  public func systemDeactivated() {
+    enter {
+      self.isActivated = false
+      self.stopAudio()
+    }
+  }
+
+  public func setMuted(_ muted: Bool) {
+    enter {
+      // While the link is lost the microphone stays closed.
+      guard self.lostMs == nil else { return }
+      if muted {
+        self.isMuted = true
+        self.onLine { $0.setMuted(true, now: $1) }
+      } else if self.canTalk == false {
+        self.refused(.noRight)
+      } else {
+        self.isMuted = false
+        self.usesMicrophone = true
+        self.openMicrophone()
+      }
+    }
+  }
+
+  public func setRoute(_ route: CallRoute) {
+    enter {
+      self.route = route
+      self.audio.setRoute(route)
+    }
+  }
+
+  public func end(_ cause: LiveCallEnd) {
+    enter { self.finish(cause) }
+  }
+
+  // MARK: - One entry
+
+  /// Every input and every event of the outside goes through here. What was due is done first, so that nothing late is
+  /// taken for on time.
+  private func enter(_ body: () -> Void) {
+    guard end == nil else { return }
+    let now = clock.now
+    if now - lastMs > Self.jumpMs {
+      buffer.clear()
+      framer.clear()
+    }
+    lastMs = now
+    pass()
+    if end == nil { body() }
+    if end == nil { pass() }
+    if end == nil { setAlarm() }
+    publish()
+  }
+
+  private func publish() {
+    let status = status
+    if status != said {
+      said = status
+      news(.status(status))
+    }
+    while !refusals.isEmpty { news(.talkRefused(refusals.removeFirst())) }
+  }
+
+  private var deadlines: [(atMs: Int, end: LiveCallEnd)] {
+    var all: [(Int, LiveCallEnd)] = []
+    if let answeredMs {
+      all.append((answeredMs + Self.longestMs, .tooLong))
+      if !wasActivated { all.append((answeredMs + Self.activationMaxMs, .audioUnavailable)) }
+      if !wasLive { all.append((answeredMs + Self.firstSoundMaxMs, .failed)) }
+    }
+    if let lostMs, wasLive { all.append((lostMs + Self.reconnectMaxMs, .connectionLost)) }
+    return all
+  }
+
+  private func pass() {
+    let now = clock.now
+    // In the order of the list: of two that passed together the first is told.
+    if let due = deadlines.first(where: { $0.atMs <= now }) { return finish(due.end) }
+    if let rebuildAtMs, rebuildAtMs <= now {
+      self.rebuildAtMs = nil
+      stopAudio()
+      startAudio()
+    }
+    if let redialAtMs, redialAtMs <= now { dial() }
+    if let next = line?.nextMs, next <= now { onLine { $0.tick(now: $1) } }
+    play()
+  }
+
+  private func setAlarm() {
+    let moments =
+      deadlines.map(\.atMs) + [rebuildAtMs, redialAtMs, line?.nextMs, buffer.nextAtMs.map { $0 - Self.leadMs }].compactMap { $0 }
+    guard let next = moments.min(), alarmAtMs.map({ next < $0 }) ?? true else { return }
+    alarmAtMs = next
+    alarm += 1
+    let set = alarm
+    clock.after(max(1, next - clock.now)) { [weak self] in
+      guard let self, self.alarm == set else { return }
+      self.alarmAtMs = nil
+      self.enter {}
+    }
+  }
+
+  // MARK: - The line
+
+  private func dial() {
+    guard end == nil, let hub else { return }
+    isDialDue = false
+    redialAtMs = nil
+    dialledMs = clock.now
+    generation += 1
+    var next = CallLine(camera: camera)
+    if answeredMs != nil { _ = next.answer(now: clock.now) }
+    line = next
+    switch CarrierRoute.of(hub.address) {
+    case .socket:
+      hub.ticket(reply { call, ticket in call.open(ticket.flatMap { call.makers.socket(hub.address, $0) }) })
+    case .channel: open(makers.channel(hub.channel))
+    case nil: finish(.failed)
+    }
+  }
+
+  private func open(_ made: Carrier?) {
+    guard let made else { return linkLost([]) }
+    carrier = made
+    let generation = generation
+    made.open { [weak self] event in
+      guard let self, self.generation == generation else { return }
+      self.enter { self.heard(event) }
+    }
+  }
+
+  /// A closure of the outside, on the call's queue, and only for the line that asked.
+  private func reply<Value>(_ take: @escaping (LiveCall, Value) -> Void) -> (Value) -> Void {
+    let generation = generation
+    return { [weak self, clock] value in
+      clock.soon {
+        guard let self, self.generation == generation else { return }
+        self.enter { take(self, value) }
+      }
+    }
+  }
+
+  private func heard(_ event: CarrierEvent) {
+    switch event {
+    case .opened: onLine { $0.carrierOpened(now: $1) }
+    case .text(let text): onLine { $0.text(text, now: $1) }
+    case .bytes(let bytes): onLine { $0.binary(bytes, now: $1) }
+    case .ended: onLine { $0.carrierEnded(now: $1) }
+    }
+  }
+
+  private func onLine(_ step: (inout CallLine, Int) -> [CallEffect]) {
+    guard var changed = line else { return }
+    let effects = step(&changed, clock.now)
+    line = changed
+    act(effects)
+  }
+
+  private func act(_ effects: [CallEffect]) {
+    for effect in effects {
+      guard case .told(.ended(let reason)) = effect else { continue }
+      switch reason {
+      case .connectionLost, .noAnswer: return linkLost(effects)
+      case .hungUp: return finish(.hungUp, effects)
+      default: return finish(.hub(reason), effects)
+      }
+    }
+    effects.forEach(apply)
+  }
+
+  private func apply(_ effect: CallEffect) {
+    switch effect {
+    case .send(let message): carrier?.send(message)
+    case .sendVoice(let message): carrier?.send(message)
+    case .closeCarrier(let code): carrier?.close(code: code)
+    case .askTalkSession(let ask): askTalk(nil, ask)
+    case .renewTalkSession(let session, let ask): askTalk(session, ask)
+    case .soundConfig(let config): audio.sound(config)
+    case .sound(let frame):
+      // The link is back, also while the audio is interrupted.
+      lostMs = nil
+      isReconnecting = false
+      if isAudioOn { buffer.arrived(frame, now: clock.now) }
+    case .told(let news): take(news)
+    }
+  }
+
+  private func take(_ news: CallNews) {
+    guard end == nil else { return }
+    switch news {
+    case .ready: isGreeted = true
+    case .opened(_, let canTalk):
+      self.canTalk = canTalk
+      if !canTalk, usesMicrophone {
+        closeMicrophone()
+        usesMicrophone = false
+        refused(.noRight)
+      }
+    case .talk(.refused(let reason)): refused(reason)
+    // A talk that ends while the audio is interrupted ends for want of a voice: the person's choice stays, and the
+    // next activation asks again.
+    case .talk(.ended): if isAudioOn { isMuted = true }
+    default: break
+    }
+  }
+
+  private func refused(_ reason: TalkRefusal) {
+    isMuted = true
+    framer.clear()
+    refusals.append(reason)
+  }
+
+  private func askTalk(_ session: Secret?, _ ask: TalkAsk) {
+    hub?.talkSession(
+      camera, session,
+      reply { (call: LiveCall, answer: TalkReply) in
+        call.onLine { line, now in
+          switch answer {
+          case .granted(let granted): return line.sessionGranted(granted, ask: ask, now: now)
+          case .refused(let status, let reason): return line.sessionRefused(status: status, reason: reason, ask: ask, now: now)
+          }
+        }
+      })
+  }
+
+  /// The line is over and the call is not: what it had to say is said, the microphone is closed, and another is dialled.
+  private func linkLost(_ effects: [CallEffect]) {
+    let old = carrier
+    generation += 1
+    carrier = nil
+    line = nil
+    for effect in effects {
+      switch effect {
+      case .send(let message): old?.send(message)
+      case .closeCarrier(let code): old?.close(code: code)
+      default: break
+      }
+    }
+    isGreeted = false
+    canTalk = nil
+    buffer.clear()
+    closeMicrophone()
+    usesMicrophone = false
+    isMuted = true
+    // While it only rings, the answer dials.
+    guard answeredMs != nil else { return isDialDue = true }
+    if lostMs == nil {
+      lostMs = clock.now
+      isReconnecting = wasLive
+    }
+    redialAtMs = max(clock.now, dialledMs + Self.redialEveryMs)
+  }
+
+  // MARK: - The audio
+
+  private func startAudio() {
+    guard end == nil, answeredMs != nil, isActivated, !isAudioOn else { return }
+    buffer.clear()
+    let isStarted = audio.start { [weak self] event in
+      guard let self else { return }
+      self.enter { self.heard(event) }
+    }
+    guard isStarted else { return finish(.audioUnavailable) }
+    isAudioOn = true
+    if usesMicrophone { openMicrophone() }
+  }
+
+  private func stopAudio() {
+    rebuildAtMs = nil
+    guard isAudioOn else { return }
+    isAudioOn = false
+    isMicrophoneOpen = false
+    buffer.clear()
+    framer.clear()
+    audio.stop()
+  }
+
+  private func heard(_ event: CallAudioEvent) {
+    switch event {
+    case .changed: rebuildAtMs = clock.now + Self.settleMs
+    case .microphone(let samples):
+      guard isMicrophoneOpen else { return }
+      for frame in framer.add(samples, endedAtMs: clock.now) {
+        let waiting = carrier?.waitingBytes ?? 0
+        onLine { $0.voice(frame, now: $1, waitingBytes: waiting) }
+      }
+    }
+  }
+
+  private func openMicrophone() {
+    guard isAudioOn else { return }
+    guard !isMicrophoneOpen else { return unmuteLine() }
+    audio.openMicrophone { [weak self] result in
+      guard let self else { return }
+      self.enter { self.opened(result) }
+    }
+  }
+
+  private func opened(_ result: MicrophoneStart) {
+    guard isAudioOn, usesMicrophone else { return }
+    switch result {
+    case .open:
+      isMicrophoneOpen = true
+      isMicrophoneDenied = false
+      unmuteLine()
+    case .denied, .failed:
+      isMicrophoneDenied = result == .denied
+      usesMicrophone = false
+      isMuted = true
+    }
+  }
+
+  /// The first one asks the hub for the talk. A muted person asks for nothing.
+  private func unmuteLine() {
+    let muted = isMuted
+    onLine { $0.setMuted(muted, now: $1) }
+  }
+
+  private func closeMicrophone() {
+    guard isAudioOn else { return }
+    isMicrophoneOpen = false
+    framer.clear()
+    audio.closeMicrophone()
+  }
+
+  private func play() {
+    guard isAudioOn else { return }
+    for frame in buffer.due(now: clock.now + Self.leadMs) {
+      audio.play(frame.payload)
+      wasLive = true
+    }
+  }
+
+  // MARK: - The end
+
+  /// Microphone, talk, stream, connection, engine: in this order, and once. The news of the end comes after them.
+  private func finish(_ cause: LiveCallEnd, _ effects: [CallEffect]? = nil) {
+    guard end == nil else { return }
+    closeMicrophone()
+    var farewell = effects ?? []
+    if effects == nil, var last = line { farewell = last.hangUp(now: clock.now) }
+    end = cause
+    isMuted = true
+    line = nil
+    for effect in farewell {
+      switch effect {
+      case .send(let message): carrier?.send(message)
+      case .closeCarrier(let code): carrier?.close(code: code)
+      default: break
+      }
+    }
+    generation += 1
+    carrier = nil
+    stopAudio()
+    publish()
+  }
+}
+
+/// A reflection of a call shows nothing of it: a carrier holds its ticket in an address.
+extension LiveCall: CustomReflectable {
+  public var customMirror: Mirror { Mirror(self, children: []) }
+}

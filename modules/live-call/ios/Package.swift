@@ -9,9 +9,11 @@ let package = Package(
     .target(name: "LiveCallCore", path: "Core"),
     .target(name: "LiveCallCarriers", dependencies: ["LiveCallCore"], path: "Carriers"),
     .target(name: "LiveCallAudio", dependencies: ["LiveCallCore"], path: "Audio"),
+    // The owner of an answered call. No AVFoundation: its audio comes from outside, behind `CallAudio`.
+    .target(name: "LiveCallOwner", dependencies: ["LiveCallCore", "LiveCallCarriers"], path: "Call"),
     // A call to the bench. `WebRTC` is not here: libwebrtc has the audio device only for a phone and its simulator.
     .target(name: "LiveCallTrial", dependencies: ["LiveCallCore", "LiveCallCarriers"], path: "Trial", sources: ["TrialCall.swift"]),
     .testTarget(
-      name: "LiveCallTests", dependencies: ["LiveCallCore", "LiveCallCarriers", "LiveCallAudio", "LiveCallTrial"], path: "Tests"),
+      name: "LiveCallTests", dependencies: ["LiveCallCore", "LiveCallCarriers", "LiveCallAudio", "LiveCallOwner", "LiveCallTrial"], path: "Tests"),
   ]
 )

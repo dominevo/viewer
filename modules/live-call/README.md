@@ -8,6 +8,7 @@ and no app links it yet: it has no podspec, no `build.gradle` and no `expo-modul
 | Rules: messages, voice framing, jitter buffer, order of talk, `CallLine` | `ios/Core` | `android/src/main` |
 | Carriers: `wss`, and a data channel for an http address | `ios/Carriers` | `Carrier.kt`, `SocketCarrier.kt`, `ChannelCarrier.kt` |
 | The data channel of libwebrtc | `ios/WebRTC` | `WebrtcChannelPeer.kt` |
+| The owner of an answered call: `LiveCall` | `ios/Call` | |
 | The audio of an answered call: engine, decoder, microphone | `ios/Audio`, behind `CallAudio` of `ios/Core` | |
 | Trial apps, no part of the app | `ios/Trial` | `android/src/trial` |
 
@@ -20,6 +21,16 @@ For whoever uses `CallLine`:
   `sessionGranted` or `sessionRefused`; a reply to a retired ask does nothing, also one of an earlier line.
 - `carrierEnded` ends the line and its talk (`connection-lost`), with nothing to send. To get the call back, open another
   carrier with a new `CallLine`, which begins muted. Nothing here retries.
+
+For whoever uses `LiveCall`, the one owner of an answered call:
+
+- Make it with a `SystemCallClock`, an `EngineCallAudio` and `CarrierMakers.system`, all on the same queue, and keep it.
+- `prepare` while it rings, `answer`, `systemActivated` and `systemDeactivated` as the system says, `setMuted`,
+  `setRoute`, `end`. It says `status` when something of it changes, and `talkRefused` once for each refusal.
+- Nothing is played or recorded before both the answer and the activation.
+- It ends the call by itself: no activation 2 s after the answer, no sound 3 s after it, a link that does not come back
+  in 10 s, 10 minutes, or a word of the hub. A call that came back after a lost link is muted.
+- `route` is the person's choice (`automatic`: a headset, else the speaker), not what the system plays on.
 
 For whoever uses `EngineCallAudio`:
 
