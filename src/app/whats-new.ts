@@ -31,6 +31,26 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.260',
+    date: '2026-12-31',
+    notes: {
+      en: [
+        'Doorbell calls also ring on Android, with the phone locked.',
+        'A doorbell call is answered with sound both ways on the Dominevo protocol.',
+        'A phone nobody is signed in on no longer rings.',
+        'The TV remote has a ring of arrows with OK and larger keys.',
+        'Media can set the screen brightness and tell when headphones are unplugged.',
+      ],
+      it: [
+        'Le chiamate del campanello suonano anche su Android, a telefono bloccato.',
+        'Alla chiamata del campanello si risponde con audio nei due sensi sul protocollo Dominevo.',
+        'Un telefono dove nessuno ha fatto l’accesso non suona più.',
+        'Il telecomando TV ha l’anello di frecce con OK e tasti più grandi.',
+        'Media regola la luminosità dello schermo e sa quando si staccano le cuffie.',
+      ],
+    },
+  },
+  {
     version: '0.1.259',
     date: '2026-12-30',
     notes: {

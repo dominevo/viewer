@@ -27,9 +27,15 @@ const MICROPHONE_USAGE = USAGE.NSMicrophoneUsageDescription;
 const CAMERA_USAGE = USAGE.NSCameraUsageDescription;
 const SPEECH_RECOGNITION_USAGE = USAGE.NSSpeechRecognitionUsageDescription;
 
-// The four public values of the Android app entry in the push project (planning#1756). Empty: a doorbell call does not
-// reach an Android phone, and nothing of Firebase starts. All four or none.
-const ANDROID_PUSH_FIREBASE = { projectId: "", applicationId: "", apiKey: "", senderId: "" };
+// The four public values of the Android app entry in the push project (planning#1756): every installed app holds them,
+// the key only names the project and is limited to the push services. Without them a doorbell call does not reach an
+// Android phone, and nothing of Firebase starts. All four or none.
+const ANDROID_PUSH_FIREBASE = {
+  projectId: "zentik-74748",
+  applicationId: "1:397817373173:android:671b60344ccaab94b180bc",
+  apiKey: "AIzaSyAvXIfU5UulJpbFuWe5mGNuoxssIJTMnS4",
+  senderId: "397817373173",
+};
 
 // No screen asks for the photo library, but linked libraries (expo-image, expo-file-system, react-native-video)
 // reference its API, and Apple refuses a build without the read text (ITMS-90683, planning#1497). The add text
