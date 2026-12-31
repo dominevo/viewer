@@ -14,6 +14,7 @@ import {
 } from '../../connection/endpoint-discovery.js'
 import type { PinRouteOutcome } from '../../connection/system-controller.js'
 import type { RouteDescription } from '../../connection/route-channel.js'
+import type { PreferredRouteFailure } from '../../connection/preferred-race.js'
 import { Section } from '../../components/ui/Section.js'
 import { Row } from '../../components/ui/Row.js'
 import { SelectRow } from '../../components/ui/SelectRow.js'
@@ -60,13 +61,18 @@ export function NetworkSection({ active }: NetworkSectionProps) {
    */
   const [route, setRoute] = useState<RouteDescription>(() => controller.getRoute())
   const [pinnedRouteUrl, setPinnedRouteUrl] = useState<string | null>(() => controller.getPinnedRouteUrl())
+  const [preferredFailure, setPreferredFailure] = useState<PreferredRouteFailure | null>(() =>
+    controller.getPreferredRouteFailure(),
+  )
   useEffect(() => {
     if (!active) return
     setRoute(controller.getRoute())
     setPinnedRouteUrl(controller.getPinnedRouteUrl())
+    setPreferredFailure(controller.getPreferredRouteFailure())
     const timer = setInterval(() => {
       setRoute(controller.getRoute())
       setPinnedRouteUrl(controller.getPinnedRouteUrl())
+      setPreferredFailure(controller.getPreferredRouteFailure())
     }, ROUTE_POLL_MS)
     return () => clearInterval(timer)
   }, [controller, active])
@@ -88,6 +94,7 @@ export function NetworkSection({ active }: NetworkSectionProps) {
       // The route is the POINT of a re-probe; re-read it so the row is not
       // still showing the pre-probe answer.
       setRoute(controller.getRoute())
+      setPreferredFailure(controller.getPreferredRouteFailure())
     })
   }
 
@@ -121,8 +128,10 @@ export function NetworkSection({ active }: NetworkSectionProps) {
   const handlePin = (v: string): void => {
     const next = v === '__auto__' ? null : v
     setPinnedRouteUrl(next)
+    setPreferredFailure(null)
     void controller.setPinnedRouteUrl(next).then((outcome: PinRouteOutcome) => {
       setRoute(controller.getRoute())
+      setPreferredFailure(controller.getPreferredRouteFailure())
       if (outcome.kind === 'applied') {
         void persistPinnedRouteUrl(next)
         return
@@ -155,6 +164,11 @@ export function NetworkSection({ active }: NetworkSectionProps) {
     unchanged: t('v2.settings.routeReasonUnchanged'),
     disposed: t('v2.settings.routeReasonDisposed'),
     pinned: t('v2.settings.routeReasonPinned'),
+    'preferred-fallback': t('v2.settings.routeReasonPreferredFallback'),
+  }
+  const failureLabel: Record<PreferredRouteFailure, string> = {
+    certificate: t('v2.settings.preferredRouteCertificate'),
+    'no-answer': t('v2.settings.preferredRouteNoAnswer'),
   }
   const pinned = pinnedRouteUrl !== null && !isLoopbackUrl(pinnedRouteUrl) ? pinnedRouteUrl : null
 
@@ -183,6 +197,7 @@ export function NetworkSection({ active }: NetworkSectionProps) {
         ]}
         value={pinned ?? '__auto__'}
         onChange={handlePin}
+        footnote={pinned !== null && preferredFailure !== null ? failureLabel[preferredFailure] : undefined}
       />
       {routeEndpoints.length === 0 ? <Row icon={Network} label={t('v2.settings.networkNone')} /> : null}
       <Row

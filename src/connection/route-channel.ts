@@ -42,10 +42,11 @@ export type RouteChannel = 'lan' | 'public' | 'loopback' | 'unknown'
  *  - `no-winner`   — every candidate failed its probe; this is the fallback.
  *  - `unchanged`   — the hub advertised the same candidate set, so no re-race
  *                    ran and the previous decision stands.
- *  - `pinned`      — the operator forced this URL in Settings; the race did
- *                    not choose it.
+ *  - `pinned`      — the preferred route set in Settings answered and is used.
+ *  - `preferred-fallback` — the preferred route did not answer; the race among
+ *                    the other addresses elected this one.
  */
-export type RouteReason = 'initial' | 'race-won' | 'no-winner' | 'unchanged' | 'disposed' | 'pinned'
+export type RouteReason = 'initial' | 'race-won' | 'no-winner' | 'unchanged' | 'disposed' | 'pinned' | 'preferred-fallback'
 
 /** One endpoint as the hub advertises it — the fields this module reads. */
 export interface ChannelEndpoint {

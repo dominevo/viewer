@@ -30,6 +30,8 @@ interface SelectRowProps<T extends string | number> {
   readonly onChange: (value: T) => void
   /** Hide the bottom hairline (e.g. for the last row in a card). */
   readonly last?: boolean
+  /** A muted line under the row, inside it, as on `Row`. */
+  readonly footnote?: string
 }
 
 /** A settings row that opens the list of its answers (`RowsMenu`: a sheet on a phone, a card on THIS row elsewhere). A tap
@@ -41,6 +43,7 @@ export function SelectRow<T extends string | number>({
   value,
   onChange,
   last = false,
+  footnote,
 }: SelectRowProps<T>) {
   const { colors } = useTheme()
   const { ref, anchor, visible, show, onClose } = useMenuAnchor()
@@ -49,6 +52,7 @@ export function SelectRow<T extends string | number>({
     options.findIndex((o) => o.value === value),
   )
   const active = options[index]
+  const bottomLine = { borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.borderSubtle } as const
 
   return (
     <>
@@ -66,8 +70,7 @@ export function SelectRow<T extends string | number>({
             gap: SPACING.lg,
             paddingHorizontal: SPACING.xl,
             paddingVertical: SPACING.lg,
-            borderBottomWidth: last ? 0 : 1,
-            borderBottomColor: colors.borderSubtle,
+            ...(footnote ? {} : bottomLine),
           }}
         >
           {Icon ? <Icon size={18} color={colors.foregroundMuted} /> : null}
@@ -81,6 +84,13 @@ export function SelectRow<T extends string | number>({
             <ChevronsUpDown size={16} color={colors.foregroundSubtle} />
           </View>
         </View>
+        {footnote ? (
+          <View style={bottomLine}>
+            <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 16, paddingHorizontal: SPACING.xl, paddingBottom: SPACING.lg }}>
+              {footnote}
+            </Text>
+          </View>
+        ) : null}
       </Pressable>
 
       <RowsMenu

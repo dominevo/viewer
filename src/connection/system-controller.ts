@@ -49,6 +49,13 @@ import {
 // data layer puts on a hub that never answers, reused rather than rewritten.
 import { withQueryDeadline } from '../data/query-deadline.js'
 import {
+  PREFERRED_HOLD_MS,
+  preferredRouteFailure,
+  racePreferred,
+  type PreferredRaceOutcome,
+  type PreferredRouteFailure,
+} from './preferred-race.js'
+import {
   currentPageProtocol,
   discoverEndpoints,
   dropMixedContentUrls,
@@ -106,8 +113,9 @@ export interface SystemControllerConfig {
    *  Seeded from the last session's persisted hub endpoints (plus `serverUrl`). */
   readonly candidates: readonly string[]
   /**
-   * Operator-forced base URL. When set, the race offers only this URL
-   * (the tunnel/LAN auto-pick is skipped). `null` / omitted = automatic.
+   * The person's preferred base URL. Every route pass asks it first and goes on
+   * with the usual race when it does not answer (`preferred-race.ts`).
+   * `null` / omitted = automatic.
    */
   readonly pinnedRouteUrl?: string | null
   /**
@@ -193,7 +201,9 @@ export class SystemController {
   private raceSeq = 0
   /** What the hub announced on the last discovery. */
   private lastAnnounced: readonly DiscoveredEndpoint[] = []
-  /** Operator pin; `null` means the usual fastest-wins race. */
+  /** The preferred address the last pass could not reach, and what is known about why. */
+  private unanswered: { readonly url: string; readonly kind: PreferredRouteFailure } | null = null
+  /** The preferred route, or `null` for the usual fastest-wins race. */
   private pinnedRouteUrl: string | null
   /** `https:` on the hosted PWA, `null` on native. See `isMixedContentUrl`. */
   private readonly pageProtocol: string | null
@@ -443,19 +453,28 @@ export class SystemController {
   }
 
   private async race(reason: string): Promise<void> {
-    const urls = this.pinnedRouteUrl ? [this.pinnedRouteUrl] : [...this.candidates]
-    if (!this.system || urls.length === 0) return
+    const preferred = this.pinnedRouteUrl
+    const others =
+      preferred === null
+        ? [...this.candidates]
+        : this.candidates.filter((u) => normaliseBaseUrl(u) !== preferred)
+    if (!this.system || (preferred === null && others.length === 0)) return
     // A race that starts and never ends is one of the shapes behind "stuck on
     // loading" — so both ends are logged, and a `start` with no matching line
     // IS the finding.
-    traceRace('start', { candidates: urls.length, reason })
+    traceRace(
+      'start',
+      preferred === null
+        ? { candidates: others.length, reason }
+        : { candidates: 1, reason, step: 'preferred', pinned: preferred, others: others.length },
+    )
     // NOT the SDK's `raceFastestEndpoint`: it probes `/trpc/health` with a GET,
     // which the tRPC plugin answers 404 (there is no `health` procedure), so
     // every probe rejects and the race has been returning null for every client
     // on every channel. `raceCandidates` asks `/health` — which exists — and
     // keeps the losers, which ARE the diagnosis. See `candidate-probe.ts`.
     const seq = ++this.raceSeq
-    const running = this.runRace(urls, RACE_TIMEOUT_MS, (all) => {
+    const onLate = (all: readonly CandidateProbeResult[]): void => {
       void running.then(({ results }) => {
         const left = new Set(results.filter(isUnfinishedProbe).map((r) => r.url))
         this.traceProbes(all.filter((r) => left.has(r.url)), all, reason)
@@ -464,7 +483,24 @@ export class SystemController {
         this.serverUrlProbe = this.configuredProbe(all)
         if (this.routePass === null) this.reportProfileAddress()
       })
-    })
+    }
+    const running: Promise<CandidateRaceOutcome & Partial<PreferredRaceOutcome>> =
+      preferred === null
+        ? this.runRace(others, RACE_TIMEOUT_MS, onLate)
+        : racePreferred({
+            preferred,
+            others,
+            run: (urls, late) => this.runRace(urls, RACE_TIMEOUT_MS, late),
+            holdMs: this.preferredHoldMs(preferred),
+            onLate,
+            onFallbackStart: (failed) =>
+              traceRace('start', {
+                candidates: others.length,
+                reason,
+                step: 'fallback',
+                preferred: failed ? 'failed' : 'silent',
+              }),
+          })
     const outcome = await running
     const winner = outcome.winner
     // Every probe, including the winner. Skipping the winner hid the TestFlight
@@ -475,47 +511,94 @@ export class SystemController {
     const configured = normaliseBaseUrl(this.config.serverUrl)
     this.serverUrlProbe = this.configuredProbe(outcome.results)
     this.raceReachedHub = winner !== null && normaliseBaseUrl(winner) !== configured
+    const tookPreferred = preferred !== null && winner !== null && normaliseBaseUrl(winner) === preferred
+    if (preferred !== null && preferred === this.pinnedRouteUrl) {
+      const own = outcome.results.find((r) => r.url === preferred)
+      const kind = own === undefined ? null : preferredRouteFailure(own)
+      this.unanswered = kind === null ? null : { url: preferred, kind }
+    }
+    const step = preferred === null ? {} : { step: tookPreferred ? 'preferred' : 'fallback' }
     // Re-check `this.system`: dispose() may have nulled it during the await.
     if (winner && this.system) {
       markBoot('routeDecided', { reason })
-      const changed = winner.replace(/\/+$/, '') !== this.system.serverUrl.replace(/\/+$/, '')
-      const needsRebuild = !changed && this.prevState !== 'connected'
-      if (changed) {
-        // Arm BEFORE the call: `switchServerUrl` emits 'connecting'
-        // synchronously from inside it.
-        this.selfSwitchPending = true
-        markBoot('routeSwitched', { winner })
-        this.system.switchServerUrl(winner)
-      } else if (needsRebuild) {
-        // `switchServerUrl` is a no-op when the URL matches, so a re-probe that
-        // re-elects LAN while the WS is down would leave the dead socket in
-        // place. Force a rebuild against the same URL.
-        this.selfSwitchPending = true
-        this.system.reconnect()
-      } else {
-        this.system.switchServerUrl(winner)
-      }
+      const { changed, rebuilt } = this.moveTo(this.system, winner)
       traceRace('won', {
         winner,
         switched: changed,
-        rebuilt: needsRebuild,
+        rebuilt,
         reason,
         ms: outcome.results.find((r) => r.url === winner)?.ms ?? null,
+        ...step,
       })
-      this.adoptRoute(winner, this.pinnedRouteUrl ? 'pinned' : 'race-won')
-      return
+      this.adoptRoute(winner, preferred === null ? 'race-won' : tookPreferred ? 'pinned' : 'preferred-fallback')
+    } else {
+      traceRace('failed', { hadWinner: winner !== null, disposed: this.system === null, reason, ...step })
+      const system = this.system
+      if (system === null) {
+        // Disposed mid-race: nothing was decided and nothing is in use. Naming
+        // the configured URL here would claim a route the app is not on.
+        this.adoptRoute(this.config.serverUrl, 'disposed')
+        return
+      }
+      // No candidate answered. The transport stays where it is — which is a
+      // FALLBACK, not a choice, and the two used to be written down identically.
+      this.adoptRoute(system.serverUrl, 'no-winner')
     }
-    traceRace('failed', { hadWinner: winner !== null, disposed: this.system === null, reason })
+    if (preferred !== null && outcome.pendingPreferred) {
+      this.takeLatePreferred(preferred, await outcome.pendingPreferred, seq, reason)
+    }
+  }
+
+  /**
+   * The preferred address settled after the others were adopted. An answer takes
+   * the route back once, inside the same pass: a slow preferred route still wins.
+   */
+  private takeLatePreferred(preferred: string, late: CandidateProbeResult, seq: number, reason: string): void {
+    this.traceProbes([late], [late], reason)
     const system = this.system
-    if (system === null) {
-      // Disposed mid-race: nothing was decided and nothing is in use. Naming
-      // the configured URL here would claim a route the app is not on.
-      this.adoptRoute(this.config.serverUrl, 'disposed')
-      return
+    if (seq !== this.raceSeq || preferred !== this.pinnedRouteUrl || system === null) return
+    const kind = preferredRouteFailure(late)
+    this.unanswered = kind === null ? null : { url: preferred, kind }
+    if (!late.ok || this.suspended) return
+    // Adds to what the race measured for the profile's own address and erases nothing.
+    const configured = normaliseBaseUrl(this.config.serverUrl)
+    if (preferred === configured) this.serverUrlProbe = late
+    else this.raceReachedHub = true
+    const { changed, rebuilt } = this.moveTo(system, preferred)
+    traceRace('won', { winner: preferred, switched: changed, rebuilt, reason, ms: late.ms, step: 'preferred', late: true })
+    this.adoptRoute(preferred, 'pinned')
+  }
+
+  /**
+   * How long a silent preferred route may delay the others. A pass that starts
+   * on a live preferred route waits for it in full: leaving it early and coming
+   * back would rebuild the socket twice for nothing.
+   */
+  private preferredHoldMs(preferred: string): number {
+    const onIt = this.system !== null && normaliseBaseUrl(this.system.serverUrl) === preferred
+    return onIt && this.prevState === 'connected' ? RACE_TIMEOUT_MS : PREFERRED_HOLD_MS
+  }
+
+  /** Put the transport on `winner`, rebuilding a dead socket that is already addressed to it. */
+  private moveTo(system: System, winner: string): { readonly changed: boolean; readonly rebuilt: boolean } {
+    const changed = winner.replace(/\/+$/, '') !== system.serverUrl.replace(/\/+$/, '')
+    const rebuilt = !changed && this.prevState !== 'connected'
+    if (changed) {
+      // Arm BEFORE the call: `switchServerUrl` emits 'connecting'
+      // synchronously from inside it.
+      this.selfSwitchPending = true
+      markBoot('routeSwitched', { winner })
+      system.switchServerUrl(winner)
+    } else if (rebuilt) {
+      // `switchServerUrl` is a no-op when the URL matches, so a re-probe that
+      // re-elects LAN while the WS is down would leave the dead socket in
+      // place. Force a rebuild against the same URL.
+      this.selfSwitchPending = true
+      system.reconnect()
+    } else {
+      system.switchServerUrl(winner)
     }
-    // No candidate answered. The transport stays where it is — which is a
-    // FALLBACK, not a choice, and the two used to be written down identically.
-    this.adoptRoute(system.serverUrl, 'no-winner')
+    return { changed, rebuilt }
   }
 
   private traceProbes(settled: readonly CandidateProbeResult[], all: readonly CandidateProbeResult[], reason: string): void {
@@ -951,6 +1034,12 @@ export class SystemController {
     return this.pinnedRouteUrl
   }
 
+  /** Why the preferred route did not answer the last pass, `null` when it did or there is none. */
+  getPreferredRouteFailure(): PreferredRouteFailure | null {
+    const { unanswered } = this
+    return unanswered !== null && unanswered.url === this.pinnedRouteUrl ? unanswered.kind : null
+  }
+
   /**
    * Probe every known base URL (advertised LAN, pin, configured hub) on
    * `/health`, one at a time, and write a Settings-readable line for each.
@@ -1011,6 +1100,7 @@ export class SystemController {
     }
     if (next === this.pinnedRouteUrl) return { kind: 'applied' }
     this.pinnedRouteUrl = next
+    this.unanswered = null
     traceRace('start', { reason: 'pin', pinned: next, candidates: next === null ? this.candidates.length : 1 })
     await this.optimiseRoute(next === null ? 'reprobe' : 'pin')
     return { kind: 'applied' }

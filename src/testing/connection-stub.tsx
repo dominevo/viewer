@@ -86,6 +86,7 @@ const fakeController = {
   getRoute: (): RouteDescription =>
     describeRoute('http://hub.test:8080', [], 'initial'),
   getPinnedRouteUrl: (): string | null => null,
+  getPreferredRouteFailure: (): null => null,
   setPinnedRouteUrl: (): Promise<PinRouteOutcome> => Promise.resolve({ kind: 'applied' }),
   reprobe: (): Promise<void> => Promise.resolve(),
   retryNow: (): void => undefined,
