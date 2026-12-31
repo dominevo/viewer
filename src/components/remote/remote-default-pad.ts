@@ -77,8 +77,10 @@ export interface DefaultPadOptions {
   readonly hidePower?: boolean
 }
 
-/** The one key drawn that no layout holds: the hub's palette has no single play/pause. */
-const PLAY_PAUSE: RemoteLayoutButton = { id: 'pad-play_pause', role: 'play_pause', row: 0, col: 0, rowSpan: 1, colSpan: 1 }
+/** A key drawn that no layout holds. */
+function madeKey(role: string): RemoteLayoutButton {
+  return { id: `pad-${role}`, role, row: 0, col: 0, rowSpan: 1, colSpan: 1 }
+}
 
 function rowsOf(keys: readonly RemoteLayoutButton[], size: number): readonly (readonly RemoteLayoutButton[])[] {
   return Array.from({ length: Math.ceil(keys.length / size) }, (_, i) => keys.slice(i * size, (i + 1) * size))
@@ -86,10 +88,16 @@ function rowsOf(keys: readonly RemoteLayoutButton[], size: number): readonly (re
 
 export function defaultPadKeys(layout: RemoteLayout, bound: ReadonlySet<string>, { hidePower = false }: DefaultPadOptions): DefaultPadKeys {
   const used = new Set<string>()
-  // A key the layout does not hold stays out: whoever saved it without one did so on purpose.
+  // A key the layout does not hold stays out: whoever saved it without one did so on purpose. Made up are only the
+  // keys the hub's derivation cannot hold: the single play/pause, and on a device with no `power` command its
+  // separate off and on.
+  const made = (role: string): RemoteLayoutButton | null => {
+    if (role === 'play_pause') return madeKey(role)
+    return !bound.has('power') && isPowerRole(role) ? madeKey(role) : null
+  }
   const take = (role: string): RemoteLayoutButton | null => {
     if (!bound.has(role)) return null
-    const key = layout.buttons.find((button) => button.role === role) ?? (role === PLAY_PAUSE.role ? PLAY_PAUSE : null)
+    const key = layout.buttons.find((button) => button.role === role) ?? made(role)
     if (key !== null) used.add(role)
     return key
   }

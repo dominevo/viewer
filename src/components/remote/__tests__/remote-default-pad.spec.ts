@@ -78,6 +78,24 @@ describe('a saved layout keeps its own arrangement', () => {
   })
 })
 
+describe('a device with no `power` command (an imported IR remote)', () => {
+  it('with power_on and power_off keeps its Power key, though the hub layout cannot hold it', () => {
+    expect(padOf(['up', 'ok', 'power_on', 'power_off']).power?.role).toBe('power_off')
+  })
+
+  it('with power_off only keeps it too, and with power_on only', () => {
+    expect(padOf(['up', 'ok', 'power_off']).power?.role).toBe('power_off')
+    expect(padOf(['up', 'ok', 'power_on']).power?.role).toBe('power_on')
+  })
+
+  it('with `power` bound, a saved layout without it does not get power_off in its place', () => {
+    const bound = [...TV, 'power_on', 'power_off']
+    const derived = hubDefault(bound)
+    const saved = { ...derived, buttons: derived.buttons.filter((button) => button.role !== 'power') }
+    expect(defaultPadKeys(saved, new Set(bound), {}).power).toBeNull()
+  })
+})
+
 describe('defaultPadKeys', () => {
   it('puts the ring, the two rows and the power where the drawing has them', () => {
     const pad = padOf(TV)
