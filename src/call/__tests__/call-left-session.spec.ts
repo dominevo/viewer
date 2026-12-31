@@ -39,6 +39,7 @@ vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ ...session }
 vi.mock('../../components/ui/confirm.js', () => ({ useNotice: () => vi.fn() }))
 vi.mock('../../apps/launch-acts.js', () => ({ noteLinkOpened: () => undefined }))
 vi.mock('../../notifications/registration/runtime.js', () => ({
+  useRegistrationStatus: () => 'not-registered',
   findServerForRelayHub: () => Promise.resolve(null),
   syncPushRegistration: () => Promise.resolve(),
   getBoundHubServerId: () => 'one',

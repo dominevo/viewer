@@ -26,8 +26,6 @@ export interface NativeCallStatus {
   readonly end?: string
   /** It failed, and nobody asked it to end: never connected, or lost. */
   readonly failure?: 'not-connected' | 'lost'
-  /** Native told the person of the failure with a notification: the page has nothing to add. */
-  readonly notified?: true
 }
 
 /** Null for anything that is not a state of a call. */
@@ -49,7 +47,6 @@ export function parseCallStatus(raw: unknown): NativeCallStatus | null {
     tellsHub: Reflect.get(raw, 'tellsHub') === true,
     ...(typeof end === 'string' ? { end } : {}),
     ...(failure === 'not-connected' || failure === 'lost' ? { failure } : {}),
-    ...(Reflect.get(raw, 'notified') === true ? { notified: true as const } : {}),
   }
 }
 

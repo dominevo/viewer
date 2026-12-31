@@ -274,9 +274,9 @@ class RingHost(
     entry?.last = state
     // A call that comes back after a lost link is muted, whatever the system's mute had closed.
     if (state.status.state == LiveCallState.Reconnecting) entry?.reopensMicrophone = false
-    var body = ringStatePayload(state, entry?.grant == ForegroundGrant.LISTEN_ONLY)
+    val body = ringStatePayload(state, entry?.grant == ForegroundGrant.LISTEN_ONLY)
     val failure = state.failure
-    if (failure != null && entry != null && isToldByNotification(entry, failure)) body = body + ("notified" to true)
+    if (failure != null && entry != null) tellFailure(entry, failure)
     states.remove(callId)
     states[callId] = body
     while (states.size > STATES_MAX) states.remove(states.keys.first())
@@ -284,14 +284,13 @@ class RingHost(
   }
 
   /** Once per call. With the app on screen it is the screen that says it. */
-  private fun isToldByNotification(entry: Hosted, failure: CallFailure): Boolean {
-    entry.isFailureNotified?.let { return it }
+  private fun tellFailure(entry: Hosted, failure: CallFailure) {
+    if (entry.isFailureNotified != null) return
     val isNotified = !platform.isAppVisible || platform.isScreenLocked
     entry.isFailureNotified = isNotified
     val told = if (isNotified) "by notification" else "on screen"
     platform.warn("ring: the call failed (${failure.word}), told $told", entry.ring.camera)
     if (isNotified) platform.showFailure(entry.ring, failure)
-    return isNotified
   }
 
   private fun finish(entry: Hosted, how: RingEnd, cause: String, told: HostEnd) {
@@ -305,7 +304,8 @@ class RingHost(
       hasMicrophone = false
       platform.stopForeground()
     }
-    if (platform.answeredCall() == callId) platform.forgetAnswer()
+    // One that failed on screen stays until the app has read it once: an app the answer started has no page yet.
+    if (platform.answeredCall() == callId && entry.isFailureNotified != false) platform.forgetAnswer()
     ended.end(callId, entry.untilMs)
     platform.ended(entry.ring, cause, entry.isAnswered)
   }

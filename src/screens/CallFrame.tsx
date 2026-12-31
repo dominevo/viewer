@@ -46,7 +46,8 @@ export function CallFrame({ deviceId, view, status, muted, mic, close, openCamer
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
   const { camera, name } = view
-  const picture = (
+  // A failed call mounts none: it would keep a session on the camera, and a battery doorbell awake.
+  const picture = openCamera !== undefined ? null : (
     <LiveView
       deviceId={deviceId}
       power={camera === null ? undefined : camera.features.includes(FEATURE.battery) ? 'battery' : 'mains'}

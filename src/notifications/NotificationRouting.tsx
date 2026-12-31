@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { Linking } from 'react-native'
 import { useAppStore } from '../apps/app-store.js'
 import { useServer } from '../app/ServerProvider.js'
+import { isFailedCallCamera } from '../call/failed-call-page.js'
 import { sameHubOrigin } from '../connection/hub-origin.js'
 import { log } from '../lib/logger.js'
 import { useAppForeground } from '../hooks/use-screen-active.js'
@@ -32,7 +33,12 @@ export function NotificationRouting(): null {
     if (!navigationKey) return undefined
     return installNotificationResponseRouting({
       applyIncomingLink: (path) => useAppStore.getState().applyIncomingLink(path),
-      navigate: (path) => router.navigate(path as Parameters<typeof router.navigate>[0]),
+      navigate: (path) => {
+        const to = path as Parameters<typeof router.navigate>[0]
+        // The Android tap comes as a link, which the router already takes this way.
+        if (isFailedCallCamera(path)) router.dismissTo(to)
+        else router.navigate(to)
+      },
       isKnownHub: (origin) => serversRef.current.some((s) => sameHubOrigin(s.serverUrl, origin)),
       openExternal: (url) => {
         Linking.openURL(url).catch((e: unknown) => {

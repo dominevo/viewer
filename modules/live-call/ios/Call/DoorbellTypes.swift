@@ -68,18 +68,20 @@ public enum CallFailure: String, Equatable, Sendable {
   }
 }
 
-/// Says once per call whether its failure went to a notification: it does when no screen of the app is up.
+/// Says each failure once: by a notification when no screen of the app is up, else the call's page says it.
 public struct FailureTelling {
   private var byNotification: [String: Bool] = [:]
 
   public init() {}
 
-  public mutating func byNotification(_ callId: String, isAppOnScreen: Bool, notify: () -> Void) -> Bool {
-    if let told = byNotification[callId] { return told }
+  public mutating func tell(_ callId: String, isAppOnScreen: Bool, notify: () -> Void) {
+    guard byNotification[callId] == nil else { return }
     byNotification[callId] = !isAppOnScreen
     if !isAppOnScreen { notify() }
-    return !isAppOnScreen
   }
+
+  /// No notification stands for this failure: JavaScript has yet to open the page, also in an app the answer started.
+  public func isSaidByPage(_ callId: String) -> Bool { byNotification[callId] == false }
 }
 
 public struct DoorbellState: Equatable, Sendable {

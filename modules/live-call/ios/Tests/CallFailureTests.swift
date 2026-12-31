@@ -70,10 +70,20 @@ final class CallFailureTests: XCTestCase {
   func testAFailureIsToldOnceAndByANotificationOnlyWithoutTheApp() {
     var telling = FailureTelling()
     var posted = 0
-    XCTAssertFalse(telling.byNotification("a", isAppOnScreen: true) { posted += 1 })
-    XCTAssertFalse(telling.byNotification("a", isAppOnScreen: false) { posted += 1 })
-    XCTAssertTrue(telling.byNotification("b", isAppOnScreen: false) { posted += 1 })
-    XCTAssertTrue(telling.byNotification("b", isAppOnScreen: true) { posted += 1 })
+    telling.tell("a", isAppOnScreen: true) { posted += 1 }
+    telling.tell("a", isAppOnScreen: false) { posted += 1 }
+    telling.tell("b", isAppOnScreen: false) { posted += 1 }
+    telling.tell("b", isAppOnScreen: true) { posted += 1 }
     XCTAssertEqual(posted, 1)
+  }
+
+  /// An app started by the answer and already up: the answer is kept, so that JavaScript opens the page that says it.
+  func testAFailureOnScreenIsThePagesToSay() {
+    var telling = FailureTelling()
+    telling.tell("a", isAppOnScreen: true) {}
+    telling.tell("b", isAppOnScreen: false) {}
+    XCTAssertTrue(telling.isSaidByPage("a"))
+    XCTAssertFalse(telling.isSaidByPage("b"))
+    XCTAssertFalse(telling.isSaidByPage("a call that did not fail"))
   }
 }

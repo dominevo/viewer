@@ -402,8 +402,11 @@ extension RingCallCenter: CXProviderDelegate {
     if let hubId = ring.hubId { body["hubId"] = hubId }
     emit?("onRingAnswered", body)
     // With the sound in native hands the answer holds only once the hub knows this phone, at most for 3 s. One that
-    // fails leaves nothing for JavaScript to pick up later.
-    live.dispatch.answer(action.callUUID, action) { [weak self] in self?.answeredStore?.clear(callId: ring.callId) }
+    // fails leaves nothing for JavaScript to pick up later, unless its page is to say so.
+    live.dispatch.answer(action.callUUID, action) { [weak self] in
+      // The state that says why is published after the answer has failed.
+      DispatchQueue.main.async { self?.dropAnswer(ring.callId) }
+    }
   }
 
   func provider(_ provider: CXProvider, perform action: CXEndCallAction) {

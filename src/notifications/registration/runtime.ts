@@ -126,6 +126,20 @@ export async function registeredSlotHubKey(hubKey: string): Promise<string | nul
 }
 
 /**
+ * How a ring of this hub names it to native code: the saved server id on Android, the key slot on iPhone (`null`: the
+ * one slot of an earlier build). `undefined`: another saved hub may ring through that same slot.
+ */
+export async function ringNoticeHub(hubKey: string): Promise<string | null | undefined> {
+  if (isAndroid()) return hubKey
+  const slot = await registeredSlotHubKey(hubKey)
+  if (slot !== null) return slot
+  for (const other of await new ServerStore(asyncKvStore).getServers()) {
+    if (other.id !== hubKey && (await mayUseOldSlot(other.id))) return undefined
+  }
+  return slot
+}
+
+/**
  * Somebody else signed in to the hub: the credential its native widgets read with and the last answers they keep are the
  * previous person's. Both go; the next registration pass stores the new person's.
  */

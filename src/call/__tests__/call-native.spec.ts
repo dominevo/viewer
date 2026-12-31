@@ -22,17 +22,19 @@ import { setTestPlatform } from '../../testing/platform-control.js'
 import { noteAnsweredCall } from '../answered-ring.js'
 import type { CallPassAnswer } from '../call-pass.js'
 import { CallPlace } from '../CallPlace.js'
+import { isFailedCallCamera } from '../failed-call-page.js'
 import { attachRingPassConnection, followRingPasses, resetRingPasses } from '../ring-pass.js'
 import { restartBlocker } from '../../activity/busy-work.js'
 
 type Body = Readonly<Record<string, unknown>>
 type Listener = (body: Body) => void
 
-const { listeners, kit, replyToRing, intercom, liveViews, pinned, askPass, notice, picture } = vi.hoisted(() => {
+const { listeners, kit, replyToRing, intercom, liveViews, pinned, askPass, notice, picture, mounted } = vi.hoisted(() => {
   const listeners = new Map<string, Set<Listener>>()
   return {
     listeners,
     picture: { dies: false },
+    mounted: { pictures: 0 },
     replyToRing: vi.fn(() => Promise.resolve(true)),
     intercom: vi.fn(() => ({ talking: false, busy: false, error: null, toggle: () => undefined })),
     liveViews: vi.fn<(props: Record<string, unknown>) => void>(),
@@ -66,6 +68,12 @@ vi.mock('../../live/LiveView.js', async () => {
   const { PinnedHubProtocol: Pinned } = await import('../../live/pinned-hub-protocol.js')
   return {
     LiveView: (props: Record<string, unknown>) => {
+      react.useEffect(() => {
+        mounted.pictures += 1
+        return () => {
+          mounted.pictures -= 1
+        }
+      }, [])
       liveViews(props)
       pinned(react.useContext(Pinned))
       if (picture.dies) throw new Error('the picture died')
@@ -98,6 +106,7 @@ const emit = (event: string, body: Body): void =>
   })
 const said = (callId: string, over: Body = {}): Body => ({ callId, deviceId: 7, state: 'live', muted: true, sound: 'on', ...over })
 const replies = (): readonly unknown[] => replyToRing.mock.calls.map((call: readonly unknown[]) => call[0])
+const isPictureUp = (): boolean => mounted.pictures > 0
 const left = (): number => routerCalls().filter((c) => c.kind === 'back' || c.kind === 'replace').length
 const has = (words: string): boolean => screen.queryByText(words) !== null
 
@@ -119,6 +128,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   listeners.clear()
   picture.dies = false
+  mounted.pictures = 0
   resetRingPasses()
   // What the shell does for every call: the screen keeps no pass of its own.
   follow = followRingPasses(kit, () => 1)
@@ -320,11 +330,15 @@ describe('a call with native sound', () => {
     expect(routerCalls().filter((c) => c.kind === 'back')).toEqual([])
   })
 
-  it('a failure said by a notification leaves the page, as every end did', async () => {
+  it('a failed call mounts no picture, so the camera can sleep, and keeps the failed page for a tap', async () => {
     const { callId } = await open({ state: 'live' })
-    emit('onRingCall', failure(callId, { notified: true }))
-    emit('onRingEnded', { callId, cause: 'remote' })
-    expect(left()).toBe(1)
+    expect(isPictureUp()).toBe(true)
+    expect(isFailedCallCamera('/camera/7')).toBe(false)
+    emit('onRingCall', failure(callId, { end: 'connection-lost', failure: 'lost' }))
+    expect(isPictureUp()).toBe(false)
+    expect(isFailedCallCamera('/camera/7')).toBe(true)
+    cleanup()
+    expect(isFailedCallCamera('/camera/7')).toBe(false)
   })
 
   it('a ring the hub takes back leaves the page and says nothing', async () => {

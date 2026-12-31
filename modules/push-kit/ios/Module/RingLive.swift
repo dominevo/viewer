@@ -97,16 +97,18 @@ extension RingLive: CallSystem {
     if let end = state.end { body["end"] = end }
     if let failure = state.failure { body["failure"] = failure.rawValue }
     DispatchQueue.main.async {
-      var body = body
-      if let failure = state.failure, self.toldByNotification(state.ring, failure) { body["notified"] = true }
+      if let failure = state.failure { self.tell(state.ring, failure) }
       self.states[state.ring.callId] = body
       self.center.emit?("onRingCall", body)
     }
   }
 
+  /// Main queue.
+  func isSaidByPage(_ callId: String) -> Bool { telling.isSaidByPage(callId) }
+
   /// Once per call. With the app on screen it is the screen that says it. Main queue.
-  private func toldByNotification(_ ring: DoorbellRing, _ failure: CallFailure) -> Bool {
-    telling.byNotification(ring.callId, isAppOnScreen: UIApplication.shared.applicationState == .active) {
+  private func tell(_ ring: DoorbellRing, _ failure: CallFailure) {
+    telling.tell(ring.callId, isAppOnScreen: UIApplication.shared.applicationState == .active) {
       log.info("ring: the call failed (\(failure.rawValue)), told by notification", ["deviceId": ring.camera])
       RingFailureNotice(
         callId: ring.callId, camera: ring.camera,

@@ -22,6 +22,7 @@ import { callSoundOf, isAnsweredCall } from './answered-ring.js'
 import { endOtherHeldCalls, holdAnsweredCall, releaseAnsweredCall, tellCallAnswered, tellCallOver } from './call-over.js'
 import { HUB_TOO_OLD, type NativeCallStatus } from './call-sound.js'
 import { endCall } from './end-call.js'
+import { holdFailedCallPage } from './failed-call-page.js'
 import { useNativeCall, type NativeCall } from './use-native-call.js'
 
 export interface SystemCallInput {
@@ -119,7 +120,7 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
   const onStatus = useCallback((status: NativeCallStatus, heard: boolean): void => {
     if (status.state === 'live') answered()
     if (status.state !== 'ended') return
-    saysFailure.current = status.failure !== undefined && status.notified !== true
+    saysFailure.current = status.failure !== undefined
     // Ended before anybody listened: no end event follows, and the page stays to say why.
     if (!heard) finish(status.end ?? 'ended', false)
     else if (status.end === HUB_TOO_OLD && !toldHubTooOld.current) {
@@ -133,6 +134,8 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
     onStatus,
   })
   const hearing: CallHearing = sound === 'native' ? { sound, ...native } : { sound }
+  const hasFailed = native.status?.failure !== undefined
+  useEffect(() => (hasFailed ? holdFailedCallPage(deviceId) : undefined), [hasFailed, deviceId])
 
   // An end that did not start here: the system call UI, the lock screen, a headset, or the hub's cancel.
   useEffect(() => {

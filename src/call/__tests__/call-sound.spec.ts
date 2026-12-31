@@ -99,8 +99,8 @@ describe('the words of a call with native sound', () => {
 
   it('reads only a state of a call', () => {
     expect(parseCallStatus({ callId: 'c', state: 'live', muted: false, sound: 'silent' })).toEqual(status({ muted: false, sound: 'silent' }))
-    expect(parseCallStatus({ callId: 'c', state: 'ended', failure: 'lost', notified: true })).toMatchObject({ failure: 'lost', notified: true })
-    expect(parseCallStatus({ callId: 'c', state: 'ended', failure: 'other', notified: 'yes' })).not.toHaveProperty('failure')
+    expect(parseCallStatus({ callId: 'c', state: 'ended', failure: 'lost' })).toMatchObject({ failure: 'lost' })
+    expect(parseCallStatus({ callId: 'c', state: 'ended', failure: 'other' })).not.toHaveProperty('failure')
     expect(parseCallStatus({ callId: 'c', state: 'live', needsPass: true })?.needsPass).toBe(true)
     expect(parseCallStatus({ callId: 'c', state: 'live', needsPass: 'yes' })?.needsPass).toBe(false)
     for (const raw of [null, 'x', {}, { callId: 1, state: 'live' }, { callId: 'c', state: 'flying' }]) expect(parseCallStatus(raw)).toBeNull()

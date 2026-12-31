@@ -193,6 +193,8 @@ private fun checkFailures() {
     phone.isScreenLocked = isScreenLocked
     phone.host.ring(door)
     phone.settle()
+    // As the app keeps it for JavaScript.
+    phone.answered = "cid-1"
     phone.answer()
     phone.clock.advance(8000)
     phone.settle()
@@ -202,8 +204,9 @@ private fun checkFailures() {
   test("an answered call that cannot connect is told by one notification, with no screen of the app") {
     val phone = unconnected(isAppVisible = false, isScreenLocked = false)
     expect("posted", listOf(CallFailure.NOT_CONNECTED), phone.failures)
-    expect("said", listOf<Any?>("not-connected", true), listOf(phone.last["failure"], phone.last["notified"]))
-    expect("kept for later", true, phone.host.state("cid-1")?.get("notified"))
+    expect("said", "not-connected", phone.last["failure"])
+    expect("the page is not told of the notice: it stays either way", false, "notified" in phone.last)
+    expect("the answer is dropped: the tap opens the camera", null, phone.answered)
   }
 
   test("behind the lock it is a notification too") {
@@ -213,7 +216,8 @@ private fun checkFailures() {
   test("with the app on screen it is the screen's to say") {
     val phone = unconnected(isAppVisible = true, isScreenLocked = false)
     expect("nothing posted", 0, phone.failures.size)
-    expect("said", listOf<Any?>("not-connected", null), listOf(phone.last["failure"], phone.last["notified"]))
+    expect("said", "not-connected", phone.last["failure"])
+    expect("the answer is kept until the app has read it", "cid-1", phone.answered)
     expect("nothing left on", 1, phone.count("foreground stop"))
   }
 

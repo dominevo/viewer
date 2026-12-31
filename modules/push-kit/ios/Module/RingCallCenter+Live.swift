@@ -39,8 +39,14 @@ extension RingCallCenter {
   /// The owner of the call's sound ended it.
   func endedByCall(_ uuid: UUID, _ reason: CXCallEndedReason) {
     guard let ring = rings[uuid] else { return }
-    answeredStore?.clear(callId: ring.callId)
+    dropAnswer(ring.callId)
     end(uuid, reason: reason)
+  }
+
+  /// The stored answer of a call that is over. One that failed with the app on screen stays until JavaScript has read
+  /// it once: an app the answer started has no page yet.
+  func dropAnswer(_ callId: String) {
+    if !live.isSaidByPage(callId) { answeredStore?.clear(callId: callId) }
   }
 
   /// The system's mute button follows the call.

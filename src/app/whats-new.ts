@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.261',
+    date: '2026-12-31',
+    notes: {
+      en: [
+        'A doorbell call that cannot connect now says so and offers to open the camera.',
+        'The doorbell calls switch is off on phones that cannot take them.',
+      ],
+      it: [
+        'Una chiamata del campanello che non si collega ora lo dice e offre di aprire la camera.',
+        'Lo switch delle chiamate campanello è spento sui telefoni che non possono riceverle.',
+      ],
+    },
+  },
+  {
     version: '0.1.260',
     date: '2026-12-31',
     notes: {

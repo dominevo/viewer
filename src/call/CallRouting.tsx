@@ -6,7 +6,7 @@ import { useServer } from '../app/ServerProvider.js'
 import { useNotice } from '../components/ui/confirm.js'
 import { noteLinkOpened } from '../apps/launch-acts.js'
 import { log } from '../lib/logger.js'
-import { findServerForRelayHub, syncPushRegistration } from '../notifications/registration/runtime.js'
+import { findServerForRelayHub, syncPushRegistration, useRegistrationStatus } from '../notifications/registration/runtime.js'
 import { createRingDedupe, isAnsweredCall, parseAnsweredRing } from './answered-ring.js'
 import { endCallsLeftBehind } from './call-over.js'
 import { callSoundAtAnswer } from './call-sound-at-answer.js'
@@ -54,10 +54,12 @@ export function CallRouting(): null {
 
   useEffect(() => (Platform.OS === 'web' ? undefined : followLiveProtocol()), [])
 
+  // A first registration names a key slot that was not known before.
+  const registration = useRegistrationStatus((status) => status.state)
   useEffect(() => {
     if (Platform.OS === 'web' || loading) return
     void tellRingHubOnScreen(token !== null, server?.id ?? null)
-  }, [loading, server, token])
+  }, [loading, server, token, registration])
 
   useEffect(() => {
     // The saved servers must be known before a ring can be placed on one.
