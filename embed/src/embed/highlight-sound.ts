@@ -14,6 +14,13 @@
  * {@link armHighlightSoundUnlock} listens for the first one and resumes the
  * context. A tone requested before that is dropped, not queued (a late alarm is
  * worse than none), and the reason is logged ONCE rather than on every trigger.
+ *
+ * ## Other apps' sound
+ *
+ * The context runs from the first touch and must not take the phone's sound
+ * (planning#1771). A context's default type is `ambient`, which mixes
+ * (https://w3c.github.io/audio-session/ §6.1), and `page-sound` states
+ * `ambient` for the page while nothing else is heard.
  */
 import type { HighlightSoundTone, HighlightSoundVolume } from '../../../shared/highlight-actions'
 

@@ -46,6 +46,7 @@ import {
   type TileOverlayConfig,
 } from '../embed/embed-grid-config'
 import { TileOverlayStacks } from '../components/TileOverlayStacks'
+import { useHeardSound } from '../embed/page-sound'
 import { TileBoxLayers } from '../components/TileBoxLayers'
 import { TileHighlightBorder } from '../components/TileHighlightBorder'
 import { useVideoAspect } from '../embed/use-video-aspect'
@@ -420,6 +421,9 @@ function EmbedPlayer({
   // Host pushes the real WebView pixel frame (WKWebView innerHeight is stale on
   // rotation); fall back to the window until the first fit() arrives.
   const { box, fit: fitBox } = useHostBox(attachment.box)
+
+  // What the phone is told about this page's sound (planning#1771).
+  useHeardSound(!muted && playerState !== 'error')
 
   const highlightType = useTileHighlight(system, deviceId, highlight)
 

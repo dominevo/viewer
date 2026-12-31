@@ -24,6 +24,7 @@ import {
   parseRecordingConfig,
   type RecordingConfig,
 } from '../embed/embed-recording-config'
+import { useElementSound } from '../embed/page-sound'
 import { emitHost, onHostCommand, setLogDeviceTag, useEmbedConfig } from '../embed/host-bridge'
 import { resumeOffsetSec } from '../embed/resume-offset.js'
 import { useHostBox } from '../embed/use-host-box.js'
@@ -97,6 +98,7 @@ function RecordingPlayer({ system, config }: PlayerProps) {
   // Stamp the camera onto every outgoing log message (→ tags.deviceId on the hub).
   useEffect(() => setLogDeviceTag(config.deviceId), [config.deviceId])
   const videoRef = useRef<HTMLVideoElement>(null)
+  const sound = useElementSound()
   /** Epoch start of the currently-loaded master (for position mapping). */
   const windowStartRef = useRef<number>(0)
   /** performance.now() captured at the start of each loadAt call for VOD-start latency. */
@@ -331,15 +333,22 @@ function RecordingPlayer({ system, config }: PlayerProps) {
             dur: e.currentTarget.duration,
           })
         }
-        onPlaying={() => {
+        onVolumeChange={sound.onVolumeChange}
+        onPlaying={(event) => {
+          sound.onPlaying(event)
           dbg('video', 'playing', {
             vodStartMs: Math.round(performance.now() - loadStartRef.current),
           })
           post({ type: 'state', state: 'playing' })
         }}
-        onPause={() => post({ type: 'state', state: 'paused' })}
+        onPause={(e) => {
+          sound.onPause(e)
+          post({ type: 'state', state: 'paused' })
+        }}
         onEnded={() => post({ type: 'state', state: 'ended' })}
+        onEmptied={sound.onEmptied}
         onError={(e) => {
+          sound.onError(e)
           const err = e.currentTarget.error
           dbg('video', 'error', {
             code: err?.code ?? null,

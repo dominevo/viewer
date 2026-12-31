@@ -6,6 +6,7 @@
 import type { AskForTalkSession, TalkOptions } from '@dominevo/ui-library/media-player'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { emitDeviceLog } from '../embed/device-log'
+import { pageSound } from '../embed/page-sound'
 import { type MicState, useExclusiveIntercom } from '../embed/use-exclusive-intercom'
 import { MediaTalks, type TalkTrouble } from './media-talks'
 import { createTalkSessionRequest } from './talk-session-request'
@@ -58,9 +59,16 @@ export function usePageTalk(input: PageTalkInput): PageTalk {
   const media = useSyncExternalStore(talks.subscribe, talks.state)
   useEffect(() => () => talks.release(), [talks])
 
+  // A press that changes nothing else must still be followed by the reading below.
+  const [, setPresses] = useState(0)
   const setActiveMic = useCallback(
     (deviceId: number | null): void => {
       const now = latest.current
+      // Before the microphone is asked for, in the same touch.
+      if (deviceId !== null) {
+        pageSound().talk(true)
+        setPresses((n) => n + 1)
+      }
       if (deviceId === null) {
         talks.release()
         now.webrtc.setActiveMic(null)
@@ -84,8 +92,13 @@ export function usePageTalk(input: PageTalkInput): PageTalk {
   )
 
   const isMedia = media.micState !== 'idle'
+  const activeMicId = isMedia ? media.activeId : webrtc.activeMicId
+  // After every render: a press that came to nothing leaves `activeMicId` as it was.
+  useEffect(() => pageSound().talk(activeMicId !== null))
+  useEffect(() => () => pageSound().talk(false), [])
+
   return {
-    activeMicId: isMedia ? media.activeId : webrtc.activeMicId,
+    activeMicId,
     micState: isMedia ? media.micState : webrtc.micState,
     trouble: media.trouble,
     toggleMic,

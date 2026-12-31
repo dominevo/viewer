@@ -30,6 +30,7 @@ import { THEME } from '../../../src/theme/tokens'
 import { TileBoxLayers } from './TileBoxLayers'
 import { TileHighlightBorder } from './TileHighlightBorder'
 import { withTileName, withoutTileName, withoutViewers } from '../embed/tile-name'
+import { useHeardSound } from '../embed/page-sound'
 import { useVideoAspect } from '../embed/use-video-aspect'
 import { ZoomPan } from './ZoomPan'
 import { posterUrlFromLinkRows, type SnapshotLinkRow } from './grid-tile-poster'
@@ -229,6 +230,8 @@ export function GridTilePlayer({
   const tileRef = useRef<HTMLDivElement | null>(null)
   const [selfReconnect, setSelfReconnect] = useState(0)
   const [playerState, setPlayerState] = useState<PlayerConnectionState>('idle')
+  // What the phone is told about this page's sound (planning#1771).
+  useHeardSound(audioActive && !paused && playerState !== 'error')
   const watchdog = useStallWatchdog({
     containerRef: tileRef,
     playing: playerState === 'playing' && !paused,

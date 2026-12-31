@@ -15,6 +15,7 @@
 import { resolveEventKindIcon } from '@dominevo/ui-library'
 import { createSystem, type System } from '@dominevo/sdk'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useElementSound } from '../embed/page-sound'
 import { PaletteBridge } from '../embed/PaletteBridge'
 import {
   parseEventsConfig,
@@ -139,6 +140,7 @@ export function TrackDetail({ row, media, config, palette }: BodyProps) {
   const accent = accentForClass(row.className, isAudioSourceRow(row), kindPalette)
   const Glyph = resolveEventKindIcon(iconIdForClass(row.className, new Map(), isAudioSourceRow(row)))
   const [selected, setSelected] = useState<string | null>(null)
+  const sound = useElementSound()
   const heroUrl =
     media.stills.find((m) => m.key === selected)?.url.replace(/&size=\d+/, `&size=${HERO_THUMB_PX}`) ??
     buildTrackThumbUrl(config.serverUrl, row.trackId, HERO_THUMB_PX)
@@ -185,6 +187,7 @@ export function TrackDetail({ row, media, config, palette }: BodyProps) {
         // clip; a bearer-only page cannot attach a header to <video>, and the
         // clip is simply not offered rather than offered broken.
         <video
+          {...sound}
           data-testid="track-clip"
           src={media.clip.url}
           controls
