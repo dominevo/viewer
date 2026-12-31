@@ -83,6 +83,12 @@ object KeyAcceptance {
   /** Android 12: the key says its level; before, only whether it is inside the hardware. */
   private const val SAYS_LEVEL_FROM = 31
 
+  /** For the log of a refused key: nothing of the key, of the phone or of its certificates. */
+  fun refusal(sdk: Int, securityLevel: Int, chainLength: Int): String {
+    val level = if (sdk < SAYS_LEVEL_FROM) "unsaid" else securityLevel.toString()
+    return "key not hardware-backed: security level $level, chain $chainLength"
+  }
+
   fun isInHardware(sdk: Int, isInsideSecureHardware: Boolean, securityLevel: Int): Boolean =
     if (sdk < SAYS_LEVEL_FROM) isInsideSecureHardware else securityLevel in SECURE_LEVELS
 

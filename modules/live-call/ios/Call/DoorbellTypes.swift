@@ -53,6 +53,35 @@ public enum SystemCallEnd: Equatable, Sendable {
   }
 }
 
+/// An end of an answered call that nobody asked for: what the person is told. A hang-up, a ring taken back or answered
+/// elsewhere, the ten minutes and another call taking the phone are none.
+public enum CallFailure: String, Equatable, Sendable {
+  case notConnected = "not-connected"
+  case lost
+
+  /// `wasLive`: the person had the call, so it is a connection that was lost.
+  init?(_ cause: LiveCallEnd, wasLive: Bool) {
+    switch cause {
+    case .hungUp, .cancelled, .tooLong, .interrupted, .hub(.hungUp): return nil
+    case .audioUnavailable, .failed, .connectionLost, .hub: self = wasLive ? .lost : .notConnected
+    }
+  }
+}
+
+/// Says once per call whether its failure went to a notification: it does when no screen of the app is up.
+public struct FailureTelling {
+  private var byNotification: [String: Bool] = [:]
+
+  public init() {}
+
+  public mutating func byNotification(_ callId: String, isAppOnScreen: Bool, notify: () -> Void) -> Bool {
+    if let told = byNotification[callId] { return told }
+    byNotification[callId] = !isAppOnScreen
+    if !isAppOnScreen { notify() }
+    return !isAppOnScreen
+  }
+}
+
 public struct DoorbellState: Equatable, Sendable {
   public let ring: DoorbellRing
   public let status: LiveCallStatus
@@ -62,6 +91,8 @@ public struct DoorbellState: Equatable, Sendable {
   public let needsPass: Bool
   /// This phone tells the hub the end of the call itself (`call-live`, its own credential): the app need not.
   public let tellsHub: Bool
+  /// Set on the end of an answered call that failed.
+  public var failure: CallFailure?
 }
 
 /// The system's call layer, as far as the owner needs it. Everything may be called on the calls' queue.

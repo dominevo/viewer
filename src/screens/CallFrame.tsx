@@ -37,9 +37,11 @@ export interface CallFrameProps {
   readonly muted: boolean
   readonly mic: CallMicButton | null
   readonly close: (cause: string) => void
+  /** Set on a call that failed: its two buttons are "open the camera" and "close". */
+  readonly openCamera?: (() => void) | undefined
 }
 
-export function CallFrame({ deviceId, view, status, muted, mic, close }: CallFrameProps): React.JSX.Element {
+export function CallFrame({ deviceId, view, status, muted, mic, close, openCamera }: CallFrameProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
@@ -63,10 +65,19 @@ export function CallFrame({ deviceId, view, status, muted, mic, close }: CallFra
         {muted ? <RenderErrorBoundary fallback={null} onError={lost}>{picture}</RenderErrorBoundary> : picture}
       </View>
       <View style={styles.actions}>
-        {mic === null ? null : (
-          <Button kind="secondary" size="lg" grow busy={mic.busy} label={mic.label} onPress={mic.onPress} testID="call-mic" />
+        {openCamera === undefined ? (
+          <>
+            {mic === null ? null : (
+              <Button kind="secondary" size="lg" grow busy={mic.busy} label={mic.label} onPress={mic.onPress} testID="call-mic" />
+            )}
+            <Button kind="danger" size="lg" grow label={t('v2.call.hangUp')} onPress={() => close('hangup')} testID="call-hangup" />
+          </>
+        ) : (
+          <>
+            <Button kind="primary" size="lg" grow label={t('v2.call.openCamera')} onPress={openCamera} testID="call-open-camera" />
+            <Button kind="secondary" size="lg" grow label={t('v2.common.close')} onPress={() => close('close')} testID="call-close-failed" />
+          </>
         )}
-        <Button kind="danger" size="lg" grow label={t('v2.call.hangUp')} onPress={() => close('hangup')} testID="call-hangup" />
       </View>
     </View>
   )

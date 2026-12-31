@@ -12,7 +12,7 @@ import { ToggleRow } from '../../components/ui/ToggleRow.js'
 import { useAppForeground } from '../../hooks/use-screen-active.js'
 import { Bell, BellRing } from '../../lib/icons.js'
 import { log } from '../../lib/logger.js'
-import { doorbellCallsView, useDoorbellCalls, type DoorbellCallsView } from '../../notifications/doorbell-calls.js'
+import { doorbellCallsSwitch, doorbellCallsView, useDoorbellCalls, type DoorbellCallsView } from '../../notifications/doorbell-calls.js'
 import { syncPushRegistration, useCallPushOutcome, useRegistrationStatus } from '../../notifications/registration/runtime.js'
 import { useActiveServerId } from '../../store/server-scope.js'
 
@@ -65,7 +65,8 @@ export function DoorbellCallsSection({ title }: { readonly title: string }): Rea
     outcome: last.hubKey === hubKey ? last.outcome : null,
     isRegistered: registration.hubKey === hubKey && registration.state.kind === 'registered',
   })
-  const needsFullScreen = enabled === true && view.kind !== 'notifications-blocked' && readiness?.fullScreenAllowed === false
+  const toggle = doorbellCallsSwitch(enabled, view)
+  const needsFullScreen = toggle.value && readiness?.fullScreenAllowed === false
 
   return (
     <Section title={title} testID="doorbell-calls-section">
@@ -73,13 +74,13 @@ export function DoorbellCallsSection({ title }: { readonly title: string }): Rea
         icon={Bell}
         label={t('v2.doorbellCalls.label')}
         description={enabled === null ? undefined : t(descriptionKey(view))}
-        value={enabled === true && view.kind !== 'notifications-blocked'}
+        value={toggle.value}
         onValueChange={(next) => {
           // Blocked by the system: only its settings can change that, and the app asks once.
           if (view.kind === 'notifications-blocked') void Linking.openSettings().catch(warn)
           else void (next ? turnOn() : turnOff()).catch(warn)
         }}
-        disabled={enabled === null}
+        disabled={toggle.isDisabled}
         switchTestID="doorbell-calls-switch"
         last={!needsFullScreen}
       />

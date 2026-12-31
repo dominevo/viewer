@@ -8,4 +8,7 @@
   <string name="ring_listen_only_text">Listening only. Open the app to talk.</string>
   <string name="ring_answer">Answer</string>
   <string name="ring_decline">Decline</string>
+  <string name="ring_failed_channel_name">Doorbell calls that did not connect</string>
+  <string name="ring_failed_connect">Could not connect to the doorbell.</string>
+  <string name="ring_failed_lost">The connection was lost.</string>
 </resources>

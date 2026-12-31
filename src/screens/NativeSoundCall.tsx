@@ -22,7 +22,7 @@ type NativeHearing = Extract<CallHearing, { readonly sound: 'native' | 'needs-up
 
 export type NativeSoundCallProps = CallScreenProps & { readonly hearing: NativeHearing }
 
-export function NativeSoundCall({ deviceId, callId, close, hearing }: NativeSoundCallProps): React.JSX.Element {
+export function NativeSoundCall({ deviceId, callId, close, openCamera, hearing }: NativeSoundCallProps): React.JSX.Element {
   const { t } = useTranslation()
   const view = useCallCamera(deviceId)
   const status = hearing.sound === 'native' ? hearing.status : null
@@ -47,6 +47,8 @@ export function NativeSoundCall({ deviceId, callId, close, hearing }: NativeSoun
     void import('dominevo-push-kit').then((kit) => kit.setRingMuted(callId, !status.muted)).catch(failed)
   }
 
+  const failed = status?.state === 'ended' && status.failure !== undefined
+
   const mic: CallMicButton | null =
     hearing.sound === 'native' && view.hasTwoWayAudio && status?.state !== 'ended'
       ? {
@@ -58,7 +60,15 @@ export function NativeSoundCall({ deviceId, callId, close, hearing }: NativeSoun
 
   return (
     <PinnedHubProtocol.Provider value>
-      <CallFrame deviceId={deviceId} view={view} status={words()} muted mic={mic} close={close} />
+      <CallFrame
+        deviceId={deviceId}
+        view={view}
+        status={words()}
+        muted
+        mic={mic}
+        close={close}
+        openCamera={failed ? openCamera : undefined}
+      />
     </PinnedHubProtocol.Provider>
   )
 }

@@ -13,6 +13,7 @@ import expo.modules.dominevopushkit.callpush.SealedVault
 import expo.modules.dominevopushkit.callpush.PushTiming
 import expo.modules.dominevopushkit.callpush.PushFlow
 import expo.modules.dominevopushkit.callpush.KeyAcceptance
+import expo.modules.dominevopushkit.callpush.FailureNoticeRule
 import expo.modules.dominevopushkit.callpush.FileVault
 import expo.modules.dominevopushkit.callpush.CancelRule
 import expo.modules.dominevopushkit.callpush.CallPushRegistrar
@@ -347,6 +348,21 @@ fun main(args: Array<String>) {
     expect("no chain", false, KeyAcceptance.accepts(1, true))
     expect("software", false, KeyAcceptance.accepts(3, false))
     expect("accepted", true, KeyAcceptance.accepts(2, true))
+  }
+
+  test("a refused key is said with its level and its chain length only") {
+    expect("Android 12", "key not hardware-backed: security level 0, chain 3", KeyAcceptance.refusal(31, 0, 3))
+    expect("before", "key not hardware-backed: security level unsaid, chain 1", KeyAcceptance.refusal(30, 0, 1))
+    expect("no chain", "key not hardware-backed: security level 1, chain 0", KeyAcceptance.refusal(34, 1, 0))
+  }
+
+  test("a failed call is told only for the hub now on screen, signed in and not silenced") {
+    val open = { _: String -> false }
+    expect("on screen", true, FailureNoticeRule.mayShow("home", "home", open))
+    expect("another server", false, FailureNoticeRule.mayShow("home", "work", open))
+    expect("nobody signed in", false, FailureNoticeRule.mayShow("home", null, open))
+    expect("a ring that names no hub", false, FailureNoticeRule.mayShow(null, null, open))
+    expect("silenced", false, FailureNoticeRule.mayShow("home", "home") { true })
   }
 
   test("the files of the calls are where they are put") {

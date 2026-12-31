@@ -34,6 +34,11 @@ public final class RingModule: Module {
       RingBarrier().setAllowed(allowed, hubKey: hubKey)
     }.runOnQueue(.main)
 
+    // Which hub the app shows with somebody signed in: only its calls are said to have failed.
+    AsyncFunction("setRingHubOnScreen") { (isSignedIn: Bool, hubKey: String?) in
+      RingCallCenter.shared.setHubOnScreen(isSignedIn: isSignedIn, hubKey: hubKey)
+    }.runOnQueue(.main)
+
     AsyncFunction("setMuted") { (callId: String, muted: Bool) in
       RingCallCenter.shared.setMuted(callId: callId, muted: muted)
     }.runOnQueue(.main)

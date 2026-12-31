@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BackHandler, Platform } from 'react-native'
 
+import { useAppStore } from '../apps/app-store.js'
 import { useAudioClaim } from '../audio/use-audio-claim.js'
 import { log } from '../lib/logger.js'
 import { useNotice } from '../components/ui/confirm.js'
@@ -40,6 +41,8 @@ export interface SystemCall {
   readonly end: (cause: string) => void
   /** Ends the call and leaves the page. */
   readonly close: (cause: string) => void
+  /** Ends the call and goes on to the camera's live view. */
+  readonly openCamera: () => void
 }
 
 export type CallHearing =
@@ -59,6 +62,8 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
   const ended = useRef(false)
   const left = useRef(false)
   const toldHubTooOld = useRef(false)
+  /** The call failed and this page is who says it: its end does not take the page away. */
+  const saysFailure = useRef(false)
   const notice = useNotice()
   const { t } = useTranslation()
   const [sound] = useState(() => callSoundOf(callId))
@@ -101,10 +106,20 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
   }, [])
   // A page that stayed to say why the call is over is left by the same press.
   const close = useCallback((cause: string): void => { finish(cause, true); leave() }, [finish, leave])
+  // It takes the place of this page, so that going back does not return to a call that is over.
+  const openCamera = useCallback((): void => {
+    finish('open-camera', true)
+    if (left.current) return
+    left.current = true
+    const path = `/camera/${deviceId}`
+    useAppStore.getState().applyIncomingLink(path)
+    router.replace(path as Parameters<typeof router.replace>[0])
+  }, [deviceId, finish])
 
   const onStatus = useCallback((status: NativeCallStatus, heard: boolean): void => {
     if (status.state === 'live') answered()
     if (status.state !== 'ended') return
+    saysFailure.current = status.failure !== undefined && status.notified !== true
     // Ended before anybody listened: no end event follows, and the page stays to say why.
     if (!heard) finish(status.end ?? 'ended', false)
     else if (status.end === HUB_TOO_OLD && !toldHubTooOld.current) {
@@ -129,7 +144,7 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
         if (gone || !kit.isRingAvailable || callId === undefined) return
         unsubscribe = kit.onRingEvent('onRingEnded', (body) => {
           if (body['callId'] !== callId) return
-          if (finish(typeof body['cause'] === 'string' ? body['cause'] : 'ended', false)) leave()
+          if (finish(typeof body['cause'] === 'string' ? body['cause'] : 'ended', false) && !saysFailure.current) leave()
         })
         // Not after the end: nothing would stop it. Only a call the person answered holds the microphone: the route
         // and its id can come from any link.
@@ -167,5 +182,5 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
   // system's, the back press above or the end of its session (`left-session.ts`).
   useEffect(() => () => { if (sound !== 'native') finish('unmount', true) }, [finish, sound])
 
-  return { over, hearing, served, end, close }
+  return { over, hearing, served, end, close, openCamera }
 }

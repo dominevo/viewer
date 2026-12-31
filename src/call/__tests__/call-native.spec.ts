@@ -285,10 +285,53 @@ describe('a call with native sound', () => {
     let arrive: () => void = () => undefined
     const code = new Promise<{ readonly default: typeof CallScreen }>((resolve) => (arrive = () => resolve({ default: CallScreen })))
     contribute({ callScreen: React.lazy(() => code) })
-    await open({ state: 'ended', end: 'failed' })
+    await open({ state: 'ended', end: 'failed', failure: 'not-connected' })
     await act(async () => arrive())
-    expect(has('Call ended: the sound did not connect.')).toBe(true)
+    expect(has(en.v2.call.failedConnect)).toBe(true)
     contribute({ callScreen: CallScreen })
+  })
+
+  const failure = (callId: string, over: Body = {}): Body => said(callId, { state: 'ended', end: 'failed', failure: 'not-connected', ...over })
+
+  it('a call that could not connect keeps its screen: one sentence, open the camera, close, and the audio given back', async () => {
+    const { callId } = await open({ state: 'connecting' })
+    emit('onRingCall', failure(callId))
+    emit('onRingEnded', { callId, cause: 'remote' })
+    expect(left()).toBe(0)
+    expect(has(en.v2.call.failedConnect)).toBe(true)
+    expect(screen.queryByTestId('call-mic')).toBeNull()
+    expect(screen.queryByTestId('call-hangup')).toBeNull()
+    expect(screen.getByText(en.v2.common.close)).toBeTruthy()
+    expect(audioOwners.held()).toEqual([])
+    await waitFor(() => expect(kit.stopRingTalkService).toHaveBeenCalled())
+    expect(kit.endRingCall).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('call-close-failed'))
+    expect(left()).toBe(1)
+    expect(replies()).toEqual(['decline'])
+  })
+
+  it('a lost connection says so, and Open the camera goes to the camera\'s live view', async () => {
+    const { callId } = await open({ state: 'live' })
+    emit('onRingCall', failure(callId, { end: 'connection-lost', failure: 'lost' }))
+    emit('onRingEnded', { callId, cause: 'remote' })
+    expect(has(en.v2.call.failedLost)).toBe(true)
+    fireEvent.click(screen.getByTestId('call-open-camera'))
+    expect(routerCalls().filter((c) => c.kind === 'replace').map((c) => c.target)).toEqual(['/camera/7'])
+    expect(routerCalls().filter((c) => c.kind === 'back')).toEqual([])
+  })
+
+  it('a failure said by a notification leaves the page, as every end did', async () => {
+    const { callId } = await open({ state: 'live' })
+    emit('onRingCall', failure(callId, { notified: true }))
+    emit('onRingEnded', { callId, cause: 'remote' })
+    expect(left()).toBe(1)
+  })
+
+  it('a ring the hub takes back leaves the page and says nothing', async () => {
+    const { callId } = await open({ state: 'connecting' })
+    emit('onRingCall', said(callId, { state: 'ended', end: 'cancelled' }))
+    emit('onRingEnded', { callId, cause: 'remote' })
+    expect(left()).toBe(1)
   })
 
   it('hung up on the screen: the system call ends and the hub hears of it once', async () => {

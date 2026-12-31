@@ -12,6 +12,12 @@ extension RingCallCenter {
   @discardableResult
   func setLiveProtocol(_ word: String) -> Bool { LiveProtocolChoice().set(word) }
 
+  /// Which hub the app shows, and whether somebody is signed in to it. What was said of another one is taken back.
+  func setHubOnScreen(isSignedIn: Bool, hubKey: String?) {
+    guard RingHubOnScreen().set(isSignedIn: isSignedIn, hubKey: hubKey) else { return }
+    SystemRingNoticeCenter().removeAll(prefix: RingFailureNotice.identifierPrefix)
+  }
+
   func callState(callId: String) -> [String: Any]? { live.state(callId: callId) }
 
   /// `automatic` (a headset, else the speaker) or `speaker`.

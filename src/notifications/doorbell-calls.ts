@@ -88,3 +88,15 @@ export function doorbellCallsView({ enabled, readiness, isDenied, outcome, isReg
   if (outcome !== null && outcome !== 'ok') return { kind: 'blocked', reason: outcome }
   return { kind: isRegistered ? 'on' : 'pending' }
 }
+
+/** The refusals that are the phone's own: nothing the person or the hub does changes them. */
+const PHONE_CANNOT: readonly CallPushOutcome[] = ['not-supported', 'no-secure-hardware', 'no-google-services']
+
+/** What the switch shows. On a phone that cannot, it is off and dead; the stored choice is not touched. */
+export function doorbellCallsSwitch(enabled: boolean | null, view: DoorbellCallsView): { readonly value: boolean; readonly isDisabled: boolean } {
+  const isPhoneUnable = view.kind === 'blocked' && PHONE_CANNOT.includes(view.reason)
+  return {
+    value: enabled === true && view.kind !== 'notifications-blocked' && !isPhoneUnable,
+    isDisabled: enabled === null || isPhoneUnable,
+  }
+}

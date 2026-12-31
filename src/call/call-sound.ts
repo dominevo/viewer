@@ -24,6 +24,10 @@ export interface NativeCallStatus {
   readonly tellsHub: boolean
   /** Why it is over, as native says it. */
   readonly end?: string
+  /** It failed, and nobody asked it to end: never connected, or lost. */
+  readonly failure?: 'not-connected' | 'lost'
+  /** Native told the person of the failure with a notification: the page has nothing to add. */
+  readonly notified?: true
 }
 
 /** Null for anything that is not a state of a call. */
@@ -34,6 +38,7 @@ export function parseCallStatus(raw: unknown): NativeCallStatus | null {
   if (typeof callId !== 'string' || state === undefined) return null
   const heard: unknown = Reflect.get(raw, 'sound')
   const end: unknown = Reflect.get(raw, 'end')
+  const failure: unknown = Reflect.get(raw, 'failure')
   return {
     callId,
     state,
@@ -43,6 +48,8 @@ export function parseCallStatus(raw: unknown): NativeCallStatus | null {
     needsPass: Reflect.get(raw, 'needsPass') === true,
     tellsHub: Reflect.get(raw, 'tellsHub') === true,
     ...(typeof end === 'string' ? { end } : {}),
+    ...(failure === 'not-connected' || failure === 'lost' ? { failure } : {}),
+    ...(Reflect.get(raw, 'notified') === true ? { notified: true as const } : {}),
   }
 }
 
@@ -50,20 +57,23 @@ export function parseCallStatus(raw: unknown): NativeCallStatus | null {
 export const HUB_TOO_OLD = 'hub-too-old'
 
 const ENDED_KEYS: Readonly<Record<string, string>> = {
-  'connection-lost': 'v2.call.endedLost',
-  'no-audio': 'v2.call.endedNoAudio',
-  failed: 'v2.call.endedFailed',
   'too-long': 'v2.call.endedTooLong',
   interrupted: 'v2.call.endedInterrupted',
   [HUB_TOO_OLD]: 'v2.call.endedHubOld',
-  'hub-refused': 'v2.call.endedRefused',
-  'no-access': 'v2.call.endedRefused',
+}
+
+const FAILED_KEYS = { 'not-connected': 'v2.call.failedConnect', lost: 'v2.call.failedLost' } as const
+
+function endedKey({ end, failure }: NativeCallStatus): string {
+  // Only an update of the hub helps there: that is what is said.
+  if (end !== HUB_TOO_OLD && failure !== undefined) return FAILED_KEYS[failure]
+  return ENDED_KEYS[end ?? ''] ?? 'v2.call.ended'
 }
 
 /** The line under the camera's name in a call with native sound. */
 export function nativeCallKey(status: NativeCallStatus | null, canTalk: boolean): string {
   if (status === null) return 'v2.call.connecting'
-  if (status.state === 'ended') return ENDED_KEYS[status.end ?? ''] ?? 'v2.call.ended'
+  if (status.state === 'ended') return endedKey(status)
   if (status.state === 'reconnecting') return 'v2.call.reconnecting'
   if (status.state === 'preparing') return 'v2.call.preparing'
   if (status.state === 'ringing') return 'v2.call.ringing'

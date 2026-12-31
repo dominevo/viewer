@@ -38,6 +38,27 @@ enum class SystemCallEnd {
   }
 }
 
+/**
+ * An end of an answered call that nobody asked for: what the person is told. A hang-up, a ring taken back or answered
+ * elsewhere, the ten minutes and another call taking the phone are none.
+ */
+enum class CallFailure(val word: String) {
+  NOT_CONNECTED("not-connected"),
+  LOST("lost");
+
+  companion object {
+    /** `wasLive`: the person had the call, so it is a connection that was lost. */
+    fun of(cause: LiveCallEnd, wasLive: Boolean): CallFailure? {
+      val failed = if (wasLive) LOST else NOT_CONNECTED
+      return when (cause) {
+        LiveCallEnd.HungUp, LiveCallEnd.Cancelled, LiveCallEnd.TooLong, LiveCallEnd.Interrupted -> null
+        LiveCallEnd.AudioUnavailable, LiveCallEnd.Failed, LiveCallEnd.ConnectionLost -> failed
+        is LiveCallEnd.Hub -> if (cause.end == CallEnd.HungUp) null else failed
+      }
+    }
+  }
+}
+
 /** `end`: why it is over, as a word; `null` while it is on. `needsPass`: the app has to hand in a pass (`PassNeed`).
  * `tellsHub`: this phone tells the hub the end of the call itself (`call-live`, its own credential). */
 data class DoorbellState(
@@ -46,6 +67,8 @@ data class DoorbellState(
   val end: String?,
   val needsPass: Boolean,
   val tellsHub: Boolean,
+  /** Set on the end of an answered call that failed. */
+  val failure: CallFailure? = null,
 )
 
 /** The system's call layer, as far as the owner needs it. Everything may be called on the calls' thread. */

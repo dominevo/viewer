@@ -299,6 +299,8 @@ interface RingNative {
   addListener(event: RingEventName, listener: (body: RingEventBody) => void): RingSubscription
   /** iOS, from the binary that has `RingBarrier`: whether one hub's doorbells and walkie may ring. */
   setRingAllowed?(hubKey: string | null, allowed: boolean): Promise<void>
+  /** Which hub the app shows with somebody signed in. From the binary that says a call failed. */
+  setRingHubOnScreen?(isSignedIn: boolean, hubKey: string | null): Promise<void>
   /** iOS: the system call UI is asked to show the call muted or not. A call with native sound: its microphone. */
   setMuted?(callId: string, muted: boolean): Promise<void>
   /** The native sound of a call. A binary built before it has none of these three. */
@@ -330,6 +332,14 @@ export async function voipToken(): Promise<string | null> {
 /** Whether the doorbells and walkie of one hub may ring here. Nothing on Android or on an older binary. */
 export async function setRingAllowed(hubKey: PushKeyHub, allowed: boolean): Promise<void> {
   await ringNative?.setRingAllowed?.(hubKey, allowed)
+}
+
+/**
+ * Only the calls of the hub on screen, with somebody signed in, are said to have failed by a notification. `hubKey`
+ * `null`: the one slot of an earlier build.
+ */
+export async function setRingHubOnScreen(isSignedIn: boolean, hubKey: PushKeyHub): Promise<void> {
+  await ringNative?.setRingHubOnScreen?.(isSignedIn, hubKey)
 }
 
 /** The ring answered before JS was listening. Read AND removed. */

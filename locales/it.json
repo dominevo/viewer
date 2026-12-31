@@ -583,20 +583,19 @@
       "micDenied": "Microfono non consentito. Attivalo per aprire le impostazioni.",
       "needsUpdate": "Aggiorna l'app per sentire questa chiamata.",
       "ended": "Chiamata terminata.",
-      "endedLost": "Chiamata terminata: connessione persa.",
-      "endedNoAudio": "Chiamata terminata: il telefono non ha dato audio.",
-      "endedFailed": "Chiamata terminata: l'audio non si è collegato.",
       "endedTooLong": "Chiamata terminata dopo 10 minuti.",
       "endedInterrupted": "Chiamata terminata: l'audio è passato ad altro.",
       "endedHubOld": "Chiamata terminata: aggiorna l'hub.",
-      "endedRefused": "Chiamata terminata: l'hub l'ha rifiutata.",
       "hangUp": "Riaggancia",
       "notOpenedTitle": "Impossibile aprire la chiamata",
       "notOpenedMessage": "La chiamata del campanello non si è potuta aprire sul server giusto. Apri l'app per vedere chi ha suonato.",
       "notAvailable": "L'app che mostra la camera non è stata caricata. Riaggancia, poi riapri l'app.",
       "notDrawn": "La schermata della chiamata non si è potuta mostrare, quindi la chiamata è stata chiusa su questo telefono. Apri la camera per vedere chi ha suonato.",
       "notDrawnWeb": "La schermata della chiamata non si è potuta mostrare, quindi la chiamata è stata chiusa su questo telefono. Ricarica la pagina, poi apri la camera per vedere chi ha suonato.",
-      "notDrawnGoesOn": "La schermata della chiamata non si può mostrare. La chiamata continua; puoi riagganciare da qui."
+      "notDrawnGoesOn": "La schermata della chiamata non si può mostrare. La chiamata continua; puoi riagganciare da qui.",
+      "failedConnect": "Impossibile collegarsi al campanello.",
+      "failedLost": "La connessione si è interrotta.",
+      "openCamera": "Apri la telecamera"
     },
     "cameraDetail": {
       "fallbackName": "Telecamera #{{id}}",
@@ -967,7 +966,7 @@
         "hub": "Dominevo",
         "webrtc": "WebRTC"
       },
-      "liveProtocolHint": "Come arriva l'immagine, dal vivo o registrata. La conversazione in una chiamata a cui hai risposto usa ancora WebRTC. Solo su questo dispositivo.",
+      "liveProtocolHint": "Come arriva l’immagine, dal vivo o registrata. Anche una chiamata del campanello a cui hai risposto segue questa scelta. Solo su questo dispositivo.",
       "hubUpdatesState": "Fonte: {{source}} · {{launch}} · aggiornamento {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "build incorporata",
       "hubUpdatesDownloaded": "aggiornamento scaricato",
@@ -7807,6 +7806,10 @@
       "homeUnread": "Non è stato possibile leggere la posizione di casa",
       "noForecast": "L'hub non ha ancora una previsione per questo luogo",
       "noAnswer": "L'hub non ha risposto"
+    },
+    "ring": {
+      "failedConnect": "Impossibile collegarsi al campanello.",
+      "failedLost": "La connessione si è interrotta."
     }
   }
 }

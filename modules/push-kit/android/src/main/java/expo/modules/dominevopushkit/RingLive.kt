@@ -2,6 +2,7 @@ package expo.modules.dominevopushkit
 
 import android.Manifest
 import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -12,6 +13,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import expo.modules.dominevolivecall.AndroidAudioDevices
+import expo.modules.dominevolivecall.CallFailure
 import expo.modules.dominevolivecall.CallSystem
 import expo.modules.dominevolivecall.CarrierMakers
 import expo.modules.dominevolivecall.ChannelFactory
@@ -140,6 +142,13 @@ internal object RingLive {
     /** A service in the foreground does not count: only a screen of the app does. */
     override val isAppVisible: Boolean get() = ActivityManager.RunningAppProcessInfo()
       .also(ActivityManager::getMyMemoryState).importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+
+    override val isScreenLocked: Boolean
+      get() = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    override fun showFailure(ring: HostRing, failure: CallFailure) {
+      rings[ring.callId]?.let { RingFailureNotifier.show(context, it, failure) }
+    }
 
     override fun answeredCall(): String? = AnsweredRingStore(context).callId
 

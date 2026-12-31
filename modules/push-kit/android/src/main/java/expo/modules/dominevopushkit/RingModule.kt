@@ -53,6 +53,11 @@ class RingModule : Module() {
       RingEnds.calls.end(callId)
     }.runOnQueue(Queues.MAIN)
 
+    // Which hub the app shows with somebody signed in: only its calls are said to have failed.
+    AsyncFunction("setRingHubOnScreen") { isSignedIn: Boolean, hubKey: String? ->
+      RingFailureNotifier.setOnScreen(context, hubKey.takeIf { isSignedIn })
+    }.runOnQueue(Queues.MAIN)
+
     // The native sound of a call (the hub's live protocol), under the names of the iPhone.
     AsyncFunction("setLiveProtocol") { word: String -> RingLive.setLiveProtocol(context, word) }
       .runOnQueue(Queues.MAIN)

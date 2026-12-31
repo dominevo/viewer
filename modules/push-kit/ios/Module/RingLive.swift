@@ -1,6 +1,7 @@
 import AVFoundation
 import DominevoLiveCall
 import Foundation
+import UIKit
 
 /// The native sound of the doorbell calls, for the ring: it gives `DoorbellCalls` the phone's clock, audio, network and
 /// credential, and carries what it says back to CallKit and to JavaScript on the main queue. It does nothing for a ring
@@ -11,6 +12,8 @@ final class RingLive {
   private let sender = HubSender()
   /// The last word on each call, for a JavaScript side that was not listening. Main queue.
   private var states: [String: [String: Any]] = [:]
+  /// Which failed calls went to a notification. Main queue.
+  private var telling = FailureTelling()
   private unowned let center: RingCallCenter
 
   init(center: RingCallCenter) { self.center = center }
@@ -92,9 +95,23 @@ extension RingLive: CallSystem {
       "needsPass": state.needsPass, "tellsHub": state.tellsHub,
     ]
     if let end = state.end { body["end"] = end }
+    if let failure = state.failure { body["failure"] = failure.rawValue }
     DispatchQueue.main.async {
+      var body = body
+      if let failure = state.failure, self.toldByNotification(state.ring, failure) { body["notified"] = true }
       self.states[state.ring.callId] = body
       self.center.emit?("onRingCall", body)
+    }
+  }
+
+  /// Once per call. With the app on screen it is the screen that says it. Main queue.
+  private func toldByNotification(_ ring: DoorbellRing, _ failure: CallFailure) -> Bool {
+    telling.byNotification(ring.callId, isAppOnScreen: UIApplication.shared.applicationState == .active) {
+      log.info("ring: the call failed (\(failure.rawValue)), told by notification", ["deviceId": ring.camera])
+      RingFailureNotice(
+        callId: ring.callId, camera: ring.camera,
+        cameraName: center.rings[ring.uuid]?.displayName ?? RingConfig.callerLabel, hubKey: ring.hubKey,
+        failure: failure.rawValue)?.post(to: SystemRingNoticeCenter())
     }
   }
 

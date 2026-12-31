@@ -583,20 +583,19 @@
       "micDenied": "Microphone not allowed. Unmute to open the settings.",
       "needsUpdate": "Update the app to hear this call.",
       "ended": "Call ended.",
-      "endedLost": "Call ended: connection lost.",
-      "endedNoAudio": "Call ended: the phone gave no audio.",
-      "endedFailed": "Call ended: the sound did not connect.",
       "endedTooLong": "Call ended after 10 minutes.",
       "endedInterrupted": "Call ended: something else took the audio.",
       "endedHubOld": "Call ended: update the hub.",
-      "endedRefused": "Call ended: the hub refused it.",
       "hangUp": "Hang up",
       "notOpenedTitle": "Could not open the call",
       "notOpenedMessage": "The doorbell call could not be opened on the right server. Open the app to see who rang.",
       "notAvailable": "The app that shows the camera has not loaded. Hang up, then open the app again.",
       "notDrawn": "The call screen could not be shown, so the call was ended on this phone. Open the camera to see who rang.",
       "notDrawnWeb": "The call screen could not be shown, so the call was ended on this phone. Reload the page, then open the camera to see who rang.",
-      "notDrawnGoesOn": "The call screen could not be shown. The call goes on; you can hang up here."
+      "notDrawnGoesOn": "The call screen could not be shown. The call goes on; you can hang up here.",
+      "failedConnect": "Could not connect to the doorbell.",
+      "failedLost": "The connection was lost.",
+      "openCamera": "Open the camera"
     },
     "cameraDetail": {
       "fallbackName": "Camera #{{id}}",
@@ -967,7 +966,7 @@
         "hub": "Dominevo",
         "webrtc": "WebRTC"
       },
-      "liveProtocolHint": "How the picture reaches you, live or recorded. Talking in an answered call still uses WebRTC. This device only.",
+      "liveProtocolHint": "How the picture reaches you, live or recorded. An answered doorbell call follows this choice too. This device only.",
       "hubUpdatesState": "Source: {{source}} · {{launch}} · update {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "embedded build",
       "hubUpdatesDownloaded": "downloaded update",
@@ -7807,6 +7806,10 @@
       "homeUnread": "The position of the home could not be read",
       "noForecast": "The hub has no forecast for this place yet",
       "noAnswer": "The hub did not answer"
+    },
+    "ring": {
+      "failedConnect": "Could not connect to the doorbell.",
+      "failedLost": "The connection was lost."
     }
   }
 }

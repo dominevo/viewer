@@ -12,6 +12,7 @@ import { endCallsLeftBehind } from './call-over.js'
 import { callSoundAtAnswer } from './call-sound-at-answer.js'
 import { isCallLeftBehind, type CallSession } from './left-session.js'
 import { followLiveProtocol } from './live-protocol-mirror.js'
+import { tellRingHubOnScreen } from './ring-hub-mirror.js'
 import { followRingPasses, type RingPassFollowing } from './ring-pass.js'
 import { openAnsweredRing, serverForReply, type RingFlowPorts } from './ring-flow.js'
 import { ringReplyPorts } from './ring-reply-ports.js'
@@ -52,6 +53,11 @@ export function CallRouting(): null {
   }, [loading, server, servers, token, personEpoch])
 
   useEffect(() => (Platform.OS === 'web' ? undefined : followLiveProtocol()), [])
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || loading) return
+    void tellRingHubOnScreen(token !== null, server?.id ?? null)
+  }, [loading, server, token])
 
   useEffect(() => {
     // The saved servers must be known before a ring can be placed on one.

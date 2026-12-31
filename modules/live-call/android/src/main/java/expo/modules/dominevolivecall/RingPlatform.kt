@@ -47,6 +47,8 @@ interface RingPlatform {
   fun after(ms: Long, run: () -> Unit)
   /** A screen of the app is up: the system lets the microphone be taken. */
   val isAppVisible: Boolean
+  /** The phone is locked: a screen of the app under the lock is not seen. */
+  val isScreenLocked: Boolean
   /** The person has allowed the microphone. From any thread. */
   val mayRecord: Boolean
   /** The answered ring still kept for JavaScript, if any. */
@@ -58,6 +60,8 @@ interface RingPlatform {
   fun addToSystem(ring: HostRing, events: SystemCallEvents): SystemCall
   fun startForeground(ring: HostRing, withMicrophone: Boolean, done: (ForegroundGrant) -> Unit)
   fun stopForeground()
+  /** One ordinary notification that the answered call failed; the platform says nothing when it may not. */
+  fun showFailure(ring: HostRing, failure: CallFailure)
   /** The ring is over, for JavaScript. */
   fun ended(ring: HostRing, cause: String, wasAnswered: Boolean)
   fun emit(event: String, body: Map<String, Any>)
@@ -112,5 +116,6 @@ internal fun ringStatePayload(state: DoorbellState, isListenOnly: Boolean): Map<
   put("needsPass", state.needsPass)
   put("tellsHub", state.tellsHub)
   state.end?.let { put("end", it) }
+  state.failure?.let { put("failure", it.word) }
   if (status.isMicrophoneSilenced) put("microphoneSilenced", true)
 }

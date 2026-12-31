@@ -44,6 +44,13 @@ private class Handset : RingPlatform {
   val carriers = mutableListOf<FakeCarrier>()
   val requests = mutableListOf<HubHttpRequest>()
   val warned = mutableListOf<String>()
+  override var isScreenLocked = false
+  val failures = mutableListOf<CallFailure>()
+
+  override fun showFailure(ring: HostRing, failure: CallFailure) {
+    log.add("failure ${ring.callId}")
+    failures.add(failure)
+  }
 
   val host = RingHost(this, ended) { system, mayOpen ->
     mayOpenMicrophone = mayOpen
@@ -176,6 +183,74 @@ internal fun checkRingHost() {
   checkProductionWiring()
   checkEndedRings()
   checkPushedRings()
+  checkFailures()
+}
+
+private fun checkFailures() {
+  fun unconnected(isAppVisible: Boolean, isScreenLocked: Boolean): Handset {
+    val phone = Handset()
+    phone.isAppVisible = isAppVisible
+    phone.isScreenLocked = isScreenLocked
+    phone.host.ring(door)
+    phone.settle()
+    phone.answer()
+    phone.clock.advance(8000)
+    phone.settle()
+    return phone
+  }
+
+  test("an answered call that cannot connect is told by one notification, with no screen of the app") {
+    val phone = unconnected(isAppVisible = false, isScreenLocked = false)
+    expect("posted", listOf(CallFailure.NOT_CONNECTED), phone.failures)
+    expect("said", listOf<Any?>("not-connected", true), listOf(phone.last["failure"], phone.last["notified"]))
+    expect("kept for later", true, phone.host.state("cid-1")?.get("notified"))
+  }
+
+  test("behind the lock it is a notification too") {
+    expect("posted", 1, unconnected(isAppVisible = true, isScreenLocked = true).failures.size)
+  }
+
+  test("with the app on screen it is the screen's to say") {
+    val phone = unconnected(isAppVisible = true, isScreenLocked = false)
+    expect("nothing posted", 0, phone.failures.size)
+    expect("said", listOf<Any?>("not-connected", null), listOf(phone.last["failure"], phone.last["notified"]))
+    expect("nothing left on", 1, phone.count("foreground stop"))
+  }
+
+  test("a call that was heard and lost says so") {
+    val phone = Handset()
+    phone.live()
+    phone.carriers.last().emit(CarrierEvent.Ended(CarrierEnd.Failed))
+    phone.settle()
+    phone.clock.advance(60_000)
+    phone.settle()
+    expect("posted", listOf(CallFailure.LOST), phone.failures)
+  }
+
+  test("a hang-up, and a ring taken back, are no failure") {
+    val hung = Handset()
+    hung.live()
+    hung.host.hangUp("cid-1")
+    hung.settle()
+    expect("hung up", 0, hung.failures.size)
+    val taken = Handset()
+    taken.host.ring(door)
+    taken.settle()
+    taken.host.cancel("cid-1", isAnsweredElsewhere = false)
+    taken.settle()
+    expect("taken back", 0, taken.failures.size)
+  }
+
+  test("the ten minutes and another call are no failure") {
+    expect("none", listOf(null, null, null, null, null), listOf(
+      CallFailure.of(LiveCallEnd.TooLong, true), CallFailure.of(LiveCallEnd.Interrupted, true),
+      CallFailure.of(LiveCallEnd.HungUp, false), CallFailure.of(LiveCallEnd.Cancelled, false),
+      CallFailure.of(LiveCallEnd.Hub(CallEnd.HungUp), true),
+    ))
+    expect("some", listOf(CallFailure.NOT_CONNECTED, CallFailure.LOST), listOf(
+      CallFailure.of(LiveCallEnd.AudioUnavailable, false), CallFailure.of(LiveCallEnd.Hub(CallEnd.Goodbye("x")), true),
+    ))
+  }
 }
 
 private fun checkPushedRings() {

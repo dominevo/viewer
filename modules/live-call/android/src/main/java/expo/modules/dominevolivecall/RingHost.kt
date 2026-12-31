@@ -33,6 +33,8 @@ class RingHost(
     var current: Endpoint? = null
     var available = emptyList<Endpoint>()
     var last: DoorbellState? = null
+    /** Set once, when the call failed: whether that went to a notification. */
+    var isFailureNotified: Boolean? = null
   }
 
   private val hosted = linkedMapOf<String, Hosted>()
@@ -272,11 +274,24 @@ class RingHost(
     entry?.last = state
     // A call that comes back after a lost link is muted, whatever the system's mute had closed.
     if (state.status.state == LiveCallState.Reconnecting) entry?.reopensMicrophone = false
-    val body = ringStatePayload(state, entry?.grant == ForegroundGrant.LISTEN_ONLY)
+    var body = ringStatePayload(state, entry?.grant == ForegroundGrant.LISTEN_ONLY)
+    val failure = state.failure
+    if (failure != null && entry != null && isToldByNotification(entry, failure)) body = body + ("notified" to true)
     states.remove(callId)
     states[callId] = body
     while (states.size > STATES_MAX) states.remove(states.keys.first())
     platform.emit(RING_CALL, body)
+  }
+
+  /** Once per call. With the app on screen it is the screen that says it. */
+  private fun isToldByNotification(entry: Hosted, failure: CallFailure): Boolean {
+    entry.isFailureNotified?.let { return it }
+    val isNotified = !platform.isAppVisible || platform.isScreenLocked
+    entry.isFailureNotified = isNotified
+    val told = if (isNotified) "by notification" else "on screen"
+    platform.warn("ring: the call failed (${failure.word}), told $told", entry.ring.camera)
+    if (isNotified) platform.showFailure(entry.ring, failure)
+    return isNotified
   }
 
   private fun finish(entry: Hosted, how: RingEnd, cause: String, told: HostEnd) {

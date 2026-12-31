@@ -8,4 +8,7 @@
   <string name="ring_listen_only_text">Solo ascolto. Apri l’app per parlare.</string>
   <string name="ring_answer">Rispondi</string>
   <string name="ring_decline">Rifiuta</string>
+  <string name="ring_failed_channel_name">Chiamate del campanello non riuscite</string>
+  <string name="ring_failed_connect">Impossibile collegarsi al campanello.</string>
+  <string name="ring_failed_lost">La connessione si è interrotta.</string>
 </resources>

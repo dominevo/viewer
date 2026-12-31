@@ -84,14 +84,12 @@ describe('the words of a call with native sound', () => {
     ['silentCamera', status({ sound: 'silent' }), true],
     ['micDenied', status({ microphoneDenied: true }), true],
     ['ended', status({ state: 'ended', end: 'hung-up' }), true],
-    ['endedLost', status({ state: 'ended', end: 'connection-lost' }), true],
-    ['endedNoAudio', status({ state: 'ended', end: 'no-audio' }), true],
-    ['endedFailed', status({ state: 'ended', end: 'failed' }), true],
+    ['failedLost', status({ state: 'ended', end: 'connection-lost', failure: 'lost' }), true],
+    ['failedConnect', status({ state: 'ended', end: 'failed', failure: 'not-connected' }), true],
+    ['failedConnect', status({ state: 'ended', end: 'no-access', failure: 'not-connected' }), true],
     ['endedTooLong', status({ state: 'ended', end: 'too-long' }), true],
     ['endedInterrupted', status({ state: 'ended', end: 'interrupted' }), true],
-    ['endedHubOld', status({ state: 'ended', end: 'hub-too-old' }), true],
-    ['endedRefused', status({ state: 'ended', end: 'hub-refused' }), true],
-    ['endedRefused', status({ state: 'ended', end: 'no-access' }), true],
+    ['endedHubOld', status({ state: 'ended', end: 'hub-too-old', failure: 'not-connected' }), true],
   ])('%s', (name, said, canTalk) => {
     const key = nativeCallKey(said, canTalk)
     expect(key).toBe(`v2.call.${name}`)
@@ -101,6 +99,8 @@ describe('the words of a call with native sound', () => {
 
   it('reads only a state of a call', () => {
     expect(parseCallStatus({ callId: 'c', state: 'live', muted: false, sound: 'silent' })).toEqual(status({ muted: false, sound: 'silent' }))
+    expect(parseCallStatus({ callId: 'c', state: 'ended', failure: 'lost', notified: true })).toMatchObject({ failure: 'lost', notified: true })
+    expect(parseCallStatus({ callId: 'c', state: 'ended', failure: 'other', notified: 'yes' })).not.toHaveProperty('failure')
     expect(parseCallStatus({ callId: 'c', state: 'live', needsPass: true })?.needsPass).toBe(true)
     expect(parseCallStatus({ callId: 'c', state: 'live', needsPass: 'yes' })?.needsPass).toBe(false)
     for (const raw of [null, 'x', {}, { callId: 1, state: 'live' }, { callId: 'c', state: 'flying' }]) expect(parseCallStatus(raw)).toBeNull()

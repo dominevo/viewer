@@ -17,6 +17,8 @@ export interface CallScreenProps {
   readonly callId?: string
   /** Ends the call and leaves the page. The Shell owns the call in the system (`call/use-system-call.ts`): the screen never ends it itself. */
   readonly close: (cause: string) => void
+  /** Ends the call and goes to the camera's live view, in the place of this page. */
+  readonly openCamera: () => void
   /** Who carries the call's sound, and what native says of it. Absent: the screen does. */
   readonly hearing?: CallHearing
 }

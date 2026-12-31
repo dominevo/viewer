@@ -65,7 +65,7 @@ describe('Cameras, contributing to the Shell', () => {
     const CallScreen = contributed('callScreen')
     expect(screens).toBe(0)
     if (CallScreen === null) throw new Error('nobody filled the call screen')
-    const view = render(React.createElement(React.Suspense, { fallback: null }, React.createElement(CallScreen, { deviceId: 7, close: () => undefined })))
+    const view = render(React.createElement(React.Suspense, { fallback: null }, React.createElement(CallScreen, { deviceId: 7, close: () => undefined, openCamera: () => undefined })))
     await vi.waitFor(() => expect(view.container.querySelector('[data-sample="call"]')).not.toBeNull(), LOADING)
     expect(screens).toBe(1)
   })

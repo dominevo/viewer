@@ -110,6 +110,7 @@ internal object CallPush {
         if (!strongBox) generate(alias, challenge, false)
         val chain = keyStore().getCertificateChain(alias)
         if (chain == null || !KeyAcceptance.accepts(chain.size, isInHardware(alias))) {
+          Log.w(TAG, KeyAcceptance.refusal(Build.VERSION.SDK_INT, securityLevel(alias), chain?.size ?: 0))
           delete(alias)
           null
         } else {
@@ -144,12 +145,19 @@ internal object CallPush {
         .generateKeyPair()
     }
 
-    private fun isInHardware(alias: String): Boolean {
+    private fun keyInfo(alias: String): KeyInfo {
       val key = keyStore().getKey(alias, null) as PrivateKey
-      val info = KeyFactory.getInstance(key.algorithm, KEYSTORE).getKeySpec(key, KeyInfo::class.java)
+      return KeyFactory.getInstance(key.algorithm, KEYSTORE).getKeySpec(key, KeyInfo::class.java)
+    }
+
+    private fun securityLevel(alias: String): Int =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) keyInfo(alias).securityLevel else 0
+
+    private fun isInHardware(alias: String): Boolean {
+      val info = keyInfo(alias)
       @Suppress("DEPRECATION")
       val isInside = info.isInsideSecureHardware
-      val level = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) info.securityLevel else 0
+      val level = securityLevel(alias)
       return KeyAcceptance.isInHardware(Build.VERSION.SDK_INT, isInside, level)
     }
 

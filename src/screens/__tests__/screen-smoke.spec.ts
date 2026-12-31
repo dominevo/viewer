@@ -179,7 +179,7 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
   },
   'CallScreen.tsx': {
     // Opened by hand (no answered ring): the picture and Hang up, the microphone stays closed.
-    element: () => h(CallScreen, { deviceId: 1, close: () => undefined }),
+    element: () => h(CallScreen, { deviceId: 1, close: () => undefined, openCamera: () => undefined }),
     expectKeyContent: async () => {
       await seesTestId('call-hangup')
     },

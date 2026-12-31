@@ -49,6 +49,7 @@ class DoorbellCalls(
     var passWaitEndsMs = 0L
     var connectEndsMs = 0L
     var isAnswered = false
+    var wasLive = false
     var didAsk = false
     /** It got a pass of its own: the credential that tells the hub of the end. */
     var tellsHub = false
@@ -303,6 +304,7 @@ class DoorbellCalls(
     when (news) {
       is LiveCallNews.TalkRefused -> system.talkRefused(call.ring, news.reason)
       is LiveCallNews.Status -> {
+        if (news.status.state == LiveCallState.Live) call.wasLive = true
         call.need.reach(news.status.isHubOutOfReach)
         publish(call, news.status)
         // Behind the work that said it: what follows calls into the same call.
@@ -349,9 +351,12 @@ class DoorbellCalls(
   }
 
   private fun publish(call: Call, status: LiveCallStatus) {
-    val end = (status.state as? LiveCallState.Ended)?.let { word(call, it.end) }
+    val cause = (status.state as? LiveCallState.Ended)?.end
+    val end = cause?.let { word(call, it) }
+    // A call that only rang has nothing to tell.
+    val failure = cause?.takeIf { call.isAnswered }?.let { CallFailure.of(it, call.wasLive) }
     call.saidNeed = call.need.needs(queue.now)
-    system.state(DoorbellState(call.ring, status, end, call.saidNeed, call.tellsHub))
+    system.state(DoorbellState(call.ring, status, end, call.saidNeed, call.tellsHub, failure))
   }
 
   private fun word(call: Call, cause: LiveCallEnd): String {
