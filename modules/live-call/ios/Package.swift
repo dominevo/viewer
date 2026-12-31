@@ -5,6 +5,11 @@ import PackageDescription
 let package = Package(
   name: "LiveCall",
   platforms: [.macOS(.v13), .iOS(.v16)],
+  // For the packages beside this one that share the protocol and the carriers.
+  products: [
+    .library(name: "LiveCallCore", targets: ["LiveCallCore"]),
+    .library(name: "LiveCallCarriers", targets: ["LiveCallCarriers"]),
+  ],
   targets: [
     .target(name: "LiveCallCore", path: "Core"),
     .target(name: "LiveCallCarriers", dependencies: ["LiveCallCore"], path: "Carriers"),
