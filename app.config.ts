@@ -27,6 +27,10 @@ const MICROPHONE_USAGE = USAGE.NSMicrophoneUsageDescription;
 const CAMERA_USAGE = USAGE.NSCameraUsageDescription;
 const SPEECH_RECOGNITION_USAGE = USAGE.NSSpeechRecognitionUsageDescription;
 
+// The four public values of the Android app entry in the push project (planning#1756). Empty: a doorbell call does not
+// reach an Android phone, and nothing of Firebase starts. All four or none.
+const ANDROID_PUSH_FIREBASE = { projectId: "", applicationId: "", apiKey: "", senderId: "" };
+
 // No screen asks for the photo library, but linked libraries (expo-image, expo-file-system, react-native-video)
 // reference its API, and Apple refuses a build without the read text (ITMS-90683, planning#1497). The add text
 // is needed by "Save Image" in the share sheet.
@@ -240,6 +244,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         categoryId: "dominevo-dynamic",
         // The relay accepts TestFlight / store attestations only (planning#957).
         appAttestEnvironment: "production",
+        androidFirebase: ANDROID_PUSH_FIREBASE,
         // A doorbell press rings as a system call (planning#972): call-push registration and the `voip` background
         // mode. Every call push is reported to the system as a call, so only a real ring is ever sent on that class.
         ring: true,

@@ -43,6 +43,7 @@ const {
   unique,
 } = require("./options");
 const { addExtensionTarget, addWatchTarget } = require("./xcode-target");
+const { withAndroidFirebase } = require("./android-firebase");
 
 const KIT_IOS_DIR = path.resolve(__dirname, "..", "ios");
 
@@ -147,7 +148,7 @@ function withPushKit(config, props) {
     return cfg;
   });
 
-  return withEasExtension(config, options);
+  return withEasExtension(withAndroidFirebase(config, props && props.androidFirebase), options);
 }
 
 /** `locales/<language>.json` of the app, parsed, keyed by language. */

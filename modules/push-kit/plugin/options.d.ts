@@ -25,6 +25,8 @@ export interface PushKitPluginProps {
   appAttestEnvironment?: 'production' | 'development' | 'none'
   /** Doorbell ring as an incoming call: call-push registration + the `voip` background mode. Default false. */
   ring?: boolean
+  /** The Android app's Firebase values (planning#1756): all four, or all empty for "not configured". */
+  androidFirebase?: { projectId: string; applicationId: string; apiKey: string; senderId: string }
   /** Household walkie-talkie: a wake is a call push, so the app and the watch take `voip` (no Push to Talk channel). Default false. */
   walkie?: boolean
   /** Add the watchOS app target (companion, `<bundle id>.watchkitapp`). Default false. */
