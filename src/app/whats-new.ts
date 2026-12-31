@@ -39,8 +39,8 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
         'The doorbell calls switch is off on phones that cannot take them.',
       ],
       it: [
-        'Una chiamata del campanello che non si collega ora lo dice e offre di aprire la camera.',
-        'Lo switch delle chiamate campanello è spento sui telefoni che non possono riceverle.',
+        'Se la chiamata del campanello non si collega, ora lo dice e apre la telecamera.',
+        'L’interruttore delle chiamate è spento sui telefoni che non possono riceverle.',
       ],
     },
   },
