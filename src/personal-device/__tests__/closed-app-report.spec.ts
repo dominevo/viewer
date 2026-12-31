@@ -100,6 +100,8 @@ vi.mock('../../device-cert/device-sign-in.js', () => ({ noteDeviceRefreshAnswer:
 vi.mock('../../store/server-scope.js', () => ({
   useServerScopeStore: { getState: () => ({ serverId: null }) },
   scopedStorageKey: (base: string, serverId: string) => `${base}@${serverId}`,
+  // A refused renewal loads what a person holds on this phone, which listens for a hub switch.
+  onServerScopeChange: () => () => undefined,
 }))
 vi.mock('../readings.js', () => ({
   collectReadings: async (_s: unknown, takenAt: number, wantPosition: boolean) => ({ takenAt, batteryLevel: 0.5, charging: false, location: wantPosition ? world.position : null }),
