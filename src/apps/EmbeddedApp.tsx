@@ -11,11 +11,12 @@
  * the shell says `hello` when the page loads (and again when it says `ready`, so
  * an app that mounted late still hears it), replays the path a deep link
  * asked for or the one the person left (`frame-place.ts`), and forwards navigation. An unknown or malformed
- * message is ignored. The app draws its own navigation; the shell draws only its strip
+ * message is ignored. A page the system ended is opened again through the same load, once it is on screen and the
+ * hub is connected, and only so often (`page-end.ts`). The app draws its own navigation; the shell draws only its strip
  * (phone, native tablet) or nothing (a desktop web window, where the rail is the shell).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
 import { desktopAppViewApi, platformCapabilities } from '../platform/capabilities.js'
@@ -27,6 +28,8 @@ import { useLiveHubUrl } from '../connection/use-live-hub-url.js'
 import { useRouteChannel } from '../connection/use-route-channel.js'
 import { isCapClient, capMutateOrThrowUntyped } from '../data/cap-query.js'
 import { useAppCatalog } from '../data/use-apps.js'
+import { isAppForeground } from '../hooks/app-foreground.js'
+import { useAppForeground } from '../hooks/use-screen-active.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import {
@@ -50,6 +53,8 @@ import { log } from '../lib/logger.js'
 import { createReadyNavigator, landingNavigatesItself } from './ready-navigation.js'
 import { createFramePlace } from './frame-place.js'
 import { pathnameOf } from './place-model.js'
+import { createPageEndBound } from './page-end.js'
+import { useFrameShown } from './use-frame-shown.js'
 import { usePlaceSession } from './use-place-session.js'
 import { bridgeChannel } from './bridge-channel.js'
 import { frameController } from './frame-controller.js'
@@ -72,7 +77,11 @@ type Loaded =
       readonly local: boolean
       /** The page the person left, which this load opens on. */
       readonly remembered: string | null
+      /** Which load this is: only its own page can end it. */
+      readonly generation: number
     }
+  /** The system ended the page; it is opened again when it can be seen. */
+  | { readonly status: 'ended'; readonly path: string | null }
   | { readonly status: 'failed' }
 
 function pageOrigin(): string | null {
@@ -84,7 +93,9 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
   const { colors, mode } = useTheme()
   const { refetch: refetchApps } = useAppCatalog()
   const entry = useMemo(() => frameTargetOf(info.app.entry), [info.app.entry])
-  const { controller } = useConnection()
+  const { controller, state: connection } = useConnection()
+  const foreground = useAppForeground()
+  const shown = useFrameShown()
   const liveBase = useLiveHubUrl()
   const channel = useRouteChannel()
   const nowLocal = isLocalRouteChannel(channel)
@@ -100,6 +111,13 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
   useEffect(() => () => place.leave(), [place])
   /** The page of this load answered: a link that comes now has to be sent to it. */
   const answered = useRef(false)
+  const [pageEndBound] = useState(() => createPageEndBound())
+  /** The last load whose page was said to have ended: the system may say it twice. */
+  const endedGeneration = useRef(0)
+  /** When the page on screen was given its address, or finished loading. */
+  const loadedAt = useRef(0)
+  /** The path the page last reported, without its query: for the log. */
+  const lastPath = useRef<string | null>(null)
 
   const frameInput = useCallback(
     (base: string): Parameters<typeof planAdminFrame>[0] => ({
@@ -128,7 +146,8 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
       const framePlan = planAdminFrame(remembered === null ? input : { ...input, path: remembered })
       const show = (uri: string): void => {
         place.started()
-        setLoaded({ status: 'ready', uri, base, local, remembered })
+        loadedAt.current = Date.now()
+        setLoaded({ status: 'ready', uri, base, local, remembered, generation: mine })
       }
       log.info('apps', 'embedded app load', { appId, planKind: framePlan.kind })
       // A WebView and the desktop shell's view both carry no browser session: the handoff signs them in.
@@ -163,7 +182,8 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
     void load(liveBase, nowLocal)
   }, [liveBase, nowLocal, load])
 
-  const reload = (): void => {
+  /** A fresh load of the app, on the page the person was on. */
+  const reopen = (): void => {
     if (liveBase === null) return
     frameController.markLoaded()
     setNote(null)
@@ -171,6 +191,38 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
     // A handoff code is single-use: a reload mints a fresh one on the current route.
     void load(liveBase, nowLocal)
   }
+  /** The reload a person asked for. */
+  const reload = (): void => {
+    pageEndBound.reset()
+    reopen()
+  }
+
+  // The view of an ended page is taken down at once: on Android it cannot be used again.
+  const onPageEnded = (ended: number): void => {
+    if (ended !== generation.current || ended === endedGeneration.current) return
+    endedGeneration.current = ended
+    answered.current = false
+    readyNavigator.reset()
+    const path = lastPath.current
+    log.warn('apps', 'app page ended', { appId, platform: Platform.OS, inFront: isAppForeground(AppState.currentState), sinceLoadMs: Date.now() - loadedAt.current, path })
+    if (pageEndBound.mayReopen()) {
+      setLoaded({ status: 'ended', path })
+      return
+    }
+    log.warn('apps', 'app page keeps ending, given up', { appId, platform: Platform.OS, path })
+    setLoaded({ status: 'failed' })
+  }
+
+  const reopenRef = useRef(reopen)
+  useEffect(() => {
+    reopenRef.current = reopen
+  })
+  // Not while nobody looks, under another page, or before the hub answers: the handoff needs it.
+  useEffect(() => {
+    if (loaded.status !== 'ended' || !foreground || !shown || connection !== 'connected' || liveBase === null) return
+    log.info('apps', 'app page opened again', { appId, platform: Platform.OS, path: loaded.path })
+    reopenRef.current()
+  }, [loaded, foreground, shown, connection, liveBase, appId])
 
   // The shell's account menu reloads the framed app through the controller.
   const reloadRef = useRef(reload)
@@ -190,6 +242,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
       if (event === null) return
       // Without the query: it may hold what the person typed, or a code.
       log.info('apps', 'embedded app message', { appId, kind: event.kind, ...('path' in event && event.path !== undefined ? { path: pathnameOf(event.path) } : {}) })
+      if ('path' in event && event.path !== undefined && event.kind !== 'open-app') lastPath.current = pathnameOf(event.path)
       const store = useAppStore.getState()
       switch (event.kind) {
         case 'ready': {
@@ -286,7 +339,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
       <View style={styles.fill}>
         {entry === null ? (
           <EmptyState title={t('v2.apps.unsupported', { name: title })} body={t('v2.apps.unsupportedBody')} />
-        ) : plan === null || loaded.status === 'minting' ? (
+        ) : plan === null || loaded.status === 'minting' || loaded.status === 'ended' ? (
           <ConnectingIndicator visible label={t('v2.apps.opening', { name: title })} dotColor={colors.primary} />
         ) : loaded.status === 'failed' ? (
           <EmptyState
@@ -326,8 +379,12 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
             reloadKey={reloadKey}
             injectedBefore={FRAME_SCRIPT}
             onAppMessage={onAppMessage}
-            onFrameLoad={hello}
+            onFrameLoad={() => {
+              loadedAt.current = Date.now()
+              hello()
+            }}
             onFrameFailed={place.failed}
+            onPageEnded={() => onPageEnded(loaded.generation)}
             onUnhandled={(what) => setNote(t(what === 'download' ? 'v2.apps.downloadInBrowser' : 'v2.apps.openedInBrowser'))}
             testID="embedded-frame"
           />

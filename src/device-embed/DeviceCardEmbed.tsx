@@ -13,16 +13,20 @@
  * overlays centred in the page's viewport, which is only the visible area when
  * the WebView is the visible area.
  *
+ * A page the system ended is mounted anew, as a Retry does, so often and no more (`apps/page-end.ts`, planning#1775).
+ *
  * The page renders behind the admin's sign-in guard; a load that lands
  * anywhere but the card (the guard's `/login`, a link off the hub) is shown as
  * the card being unavailable, never followed.
  */
-import React, { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
-import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { useTranslation } from 'react-i18next'
 import { useServer } from '../app/ServerProvider.js'
 import { useLiveHubUrl } from '../connection/use-live-hub-url.js'
+import { createPageEndBound } from '../apps/page-end.js'
+import { log } from '../lib/logger.js'
 import { EmptyState } from '../components/ui/EmptyState.js'
 import { SlidersHorizontal } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
@@ -142,6 +146,23 @@ export function DeviceCardEmbed({
     doc.onLoadStart()
   }, [doc.onLoadStart, releaseDrag])
 
+  const [pageEndBound] = useState(() => createPageEndBound())
+  /** The web view whose page was said to have ended: the system may say it twice. */
+  const endedKey = useRef<string | null>(null)
+  const onPageEnded = (): void => {
+    if (endedKey.current === doc.webViewKey) return
+    endedKey.current = doc.webViewKey
+    releaseDrag()
+    log.warn('apps', 'device card page ended', { deviceId, platform: Platform.OS })
+    if (!pageEndBound.mayReopen()) {
+      log.warn('apps', 'device card page keeps ending, given up', { deviceId, platform: Platform.OS })
+      doc.fail()
+      return
+    }
+    log.info('apps', 'device card page opened again', { deviceId, platform: Platform.OS })
+    doc.retry()
+  }
+
   useEffect(() => {
     if (active && doc.state === 'ready') markDeviceEmbed('visible', deviceId)
   }, [active, deviceId, doc.state])
@@ -157,7 +178,10 @@ export function DeviceCardEmbed({
             ? undefined
             : {
                 label: t('v2.live.retry'),
-                onPress: () => doc.retry(),
+                onPress: () => {
+                  pageEndBound.reset()
+                  doc.retry()
+                },
                 testID: 'device-card-retry',
               }
         }
@@ -183,6 +207,8 @@ export function DeviceCardEmbed({
         onMessage={(event) => onMessage(event.nativeEvent.data)}
         onError={doc.fail}
         onHttpError={doc.fail}
+        onContentProcessDidTerminate={onPageEnded}
+        onRenderProcessGone={onPageEnded}
         style={[styles.fill, styles.clear]}
         originWhitelist={['http://*', 'https://*']}
         javaScriptEnabled

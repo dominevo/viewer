@@ -8,7 +8,9 @@
  *    file download, are handed to the system (`Linking`), and `javascript:` /
  *    `data:` are dropped; the injected script also checks the origin itself — the page cannot be told to save a file here;
  *  - the page talks to the shell over the `app-bridge` envelope (`bridge-host.ts`); this frame only carries the messages;
- *  - a page-load failure is shown by the caller's reload control, not swallowed.
+ *  - a page-load failure is shown by the caller's reload control, not swallowed;
+ *  - a page whose process the system ended (iOS in the background, mostly) is reported to the caller, who opens it
+ *    again (planning#1775).
  */
 import React, { useCallback, useEffect, useMemo, useRef } from 'react'
 import { BackHandler, Linking, Platform, StyleSheet, View } from 'react-native'
@@ -21,7 +23,7 @@ import { bridgeChannel } from './bridge-channel.js'
 import { frameController } from './frame-controller.js'
 import { useFrameShown } from './use-frame-shown.js'
 
-export function AppFrame({ uri, appId, injectedBefore, reloadKey, testID, onUnhandled, onAppMessage, onFrameLoad, onFrameFailed }: AppFrameProps): React.JSX.Element {
+export function AppFrame({ uri, appId, injectedBefore, reloadKey, testID, onUnhandled, onAppMessage, onFrameLoad, onFrameFailed, onPageEnded }: AppFrameProps): React.JSX.Element {
   const { colors } = useTheme()
   const ref = useRef<React.ComponentRef<typeof WebView>>(null)
   const canGoBack = useRef(false)
@@ -102,6 +104,8 @@ export function AppFrame({ uri, appId, injectedBefore, reloadKey, testID, onUnha
           onFrameLoad?.()
         }}
         onFileDownload={({ nativeEvent }) => external(nativeEvent.downloadUrl, 'download')}
+        onContentProcessDidTerminate={() => onPageEnded?.()}
+        onRenderProcessGone={() => onPageEnded?.()}
         onError={(e) => {
           log.warn('apps', 'app frame failed to load', { appId, description: e.nativeEvent.description })
           onFrameFailed?.()

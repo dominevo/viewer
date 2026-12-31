@@ -17,6 +17,8 @@ export interface AppFrameProps {
   readonly onFrameLoad?: () => void
   /** The page itself did not load (native only; a browser does not tell the page around an iframe). */
   readonly onFrameFailed?: () => void
+  /** The system ended the page's process (native only): the view is empty and has to be mounted anew. */
+  readonly onPageEnded?: () => void
 }
 
 /** What the frame does with a navigation request. */
