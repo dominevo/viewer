@@ -2,7 +2,7 @@ import type { SoundNews } from '@dominevo/ui-library/media-player'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createSoundLines } from '../sound-lines'
 
-const REPORT = { askedMs: 5, heardAfterMs: null, offsetMs: null, restarts: 0 }
+const REPORT = { askedMs: 5, heardAfterMs: null, offsetMs: null, restarts: 0, stalls: 2, stalledMs: 700, longestStallMs: 500, holes: 1 }
 const news = (state: SoundNews['state'], reason: string | null = null): SoundNews => ({
   state, reason, isThere: true, isServed: true, report: REPORT,
 })
@@ -47,4 +47,11 @@ it('says nothing of a view that is muted, and one last line of one that was not'
   sound.news(news('ended'))
   vi.advanceTimersByTime(5_000)
   expect(lines).toEqual([['muted', null]])
+})
+
+it('carries how often and how long the sound stood still', () => {
+  let said: Readonly<Record<string, unknown>> = {}
+  createSoundLines((data) => void (said = data)).news(news('heard'))
+  vi.advanceTimersByTime(2_100)
+  expect(said).toMatchObject({ stalls: 2, stalledMs: 700, longestStallMs: 500, holes: 1 })
 })

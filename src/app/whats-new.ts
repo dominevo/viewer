@@ -31,6 +31,30 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.262',
+    date: '2027-01-01',
+    notes: {
+      en: [
+        'The app no longer ignores every touch when it has just been opened.',
+        'In landscape the picture fills the screen after turning the phone quickly.',
+        'The admin page no longer stays black after a long time in the background.',
+        'Tall sheets in the apps no longer end up under the clock.',
+        'The preferred server address is tried first, and Settings says why it is not used.',
+        'The sound meter no longer flickers in playback and scrub.',
+        'Opening a muted camera should no longer stop the music on your phone.',
+      ],
+      it: [
+        'L’app non ignora più ogni tocco appena aperta.',
+        'In orizzontale il video riempie lo schermo anche girando il telefono in fretta.',
+        'La pagina Admin non resta più nera dopo molto tempo in background.',
+        'I fogli alti delle app non finiscono più sotto l’orologio.',
+        'L’indirizzo preferito si prova per primo, e Impostazioni dice perché non è in uso.',
+        'Il livello audio non sfarfalla più in riproduzione e scorrimento.',
+        'Aprire una telecamera muta non dovrebbe più fermare la musica del telefono.',
+      ],
+    },
+  },
+  {
     version: '0.1.261',
     date: '2026-12-31',
     notes: {

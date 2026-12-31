@@ -31,6 +31,7 @@ export const GALLERY_ALLOWLIST: Readonly<Record<string, string>> = {
   'src/components/ui/LogFollowSwitch.tsx': 'the follow switch of LogView, drawn in both of its entries',
   'src/components/ui/LogPlainRow.tsx': 'one row of the plain LogView, drawn in its entry',
   'src/components/ui/LogPlainView.tsx': 'the plain mode of LogView, drawn in its entry',
+  'src/components/ui/AppModal.tsx': 'the wrapper around the native Modal, with no look of its own; SheetModal is drawn',
   'src/components/ui/CatalogIconSheet.tsx': 'the searchable icon sheet a SheetModal opens from CatalogIconPicker, which is drawn',
   'src/components/ui/NumberOrDeviceField.tsx': 'drawn over DeviceValueField, which resolves picked devices through the hub',
   'src/components/ui/CarouselPager.tsx': 'a paging container with no look of its own',
