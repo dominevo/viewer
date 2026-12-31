@@ -20,6 +20,7 @@ import { serverLabelOf } from '../../connection/server-name.js'
 import { useDateLocale } from '../../lib/date-locale.js'
 import { Activity, Battery, Pause, Smartphone, Trash2, Wifi, Bell } from '../../lib/icons.js'
 import { log } from '../../lib/logger.js'
+import { doorbellCallsSupported, useDoorbellCalls } from '../../notifications/doorbell-calls.js'
 import { notificationsSupported } from '../../notifications/native-support.js'
 import { NOTIFICATIONS_PERMISSION_ROUTE, NotificationsToggleRow } from './NotificationsSection.js'
 import { pauseUntil } from '../../personal-device/cadence.js'
@@ -125,6 +126,7 @@ export function PersonalDeviceSection({ notifications = true }: PersonalDeviceSe
         }
         // A removed device must not come back through the push path: notifications go off with it.
         await disableNotifications()
+        if (doorbellCallsSupported()) await useDoorbellCalls.getState().turnOff()
         await patchPersonalDeviceSettings({ enabled: false, deviceId: null, deviceName: '', setupDone: true, lastAcceptedAt: null, lastAttemptAt: null, pausedUntil: null })
         await syncBackgroundDelivery()
       } finally {

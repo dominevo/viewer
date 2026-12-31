@@ -6891,6 +6891,22 @@
         "switchOn": "Si riaccende dalle Funzioni telecamera, nella sua schermata.",
         "saveFailed": "Non è stato possibile salvare l'immagine."
       }
+    },
+    "doorbellCalls": {
+      "label": "Chiamate dal campanello",
+      "off": "Fai squillare questo telefono quando suonano il campanello. Riceve solo chiamate, non notifiche.",
+      "on": "Questo telefono squilla per il campanello. Riceve solo chiamate, non notifiche.",
+      "pending": "Registrazione del telefono per le chiamate in corso. Riceve solo chiamate, non notifiche.",
+      "notificationsBlocked": "Le notifiche sono bloccate, quindi la chiamata non può squillare. Tocca per consentirle nelle impostazioni di sistema.",
+      "notSupported": "Questo telefono non può ricevere chiamate dal campanello: serve Android 8 o successivo.",
+      "hubNotSupported": "Questo hub non può ancora chiamare i telefoni Android. Aggiorna l’hub.",
+      "notConfigured": "Questa versione dell’app non è predisposta per le chiamate dal campanello.",
+      "unreachable": "Il servizio chiamate non è raggiungibile. Si riprova quando riapri l’app.",
+      "refused": "Il servizio chiamate ha rifiutato questo telefono.",
+      "noSecureHardware": "A questo telefono manca l’hardware sicuro che le chiamate dal campanello richiedono.",
+      "noGoogleServices": "Le chiamate dal campanello richiedono i servizi Google, che questo telefono non ha.",
+      "fullScreen": "Consenti le chiamate a schermo intero",
+      "fullScreenHint": "Senza, lo squillo è solo un avviso in alto e non accende lo schermo bloccato."
     }
   },
   "prototype": {

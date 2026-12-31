@@ -45,6 +45,8 @@ import { PasswordSection } from '../account/sign-in/PasswordSection.js'
 import { TotpSection } from '../account/sign-in/TotpSection.js'
 import { NetworkSection } from './NetworkSection.js'
 import { NotificationsSection } from './NotificationsSection.js'
+import { DoorbellCallsSection } from './DoorbellCallsSection.js'
+import { doorbellCallsSupported } from '../../notifications/doorbell-calls.js'
 import { PersonalDeviceSection } from './PersonalDeviceSection.js'
 import { ReauthProvider } from './sign-in/ReauthSheet.js'
 import { SettingsGrid } from './SettingsGrid.js'
@@ -240,6 +242,13 @@ function ThisDeviceActive(): React.JSX.Element | null {
 
 function NotificationsGroup(): React.JSX.Element {
   const { t } = useTranslation()
+  if (doorbellCallsSupported()) {
+    return (
+      <ActiveOnlySection title={t('v2.settingsHome.notificationsTitle')}>
+        <DoorbellCallsSection title={t('v2.settingsHome.notificationsTitle')} />
+      </ActiveOnlySection>
+    )
+  }
   if (!notificationsSupported()) {
     return (
       <Section title={t('v2.settingsHome.notificationsTitle')}>

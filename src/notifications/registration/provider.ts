@@ -19,6 +19,14 @@ export interface PushRegistrationRequest {
   readonly keyFingerprint: string
   /** `missing`: this phone holds no usable extension credential, so the hub always mints a new one. Never after a revoke. */
   readonly extensionCredential?: 'missing'
+  /** Set by a phone registered for calls only (Android, planning#1756). */
+  readonly callPush?: CallPushRequest
+}
+
+export interface CallPushRequest {
+  readonly hubKey: string
+  /** False once the switch went off, the person changed or the hub was removed: nothing is confirmed then. */
+  readonly isStillWanted: () => Promise<boolean>
 }
 
 /** What an extension needs to call the hub: where, with what, until when (epoch ms). */
@@ -41,6 +49,8 @@ export interface PushRegistration {
   /** The device at the relay and the App Attest key it is bound to; opaque to the coordinator, handed back on updates. */
   readonly relayDeviceId?: string
   readonly appAttestKeyId?: string
+  /** The hub's id at the relay, when registering already told it: a ring names it. */
+  readonly hubId?: string
 }
 
 /** What a later call needs to name a registration: the ids a provider returned, nothing secret. */

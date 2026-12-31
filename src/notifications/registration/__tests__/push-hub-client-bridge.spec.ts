@@ -21,6 +21,7 @@ vi.mock('../runtime.js', () => ({
   },
   getBoundHubServerId: () => h.bound,
   syncPushRegistration: h.sync,
+  refreshDoorbellCalls: async () => undefined,
 }))
 
 import { PushHubClientBridge } from '../PushHubClientBridge.js'

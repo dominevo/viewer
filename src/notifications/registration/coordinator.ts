@@ -180,6 +180,8 @@ export interface CoordinatorDeps {
    * is asked to send its registration again). Absent: nothing to ask.
    */
   readonly onWalkieTokenGone?: (kind: WalkieTokenKind) => Promise<void>
+  /** A phone registered for calls only (Android, planning#1756). Absent: the iPhone. */
+  readonly callPush?: CallPushUpkeep
   readonly appId: string
   readonly deviceName: () => string
   /**
@@ -200,7 +202,19 @@ export interface CoordinatorDeps {
   readonly afterRegistered?: (hubKey: string) => Promise<void>
 }
 
+export interface CallPushUpkeep {
+  /** The phone no longer holds a registration that rings: register again. */
+  isLost(hubKey: string): Promise<boolean>
+  /** Tells the hub what the phone owes it; `register` when the hub will not take it as it is. */
+  tellHub(hubKey: string, ref: PushRegistrationRef): Promise<'done' | 'register'>
+}
+
 export interface RegistrationCoordinator {
+  /**
+   * The person left this hub: what is registered there is queued for revoke, the phone's side goes now, and a pass
+   * still running keeps nothing.
+   */
+  dropHub(hubKey: string): Promise<void>
   /** `hasChanged`: the hub has to hear something new, so a pass that runs already is not the one that says it. */
   sync(hasChanged?: boolean): Promise<RegistrationState>
   /**
@@ -470,6 +484,9 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       deviceName: deps.deviceName(),
       publicKeyJwk: key.publicKeyJwk,
       keyFingerprint: key.keyFingerprint,
+      ...(deps.callPush === undefined
+        ? {}
+        : { callPush: { hubKey, isStillWanted: async () => !isBehind() && (await deps.isEnabled()) && (await stillSaved(hubKey)) } }),
     })
     if (!result.ok) {
       if (result.revokeLater !== undefined) await enqueue(result.revokeLater, hubKey).catch(() => undefined)
@@ -500,6 +517,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       keyFingerprint: registration.keyFingerprint,
       relayDeviceId: registration.relayDeviceId,
       appAttestKeyId: registration.appAttestKeyId,
+      ...(registration.hubId === undefined ? {} : { hubId: registration.hubId }),
       ...(perHub && slot.kind === 'legacy' ? { keySlot: 'legacy' as const } : {}),
       ...(appVersion === '' ? {} : { appVersion }),
       ...(previous?.liveProtocolSent === true ? { liveProtocolSent: true as const } : {}),
@@ -798,6 +816,11 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       deps.onInfo?.('registration pass: register', due)
       return register(provider, hubKey, token, meta, person)
     }
+    if ((await deps.callPush?.isLost(hubKey)) === true) {
+      deps.onInfo?.('registration pass: register', 'the phone holds no registration that rings')
+      return register(provider, hubKey, token, meta, person)
+    }
+    if ((await deps.callPush?.tellHub(hubKey, refOf(meta))) === 'register') return register(provider, hubKey, token, meta, person)
     deps.onInfo?.('registration pass: version current', `stored ${meta.appVersion ?? 'none'}, running ${version === '' ? 'unknown' : version}`)
 
     let current = meta
@@ -835,6 +858,15 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
   }
 
   return {
+    async dropHub(hubKey) {
+      people.set(hubKey, personAt(hubKey) + 1)
+      const meta = await deps.meta.load(hubKey)
+      if (meta !== null) {
+        await enqueue(refOf(meta), hubKey)
+        await deps.meta.remove(hubKey)
+      }
+      await deps.native.clear({ kind: 'hub', hubKey })
+    },
     async sync(hasChanged = false) {
       // Concurrent calls share one run, unless the hub, its person or what it has to hear changed meanwhile: a run belongs
       // to those it started for.

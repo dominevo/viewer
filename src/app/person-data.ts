@@ -19,7 +19,7 @@ import { forgetCameraOrderBoot } from '../data/camera-order-boot.js'
 import { browserStorage, clearSeededSession } from '../device-embed/seeded-session.js'
 import { forgetFeeds } from '../device-page/feed-memory.js'
 import { log } from '../lib/logger.js'
-import { forgetWidgetAnswers } from '../notifications/registration/runtime.js'
+import { forgetDoorbellCalls, forgetWidgetAnswers } from '../notifications/registration/runtime.js'
 import { useAppBuildsStore } from '../plugins/app-builds-store.js'
 import { scopedStorageKey } from '../store/server-scope.js'
 import { useNcRuleDraftStore } from '../store/nc-rule-draft-store.js'
@@ -73,6 +73,8 @@ export async function forgetPersonData(server: PersonServer, extent: ForgetExten
   await attempt('activity', () => useActivityStore.getState().forget(server.id))
   // A person who only signed out keeps his registration, and the widgets that read with its credential.
   if (extent === 'everything') await forgetWidgets(server.id)
+  // An Android phone stops ringing for him on a sign-out too.
+  await attempt('doorbell calls', () => forgetDoorbellCalls(server.id))
   forgetCameraOrderBoot(server.id)
   // Last: a screen still mounted may write it until its session is replaced.
   await attempt('camera list', () => forgetCameraListCache(server.serverUrl))

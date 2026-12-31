@@ -26,7 +26,10 @@ import {
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { chosenDeviceName } from '../../personal-device/settings-store.js'
 import { createPersonalDeviceIdentity } from './device-identity.js'
-import { createHubPushApi } from './hub-push-calls.js'
+import { createAndroidCallHub } from './android-call-hub.js'
+import { createAndroidCallProvider, createAndroidCallSink, createCallPushUpkeep, type CallPushOutcome } from './android-call-provider.js'
+import { getDoorbellCallsEnabled } from '../doorbell-calls-flag.js'
+import { createHubPushApi, type HubPushApi } from './hub-push-calls.js'
 import { createHubRelayProvider } from './hub-relay-provider.js'
 import { handOverLiveSession } from './live-session.js'
 import type { PushRegistrationProvider, PushWalkieTokens, WalkieTokenKind } from './provider.js'
@@ -35,6 +38,9 @@ import { retryRemovedHubRevokes, revokeOnRemove, type RemovedHubDeps } from './r
 import { createRemovedHubSession } from './removed-hub-wire.js'
 import { selectRegistrationProvider } from './provider-selection.js'
 import type { RelayAttestPort, RelayFetch } from './relay-client.js'
+
+/** What the coordinator keeps as the phone's token on Android, where native code holds the real one. */
+const ANDROID_CALL_TOKEN = 'android-call-push'
 
 /** The legacy record from before registrations were per hub: kept readable only to be claimed by a hub. */
 export const REGISTRATION_META_STORAGE_KEY = 'dominevo.v2.push-registration'
@@ -53,6 +59,13 @@ export const useRegistrationStatus = create<HubRegistrationStatus>(() => ({
   hubKey: null,
   state: { kind: 'not-registered' },
 }))
+
+export interface HubCallPushOutcome {
+  readonly hubKey: string | null
+  readonly outcome: CallPushOutcome | null
+}
+
+export const useCallPushOutcome = create<HubCallPushOutcome>(() => ({ hubKey: null, outcome: null }))
 
 function optionalString(record: object, key: string): string | undefined {
   const value: unknown = Reflect.get(record, key)
@@ -288,8 +301,33 @@ export function getBoundHubClient(): HubClient | null {
   return hubClientGetter?.() ?? null
 }
 
+const isAndroid = (): boolean => Platform.OS === 'android'
+
+const androidKit = () => import('../../../modules/push-kit/src/android-call-push.js')
+
+const androidCalls = () => createAndroidCallHub(getBoundHubClient)
+
+/** The native side of this platform's registration. */
+function platformSink(): NativeRegistrationSink {
+  return isAndroid() ? createAndroidCallSink(androidKit) : lazyPushKitSink()
+}
+
+function androidProvider(hub: HubPushApi): PushRegistrationProvider {
+  return createAndroidCallProvider({
+    kit: androidKit,
+    hub,
+    calls: androidCalls(),
+    identity: createPersonalDeviceIdentity(),
+    onOutcome: (hubKey, outcome) => useCallPushOutcome.setState({ hubKey, outcome }),
+  })
+}
+
 /** The provider this build uses: read from the build flag, the hub and this device, at call time. */
 export async function resolveRegistrationProvider(): Promise<PushRegistrationProvider | null> {
+  if (isAndroid()) {
+    const bound = hubClientGetter?.() ?? null
+    return bound === null ? null : androidProvider(createHubPushApi(bound))
+  }
   const dev = typeof __DEV__ !== 'undefined' && __DEV__
   const fakeFlag = process.env.EXPO_PUBLIC_PUSH_FAKE_REGISTRATION
   const fakeWanted = dev && fakeFlag === '1'
@@ -434,10 +472,38 @@ let coordinator: RegistrationCoordinator | null = null
 function getCoordinator(): RegistrationCoordinator {
   coordinator ??= createRegistrationCoordinator({
     resolveProvider: resolveRegistrationProvider,
-    native: lazyPushKitSink(),
+    native: platformSink(),
     meta: metaStore,
     hubKey: getBoundHubServerId,
     savedHubKeys: async () => (await new ServerStore(asyncKvStore).getServers()).map((server) => server.id),
+    ...(isAndroid() ? androidCoordinatorDeps() : iosCoordinatorDeps()),
+    // the native binary's version, so the hub learns a native upgrade (planning#1172)
+    appVersion: () => createPersonalDeviceIdentity().describe().appVersion,
+    // the name the operator confirmed on the first-run screen wins: `register` would otherwise rename the record
+    deviceName: () => chosenDeviceName() ?? defaultDeviceName(),
+    onState: (state, hubKey) => useRegistrationStatus.setState({ state, hubKey }),
+    onError: (message, error) => {
+      log.warn('notifications', message, { error: error instanceof Error ? error.message : String(error) })
+    },
+    onInfo: (message, detail) => {
+      log.info('notifications', message, { detail: String(detail) })
+    },
+  })
+  return coordinator
+}
+
+/** Calls only: the switch is the doorbell calls' own, and there is no token for native code to leave. */
+function androidCoordinatorDeps() {
+  return {
+    isEnabled: getDoorbellCallsEnabled,
+    readToken: async () => ((await getDoorbellCallsEnabled()) ? ANDROID_CALL_TOKEN : null),
+    appId: Constants.expoConfig?.android?.package ?? '',
+    callPush: createCallPushUpkeep({ kit: androidKit, calls: androidCalls, installationId: personalInstallationId }),
+  }
+}
+
+function iosCoordinatorDeps() {
+  return {
     isEnabled: getNotificationsEnabled,
     // A rotated token is picked up here: ask the OS again, fall back to the stored one.
     readToken: async () => {
@@ -453,20 +519,8 @@ function getCoordinator(): RegistrationCoordinator {
     readWalkieTokens: readWalkie,
     onWalkieTokenGone: walkieTokenGone,
     appId: Constants.expoConfig?.ios?.bundleIdentifier ?? '',
-    // the native binary's version, so the hub learns a native upgrade (planning#1172)
-    appVersion: () => createPersonalDeviceIdentity().describe().appVersion,
-    // the name the operator confirmed on the first-run screen wins: `register` would otherwise rename the record
-    deviceName: () => chosenDeviceName() ?? defaultDeviceName(),
-    onState: (state, hubKey) => useRegistrationStatus.setState({ state, hubKey }),
     afterRegistered: afterRegistered,
-    onError: (message, error) => {
-      log.warn('notifications', message, { error: error instanceof Error ? error.message : String(error) })
-    },
-    onInfo: (message, detail) => {
-      log.info('notifications', message, { detail: String(detail) })
-    },
-  })
-  return coordinator
+  }
 }
 
 /** Exported for the wiring spec. */
@@ -474,7 +528,7 @@ export function removedHubDeps(): RemovedHubDeps {
   const store = new ServerStore(asyncKvStore, { secrets: secureKvStore })
   return {
     meta: metaStore,
-    native: lazyPushKitSink(),
+    native: platformSink(),
     sessions: {
       hold: async (hubKey) => {
         const server = (await store.getServers()).find((s) => s.id === hubKey)
@@ -487,6 +541,7 @@ export function removedHubDeps(): RemovedHubDeps {
     remainingHubKeys: async () => (await store.getServers()).map((server) => server.id),
     connect: (held, hubKey) => {
       const session = createRemovedHubSession({ held, save: (next) => store.putHeldSession(hubKey, next) })
+      if (isAndroid()) return { provider: androidProvider(session.hub), session }
       const provider = createHubRelayProvider({
         hub: session.hub,
         attest: lazyAttestPort(),
@@ -514,6 +569,30 @@ export async function revokePushForRemovedHub(hubKey: string): Promise<void> {
   } catch (error: unknown) {
     log.warn('notifications', 'revoke on hub removal failed', { error: error instanceof Error ? error.message : String(error) })
   }
+}
+
+/**
+ * The person signed out of a hub, or another one took his place: an Android phone stops ringing for it at once, and the
+ * revocation is owed until the relay and the hub answer. An iPhone's registration is renewed by the next pass instead.
+ */
+export async function forgetDoorbellCalls(hubKey: string): Promise<void> {
+  if (isAndroid()) await getCoordinator().dropHub(hubKey)
+}
+
+/** The switch went off: nothing rings from now on, whatever pass is still running. */
+export async function revokeAllDoorbellCalls(): Promise<void> {
+  if (isAndroid()) await platformSink().clear('all')
+}
+
+/** At app start and on return (Android): a new token and owed revocations reach the relay, then the hub. */
+export async function refreshDoorbellCalls(): Promise<void> {
+  if (!isAndroid()) return
+  const kit = await androidKit()
+  if (!kit.isAndroidCallPushAvailable) return
+  await kit.refreshAndroidCallPush()
+  const hubKey = getBoundHubServerId()
+  const status = hubKey === null ? null : await kit.readAndroidCallPushStatus(hubKey)
+  if (status !== null && (status.hubUpdateNeeded || status.needsRegistration)) await syncPushRegistration(true)
 }
 
 /** Call after the switch changes and whenever the app comes to the foreground. `hasChanged`: as the coordinator says. */

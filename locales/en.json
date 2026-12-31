@@ -6891,6 +6891,22 @@
         "switchOn": "Switch it back on from Camera functions, on its screen.",
         "saveFailed": "The picture could not be saved."
       }
+    },
+    "doorbellCalls": {
+      "label": "Doorbell calls",
+      "off": "Ring this phone when someone presses a doorbell. It receives calls only, not notifications.",
+      "on": "This phone rings for the doorbell. It receives calls only, not notifications.",
+      "pending": "Registering this phone for calls. It receives calls only, not notifications.",
+      "notificationsBlocked": "Notifications are blocked, so a call cannot ring. Tap to allow them in the system settings.",
+      "notSupported": "This phone cannot receive doorbell calls: it needs Android 8 or newer.",
+      "hubNotSupported": "This hub cannot call Android phones yet. Update the hub.",
+      "notConfigured": "This version of the app is not set up for doorbell calls.",
+      "unreachable": "The call service cannot be reached. It is tried again when you reopen the app.",
+      "refused": "The call service refused this phone.",
+      "noSecureHardware": "This phone lacks the secure hardware that doorbell calls need.",
+      "noGoogleServices": "Doorbell calls need Google services, which this phone does not have.",
+      "fullScreen": "Allow full-screen calls",
+      "fullScreenHint": "Without it a ring is a banner and does not light a locked screen."
     }
   },
   "prototype": {
