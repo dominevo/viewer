@@ -12,6 +12,8 @@ let loaded = 0
 
 vi.mock('expo-router', () => ({ useLocalSearchParams: () => ({}), useRouter: () => ({ back: () => undefined }) }))
 const NOT_AVAILABLE = 'Not available: the app that draws these blocks has not loaded.'
+/** What is waited for is a module being loaded for the first time: on a busy machine that is more than a second. */
+const LOADING = { timeout: 15_000 } as const
 
 /** Every module of ours is asked for after the reset: a context from before it would be another context. */
 async function openGallery() {
@@ -64,7 +66,7 @@ describe('Cameras, contributing to the Shell', () => {
     expect(screens).toBe(0)
     if (CallScreen === null) throw new Error('nobody filled the call screen')
     const view = render(React.createElement(React.Suspense, { fallback: null }, React.createElement(CallScreen, { deviceId: 7, close: () => undefined })))
-    await vi.waitFor(() => expect(view.container.querySelector('[data-sample="call"]')).not.toBeNull())
+    await vi.waitFor(() => expect(view.container.querySelector('[data-sample="call"]')).not.toBeNull(), LOADING)
     expect(screens).toBe(1)
   })
 
@@ -80,7 +82,7 @@ describe('Cameras, contributing to the Shell', () => {
     expect(players).toBe(0)
     if (Player === null) throw new Error('nobody filled the on-demand player')
     const view = render(React.createElement(React.Suspense, { fallback: null }, React.createElement(Player)))
-    await vi.waitFor(() => expect(view.container.querySelector('[data-sample="player"]')).not.toBeNull())
+    await vi.waitFor(() => expect(view.container.querySelector('[data-sample="player"]')).not.toBeNull(), LOADING)
     expect(players).toBe(1)
   })
 
@@ -97,7 +99,7 @@ describe('Cameras, contributing to the Shell', () => {
     await register()
     const { view, warn } = await openGallery()
     // The real samples, all of them, are drawn in `gallery-mount.spec.ts`.
-    await vi.waitFor(() => expect(view.container.querySelectorAll('[data-sample="bar"]')).toHaveLength(12))
+    await vi.waitFor(() => expect(view.container.querySelectorAll('[data-sample="bar"]')).toHaveLength(12), LOADING)
     expect(loaded).toBe(1)
     expect(screen.queryByText(NOT_AVAILABLE)).toBeNull()
     expect(warn).not.toHaveBeenCalled()
@@ -108,7 +110,7 @@ describe('Cameras, contributing to the Shell', () => {
     expect(screen.getAllByText(NOT_AVAILABLE)).toHaveLength(1)
     expect(warn).toHaveBeenCalledWith('shell', expect.stringContaining('nobody'), { place: 'playerSamples' })
     await act(register)
-    await vi.waitFor(() => expect(view.container.querySelector('[data-sample="bar"]')).not.toBeNull())
+    await vi.waitFor(() => expect(view.container.querySelector('[data-sample="bar"]')).not.toBeNull(), LOADING)
     expect(screen.queryByText(NOT_AVAILABLE)).toBeNull()
   })
 
@@ -117,7 +119,7 @@ describe('Cameras, contributing to the Shell', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     await register()
     const { warn } = await openGallery()
-    await vi.waitFor(() => expect(screen.getAllByText(NOT_AVAILABLE).length).toBeGreaterThan(1))
+    await vi.waitFor(() => expect(screen.getAllByText(NOT_AVAILABLE).length).toBeGreaterThan(1), LOADING)
     expect(warn).toHaveBeenCalledWith('gallery', expect.any(String), expect.objectContaining({ error: expect.any(String) }))
   })
 })
