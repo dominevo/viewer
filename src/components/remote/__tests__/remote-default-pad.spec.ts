@@ -41,6 +41,43 @@ describe('isDefaultLayout', () => {
   })
 })
 
+describe('a saved layout keeps its own arrangement', () => {
+  it('one made of the derived keys without Power does not get Power back', () => {
+    const derived = hubDefault(TV)
+    const saved = { ...derived, buttons: derived.buttons.filter((button) => button.role !== 'power') }
+    expect(defaultPadKeys(saved, new Set(TV), {}).power).toBeNull()
+  })
+
+  it('a key left out of it is not made up, only the single play/pause is', () => {
+    const derived = hubDefault(TV)
+    const saved = { ...derived, buttons: derived.buttons.filter((button) => button.role !== 'back' && button.role !== 'up') }
+    const pad = defaultPadKeys(saved, new Set([...TV, 'play_pause']), {})
+    expect(pad.ring.up).toBeNull()
+    expect(roles(pad.menuRow)).toEqual(['home', 'menu', 'play_pause'])
+  })
+
+  it('one made only of custom keys is not the default', () => {
+    const customs = [{ role: 'custom:a', label: 'A' }, { role: 'custom:b', label: 'B' }]
+    const derived = hubDefault([], customs)
+    const [first, second] = derived.buttons
+    const arranged = { ...derived, rows: 3, buttons: [{ ...first!, row: 2, col: 4 }, { ...second!, row: 0, col: 1 }] }
+    expect(isDefaultLayout(arranged)).toBe(false)
+  })
+
+  it('one of custom keys alone keeps its grid even with each id where the hub would put it', () => {
+    const derived = hubDefault([], [{ role: 'custom:a', label: 'A' }, { role: 'custom:b', label: 'B' }])
+    const [first, second] = derived.buttons
+    const swapped = { ...derived, buttons: [{ ...first!, role: second!.role }, { ...second!, role: first!.role }] }
+    expect(isDefaultLayout(swapped)).toBe(false)
+  })
+
+  it('custom keys moved among derived ones make it a saved layout', () => {
+    const derived = hubDefault(['up', 'ok'], [{ role: 'custom:night', label: 'Night' }])
+    const moved = { ...derived, buttons: derived.buttons.map((b) => (b.role === 'custom:night' ? { ...b, col: 4 } : b)) }
+    expect(isDefaultLayout(moved)).toBe(false)
+  })
+})
+
 describe('defaultPadKeys', () => {
   it('puts the ring, the two rows and the power where the drawing has them', () => {
     const pad = padOf(TV)

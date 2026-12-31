@@ -28,10 +28,24 @@ const DERIVED_CELLS: ReadonlyMap<string, string> = new Map(
   }),
 )
 
+/** A device's own keys: in the order the hub numbers them, row after row below the palette, wherever that starts. */
+function customKeysInPlace(buttons: readonly RemoteLayoutButton[]): boolean {
+  const starts = buttons.flatMap((button) => {
+    const number = /^custom-(\d+)$/.exec(button.id)?.[1]
+    if (number === undefined) return []
+    const index = Number(number) - 1
+    return [button.col === index % DERIVED_COLUMNS ? button.row - Math.floor(index / DERIVED_COLUMNS) : -1]
+  })
+  return starts.every((start) => start >= 0 && start === starts[0])
+}
+
+/** A layout of custom keys alone is somebody's arrangement, or draws the same as one: it keeps its own. */
 export function isDefaultLayout(layout: RemoteLayout): boolean {
   return (
     layout.columns === DERIVED_COLUMNS &&
     layout.groups.every((group) => PALETTE.some((name) => name === group.id)) &&
+    layout.buttons.some((button) => PALETTE_ID.test(button.id)) &&
+    customKeysInPlace(layout.buttons) &&
     layout.buttons.every(
       (button) =>
         button.rowSpan === 1 &&
@@ -63,10 +77,8 @@ export interface DefaultPadOptions {
   readonly hidePower?: boolean
 }
 
-/** A key the derived layout does not hold (the single play/pause). */
-function madeKey(role: string): RemoteLayoutButton {
-  return { id: `pad-${role}`, role, row: 0, col: 0, rowSpan: 1, colSpan: 1 }
-}
+/** The one key drawn that no layout holds: the hub's palette has no single play/pause. */
+const PLAY_PAUSE: RemoteLayoutButton = { id: 'pad-play_pause', role: 'play_pause', row: 0, col: 0, rowSpan: 1, colSpan: 1 }
 
 function rowsOf(keys: readonly RemoteLayoutButton[], size: number): readonly (readonly RemoteLayoutButton[])[] {
   return Array.from({ length: Math.ceil(keys.length / size) }, (_, i) => keys.slice(i * size, (i + 1) * size))
@@ -74,10 +86,12 @@ function rowsOf(keys: readonly RemoteLayoutButton[], size: number): readonly (re
 
 export function defaultPadKeys(layout: RemoteLayout, bound: ReadonlySet<string>, { hidePower = false }: DefaultPadOptions): DefaultPadKeys {
   const used = new Set<string>()
+  // A key the layout does not hold stays out: whoever saved it without one did so on purpose.
   const take = (role: string): RemoteLayoutButton | null => {
     if (!bound.has(role)) return null
-    used.add(role)
-    return layout.buttons.find((button) => button.role === role) ?? madeKey(role)
+    const key = layout.buttons.find((button) => button.role === role) ?? (role === PLAY_PAUSE.role ? PLAY_PAUSE : null)
+    if (key !== null) used.add(role)
+    return key
   }
   const present = (keys: readonly (RemoteLayoutButton | null)[]): readonly RemoteLayoutButton[] =>
     keys.filter((key): key is RemoteLayoutButton => key !== null)
