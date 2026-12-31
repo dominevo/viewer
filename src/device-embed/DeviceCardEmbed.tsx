@@ -14,6 +14,7 @@
  * the WebView is the visible area.
  *
  * A page the system ended is mounted anew, as a Retry does, so often and no more (`apps/page-end.ts`, planning#1775).
+ * One ended while the app is in the background or not connected waits for the return and the connection.
  *
  * The page renders behind the admin's sign-in guard; a load that lands
  * anywhere but the card (the guard's `/login`, a link off the hub) is shown as
@@ -26,6 +27,8 @@ import { useTranslation } from 'react-i18next'
 import { useServer } from '../app/ServerProvider.js'
 import { useLiveHubUrl } from '../connection/use-live-hub-url.js'
 import { createPageEndBound } from '../apps/page-end.js'
+import { useConnection } from '../connection/ConnectionProvider.js'
+import { useAppForeground } from '../hooks/use-screen-active.js'
 import { log } from '../lib/logger.js'
 import { EmptyState } from '../components/ui/EmptyState.js'
 import { SlidersHorizontal } from '../lib/icons.js'
@@ -76,6 +79,8 @@ export function DeviceCardEmbed({
   const { colors, mode } = useTheme()
   const { token } = useServer()
   const serverUrl = useLiveHubUrl()
+  const { state: connection } = useConnection()
+  const foreground = useAppForeground()
   const webRef = useRef<React.ComponentRef<typeof WebView>>(null)
   const uri =
     serverUrl === null
@@ -149,9 +154,23 @@ export function DeviceCardEmbed({
   const [pageEndBound] = useState(() => createPageEndBound())
   /** The web view whose page was said to have ended: the system may say it twice. */
   const endedKey = useRef<string | null>(null)
-  const onPageEnded = (): void => {
-    if (endedKey.current === doc.webViewKey) return
-    endedKey.current = doc.webViewKey
+  /** The web view on screen: an end told by any other changes nothing. */
+  const drawnKey = useRef<string | null>(null)
+  /** The same key as `endedKey`, while its view waits to be mounted anew. */
+  const [waitingKey, setWaitingKey] = useState<string | null>(null)
+  const waiting = waitingKey === doc.webViewKey
+  useEffect(() => {
+    drawnKey.current = isDrawn && !waiting ? doc.webViewKey : null
+  }, [isDrawn, waiting, doc.webViewKey])
+  const { retry } = doc
+  useEffect(() => {
+    if (!waiting || !foreground || connection !== 'connected') return
+    log.info('apps', 'device card page opened again', { deviceId, platform: Platform.OS })
+    retry()
+  }, [waiting, foreground, connection, deviceId, retry])
+  const onPageEnded = (key: string): void => {
+    if (key !== drawnKey.current || key === endedKey.current) return
+    endedKey.current = key
     releaseDrag()
     log.warn('apps', 'device card page ended', { deviceId, platform: Platform.OS })
     if (!pageEndBound.mayReopen()) {
@@ -159,8 +178,8 @@ export function DeviceCardEmbed({
       doc.fail()
       return
     }
-    log.info('apps', 'device card page opened again', { deviceId, platform: Platform.OS })
-    doc.retry()
+    // The dead view is taken down now, and the effect above mounts the next.
+    setWaitingKey(key)
   }
 
   useEffect(() => {
@@ -193,29 +212,31 @@ export function DeviceCardEmbed({
   return (
     // Transparent: the page is too (`?host=viewer`), so the sheet is the background.
     <View style={[styles.fill, styles.clear, { paddingBottom: bottomInset }]}>
-      <WebView
-        key={doc.webViewKey}
-        ref={webRef}
-        testID="device-card-webview"
-        source={{ uri: doc.documentUri }}
-        injectedJavaScriptBeforeContentLoaded={buildSessionSeedScript(token)}
-        injectedJavaScript={CONTROL_DRAG_BRIDGE_SCRIPT}
-        onShouldStartLoadWithRequest={allowLoad}
-        onNavigationStateChange={onNavigation}
-        onLoadStart={onLoadStart}
-        onLoadEnd={doc.onLoadEnd}
-        onMessage={(event) => onMessage(event.nativeEvent.data)}
-        onError={doc.fail}
-        onHttpError={doc.fail}
-        onContentProcessDidTerminate={onPageEnded}
-        onRenderProcessGone={onPageEnded}
-        style={[styles.fill, styles.clear]}
-        originWhitelist={['http://*', 'https://*']}
-        javaScriptEnabled
-        domStorageEnabled
-        setSupportMultipleWindows={false}
-      />
-      {doc.state === 'loading' ? (
+      {waiting ? null : (
+        <WebView
+          key={doc.webViewKey}
+          ref={webRef}
+          testID="device-card-webview"
+          source={{ uri: doc.documentUri }}
+          injectedJavaScriptBeforeContentLoaded={buildSessionSeedScript(token)}
+          injectedJavaScript={CONTROL_DRAG_BRIDGE_SCRIPT}
+          onShouldStartLoadWithRequest={allowLoad}
+          onNavigationStateChange={onNavigation}
+          onLoadStart={onLoadStart}
+          onLoadEnd={doc.onLoadEnd}
+          onMessage={(event) => onMessage(event.nativeEvent.data)}
+          onError={doc.fail}
+          onHttpError={doc.fail}
+          onContentProcessDidTerminate={() => onPageEnded(doc.webViewKey)}
+          onRenderProcessGone={() => onPageEnded(doc.webViewKey)}
+          style={[styles.fill, styles.clear]}
+          originWhitelist={['http://*', 'https://*']}
+          javaScriptEnabled
+          domStorageEnabled
+          setSupportMultipleWindows={false}
+        />
+      )}
+      {doc.state === 'loading' || waiting ? (
         <View style={styles.overlay} pointerEvents="none" testID="device-card-loading">
           <ActivityIndicator color={colors.foregroundMuted} />
         </View>

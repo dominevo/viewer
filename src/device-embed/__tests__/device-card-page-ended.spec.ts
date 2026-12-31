@@ -7,6 +7,8 @@ import { act, cleanup, fireEvent, type RenderResult } from '@testing-library/rea
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { emitAppState } from '../../testing/app-state-control.js'
+import { resetStubConnection, setStubConnection } from '../../testing/connection-stub.js'
 import { mountScreen } from '../../testing/mount.js'
 import { DeviceCardEmbed } from '../DeviceCardEmbed.js'
 
@@ -36,14 +38,25 @@ const end = (event = 'onContentProcessDidTerminate'): void => {
     if (typeof handler === 'function') handler({ nativeEvent: {} })
   })
 }
+const appState = async (next: 'active' | 'background'): Promise<void> => {
+  await act(async () => {
+    emitAppState(next)
+  })
+}
+const drawn = (): boolean => view.queryByTestId('device-card-loading') !== null
 const unavailable = (): boolean => view.queryByTestId('device-card-error') !== null
 
-beforeEach(() => {
+beforeEach(async () => {
+  resetStubConnection()
+  await appState('active')
   env.props = null
   env.mounts = 0
   view = mountScreen(React.createElement(DeviceCardEmbed, { deviceId: 7, bottomInset: 0 }))
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  resetStubConnection()
+})
 
 describe('a device card whose page was ended', () => {
   it.each(['onContentProcessDidTerminate', 'onRenderProcessGone'])('is mounted anew, told by %s', (event) => {
@@ -62,6 +75,40 @@ describe('a device card whose page was ended', () => {
     })
     expect(unavailable()).toBe(false)
     expect(env.mounts).toBe(2)
+  })
+
+  it('in the background, is mounted anew only at the return', async () => {
+    await appState('background')
+    end()
+    expect(env.mounts).toBe(1)
+    // The spinner stands where the dead view was.
+    expect(drawn()).toBe(true)
+    await appState('active')
+    expect(env.mounts).toBe(2)
+    expect(unavailable()).toBe(false)
+  })
+
+  it('while not connected, is mounted anew once connected', async () => {
+    setStubConnection({ state: 'connecting' })
+    end()
+    expect(env.mounts).toBe(1)
+    setStubConnection({ state: 'connected' })
+    // The stub tells nobody: something else has to draw the card again.
+    await appState('background')
+    await appState('active')
+    expect(env.mounts).toBe(2)
+  })
+
+  it('ignores an end told by a view no longer drawn', () => {
+    const old = env.props?.['onContentProcessDidTerminate']
+    end()
+    end()
+    expect(env.mounts).toBe(3)
+    act(() => {
+      if (typeof old === 'function') old({})
+    })
+    expect(unavailable()).toBe(false)
+    expect(env.mounts).toBe(3)
   })
 
   it('that keeps ending is shown as unavailable, and Retry starts over', () => {

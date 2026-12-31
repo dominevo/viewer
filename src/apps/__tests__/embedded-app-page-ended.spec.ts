@@ -18,6 +18,8 @@ import { setTestPathname } from '../../testing/native-stubs/expo-router.js'
 import type { AppFrameProps } from '../app-frame-types.js'
 import type { AppInfo } from '../app-catalog.js'
 import { useAppStore } from '../app-store.js'
+import { bridgeChannel } from '../bridge-channel.js'
+import { navigateMessage } from '../bridge-host.js'
 import { PAGE_END_WINDOW_MS } from '../page-end.js'
 import { placeMemory } from '../place-memory.js'
 import { GENERAL_SETTINGS_PATH } from '../shell-model.js'
@@ -54,6 +56,9 @@ const ADMIN = {
 } as unknown as AppInfo
 
 let handoffs: unknown[] = []
+/** How many of the next handoffs are refused, and how the connection check answers. */
+let refused = 0
+let confirmed = true
 let signIns = 0
 let view: RenderResult
 
@@ -79,8 +84,16 @@ async function openOn(path: string): Promise<void> {
   act(() => useAppStore.getState().open({ appId: 'admin' }))
   view = mountScreen(element(), {
     hub: {
+      'auth.me': () => {
+        if (!confirmed) throw new Error('no answer')
+        return { id: 1 }
+      },
       'auth.createBrowserHandoff': (input: unknown) => {
         handoffs.push(input)
+        if (refused > 0) {
+          refused -= 1
+          throw new Error('socket closed')
+        }
         return { path: '/api/auth/browser-handoff?code=one-time' }
       },
     },
@@ -97,6 +110,8 @@ beforeEach(async () => {
   signIns += 1
   env.token = `h.${Buffer.from(JSON.stringify({ userId: 'person-a', n: signIns })).toString('base64')}.s`
   handoffs = []
+  refused = 0
+  confirmed = true
   resetStubConnection()
   vi.spyOn(Platform, 'OS', 'get').mockReturnValue('ios')
 })
@@ -192,6 +207,99 @@ describe('a framed page the system ended', () => {
     }
     expect(openFailed()).toBe(false)
     expect(handoffs).toHaveLength(4)
+  })
+
+  it('whose reopening is refused is tried once more, after the connection answered', async () => {
+    await openOn('/devices/7')
+    refused = 1
+    await end()
+    expect(handoffs).toEqual([
+      { destination: 'admin', next: '/devices/7' },
+      { destination: 'admin', next: '/devices/7' },
+    ])
+    expect(env.frame).not.toBeNull()
+    expect(openFailed()).toBe(false)
+  })
+
+  it('refused twice shows that it could not open', async () => {
+    await openOn('/devices/7')
+    refused = 2
+    await end()
+    expect(openFailed()).toBe(true)
+    expect(handoffs).toHaveLength(2)
+  })
+
+  it('refused while the connection does not answer is not asked again', async () => {
+    await openOn('/devices/7')
+    refused = 1
+    confirmed = false
+    await end()
+    expect(openFailed()).toBe(true)
+    expect(handoffs).toHaveLength(1)
+  })
+
+  it('that the person reloads and is refused is not tried again', async () => {
+    await openOn('/devices/7')
+    const { frameController } = await import('../frame-controller.js')
+    refused = 1
+    act(() => void frameController.reload())
+    await settle()
+    expect(openFailed()).toBe(true)
+    expect(handoffs).toHaveLength(1)
+  })
+
+  it('an end told by an earlier load changes nothing', async () => {
+    await openOn('/devices/7')
+    const old = env.frame
+    const { frameController } = await import('../frame-controller.js')
+    act(() => void frameController.reload())
+    await settle()
+    handoffs = []
+    act(() => old?.onPageEnded?.())
+    await settle()
+    expect(handoffs).toEqual([])
+    expect(env.frame).not.toBeNull()
+  })
+
+  it('reloaded by the person while ended is loaded once', async () => {
+    await openOn('/devices/7')
+    await appState('background')
+    await end()
+    const { frameController } = await import('../frame-controller.js')
+    act(() => void frameController.reload())
+    await settle()
+    // As any Reload: at once, without waiting for the return.
+    expect(handoffs).toHaveLength(1)
+    await appState('active')
+    expect(handoffs).toEqual([{ destination: 'admin', next: '/devices/7' }])
+    expect(env.frame).not.toBeNull()
+  })
+
+  it('opens on the link that came while it was ended', async () => {
+    await openOn('/devices/7')
+    await appState('background')
+    await end()
+    act(() => useAppStore.getState().open({ appId: 'admin' }, '/events'))
+    await settle()
+    await appState('active')
+    // The link wins over the remembered page: nothing is named to the handoff, and the new page is told.
+    expect(handoffs).toEqual([{ destination: 'admin' }])
+    const sent = vi.spyOn(bridgeChannel, 'send')
+    say('ready', '/')
+    expect(sent).toHaveBeenCalledWith(navigateMessage('/events'))
+    expect(useAppStore.getState().entryPath).toBeNull()
+  })
+
+  it('after two reopenings is still on the page the person was on', async () => {
+    await openOn('/devices/7?tab=a')
+    // The reopened pages say nothing before they are ended again.
+    await end()
+    await end()
+    expect(handoffs).toEqual([
+      { destination: 'admin', next: '/devices/7?tab=a' },
+      { destination: 'admin', next: '/devices/7?tab=a' },
+    ])
+    expect(env.frame).not.toBeNull()
   })
 
   it('says so in the log, without a query', async () => {

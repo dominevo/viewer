@@ -12,7 +12,8 @@
  * an app that mounted late still hears it), replays the path a deep link
  * asked for or the one the person left (`frame-place.ts`), and forwards navigation. An unknown or malformed
  * message is ignored. A page the system ended is opened again through the same load, once it is on screen and the
- * hub is connected, and only so often (`page-end.ts`). The app draws its own navigation; the shell draws only its strip
+ * hub is connected, and only so often (`page-end.ts`); a handoff that fails then is tried once more after the
+ * connection answered. The app draws its own navigation; the shell draws only its strip
  * (phone, native tablet) or nothing (a desktop web window, where the rail is the shell).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -23,10 +24,12 @@ import { desktopAppViewApi, platformCapabilities } from '../platform/capabilitie
 import { ConnectingIndicator } from '../components/ui/ConnectingIndicator.js'
 import { EmptyState } from '../components/ui/EmptyState.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
+import { RESUME_PROBE_DEADLINE_MS } from '../connection/resume-probe.js'
 import { isLocalRouteChannel } from '../connection/route-channel.js'
 import { useLiveHubUrl } from '../connection/use-live-hub-url.js'
 import { useRouteChannel } from '../connection/use-route-channel.js'
 import { isCapClient, capMutateOrThrowUntyped } from '../data/cap-query.js'
+import { withQueryDeadline } from '../data/query-deadline.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { isAppForeground } from '../hooks/app-foreground.js'
 import { useAppForeground } from '../hooks/use-screen-active.js'
@@ -82,7 +85,12 @@ type Loaded =
     }
   /** The system ended the page; it is opened again when it can be seen. */
   | { readonly status: 'ended'; readonly path: string | null }
+  /** Opening it again by itself failed: once more, after the connection answered. */
+  | { readonly status: 'unconfirmed' }
   | { readonly status: 'failed' }
+
+/** Who asked for a load: a person, the app after an ended page, or its one second try. */
+type LoadAttempt = 'asked' | 'reopen' | 'second-try'
 
 function pageOrigin(): string | null {
   return Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : null
@@ -134,7 +142,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
   const plan = liveBase === null || entry === null ? null : planAdminFrame(frameInput(liveBase))
 
   const load = useCallback(
-    async (base: string, local: boolean): Promise<void> => {
+    async (base: string, local: boolean, attempt: LoadAttempt = 'asked'): Promise<void> => {
       const mine = ++generation.current
       readyNavigator.reset()
       answered.current = false
@@ -168,7 +176,8 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
         if (mine === generation.current) show(handoffUrl(base, path))
       } catch (e) {
         log.info('apps', 'embedded app handoff failed', { appId, minted: false, error: e instanceof Error ? e.message : String(e) })
-        if (mine === generation.current) setLoaded({ status: 'failed' })
+        // A socket that just came back may still be dead: an automatic load is not given up on its first answer.
+        if (mine === generation.current) setLoaded({ status: attempt === 'reopen' ? 'unconfirmed' : 'failed' })
       }
     },
     [controller, frameInput, readyNavigator, appId, entry, places, place],
@@ -183,18 +192,18 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
   }, [liveBase, nowLocal, load])
 
   /** A fresh load of the app, on the page the person was on. */
-  const reopen = (): void => {
+  const reopen = (attempt: LoadAttempt): void => {
     if (liveBase === null) return
     frameController.markLoaded()
     setNote(null)
     setReloadKey((k) => k + 1)
     // A handoff code is single-use: a reload mints a fresh one on the current route.
-    void load(liveBase, nowLocal)
+    void load(liveBase, nowLocal, attempt)
   }
   /** The reload a person asked for. */
   const reload = (): void => {
     pageEndBound.reset()
-    reopen()
+    reopen('asked')
   }
 
   // The view of an ended page is taken down at once: on Android it cannot be used again.
@@ -221,8 +230,28 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
   useEffect(() => {
     if (loaded.status !== 'ended' || !foreground || !shown || connection !== 'connected' || liveBase === null) return
     log.info('apps', 'app page opened again', { appId, platform: Platform.OS, path: loaded.path })
-    reopenRef.current()
+    reopenRef.current('reopen')
   }, [loaded, foreground, shown, connection, liveBase, appId])
+  // `connected` alone does not say the socket answers. A change of it asks again; no answer ends here.
+  useEffect(() => {
+    if (loaded.status !== 'unconfirmed' || !foreground || !shown || connection !== 'connected') return undefined
+    const system = controller.getSystem()
+    if (system === null) return undefined
+    let current = true
+    withQueryDeadline(system.trpcClient.auth.me.query(), 'auth.me (app reopen)', RESUME_PROBE_DEADLINE_MS).then(
+      () => {
+        if (current) reopenRef.current('second-try')
+      },
+      (e: unknown) => {
+        if (!current) return
+        log.info('apps', 'app page not opened again', { appId, error: e instanceof Error ? e.message : String(e) })
+        setLoaded({ status: 'failed' })
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [loaded, foreground, shown, connection, controller, appId])
 
   // The shell's account menu reloads the framed app through the controller.
   const reloadRef = useRef(reload)
@@ -339,7 +368,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
       <View style={styles.fill}>
         {entry === null ? (
           <EmptyState title={t('v2.apps.unsupported', { name: title })} body={t('v2.apps.unsupportedBody')} />
-        ) : plan === null || loaded.status === 'minting' || loaded.status === 'ended' ? (
+        ) : plan === null || loaded.status === 'minting' || loaded.status === 'ended' || loaded.status === 'unconfirmed' ? (
           <ConnectingIndicator visible label={t('v2.apps.opening', { name: title })} dotColor={colors.primary} />
         ) : loaded.status === 'failed' ? (
           <EmptyState
