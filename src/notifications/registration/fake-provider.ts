@@ -28,6 +28,8 @@ export class FakeRegistrationProvider implements PushRegistrationProvider {
   private counter = 0
   /** When set, every registration gets this hub id (the hub hands the same personal device back). */
   fixedDeviceId: string | null = null
+  /** The relay address answers name; null: a hub that names none. */
+  relayBaseUrl: string | null = 'https://relay.fake.test'
   /** When set, every registration is answered with this freshly minted extension credential. */
   mintedCredential: ExtensionCredential | null = null
 
@@ -54,6 +56,7 @@ export class FakeRegistrationProvider implements PushRegistrationProvider {
         keyFingerprint: request.keyFingerprint,
         relayDeviceId: `fake-relay-${this.counter}`,
         appAttestKeyId: `fake-attest-${this.counter}`,
+        ...(this.relayBaseUrl === null ? {} : { relayBaseUrl: this.relayBaseUrl }),
         ...(this.mintedCredential === null ? {} : { extensionCredential: this.mintedCredential }),
       },
     }
@@ -107,7 +110,13 @@ export class FakeRegistrationProvider implements PushRegistrationProvider {
 
   async setCallToken(ref: PushRegistrationRef, voipToken: string | null): Promise<PushCallTokenResult> {
     this.callTokens.push({ ref, voipToken })
-    return this.failureFor('setCallToken') ?? { ok: true, hubId: 'fake-hub' }
+    return (
+      this.failureFor('setCallToken') ?? {
+        ok: true,
+        hubId: 'fake-hub',
+        ...(this.relayBaseUrl === null ? {} : { relayBaseUrl: this.relayBaseUrl }),
+      }
+    )
   }
 
   async rotateKey(ref: PushRegistrationRef, publicKeyJwk: string, keyFingerprint: string): Promise<PushUnregisterResult> {

@@ -1,0 +1,87 @@
+/**
+ * The iPhone wiring of a sign-out (planning#1756): what the runtime stores, what it sends the relay, what a restart
+ * pays.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const h = vi.hoisted(() => ({
+  stored: new Map<string, string>(),
+  tokens: new Map<string, string>(),
+  patches: [] as Array<{ url: string; body: string | undefined }>,
+  offline: false,
+}))
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    getItem: async (key: string) => h.stored.get(key) ?? null,
+    setItem: async (key: string, value: string) => void h.stored.set(key, value),
+    removeItem: async (key: string) => void h.stored.delete(key),
+  },
+}))
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
+vi.mock('expo-constants', () => ({ default: { expoConfig: {} } }))
+vi.mock('dominevo-push-kit', () => ({ appAttestAssert: async () => 'assertion' }))
+vi.mock('../../push-token.js', () => ({ fetchAndStorePushToken: vi.fn(), getNotificationsEnabled: vi.fn(), getPushToken: vi.fn() }))
+vi.mock('../../../lib/logger.js', () => ({ log: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
+vi.mock('../../../connection/server-store.js', () => ({
+  secretKeySafe: (key: string) => key,
+  ServerStore: class {
+    getToken = async (hubKey: string) => h.tokens.get(hubKey) ?? null
+    getActiveServerId = async () => null
+  },
+}))
+
+const meta = (name: string): string =>
+  JSON.stringify({
+    deviceId: '1',
+    apnsToken: 'a',
+    keyFingerprint: 'f',
+    relayDeviceId: `rd-${name}`,
+    appAttestKeyId: 'k',
+    relayBaseUrl: 'https://relay.example.test',
+    voipToken: 'v',
+  })
+
+/** A freshly started app: only what is stored is left. */
+async function app(): Promise<typeof import('../runtime.js')> {
+  vi.resetModules()
+  return import('../runtime.js')
+}
+
+const idle = () => new Promise<void>((resolve) => setTimeout(resolve, 20))
+
+beforeEach(() => {
+  h.stored.clear()
+  h.tokens.clear()
+  h.patches.length = 0
+  h.offline = false
+  h.stored.set('dominevo.v2.push-registration@a', meta('a'))
+  h.stored.set('dominevo.v2.push-registration@b', meta('b'))
+  h.tokens.set('b', 'token')
+  vi.stubGlobal('fetch', async (url: string, init: { method: string; body?: string }) => {
+    if (h.offline) throw new TypeError('Network request failed')
+    if (init.method === 'PATCH') h.patches.push({ url, body: init.body })
+    return { status: 200, json: async () => ({ challenge: 'C'.repeat(43) }) }
+  })
+})
+
+describe('a sign-out on an iPhone', () => {
+  it('offline, then killed, then started again: the relay gets the null then', async () => {
+    h.offline = true
+    await (await app()).forgetDoorbellCalls('a')
+    await idle()
+    expect(h.patches).toEqual([])
+    h.offline = false
+    await (await app()).refreshDoorbellCalls()
+    expect(h.patches).toEqual([{ url: 'https://relay.example.test/api/v1/relay/devices/rd-a', body: '{"voipToken":null}' }])
+    await (await app()).refreshDoorbellCalls()
+    expect(h.patches).toHaveLength(1)
+  })
+
+  it('takes back the token of the hub signed out, never of one still signed in', async () => {
+    const runtime = await app()
+    await runtime.forgetDoorbellCalls('a')
+    await runtime.forgetDoorbellCalls('b')
+    await idle()
+    expect(h.patches.map((p) => p.url)).toEqual(['https://relay.example.test/api/v1/relay/devices/rd-a'])
+  })
+})

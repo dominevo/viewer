@@ -18,6 +18,7 @@ import {
   type KeySlot,
   type NativeRegistrationSink,
   type RegistrationCoordinator,
+  type RegistrationMeta,
   type LegacyRegistrationMeta,
   type RegistrationMetaStore,
   type RevokeEntry,
@@ -26,6 +27,8 @@ import {
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { chosenDeviceName } from '../../personal-device/settings-store.js'
 import { createPersonalDeviceIdentity } from './device-identity.js'
+import { createRelayClient } from './relay-client.js'
+import { createCallWithdrawal, type CallWithdrawal, type RelayCallRef } from './call-withdrawal.js'
 import { createAndroidCallHub } from './android-call-hub.js'
 import { createAndroidCallProvider, createAndroidCallSink, createCallPushUpkeep, type CallPushOutcome } from './android-call-provider.js'
 import { getDoorbellCallsEnabled } from '../doorbell-calls-flag.js'
@@ -94,6 +97,7 @@ function parseMeta(parsed: unknown): LegacyRegistrationMeta | null {
     keyFingerprint,
     relayDeviceId: optionalString(parsed, 'relayDeviceId'),
     appAttestKeyId: optionalString(parsed, 'appAttestKeyId'),
+    relayBaseUrl: optionalString(parsed, 'relayBaseUrl'),
     ...(Reflect.get(parsed, 'keySlot') === 'legacy' ? { keySlot: 'legacy' as const } : {}),
     voipToken: optionalString(parsed, 'voipToken'),
     pttToken: optionalString(parsed, 'pttToken'),
@@ -511,6 +515,7 @@ function iosCoordinatorDeps() {
       return (await fetchAndStorePushToken().catch(() => null)) ?? (await getPushToken())
     },
     readCallToken: readVoipToken,
+    calls: callWithdrawal(),
     readWidgetToken: readWidgetPushToken,
     readLiveProtocol: async () => {
       await useDeviceSettingsStore.getState().hydrate()
@@ -571,12 +576,38 @@ export async function revokePushForRemovedHub(hubKey: string): Promise<void> {
   }
 }
 
+let withdrawal: CallWithdrawal | null = null
+
+/** What an iPhone owes the relays of the hubs it was signed out of (planning#1756). */
+function callWithdrawal(): CallWithdrawal {
+  const sessions = (): ServerStore => new ServerStore(asyncKvStore, { secrets: secureKvStore })
+  withdrawal ??= createCallWithdrawal({
+    storage: AsyncStorage,
+    isSignedIn: async (hubKey) => (await sessions().getToken(hubKey)) !== null,
+    revoke: (debt) =>
+      createRelayClient({ fetch: relayFetch, baseUrl: debt.relayBaseUrl, attest: lazyAttestPort() }).withdrawVoipToken(debt),
+    onWarn: (message, detail) => {
+      log.warn('notifications', message, { detail: detail instanceof Error ? detail.message : String(detail) })
+    },
+  })
+  return withdrawal
+}
+
+/** Null: this registration cannot be reached at its relay (none, or made before the address was kept). */
+function relayCallRef(meta: RegistrationMeta | null): RelayCallRef | null {
+  const { relayBaseUrl, relayDeviceId, appAttestKeyId } = meta ?? {}
+  if (relayBaseUrl === undefined || relayDeviceId === undefined || appAttestKeyId === undefined) return null
+  return { relayBaseUrl, relayDeviceId, appAttestKeyId }
+}
+
 /**
- * The person signed out of a hub, or another one took his place: an Android phone stops ringing for it at once, and the
- * revocation is owed until the relay and the hub answer. An iPhone's registration is renewed by the next pass instead.
+ * The person signed out of a hub, the hub ended the session, or another one took his place. An Android phone stops
+ * ringing for it at once, and the revocation is owed until the relay and the hub answer. An iPhone nobody is signed in
+ * on owes its call token back to the relay; with somebody else signed in, the next pass renews the registration.
  */
 export async function forgetDoorbellCalls(hubKey: string): Promise<void> {
   if (isAndroid()) await getCoordinator().dropHub(hubKey)
+  if (Platform.OS === 'ios') await callWithdrawal().withdraw(hubKey, relayCallRef(await metaStore.load(hubKey)))
 }
 
 /** The switch went off: nothing rings from now on, whatever pass is still running. */
@@ -584,8 +615,12 @@ export async function revokeAllDoorbellCalls(): Promise<void> {
   if (isAndroid()) await platformSink().clear('all')
 }
 
-/** At app start and on return (Android): a new token and owed revocations reach the relay, then the hub. */
+/**
+ * At app start and on return: owed revocations reach the relay, and an Android phone's new token the relay, then the
+ * hub.
+ */
 export async function refreshDoorbellCalls(): Promise<void> {
+  if (Platform.OS === 'ios') await callWithdrawal().settle()
   if (!isAndroid()) return
   const kit = await androidKit()
   if (!kit.isAndroidCallPushAvailable) return

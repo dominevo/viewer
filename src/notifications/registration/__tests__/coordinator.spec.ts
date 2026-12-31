@@ -6,6 +6,7 @@ import {
   type KeySlot,
   type RegistrationState,
 } from '../coordinator.js'
+import { createCallWithdrawal } from '../call-withdrawal.js'
 import { FakeRegistrationProvider } from '../fake-provider.js'
 import type { PushRegistrationRef } from '../provider.js'
 import type { LegacyRegistrationMeta, RevokeEntry } from '../coordinator.js'
@@ -211,6 +212,7 @@ describe('registration coordinator', () => {
       deviceId: 'fake-device-1',
       apnsToken: 'apns-1',
       keyFingerprint: 'fp-1',
+      relayBaseUrl: 'https://relay.fake.test',
       relayDeviceId: 'fake-relay-1',
       appAttestKeyId: 'fake-attest-1',
       credentialAskedAt: 1_800_000_000_000,
@@ -1547,5 +1549,90 @@ describe('registration coordinator: the live protocol of this phone (planning#13
     const t = setup()
     await t.coordinator.sync()
     expect(t.provider.liveProtocols).toEqual([])
+  })
+})
+
+describe('registration coordinator: calls taken back while nobody was signed in (planning#1756)', () => {
+  const stored = new Map<string, string>()
+  let signedIn = true
+  const calls = () =>
+    createCallWithdrawal({
+      storage: {
+        getItem: async (key) => stored.get(key) ?? null,
+        setItem: async (key, value) => void stored.set(key, value),
+        removeItem: async (key) => void stored.delete(key),
+      },
+      isSignedIn: async () => signedIn,
+      revoke: async () => null,
+      onWarn: () => undefined,
+    })
+  const fresh = () => {
+    stored.clear()
+    signedIn = true
+    const withdrawal = calls()
+    return { withdrawal, t: setup({ readCallToken: async () => 'voip-1', calls: withdrawal }) }
+  }
+  const relayOf = (t: ReturnType<typeof setup>) => t.getMeta()?.relayBaseUrl
+
+  it('keeps the relay address of the registration', async () => {
+    const { t } = fresh()
+    await t.coordinator.sync()
+    expect(relayOf(t)).toBe('https://relay.fake.test')
+  })
+
+  it('a registration from before the relay address was kept sends the token once more to learn it', async () => {
+    const { t } = fresh()
+    t.provider.relayBaseUrl = null
+    await t.coordinator.sync()
+    expect(relayOf(t)).toBeUndefined()
+    t.provider.relayBaseUrl = 'https://relay.fake.test'
+    const later = t.restart()
+    await later.sync()
+    await later.sync()
+    expect(t.provider.callTokens).toHaveLength(2)
+    expect(relayOf(t)).toBe('https://relay.fake.test')
+  })
+
+  it('a hub that names no relay address is asked once per start', async () => {
+    const { t } = fresh()
+    t.provider.relayBaseUrl = null
+    await t.coordinator.sync()
+    const later = t.restart()
+    await later.sync()
+    await later.sync()
+    expect(t.provider.callTokens).toHaveLength(2)
+  })
+
+  it('a save that puts the old token back after a withdrawal does not stop the resend', async () => {
+    const { t, withdrawal } = fresh()
+    await t.coordinator.sync()
+    const before = t.getMeta()
+    signedIn = false
+    await withdrawal.withdraw('hub-a', null)
+    // What a pass that began before the sign-out writes back.
+    if (before !== null) t.seedMeta('hub-a', before)
+    signedIn = true
+    await t.coordinator.sync()
+    await t.coordinator.sync()
+    expect(t.provider.callTokens).toHaveLength(2)
+  })
+
+  it('sends no token while nobody is signed in', async () => {
+    const { t } = fresh()
+    signedIn = false
+    await t.coordinator.sync()
+    expect(t.provider.callTokens).toEqual([])
+    expect(t.getMeta()?.voipToken).toBeUndefined()
+  })
+
+  it('calls switched off by the person stay off after a new sign-in', async () => {
+    const { t, withdrawal } = fresh()
+    await t.coordinator.sync()
+    signedIn = false
+    await withdrawal.withdraw('hub-a', null)
+    t.setEnabled(false)
+    signedIn = true
+    await t.coordinator.sync()
+    expect(t.provider.callTokens).toHaveLength(1)
   })
 })

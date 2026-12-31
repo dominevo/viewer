@@ -77,6 +77,8 @@ export interface RelayClient {
    */
   setWalkieTokens(input: { relayDeviceId: string; appAttestKeyId: string; watchVoipToken: string | null }): Promise<RelayResult<void>>
   setVoipToken(input: { relayDeviceId: string; appAttestKeyId: string; voipToken: string | null }): Promise<RelayResult<void>>
+  /** `setVoipToken(null)` telling the HTTP status, for a caller that owes it (planning#1756); null: not asked. */
+  withdrawVoipToken(input: { relayDeviceId: string; appAttestKeyId: string }): Promise<number | null>
   /** The phone's WIDGET push token (iOS 26, planning#1443), by assertion; `null` withdraws it. The relay takes it only on a PATCH. */
   setWidgetToken(input: { relayDeviceId: string; appAttestKeyId: string; widgetToken: string | null }): Promise<RelayResult<void>>
   revoke(input: { relayDeviceId: string; credential: string }): Promise<RelayResult<void>>
@@ -255,6 +257,11 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
 
     setVoipToken: ({ relayDeviceId, appAttestKeyId, voipToken }) =>
       patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ voipToken })),
+
+    async withdrawVoipToken(input) {
+      const sent = await asserted('PATCH', input, JSON.stringify({ voipToken: null }))
+      return sent.ok ? sent.value.status : null
+    },
 
     setWidgetToken: ({ relayDeviceId, appAttestKeyId, widgetToken }) =>
       patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ widgetToken })),

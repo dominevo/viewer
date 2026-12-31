@@ -23,11 +23,14 @@ import { NotificationRouting } from "../src/notifications/NotificationRouting";
 import { CallRouting } from "../src/call/CallRouting";
 import { RootProviders } from "../src/app/RootProviders";
 import { WalkieAudioClaim } from "../src/intercom/WalkieAudioClaim";
+import { useCallPushRefresh } from "../src/notifications/registration/use-call-push-refresh";
 
 // Foreground banner + sound, installed once at module load (before any push can arrive).
 installForegroundNotificationHandler();
 
 export default function RootLayout() {
+  // Here, not under the signed-in layout: what a sign-out owes a relay is paid while signed out.
+  useCallPushRefresh();
   return (
     <RootProviders>
       <Stack screenOptions={{ headerShown: false }} />

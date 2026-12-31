@@ -407,3 +407,19 @@ describe('relay client: an assertion that lost the race', () => {
     }
   })
 })
+
+describe('relay client: the call token taken back (planning#1756)', () => {
+  const DEVICE = { relayDeviceId: REGISTERED.relayDeviceId, appAttestKeyId: 'k' }
+
+  it.each([204, 403, 410, 500])('sends the null and tells the status %i', async (status) => {
+    const t = setup([{ status: 200, body: { challenge: CHALLENGE } }, { status }])
+    expect(await t.client.withdrawVoipToken(DEVICE)).toBe(status)
+    expect(t.calls[1]?.init.method).toBe('PATCH')
+    expect(t.calls[1]?.init.body).toBe('{"voipToken":null}')
+  })
+
+  it('tells nothing when the relay cannot be asked', async () => {
+    const t = setup([{ status: 404 }])
+    expect(await t.client.withdrawVoipToken(DEVICE)).toBeNull()
+  })
+})

@@ -45,7 +45,9 @@ function parseDeviceId(ref: PushRegistrationRef): number | null {
 }
 
 export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistrationProvider {
-  async function relayFor(): Promise<{ ok: true; relay: RelayClient; hubId: string } | PushRegistrationFailure> {
+  async function relayFor(): Promise<
+    { ok: true; relay: RelayClient; hubId: string; kept: { relayBaseUrl?: string } } | PushRegistrationFailure
+  > {
     const info = await deps.hub.getPushRelayInfo()
     if (!info.ok) {
       deps.onInfo?.('register step failed: getPushRelayInfo', info.reason)
@@ -54,6 +56,7 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
     return {
       ok: true,
       hubId: info.value.hubId,
+      kept: info.value.relayBaseUrl.startsWith('https://') ? { relayBaseUrl: info.value.relayBaseUrl } : {},
       relay: createRelayClient({ fetch: deps.fetch, baseUrl: info.value.relayBaseUrl, attest: deps.attest }),
     }
   }
@@ -134,6 +137,7 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
           keyFingerprint: request.keyFingerprint,
           relayDeviceId,
           appAttestKeyId,
+          ...relay.kept,
           ...credentialOf(stored.value),
         },
       }
@@ -181,7 +185,7 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
         installationId: await deps.identity.installationId(),
         voipToken,
       })
-      return updated.ok ? { ok: true, hubId: relay.hubId } : updated
+      return updated.ok ? { ok: true, hubId: relay.hubId, ...relay.kept } : updated
     },
 
     async setWidgetToken(ref: PushRegistrationRef, widgetToken: string | null): Promise<PushUnregisterResult> {

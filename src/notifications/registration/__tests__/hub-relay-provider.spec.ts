@@ -18,10 +18,10 @@ function ok<T>(value: T): HubPushResult<T> {
   return { ok: true, value }
 }
 
-function setup(options: { hubRegisterPush?: HubPushResult<HubRegisterPushAnswer>; extensionCredential?: HubExtensionCredential; mediaBase?: string | null; relayStatus?: number; challengeStatus?: number; deleteStatus?: number } = {}) {
+function setup(options: { hubRegisterPush?: HubPushResult<HubRegisterPushAnswer>; extensionCredential?: HubExtensionCredential; mediaBase?: string | null; relayStatus?: number; challengeStatus?: number; deleteStatus?: number; relayBaseUrl?: string } = {}) {
   const hubCalls: Array<[string, unknown]> = []
   const hub: HubPushApi = {
-    getPushRelayInfo: async () => ok({ relayBaseUrl: 'https://relay.example.test', hubId: 'hub-0001-aaaa' }),
+    getPushRelayInfo: async () => ok({ relayBaseUrl: options.relayBaseUrl ?? 'https://relay.example.test', hubId: 'hub-0001-aaaa' }),
     ensureDevice: async (input) => {
       hubCalls.push(['ensureDevice', input])
       return ok(42)
@@ -100,7 +100,7 @@ describe('hub relay provider', () => {
     expect(JSON.parse(t.relayCalls[1]?.init.body ?? '')).toMatchObject({ hubId: 'hub-0001-aaaa', appId: 'app.test', appVersion: '1.0' })
     expect(result).toEqual({
       ok: true,
-      registration: { deviceId: '42', keyFingerprint: 'fp-one', relayDeviceId: RELAY_ID, appAttestKeyId: 'attest-key' },
+      registration: { deviceId: '42', keyFingerprint: 'fp-one', relayBaseUrl: 'https://relay.example.test', relayDeviceId: RELAY_ID, appAttestKeyId: 'attest-key' },
     })
     expect(JSON.stringify(result)).not.toContain(CREDENTIAL)
     expect(t.onError).not.toHaveBeenCalled()
@@ -260,7 +260,11 @@ describe('hub relay provider: the call token (planning#972)', () => {
 
   it('reaches BOTH the relay (a PATCH) and the hub (updatePush), and names the hub the relay knows', async () => {
     const t = setup()
-    expect(await t.provider.setCallToken(REF, 'ab12cd')).toEqual({ ok: true, hubId: 'hub-0001-aaaa' })
+    expect(await t.provider.setCallToken(REF, 'ab12cd')).toEqual({
+      ok: true,
+      hubId: 'hub-0001-aaaa',
+      relayBaseUrl: 'https://relay.example.test',
+    })
     const patch = t.relayCalls.find((c) => c.init.method === 'PATCH')
     expect(patch?.url).toBe(`https://relay.example.test/api/v1/relay/devices/${RELAY_ID}`)
     expect(patch?.init.body).toBe('{"voipToken":"ab12cd"}')
@@ -329,5 +333,19 @@ describe('hub relay provider: the widget token (planning#1443)', () => {
     const t = setup()
     expect(await t.provider.setWidgetToken({ deviceId: '42' }, 'cd34')).toEqual({ ok: false, reason: 'rejected' })
     expect(t.relayCalls).toHaveLength(0)
+  })
+})
+
+describe('hub relay provider: the relay address kept for a sign-out (planning#1756)', () => {
+  it('a registration names the https relay it was made at', async () => {
+    const t = setup()
+    const result = await t.provider.register(REQUEST)
+    expect(result.ok && result.registration.relayBaseUrl).toBe('https://relay.example.test')
+  })
+
+  it('a relay that is not https is never kept', async () => {
+    const t = setup({ relayBaseUrl: 'http://relay.example.test' })
+    const result = await t.provider.register(REQUEST)
+    expect(result.ok && result.registration.relayBaseUrl).toBeUndefined()
   })
 })

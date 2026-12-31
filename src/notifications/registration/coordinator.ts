@@ -15,6 +15,7 @@
  * every sync, so an orphaned device at the hub (and the relay behind it) is retried until it is gone.
  */
 import type {
+  PushCallTokenResult,
   PushRegistrationFailureReason,
   PushRegistrationProvider,
   PushRegistrationRef,
@@ -23,6 +24,7 @@ import type {
   WalkieTokenKind,
 } from './provider.js'
 import { RELAY_ONLY_PREFIX } from './provider.js'
+import type { CallWithdrawal } from './call-withdrawal.js'
 import type { LiveProtocol } from '../../store/device-settings-store.js'
 
 export type RegistrationState =
@@ -38,6 +40,8 @@ export interface RegistrationMeta {
   readonly keyFingerprint: string
   readonly relayDeviceId?: string
   readonly appAttestKeyId?: string
+  /** The https relay of this registration: where a sign-out takes the call token back (planning#1756). */
+  readonly relayBaseUrl?: string
   /** `legacy`: this hub keeps using the one shared key of an earlier build. Absent: the hub has its own key slot. */
   readonly keySlot?: 'legacy'
   /** The call token (PushKit) both the relay and this hub hold for the phone; absent: none handed over. */
@@ -164,6 +168,11 @@ export interface CoordinatorDeps {
    */
   readonly readCallToken?: () => Promise<string | null>
   /**
+   * What a sign-out owes the relay (planning#1756): every send of the call token goes through it. Absent: nothing
+   * is taken back on this platform.
+   */
+  readonly calls?: Pick<CallWithdrawal, 'owesResend' | 'send'>
+  /**
    * The widget push token (iOS 26, planning#1443) the widget extension left, or null: an older system or binary, or no
    * push-enabled widget installed. Undefined: this binary cannot say, so nothing is done. A rejection (the token cannot be read)
    * keeps what is held, never withdraws it. Absent: this build has none.
@@ -267,6 +276,8 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
   let changes = 0
 
   const flagUnsupportedSaid = new Set<string>()
+  /** Hubs sent the call token in this app run to learn their relay address: a hub that names none is not asked again. */
+  const relayAddressAsked = new Set<string>()
   /** Per hub, the choice it answered without: not said again until the app starts again, or registers again. */
   const unanswered = new Map<string, LiveProtocol>()
 
@@ -518,6 +529,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       relayDeviceId: registration.relayDeviceId,
       appAttestKeyId: registration.appAttestKeyId,
       ...(registration.hubId === undefined ? {} : { hubId: registration.hubId }),
+      ...(registration.relayBaseUrl === undefined ? {} : { relayBaseUrl: registration.relayBaseUrl }),
       ...(perHub && slot.kind === 'legacy' ? { keySlot: 'legacy' as const } : {}),
       ...(appVersion === '' ? {} : { appVersion }),
       ...(previous?.liveProtocolSent === true ? { liveProtocolSent: true as const } : {}),
@@ -599,16 +611,26 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       deps.onError('call token could not be read', e)
       return
     }
-    if (voipToken === (meta.voipToken ?? null) && (voipToken === null || meta.hubId !== undefined)) return
+    const addressDue = deps.calls !== undefined && meta.relayBaseUrl === undefined && !relayAddressAsked.has(hubKey)
+    const held = voipToken === (meta.voipToken ?? null) && (voipToken === null || (meta.hubId !== undefined && !addressDue))
+    if (held && (await deps.calls?.owesResend(hubKey)) !== true) return
     if (!(await stillSaved(hubKey))) return
-    const result = await provider.setCallToken(refOf(meta), voipToken)
+    const send = (): Promise<PushCallTokenResult> => provider.setCallToken(refOf(meta), voipToken)
+    const result = deps.calls === undefined ? await send() : await deps.calls.send(hubKey, voipToken, send)
+    if (result === null) return
     if (!result.ok) {
       deps.onError('call token could not be registered', result.reason)
       return
     }
+    relayAddressAsked.add(hubKey)
     if (!(await stillSaved(hubKey))) return
     const { voipToken: _held, ...rest } = meta
-    await deps.meta.save(hubKey, { ...rest, hubId: result.hubId, ...(voipToken === null ? {} : { voipToken }) })
+    await deps.meta.save(hubKey, {
+      ...rest,
+      hubId: result.hubId,
+      ...(result.relayBaseUrl === undefined ? {} : { relayBaseUrl: result.relayBaseUrl }),
+      ...(voipToken === null ? {} : { voipToken }),
+    })
   }
 
   /**

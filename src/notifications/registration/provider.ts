@@ -51,6 +51,8 @@ export interface PushRegistration {
   readonly appAttestKeyId?: string
   /** The hub's id at the relay, when registering already told it: a ring names it. */
   readonly hubId?: string
+  /** The https relay the registration was made at; a sign-out takes the call token back there (planning#1756). */
+  readonly relayBaseUrl?: string
 }
 
 /** What a later call needs to name a registration: the ids a provider returned, nothing secret. */
@@ -84,7 +86,9 @@ export interface PushWalkieTokens {
 export type PushRegisterResult = { readonly ok: true; readonly registration: PushRegistration } | PushRegistrationFailure
 export type PushUnregisterResult = { readonly ok: true } | PushRegistrationFailure
 /** The call token reached BOTH the relay and the hub; `hubId` is the hub's id at the relay (the name a ring carries). */
-export type PushCallTokenResult = { readonly ok: true; readonly hubId: string } | PushRegistrationFailure
+export type PushCallTokenResult =
+  | { readonly ok: true; readonly hubId: string; readonly relayBaseUrl?: string }
+  | PushRegistrationFailure
 
 export interface PushRegistrationProvider {
   register(request: PushRegistrationRequest): Promise<PushRegisterResult>

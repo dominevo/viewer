@@ -89,6 +89,8 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'dominevo.v2.push-registration@', match: 'prefix', level: 'device', what: 'per-server push registration meta: device id, APNs token, key fingerprint (no secret)' },
   { key: 'dominevo.v2.push-registration-hubs', match: 'exact', level: 'device', what: 'which servers hold a push registration meta' },
   { key: 'dominevo.v2.push-registration-to-revoke', match: 'exact', level: 'device', what: 'push registrations whose hub or relay revoke is still owed (ids only, no secret)' },
+  { key: 'dominevo.v2.call-token-debts', match: 'exact', level: 'device', what: 'call tokens still to be taken back at a relay after a sign-out (ids and relay address, no secret)' },
+  { key: 'dominevo.v2.call-token-withdrawn', match: 'exact', level: 'device', what: 'which servers must be sent the call token again at the next sign-in' },
   { key: 'dominevo.v2.installation-id', match: 'exact', level: 'device', what: 'this install\'s random id the hub and relay bind a push registration to (no secret)' },
   { key: 'dominevo.v2.push-kit-log-cursor', match: 'exact', level: 'device', what: 'timestamp of the last native push log line forwarded' },
   { key: 'dominevo.v2.debug-status', match: 'exact', level: 'device', what: 'debug status read-outs' },
