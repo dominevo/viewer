@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   AUDIO_RANGE_HALF_MS,
+  AUDIO_RETRY_MS,
+  AUDIO_SELF_RETRIES,
   audioNear,
   createAudioRangeReader,
   levelAt,
@@ -149,5 +151,92 @@ describe('the held audio range', () => {
     reader.want(1, T0)
     await new Promise((r) => setTimeout(r, 0))
     expect(held).toMatchObject({ from: T0 + 10 * MIN })
+  })
+})
+
+describe('a failed read where the playhead stands still (planning#1767)', () => {
+  afterEach(() => vi.useRealTimers())
+
+  function failing(failures: number) {
+    vi.useFakeTimers({ now: NOW })
+    const calls: number[] = []
+    let held: AudioRange | null = null
+    const reader = createAudioRangeReader({
+      now: () => Date.now(),
+      onChange: (r) => {
+        held = r
+      },
+      read: async (deviceId) => {
+        calls.push(deviceId)
+        if (calls.length <= failures) throw new Error('down')
+        return { series: [{ points: [{ t: T0, last: -33 }] }] }
+      },
+    })
+    const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+    return { calls, reader, pass, level: () => levelAt(held, 1, T0) }
+  }
+
+  it('is asked again by itself', async () => {
+    const w = failing(1)
+    w.reader.want(1, T0)
+    await w.pass(AUDIO_RETRY_MS)
+    expect(w.calls).toHaveLength(2)
+    expect(w.level()).toBe(-33)
+  })
+
+  it('stops after its bound on a hub that keeps failing', async () => {
+    const w = failing(Infinity)
+    w.reader.want(1, T0)
+    await w.pass(AUDIO_RETRY_MS * 20)
+    expect(w.calls).toHaveLength(1 + AUDIO_SELF_RETRIES)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('leaves no timer once nothing is wanted', async () => {
+    const w = failing(Infinity)
+    w.reader.want(1, T0)
+    await w.pass(0)
+    expect(vi.getTimerCount()).toBe(1)
+    w.reader.reset()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('another camera drops the old one’s retry, and a late failure of it holds nothing back', async () => {
+    const w = failing(1)
+    w.reader.want(1, T0)
+    w.reader.want(2, T0)
+    await w.pass(0)
+    expect(w.calls).toEqual([1, 2])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('a late answer for the same camera', () => {
+  it('does not replace the range that still serves the wanted moment', async () => {
+    let held: AudioRange | null = null
+    const gates: (() => void)[] = []
+    const calls: number[] = []
+    const reader = createAudioRangeReader({
+      now: () => NOW,
+      onChange: (r) => {
+        held = r
+      },
+      read: (_d, from) => {
+        const centre = from + AUDIO_RANGE_HALF_MS
+        calls.push(centre)
+        return new Promise((resolve) => gates.push(() => resolve({ series: [{ points: [{ t: centre, last: -33 }] }] })))
+      },
+    })
+    const answer = async (i: number) => {
+      gates[i]?.()
+      await new Promise((r) => setTimeout(r, 0))
+    }
+    reader.want(1, T0)
+    await answer(0)
+    reader.want(1, T0 - 240 * MIN)
+    reader.want(1, T0)
+    await answer(1)
+    expect(levelAt(held, 1, T0)).toBe(-33)
+    expect(calls).toEqual([T0, T0 - 240 * MIN])
   })
 })

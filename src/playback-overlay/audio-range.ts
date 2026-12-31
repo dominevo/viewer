@@ -25,6 +25,8 @@ export const AUDIO_LIVE_MARGIN_MS = 30_000
 export const AUDIO_LIVE_REREAD_MS = 15_000
 /** A failed read is not asked again before this. */
 export const AUDIO_RETRY_MS = 10_000
+/** A failed read is asked again by itself this many times, where the playhead stands. */
+export const AUDIO_SELF_RETRIES = 3
 export const AUDIO_MAX_POINTS = 1_000
 
 /** How far from its point a level still answers: the raw level is stored every
@@ -120,6 +122,10 @@ function needsRead(held: AudioRange | null, deviceId: number, t: number, now: nu
   return t > last - AUDIO_LIVE_MARGIN_MS
 }
 
+function serves(range: AudioRange | null, deviceId: number, t: number): boolean {
+  return range !== null && range.deviceId === deviceId && t >= range.from && t <= range.to
+}
+
 export interface AudioRangeReaderOptions {
   /** The hub's `deviceHistory.query` answer; rejects when it did not answer. */
   readonly read: (deviceId: number, from: number, to: number) => Promise<unknown>
@@ -139,6 +145,24 @@ export function createAudioRangeReader(options: AudioRangeReaderOptions): AudioR
   let wanted: { readonly deviceId: number; readonly t: number } | null = null
   let inFlight = false
   let failedAt: number | null = null
+  let retries = 0
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
+
+  const cancelRetry = (): void => {
+    clearTimeout(retryTimer)
+    retryTimer = undefined
+  }
+
+  // A playhead that stands still asks nothing more, so a failure asks again itself.
+  const retryLater = (): void => {
+    cancelRetry()
+    if (retries >= AUDIO_SELF_RETRIES) return
+    retryTimer = setTimeout(() => {
+      retries += 1
+      failedAt = null
+      pump()
+    }, AUDIO_RETRY_MS)
+  }
 
   const hold = (next: AudioRange | null): void => {
     if (next === held) return
@@ -154,37 +178,51 @@ export function createAudioRangeReader(options: AudioRangeReaderOptions): AudioR
     if (!needsRead(held, deviceId, t, now)) return
     const from = t - AUDIO_RANGE_HALF_MS
     const to = t + AUDIO_RANGE_HALF_MS
+    cancelRetry()
     inFlight = true
     options
       .read(deviceId, from, to)
       .then((raw) => {
         inFlight = false
         failedAt = null
+        retries = 0
         // Another camera (or none) by now: the answer is not wanted.
         if (wanted?.deviceId !== deviceId) return pump()
         const series = parseAudioSeries(raw)
         const cut = isRecord(raw) && raw.truncated === true
         const oldest = cut ? series?.points[0]?.t : undefined
-        hold({ deviceId, from: oldest ?? from, to, readAt: now, centre: t, series })
+        const next: AudioRange = { deviceId, from: oldest ?? from, to, readAt: now, centre: t, series }
+        // A late answer for a place left behind does not take over from a range that still serves.
+        if (!serves(held, deviceId, wanted.t) || serves(next, deviceId, wanted.t)) hold(next)
         pump()
       })
       .catch(() => {
         // The held range stays: it still answers where it serves.
         inFlight = false
+        // The failure of a camera no longer wanted holds nothing back.
+        if (wanted === null) return
+        if (wanted.deviceId !== deviceId) return pump()
         failedAt = options.now()
+        retryLater()
       })
   }
 
   return {
     want(deviceId, t) {
       if (held !== null && held.deviceId !== deviceId) hold(null)
-      if (wanted !== null && wanted.deviceId !== deviceId) failedAt = null
+      if (wanted !== null && wanted.deviceId !== deviceId) {
+        failedAt = null
+        cancelRetry()
+      }
+      if (wanted?.deviceId !== deviceId || wanted.t !== t) retries = 0
       wanted = { deviceId, t }
       pump()
     },
     reset() {
       wanted = null
       failedAt = null
+      retries = 0
+      cancelRetry()
       hold(null)
     },
   }
