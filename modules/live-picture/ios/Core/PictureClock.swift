@@ -142,7 +142,7 @@ public struct AckPace: Sendable {
 
 /// Pictures the layer could not take yet. Bounded in number and in bytes: past either the whole backlog is thrown
 /// away, because a decoder cannot go on after a hole, and the caller asks for a keyframe.
-public struct PictureBacklog<Item>: Sendable where Item: Sendable {
+public struct PictureBacklog<Item> {
   public static var itemsMax: Int { 240 }
   public static var bytesMax: Int { 8 * 1024 * 1024 }
   private var items: [(item: Item, bytes: Int)] = []
