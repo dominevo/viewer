@@ -7,6 +7,14 @@ import expo.modules.dominevolivecall.HubSend
 import expo.modules.dominevolivecall.Json
 import expo.modules.dominevolivecall.PassOutcome
 import expo.modules.dominevopushkit.callpush.CallPushReason
+import expo.modules.dominevopushkit.callpush.VaultKey
+import expo.modules.dominevopushkit.callpush.SilenceMarks
+import expo.modules.dominevopushkit.callpush.SealedVault
+import expo.modules.dominevopushkit.callpush.PushTiming
+import expo.modules.dominevopushkit.callpush.PushFlow
+import expo.modules.dominevopushkit.callpush.KeyAcceptance
+import expo.modules.dominevopushkit.callpush.FileVault
+import expo.modules.dominevopushkit.callpush.CancelRule
 import expo.modules.dominevopushkit.callpush.CallPushRegistrar
 import expo.modules.dominevopushkit.callpush.CallPushStore
 import expo.modules.dominevopushkit.callpush.Envelope
@@ -64,8 +72,10 @@ private const val NOW = 1_800_000_000_000L
 private const val RELAY = "https://relay.example.com"
 
 private class Memory(var text: String? = null) : Vault {
+  var writes = 0
   override fun read() = text
   override fun write(text: String) {
+    writes += 1
     this.text = text
   }
 }
@@ -112,12 +122,14 @@ private class FakeRelay : HubSend {
 private class Phone(val vault: Memory = Memory(), val seen: Memory = Memory()) {
   val keys = FakeKeys()
   val relay = FakeRelay()
+  val muted = Memory()
+  val marks get() = SilenceMarks(muted)
   var now = NOW
   var aliases = 0
   val store get() = CallPushStore(vault)
   /** A new one each time: a process that was killed starts from what is stored. */
-  val registrar get() = CallPushRegistrar(store, keys, relay) { "alias${++aliases}" }
-  val inbox get() = RingInbox(store, seen) { now }
+  val registrar get() = CallPushRegistrar(store, keys, relay, marks) { "alias${++aliases}" }
+  val inbox get() = RingInbox(store, marks, seen) { now }
 
   fun register(hubKey: String = "home") =
     registrar.register(RegisterInput(hubKey, "hub-$hubKey", "com.example.app", RELAY, "1.0"), "token1")
@@ -206,12 +218,149 @@ fun main(args: Array<String>) {
     expect("ring", InboxAction.Drop("cancelled-before-ring"), phone.inbox.receive(ring(key)))
   }
 
-  test("an expired ring, by the phone's clock") {
+  test("with nothing but the phone's clock, a ring is over only past the bounded skew") {
     val phone = Phone()
     val key = phone.signIn()
-    phone.now = NOW + 30_000
-    expect("expired", InboxAction.Drop("expired"), phone.inbox.receive(ring(key)))
+    phone.now = NOW + 30_000 + 60_000
+    val near = phone.inbox.receive(ring(key, "c-near"))
+    expect("a clock a minute ahead still rings", phone.now + 30_000, (near as? InboxAction.Ring)?.ring?.expiresAtMs)
+    phone.now = NOW + 30_000 + 120_000
+    expect("really old", InboxAction.Drop("expired"), phone.inbox.receive(ring(key, "c-old")))
   }
+
+  test("the phone's clock does not drop a ring FCM has just handed over") {
+    val sent = PushTiming(NOW, 30)
+    for (off in listOf(-3_600_000L, -40_000L, 40_000L, 3_600_000L)) {
+      val phone = Phone()
+      val key = phone.signIn()
+      phone.now = NOW + off
+      val rung = phone.inbox.receive(ring(key), sent) as? InboxAction.Ring
+      expect("rings, clock off by $off", phone.now + 30_000, rung?.ring?.expiresAtMs)
+    }
+    val phone = Phone()
+    val key = phone.signIn()
+    phone.now = NOW + 10_000
+    val late = phone.inbox.receive(ring(key), sent) as? InboxAction.Ring
+    expect("a clock that agrees shortens the ring", NOW + 30_000, late?.ring?.expiresAtMs)
+    expect("sent after its end", InboxAction.Drop("expired"), phone.inbox.receive(ring(key, "c-2"), PushTiming(NOW + 40_000, 30)))
+    phone.now = NOW + 3_600_000
+    expect("a ttl that bounds nothing", InboxAction.Drop("expired"), phone.inbox.receive(ring(key, "c-3"), PushTiming(NOW, 2_419_200)))
+    expect("a late cancel is taken", InboxAction.Cancel("c-4", 7, false), phone.inbox.receive(ring(key, "c-4", "cancel")))
+  }
+
+  test("switched off: no ring at once, while a registration still waits for the relay") {
+    val phone = Phone()
+    val key = phone.signIn()
+    val held = java.util.concurrent.CountDownLatch(1)
+    val reached = java.util.concurrent.CountDownLatch(1)
+    val slow = HubSend { request, answered ->
+      reached.countDown()
+      held.await()
+      answered(null, ByteArray(0))
+    }
+    val busy = CallPushRegistrar(phone.store, phone.keys, slow, phone.marks) { "slow" }
+    val waiting = kotlin.concurrent.thread { busy.register(RegisterInput("office", null, "a", RELAY, null), "token1") }
+    reached.await()
+    phone.marks.mute(null)
+    expect("muted", InboxAction.Drop("switched-off"), phone.inbox.receive(ring(key, "c-off")))
+    held.countDown()
+    waiting.join()
+  }
+
+  test("a mark stays against a confirmation asked before it, and goes with one asked after") {
+    val phone = Phone()
+    val made = checkNotNull(phone.register().registered)
+    val key = checkNotNull(phone.store.read().hubs["home"]).sealing
+    val before = phone.marks.stamp()
+    phone.marks.mute("home")
+    phone.registrar.confirm("home", made.relayDeviceId, null, before)
+    expect("asked before", InboxAction.Drop("switched-off"), phone.inbox.receive(ring(key, "c-1")))
+    phone.registrar.confirm("home", made.relayDeviceId, null)
+    expect("asked after", "home", (phone.inbox.receive(ring(key, "c-2")) as? InboxAction.Ring)?.hubKey)
+    phone.marks.mute("office")
+    expect("another hub's mark", "home", (phone.inbox.receive(ring(key, "c-3")) as? InboxAction.Ring)?.hubKey)
+  }
+
+  test("sixty-four call ids are remembered, no more") {
+    val phone = Phone()
+    val key = phone.signIn()
+    for (n in 1..64) phone.inbox.receive(ring(key, "c-$n"))
+    expect("the first is still known", InboxAction.Drop("duplicate"), phone.inbox.receive(ring(key, "c-1")))
+    phone.inbox.receive(ring(key, "c-65"))
+    expect("kept", 64, phone.seen.text!!.lines().size)
+    expect("the oldest is forgotten", "home", (phone.inbox.receive(ring(key, "c-1")) as? InboxAction.Ring)?.hubKey)
+  }
+
+  test("a ring or a cancel is handed over at once; the relay is for later") {
+    val order = mutableListOf<String>()
+    val queued = mutableListOf<() -> Unit>()
+    var next: InboxAction = InboxAction.Cancel("c-1", 7, false)
+    val flow = PushFlow(
+      receive = { _, _ -> next }, deliver = { order.add("deliver ${it.javaClass.simpleName}") },
+      dropped = { order.add("drop $it") }, later = { queued.add(it) }, giveToken = { order.add("token") },
+    )
+    flow.handle(emptyMap(), PushTiming())
+    expect("the token waits", listOf("deliver Cancel"), order)
+    queued.forEach { it() }
+    next = InboxAction.Drop("expired")
+    flow.handle(emptyMap(), PushTiming())
+    expect("routing", listOf("deliver Cancel", "token", "drop expired"), order)
+  }
+
+  test("a late cancel leaves an answered call") {
+    expect("ringing", true, CancelRule.endsRing(isAnswered = false, isEnded = false))
+    expect("answered", false, CancelRule.endsRing(isAnswered = true, isEnded = false))
+    expect("over", false, CancelRule.endsRing(isAnswered = false, isEnded = true))
+  }
+
+  test("a sealed state that cannot be opened is none; a passing failure is thrown") {
+    fun aes() = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    var current: javax.crypto.SecretKey? = null
+    var failure: Exception? = null
+    val keys = object : VaultKey {
+      override fun existing(): javax.crypto.SecretKey? {
+        failure?.let { throw it }
+        return current
+      }
+      override fun create() = aes().also { current = it }
+    }
+    val kept = Memory()
+    val lost = mutableListOf<String>()
+    val vault = SealedVault(kept, keys, { it is java.security.InvalidKeyException }) { lost.add("lost") }
+    vault.write("state")
+    expect("round trip", "state", vault.read())
+    current = aes()
+    expect("another key", null, vault.read())
+    expect("said", listOf("lost"), lost)
+    current = null
+    expect("no key", null, vault.read())
+    failure = java.security.ProviderException("busy")
+    expect("thrown", true, runCatching { vault.read() }.isFailure)
+  }
+
+  test("a key outside the secure hardware is refused") {
+    expect("software, Android 12", false, KeyAcceptance.isInHardware(31, true, 0))
+    expect("unknown, Android 12", false, KeyAcceptance.isInHardware(31, true, -2))
+    for (level in listOf(-1, 1, 2)) expect("level $level", true, KeyAcceptance.isInHardware(34, false, level))
+    expect("outside, Android 11", false, KeyAcceptance.isInHardware(30, false, 1))
+    expect("inside, Android 11", true, KeyAcceptance.isInHardware(30, true, 0))
+    expect("no chain", false, KeyAcceptance.accepts(1, true))
+    expect("software", false, KeyAcceptance.accepts(3, false))
+    expect("accepted", true, KeyAcceptance.accepts(2, true))
+  }
+
+  test("the files of the calls are where they are put") {
+    val directory = java.nio.file.Files.createTempDirectory("vault").toFile()
+    val inside = File(directory, "calls")
+    expect("none", null, FileVault(inside, "state").read())
+    FileVault(inside, "state").write("one")
+    FileVault(inside, "state").write("two")
+    expect("read", "two", FileVault(inside, "state").read())
+    expect("files", listOf("state"), inside.list()!!.toList())
+    directory.deleteRecursively()
+  }
+
+  println("$checks checks, $failures failures")
 
   test("an unknown op and malformed messages are dropped") {
     val phone = Phone()
@@ -353,6 +502,39 @@ fun main(args: Array<String>) {
     asked.clear()
     outcome()
     expect("a refused credential is not sent again", 0, asked.size)
+  }
+
+  test("a revocation stays owed until the relay says the row is gone, and no more than 16 are kept") {
+    for (answer in listOf(503 to """{"status":"android-not-configured"}""", 503 to "{}", 500 to "", 401 to "{}")) {
+      val phone = Phone()
+      phone.signIn()
+      phone.relay.revoke = answer
+      phone.registrar.revoke("home")
+      expect("owed after ${answer.first}", 1, phone.store.read().retired.size)
+      expect("key kept after ${answer.first}", 1, phone.keys.held.size)
+    }
+    for (status in listOf(200, 404, 410)) {
+      val phone = Phone()
+      phone.signIn()
+      phone.relay.revoke = status to ""
+      phone.registrar.revoke("home")
+      expect("ended by $status", 0, phone.store.read().retired.size)
+    }
+    val phone = Phone()
+    phone.relay.revoke = null to ""
+    repeat(20) {
+      phone.signIn()
+      phone.registrar.revoke("home")
+    }
+    expect("bounded", 16, phone.store.read().retired.size)
+  }
+
+  test("nothing registered: a revocation writes nothing and asks nobody") {
+    val phone = Phone()
+    phone.registrar.revoke(null)
+    phone.registrar.revoke("home")
+    expect("writes", 0, phone.vault.writes)
+    expect("asked", emptyList<String>(), phone.relay.routes())
   }
 
   println("$checks checks, $failures failures")

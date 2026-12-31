@@ -7,7 +7,6 @@ import android.security.keystore.KeyInfo
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
-import android.util.Base64
 import android.util.Log
 import androidx.annotation.RequiresApi
 import com.google.android.gms.common.ConnectionResult
@@ -20,9 +19,14 @@ import expo.modules.dominevolivecall.HubSender
 import expo.modules.dominevopushkit.callpush.CallPushReason
 import expo.modules.dominevopushkit.callpush.CallPushRegistrar
 import expo.modules.dominevopushkit.callpush.CallPushStore
+import expo.modules.dominevopushkit.callpush.FileVault
+import expo.modules.dominevopushkit.callpush.KeyAcceptance
 import expo.modules.dominevopushkit.callpush.RingInbox
+import expo.modules.dominevopushkit.callpush.SealedVault
+import expo.modules.dominevopushkit.callpush.SilenceMarks
 import expo.modules.dominevopushkit.callpush.SigningKeys
-import expo.modules.dominevopushkit.callpush.Vault
+import expo.modules.dominevopushkit.callpush.VaultKey
+import java.io.File
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -32,11 +36,8 @@ import java.security.spec.ECGenParameterSpec
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import javax.crypto.AEADBadTagException
-import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 /**
  * The call pushes of this phone (planning#1756): one state, registrar and inbox per process, shared by the message
@@ -44,7 +45,8 @@ import javax.crypto.spec.GCMParameterSpec
  */
 internal object CallPush {
   const val TAG = "PushKitCall"
-  private const val PREFS = "dominevo-push-kit-call"
+  /** Under `noBackupFilesDir`: neither a backup nor a device transfer takes it. */
+  private const val DIRECTORY = "dominevo-push-kit-call"
 
   /** The registrar waits for the relay: everything that may reach it runs here. */
   val work = Executors.newSingleThreadExecutor { Thread(it, "call-push") }
@@ -53,92 +55,45 @@ internal object CallPush {
   val isSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
 
   private var stored: CallPushStore? = null
+  private var muted: SilenceMarks? = null
   private var registering: CallPushRegistrar? = null
   private var receiving: RingInbox? = null
 
+  private fun vault(context: Context, name: String) =
+    FileVault(File(context.applicationContext.noBackupFilesDir, DIRECTORY), name)
+
   @Synchronized
-  fun store(context: Context): CallPushStore =
-    stored ?: CallPushStore(SealedVault(context.applicationContext)).also { stored = it }
+  fun marks(context: Context): SilenceMarks = muted ?: SilenceMarks(vault(context, "muted")).also { muted = it }
+
+  @Synchronized
+  fun store(context: Context): CallPushStore = stored ?: CallPushStore(
+    SealedVault(vault(context, "state"), KeystoreVaultKey, { it is KeyPermanentlyInvalidatedException }) {
+      Log.w(TAG, "the stored registrations cannot be opened: ${it.javaClass.simpleName}")
+    },
+  ).also { stored = it }
 
   @Synchronized
   fun registrar(context: Context): CallPushRegistrar = registering ?: CallPushRegistrar(
-    store(context), HardwareKeys(), sender,
+    store(context), HardwareKeys(), sender, marks(context),
   ) { "dominevo-call-sign-${UUID.randomUUID()}" }.also { registering = it }
 
   @Synchronized
   fun inbox(context: Context): RingInbox = receiving ?: RingInbox(
-    store(context), PlainVault(context.applicationContext, "rings"), System::currentTimeMillis,
+    store(context), marks(context), vault(context, "rings"), System::currentTimeMillis,
   ).also { receiving = it }
 
-  /** Call ids and their expiry: nothing secret. */
-  private class PlainVault(context: Context, private val name: String) : Vault {
-    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    override fun read(): String? = prefs.getString(name, null)
-    override fun write(text: String) {
-      prefs.edit().putString(name, text).commit()
-    }
-  }
+  private object KeystoreVaultKey : VaultKey {
+    private const val ALIAS = "dominevo-call-state"
 
-  /**
-   * The state, sealed with an AES key of the Android Keystore. A state that cannot be opened any more (the key was
-   * invalidated, or the file came from another phone) is none: the phone registers again.
-   */
-  private class SealedVault(context: Context) : Vault {
-    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    override fun existing(): SecretKey? = keyStore().getKey(ALIAS, null) as? SecretKey
 
-    /** A passing failure of the Keystore is thrown, not read as "none": a change must not write over what is there. */
-    override fun read(): String? {
-      val stored = prefs.getString(NAME, null) ?: return null
-      val key = key() ?: return null
-      return try {
-        val bytes = Base64.decode(stored, Base64.NO_WRAP)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES))
-        String(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES), Charsets.UTF_8)
-      } catch (error: AEADBadTagException) {
-        lost(error)
-      } catch (error: KeyPermanentlyInvalidatedException) {
-        lost(error)
-      }
-    }
-
-    private fun lost(error: Exception): String? {
-      Log.w(TAG, "the stored registrations cannot be opened: ${error.javaClass.simpleName}")
-      return null
-    }
-
-    override fun write(text: String) {
-      val sealed = try {
-        seal(text, key() ?: newKey())
-      } catch (_: Exception) {
-        // A key that no longer works is replaced.
-        seal(text, newKey())
-      }
-      prefs.edit().putString(NAME, sealed).commit()
-    }
-
-    private fun seal(text: String, key: SecretKey): String {
-      val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }
-      return Base64.encodeToString(cipher.iv + cipher.doFinal(text.toByteArray()), Base64.NO_WRAP)
-    }
-
-    private fun key(): SecretKey? = keyStore().getKey(ALIAS, null) as? SecretKey
-
-    private fun newKey(): SecretKey {
+    override fun create(): SecretKey {
       val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
         .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
         .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
         .setKeySize(256)
         .build()
       return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE).apply { init(spec) }.generateKey()
-    }
-
-    private companion object {
-      const val NAME = "state"
-      const val ALIAS = "dominevo-call-state"
-      const val TRANSFORMATION = "AES/GCM/NoPadding"
-      const val IV_BYTES = 12
-      const val TAG_BITS = 128
     }
   }
 
@@ -154,7 +109,7 @@ internal object CallPush {
         val strongBox = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && generatedInStrongBox(alias, challenge)
         if (!strongBox) generate(alias, challenge, false)
         val chain = keyStore().getCertificateChain(alias)
-        if (chain == null || chain.size < 2 || !isInHardware(alias)) {
+        if (chain == null || !KeyAcceptance.accepts(chain.size, isInHardware(alias))) {
           delete(alias)
           null
         } else {
@@ -193,10 +148,9 @@ internal object CallPush {
       val key = keyStore().getKey(alias, null) as PrivateKey
       val info = KeyFactory.getInstance(key.algorithm, KEYSTORE).getKeySpec(key, KeyInfo::class.java)
       @Suppress("DEPRECATION")
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return info.isInsideSecureHardware
-      return info.securityLevel == KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT ||
-        info.securityLevel == KeyProperties.SECURITY_LEVEL_STRONGBOX ||
-        info.securityLevel == KeyProperties.SECURITY_LEVEL_UNKNOWN_SECURE
+      val isInside = info.isInsideSecureHardware
+      val level = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) info.securityLevel else 0
+      return KeyAcceptance.isInHardware(Build.VERSION.SDK_INT, isInside, level)
     }
 
     override fun sign(alias: String, data: ByteArray): ByteArray? = try {

@@ -48,11 +48,12 @@ class AndroidCallPushModule : Module() {
 
     AsyncFunction("confirm") {
       hubKey: String, relayDeviceId: String, apiBaseUrl: String?, token: String?, expiresAt: Double?, promise: Promise ->
+      val asked = CallPush.marks(context).stamp()
       later(promise) { context ->
         val credential = if (apiBaseUrl != null && token != null && expiresAt != null) {
           HubCredential(apiBaseUrl, token, expiresAt.toLong())
         } else null
-        CallPush.registrar(context).confirm(hubKey, relayDeviceId, credential)
+        CallPush.registrar(context).confirm(hubKey, relayDeviceId, credential, asked)
       }
     }
 
@@ -68,6 +69,8 @@ class AndroidCallPushModule : Module() {
     }
 
     AsyncFunction("revoke") { hubKey: String?, promise: Promise ->
+      // At once, before the queue: a registration waiting for the relay must not keep the phone ringing.
+      CallPush.marks(context).mute(hubKey)
       later(promise) { context ->
         if (CallPush.isSupported) CallPush.registrar(context).revoke(hubKey).word else CallPushReason.OK.word
       }

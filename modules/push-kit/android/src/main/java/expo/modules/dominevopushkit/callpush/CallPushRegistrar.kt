@@ -55,6 +55,7 @@ class CallPushRegistrar(
   private val store: CallPushStore,
   private val keys: SigningKeys,
   private val send: HubSend,
+  private val marks: SilenceMarks,
   private val newAlias: () -> String,
 ) {
   private companion object {
@@ -109,9 +110,12 @@ class CallPushRegistrar(
     )
   }
 
-  /** The hub took the registration: it rings from now on. `false`: there is no such registration to take. */
+  /**
+   * The hub took the registration: it rings from now on. `false`: there is no such registration to take. `asked` is the
+   * `SilenceMarks.stamp` of when this was asked: a switch-off made since stays.
+   */
   @Synchronized
-  fun confirm(hubKey: String, relayDeviceId: String, credential: HubCredential?): Boolean {
+  fun confirm(hubKey: String, relayDeviceId: String, credential: HubCredential?, asked: Long = marks.stamp()): Boolean {
     val record = store.read().hubs[hubKey] ?: return false
     val row = listOfNotNull(record.pending, record.active).firstOrNull { it.relayDeviceId == relayDeviceId }
       ?: return false
@@ -123,6 +127,7 @@ class CallPushRegistrar(
       )
       state.copy(hubs = state.hubs + (hubKey to next), retired = state.retired + listOfNotNull(replaced))
     }
+    marks.open(hubKey, asked)
     flush()
     return true
   }
@@ -156,6 +161,9 @@ class CallPushRegistrar(
    */
   @Synchronized
   fun revoke(hubKey: String?): CallPushReason {
+    val held = store.read().hubs
+    // Nothing of it here: nothing to write (writing seals, with the key store).
+    if (if (hubKey == null) held.isEmpty() else hubKey !in held) return flush()
     store.update { state ->
       val gone = if (hubKey == null) state.hubs.values.toList() else listOfNotNull(state.hubs[hubKey])
       state.copy(
@@ -213,14 +221,17 @@ class CallPushRegistrar(
     return relay.patch(row.relayDeviceId, challenge, Base64.getEncoder().encodeToString(signature), body)
   }
 
-  /** Revokes the retired rows. A row the relay could not be asked about stays. */
+  /**
+   * Revokes the retired rows. Only an answer that says the row is gone ends what is owed (2xx, 404, 410); anything else
+   * keeps it for a later try. The state holds a bounded number of them.
+   */
   @Synchronized
   fun flush(): CallPushReason {
     var reason = CallPushReason.OK
     for (row in store.read().retired) {
       val answer = Relay(row.baseUrl, send).revoke(row.relayDeviceId, row.sendCredential)
-      if (answer.status == null || answer.reason == CallPushReason.UNREACHABLE) {
-        reason = CallPushReason.UNREACHABLE
+      if (!answer.isOk && answer.status != 404 && answer.status != 410) {
+        reason = answer.reason
         continue
       }
       keys.delete(row.signAlias)

@@ -25,20 +25,22 @@ sealed class InboxAction {
  */
 class RingInbox(
   private val store: CallPushStore,
+  private val marks: SilenceMarks,
   private val memory: Vault,
   private val now: () -> Long,
 ) {
   private companion object {
     const val VERSION = 1.0
-    /** For a message that says no expiry: the longest a phone rings. */
-    const val UNKNOWN_EXPIRY_MS = 60_000L
+    /** A cancel is remembered at least this long, however late it came. */
+    const val CANCEL_KEPT_MS = 60_000L
     const val REMEMBERED_MAX = 64
     const val NAME_MAX = 80
     val SAFE_ID = Regex("^[A-Za-z0-9._:-]{1,128}$")
   }
 
+  /** The expiry of the answer is by this phone's clock (`RingClock`). */
   @Synchronized
-  fun receive(data: Map<String, String>): InboxAction {
+  fun receive(data: Map<String, String>, timing: PushTiming = PushTiming()): InboxAction {
     val sealed = data["e"]?.takeIf { it.isNotEmpty() } ?: return InboxAction.Drop("malformed")
     val hubs = store.read().hubs.values.filter { it.active != null }
     if (hubs.isEmpty()) return InboxAction.Drop("no-registration")
@@ -56,19 +58,20 @@ class RingInbox(
     val deviceId = (ring["dev"] as? Double)?.toInt()?.takeIf { it > 0 } ?: return InboxAction.Drop("malformed")
     val expiry = (ring["exp"] as? Double)?.toLong()
     val at = now()
-    if (expiry != null && expiry <= at) return InboxAction.Drop("expired")
-
+    val left = RingClock.remainingMs(expiry, timing, at)
     val known = remembered(at)
-    val until = expiry ?: (at + UNKNOWN_EXPIRY_MS)
     if (op == "cancel") {
-      remember(known, callId, isCancelled = true, until)
+      // Never too old: ending a ring that is already over does nothing.
+      remember(known, callId, isCancelled = true, at + maxOf(left, CANCEL_KEPT_MS))
       return InboxAction.Cancel(callId, deviceId, ring["rsn"] == "answered-elsewhere")
     }
+    if (marks.isMuted(hubKey)) return InboxAction.Drop("switched-off")
+    if (left <= 0) return InboxAction.Drop("expired")
     known[callId]?.let { return InboxAction.Drop(if (it.first) "cancelled-before-ring" else "duplicate") }
-    remember(known, callId, isCancelled = false, until)
+    remember(known, callId, isCancelled = false, at + left)
     val name = (ring["nam"] as? String)?.trim()?.take(NAME_MAX)?.takeIf { it.isNotEmpty() }
     val hubId = (ring["hub"] as? String)?.takeIf { SAFE_ID.matches(it) }
-    return InboxAction.Ring(SealedRing(callId, deviceId, name, hubId, expiry), hubKey)
+    return InboxAction.Ring(SealedRing(callId, deviceId, name, hubId, expiry?.let { at + left }), hubKey)
   }
 
   /** Call id -> (cancelled, until), the expired ones left out. */

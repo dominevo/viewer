@@ -2,6 +2,7 @@ package expo.modules.dominevopushkit
 
 import android.content.Context
 import android.util.Log
+import expo.modules.dominevopushkit.callpush.CancelRule
 import expo.modules.dominevopushkit.callpush.InboxAction
 
 /** A pushed ring or cancel, into the one ring path of the phone. Main thread. */
@@ -24,7 +25,7 @@ internal object RingDelivery {
   /** A cancel ends a ring. A call this phone answered stays. */
   private fun cancel(context: Context, action: InboxAction.Cancel) {
     if (RingLive.cancel(action.callId, action.isAnsweredElsewhere)) return
-    if (RingEnds.answered.contains(action.callId) || RingEnds.calls.isEnded(action.callId)) return
+    if (!CancelRule.endsRing(RingEnds.answered.contains(action.callId), RingEnds.calls.isEnded(action.callId))) return
     val call = RingCall(action.callId, action.deviceId, null, null, null)
     RingNotifier.cancelIncoming(context, call)
     RingBus.ended(call, "remote", false)
