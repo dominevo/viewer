@@ -111,13 +111,12 @@ describe('infrared TV', () => {
     expect(hubCalls().find((c) => c.path === 'remote.sendCommand')?.input).toEqual({ deviceId: 5478, role: 'volume_up', repeat: 1 })
   })
 
-  it('a key with no bound command is drawn but does nothing', async () => {
+  it('a key with no bound command is not drawn', async () => {
     mountIr()
     await screen.findByText('On')
     act(() => { fireEvent.click(screen.getByLabelText('Remote')) })
-    const key = await screen.findByTestId('remote-key-nx')
-    act(() => { fireEvent.click(key) })
-    expect(hubCalls().some((c) => c.path === 'remote.sendCommand')).toBe(false)
+    await screen.findByTestId('remote-key-vu')
+    expect(screen.queryByTestId('remote-key-nx')).toBeNull()
   })
 
   it('a refusal is said in words', async () => {
