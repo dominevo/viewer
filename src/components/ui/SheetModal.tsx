@@ -35,6 +35,7 @@
  * What it does not own: the card's content, colours and padding — the caller's,
  * through `children` and `sheetStyle`.
  */
+import { useOpenModalName } from '../../lib/open-modals.js'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   Modal,
@@ -241,6 +242,7 @@ export function SheetModal({
   const touchStartY = useSharedValue(0)
   const [mounted, setMounted] = useState(visible)
   const [interactive, setInteractive] = useState(visible)
+  useOpenModalName(testID ?? 'sheet', visible)
   const onDismissed = useClosedSignal(retain ? interactive : isDialog ? visible : mounted, onClosed)
   // A web dialog that asks for it (`focusDialog`) takes initial focus ITSELF (never body): the dialog is announced, the trap holds, and
   // no control wears a ring it was never asked for. A control that already holds focus (a search

@@ -18,6 +18,7 @@
  * it is what clips, at the card's own radius, so a scrolled list is cut by the
  * corner and never by a straight edge above it.
  */
+import { useOpenModalName } from '../../lib/open-modals.js'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 // ui-check-ok: the kit anchored menu owns its Modal, like SheetModal (pre-existing)
 import {
@@ -157,6 +158,7 @@ export function AnchoredMenu({
 
   // The Modal stays mounted and says `visible={false}`: a closing menu goes on showing what it showed until it is gone.
   const showing = visible && placed !== null
+  useOpenModalName('menu', showing)
   const onDismissed = useClosedSignal(showing, onClosed)
   const shown = useHeldWhileOpen(
     placed === null ? null : { placed, anchor, menuWidth, leastWidth, children, scrim, highlight },

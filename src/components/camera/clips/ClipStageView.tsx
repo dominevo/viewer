@@ -40,6 +40,7 @@
  * plays once and says why, and prev/next stepping that skips rows the provider
  * refused.
  */
+import { useOpenModalName } from '../../../lib/open-modals.js'
 import { useRunningWork } from '../../../lib/running-work.js'
 import { useVideoAudioClaim } from '../../../audio/use-video-audio-claim.js'
 import React, { useCallback, useMemo, useState } from 'react'
@@ -131,6 +132,7 @@ export function ClipStageView({
   const shows = clipSheetShows(stage)
   const [shown, setShown] = useState(shows)
   if (shows && !shown) setShown(true)
+  useOpenModalName('clip-stage', shows)
   if (!shown) return null
 
   const notice =

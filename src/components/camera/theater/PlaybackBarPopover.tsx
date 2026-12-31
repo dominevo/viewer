@@ -12,6 +12,7 @@
  * takes that press. `MODAL_ORIENTATIONS` keeps the Modal from locking iOS to
  * portrait over a landscape player.
  */
+import { useOpenModalName } from '../../../lib/open-modals.js'
 import type { ViewInstance } from 'react-native'
 import React, { useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -53,6 +54,7 @@ function PortalledMenu({ open, onClose, anchorRef, children, onClosed }: Playbac
   const viewport = useWindowDimensions()
   const [anchor, setAnchor] = useState<WindowRect | null>(null)
   const [size, setSize] = useState<PopoverSize | null>(null)
+  useOpenModalName('bar-menu', open)
   const onDismissed = useClosedSignal(open, onClosed)
 
   // Measured once the portal has mounted: the anchor does not move while the

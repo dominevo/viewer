@@ -161,6 +161,8 @@ import { noteStepCommand, stepLog, stepTracer, type StepKind } from '../lib/step
 import { createJogSeekScope, jogTargetBy } from '../lib/jog-level.js'
 import { useJogLevelStore } from '../store/jog-level-store.js'
 import { inPipReturnWindow } from '../live/pip-return-clock.js'
+import { noteGestureBegin } from '../lib/touch-census.js'
+import { useCameraTouchCensus } from '../lib/use-camera-touch-census.js'
 import { useSystemPip } from '../live/use-system-pip.js'
 import { withTimelineHand } from '../live/timeline-hand.js'
 import { useTimelineMeasure } from '../live/use-timeline-measure.js'
@@ -452,6 +454,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   const { viewport, readout: viewportReadout } = useViewportReadout()
   const { width: winWidth, height: winHeight } = viewport
   const { name, features, online, disabled, known: cameraKnown } = useCameraMeta(deviceId)
+  useCameraTouchCensus(deviceId)
 
   const { settings, hydrated, setStreamDefault } = useSettings()
   /**
@@ -2577,6 +2580,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   // return, so a recogniser stuck in BEGAN since the PiP tap shows in the log.
   const probeGesture = useCallback(
     (name: string, phase: 'begin' | 'finalize', state: number): void => {
+      if (phase === 'begin') noteGestureBegin()
       const now = Date.now()
       if (!inPipReturnWindow(now)) return
       log.info('live:pip', 'gesture ' + phase, { tags: { deviceId }, gesture: name, state })

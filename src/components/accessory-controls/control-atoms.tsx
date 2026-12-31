@@ -3,6 +3,7 @@
  * and an icon-only round button. Both honour a disabled state (offline row or
  * in-flight mutation) and use dominevo theme tokens.
  */
+import { useOpenModalName } from '../../lib/open-modals.js'
 import React, { useEffect, useState } from 'react'
 // ui-check-ok: compact option menu over the accessory row; SheetModal is a layout change (pre-existing)
 import {
@@ -127,6 +128,7 @@ export function OptionPicker({
 }: OptionPickerProps) {
   const { colors } = useTheme()
   const [open, setOpen] = useState(false)
+  useOpenModalName('option-picker', open)
   // A dialog raised while this menu is up may have been refused: ask again
   // the moment it closes.
   useDialogBlocker(open)

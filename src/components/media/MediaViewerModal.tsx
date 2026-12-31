@@ -16,6 +16,7 @@
  * Both sources carry whatever headers the caller's data plane needs; this
  * component invents no URL and no auth scheme of its own.
  */
+import { useOpenModalName } from '../../lib/open-modals.js'
 import { useVideoAudioClaim } from '../../audio/use-video-audio-claim.js'
 import React, { memo, useMemo, type ReactElement, type ReactNode } from 'react'
 // ui-check-ok: full-screen media viewer; SheetModal is a layout change (pre-existing)
@@ -79,6 +80,7 @@ export interface MediaViewerModalProps {
 }
 
 export const MediaViewerModal = memo(function MediaViewerModal(props: MediaViewerModalProps) {
+  useOpenModalName('media-viewer', props.visible)
   return (
     <Modal visible={props.visible} animationType="slide" transparent supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={props.onClose}>
       {/* A Modal is its own native window: the insets the root provider measured are not the ones this

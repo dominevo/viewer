@@ -35,6 +35,7 @@
  * The ready state says where it went and stops there.
  */
 
+import { useOpenModalName } from '../../../lib/open-modals.js'
 import React, { memo } from 'react'
 // ui-check-ok: the clip picker predates SheetModal; migrating its progress states is its own change (pre-existing)
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
@@ -77,6 +78,7 @@ export const ClipExportModal = memo(function ClipExportModal({
   const { t } = useTranslation()
   // Once something has been asked, the picker is spent: a second profile would
   // be a second wake and a second job off one gesture (D558 § 5.2).
+  useOpenModalName('clip-export', visible)
   const picking = phase.kind === 'idle'
 
   return (

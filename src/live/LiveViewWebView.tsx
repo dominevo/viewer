@@ -34,6 +34,7 @@ import {
   View,
   Text,
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   type LayoutChangeEvent,
@@ -85,6 +86,7 @@ import { mapRecState } from './rec-state.js'
 import { useSnapshotLink } from '../data/SnapshotOverviewProvider.js'
 import { resolveSnapshotUri } from '../data/snapshot-media-url.js'
 import { log } from '../lib/logger.js'
+import { notePlayerTouch } from '../lib/touch-census.js'
 import { noteStepCommand, noteStepPlayerCommand } from '../lib/step-trace.js'
 import { PIP_EXIT_SCRIPT } from '../lib/pip-foreground.js'
 import { usePipForeground, type PipForegroundHandle } from './use-pip-foreground.js'
@@ -1393,6 +1395,7 @@ go();})(); true;`
       // Probe only: observes the first touch after a foreground return without
       // ever claiming the responder (returns false).
       onStartShouldSetResponderCapture={() => {
+        if (Platform.OS !== 'web') notePlayerTouch()
         if (!touchLoggedRef.current) {
           touchLoggedRef.current = true
           log.info('live:pip', 'touch-reached-js', { tags: { deviceId } })

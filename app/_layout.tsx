@@ -24,6 +24,7 @@ import { CallRouting } from "../src/call/CallRouting";
 import { RootProviders } from "../src/app/RootProviders";
 import { WalkieAudioClaim } from "../src/intercom/WalkieAudioClaim";
 import { useCallPushRefresh } from "../src/notifications/registration/use-call-push-refresh";
+import { TopScreenCensus } from "../src/lib/use-camera-touch-census";
 
 // Foreground banner + sound, installed once at module load (before any push can arrive).
 installForegroundNotificationHandler();
@@ -37,6 +38,7 @@ export default function RootLayout() {
       <NotificationRouting />
       <CallRouting />
       <WalkieAudioClaim />
+      <TopScreenCensus />
     </RootProviders>
   );
 }

@@ -13,6 +13,7 @@
  * `Modal` rather than an inline overlay on purpose: it is a window above the
  * host's own, and react-native-web portals it to the document.
  */
+import { useOpenModalName } from '../../lib/open-modals.js'
 import React, {
   createContext,
   useCallback,
@@ -209,6 +210,7 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
     }
   }, [queue, headId, attempt, retryMs])
 
+  useOpenModalName('dialog', head !== undefined && (Platform.OS === 'web' || closedAt === null || releasedId === head.id))
   if (head === undefined) return null
   if (Platform.OS !== 'web' && closedAt !== null && releasedId !== head.id) return null
   return (

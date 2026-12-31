@@ -72,10 +72,10 @@ bindExitMarkerToAppState(AppState)
  *  `useNotice` resolve from any screen. Both hooks throw without it rather than
  *  falling back to a no-op — see `components/ui/confirm.tsx`. */
 export function RootProviders({ children }: { children: React.ReactNode }) {
-  const onRootTouchCapture = useRootTouchProbe()
+  const rootTouchProbe = useRootTouchProbe()
   return (
     <RootErrorBoundary>
-      <GestureHandlerRootView style={{ flex: 1 }} onStartShouldSetResponderCapture={onRootTouchCapture}>
+      <GestureHandlerRootView style={{ flex: 1 }} {...rootTouchProbe}>
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
           <QueryClientProvider client={queryClient}>
             <ThemeProvider>
