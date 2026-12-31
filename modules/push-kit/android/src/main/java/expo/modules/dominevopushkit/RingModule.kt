@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -36,7 +37,8 @@ class RingModule : Module() {
     AsyncFunction("voipToken") { null as String? }
 
     AsyncFunction("consumeAnsweredRing") {
-      AnsweredRingStore(context).consume()?.toBundle()
+      // Read after a restart of the process: the answer is still this phone's.
+      AnsweredRingStore(context).consume()?.also { RingEnds.answered.add(it.callId) }?.toBundle()
     }
 
     AsyncFunction("simulateRing") { ring: Map<String, Any?> ->
@@ -79,8 +81,13 @@ class RingModule : Module() {
       true
     }
 
-    // Called from the visible call screen, after RECORD_AUDIO was granted.
+    // Called from the visible call screen, after RECORD_AUDIO was granted. The microphone is held only for a call the
+    // person answered on this phone.
     AsyncFunction("startTalkService") { callId: String, deviceId: Int, name: String? ->
+      if (!RingEnds.answered.contains(callId)) {
+        Log.w(RingNotifier.TAG, "talk service not started, the call was not answered here deviceId=$deviceId")
+        return@AsyncFunction
+      }
       RingTalkService.start(context, RingCall(callId, deviceId, name, null, null))
     }
 

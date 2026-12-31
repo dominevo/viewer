@@ -224,6 +224,13 @@ describe('the page opened by a link', () => {
 describe('the talk service of Android', () => {
   beforeEach(() => { vi.spyOn(Platform, 'OS', 'get').mockReturnValue('android') })
 
+  it('never starts for a call that was only opened by a link', async () => {
+    contribute({ callScreen: Screen })
+    mountScreen(React.createElement(CallPlace, { deviceId: 7, callId: 'from-a-link' }))
+    await act(async () => undefined)
+    expect(kit.startRingTalkService).not.toHaveBeenCalled()
+  })
+
   it('starts with the call, once, and stops with it', async () => {
     const code = loadsLater()
     const { callId, view } = await answer()

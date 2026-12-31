@@ -131,8 +131,9 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
           if (body['callId'] !== callId) return
           if (finish(typeof body['cause'] === 'string' ? body['cause'] : 'ended', false)) leave()
         })
-        // Not after the end: nothing would stop it.
-        if (Platform.OS === 'android' && isOnScreen && !ended.current) await kit.startRingTalkService(callId, deviceId, null)
+        // Not after the end: nothing would stop it. Only a call the person answered holds the microphone: the route
+        // and its id can come from any link.
+        if (Platform.OS === 'android' && isOnScreen && !ended.current && isAnsweredCall(callId)) await kit.startRingTalkService(callId, deviceId, null)
       } catch (e) {
         log.warn('ring', 'the call could not reach the ring module', { tags: { deviceId }, error: e instanceof Error ? e.message : String(e) })
       }

@@ -20,13 +20,17 @@ export function pluginCapQuery(client: PluginCapClientArg, cap: string, method: 
 }
 
 /**
- * The commands of a ringing or answered doorbell call: the shell's alone. The hub sees the signed-in person either way
- * and cannot tell an app from the shell, so they are refused here (planning#1756).
+ * The commands of a ringing or answered doorbell call, and of this phone's push registration: the shell's alone. The
+ * hub sees the signed-in person either way and cannot tell an app from the shell, so they are refused here
+ * (planning#1756).
  */
 const SHELL_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   'personalDeviceSelf.answerCall',
   'personalDeviceSelf.callPass',
   'personalDeviceSelf.declineCall',
+  'personalDeviceApp.registerPush',
+  'personalDeviceApp.updatePush',
+  'personalDeviceApp.unregisterPush',
 ])
 
 export async function pluginCapMutate(client: PluginCapClientArg, cap: string, method: string, input: object, signal?: AbortSignal): Promise<unknown> {

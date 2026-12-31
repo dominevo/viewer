@@ -57,6 +57,15 @@ describe('useCapClient().mutate', () => {
     expect(hub.received.map((call) => call.path)).not.toContain(path)
   })
 
+  it.each(['registerPush', 'updatePush', 'unregisterPush'])('never sends personalDeviceApp.%s: the registration of the phone belongs to the shell', async (method) => {
+    const path = `personalDeviceApp.${method}`
+    hub.answer(path, () => ({ data: { ok: true } }))
+    const error = await failureOf(client.mutate('personalDeviceApp', method, { deviceId: 1, installationId: 'i' }))
+    expect(error.failure).toBe('not-sent')
+    await wait(50)
+    expect(hub.received.map((call) => call.path)).not.toContain(path)
+  })
+
   it('answers as before with no options', async () => {
     hub.answer(PATH, () => ({ data: { accepted: true } }))
     await expect(unlock()).resolves.toEqual({ accepted: true })
