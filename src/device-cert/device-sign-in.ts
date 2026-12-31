@@ -66,6 +66,8 @@ export async function signInWithDeviceCertificate(
   server: ServerConfig,
   accept: AcceptSession,
   timeoutMs: number = DEVICE_SIGN_IN_BOOT_TIMEOUT_MS,
+  /** Told when the hub was not asked (cooling down) or did not answer: the `null` is then no refusal. */
+  onNoAnswer?: () => void,
 ): Promise<string | null> {
   try {
     const targets = await deviceTargetsFor(store, server)
@@ -80,7 +82,10 @@ export async function signInWithDeviceCertificate(
     })
     try {
       const outcome = await Promise.race([loginOverRoutes(targets), timeout])
-      if (outcome === null || timedOut) return null
+      if (outcome === null || timedOut || outcome.status === 'unreachable' || (outcome.status === 'none' && outcome.cooling === true)) {
+        onNoAnswer?.()
+        return null
+      }
       if (outcome.status === 'disconnected') {
         useDeviceNotice.getState().setDisconnected(true)
         return null
@@ -96,6 +101,7 @@ export async function signInWithDeviceCertificate(
     }
   } catch (err) {
     logFailure('Certificate sign-in failed', err)
+    onNoAnswer?.()
     return null
   }
 }

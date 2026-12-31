@@ -13,6 +13,7 @@ import { ServerStore, signInWrite } from '../../connection/server-store.js'
 import { mountScreen } from '../../testing/mount.js'
 import { asyncKvStore } from '../kv-async-storage.js'
 import { secureKvStore } from '../kv-secure-storage.js'
+import { forgetRefusedServers, renewSessionInBackground } from '../shared-renewer.js'
 import { useServer, type ServerContextValue } from '../ServerProvider.js'
 
 const forgotten = vi.hoisted(() => [] as string[])
@@ -43,7 +44,17 @@ function hubAnswer(url: string): Response {
 let renewal: 401 | 'offline' = 401
 /** The session a device certificate opens again; null: there is none. */
 let reopened: string | null = null
-vi.mock('../certificate-reopen.js', () => ({ reopenWithCertificate: async () => reopened }))
+/** The certificate could not be asked: no answer, which is no refusal. */
+let unasked = false
+let reopens: string[] = []
+vi.mock('../certificate-reopen.js', () => ({
+  reopenWithCertificate: async (_store: unknown, server: { id: string }, _overtaken: unknown, onNoAnswer?: () => void) => {
+    reopens.push(server.id)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    if (unasked) onNoAnswer?.()
+    return reopened
+  },
+}))
 const seen: { server: ServerContextValue | null } = { server: null }
 function Probe(): null {
   const server = useServer()
@@ -77,6 +88,8 @@ beforeEach(async () => {
   forgotten.length = 0
   renewal = 401
   reopened = null
+  unasked = false
+  reopens = []
   vi.stubGlobal('fetch', async (input: unknown) => {
     if (renewal === 'offline') throw new TypeError('Network request failed')
     return hubAnswer(String(input))
@@ -161,4 +174,88 @@ it.each([HUB.id, OTHER.id])('a hub that cannot be reached (%s) stops nothing', a
   renewal = 'offline'
   await run(() => server.serverSession(id, { renew: true }))
   expect(forgotten).toEqual([])
+})
+
+/** A server nobody is looking at, its renewal refused: the certificate is tried before it is given up. */
+async function refusedElsewhere(): Promise<ServerContextValue> {
+  // Settled servers are remembered for the life of the app: a new life per test.
+  await forgetRefusedServers()
+  await sign(HUB)
+  await sign(OTHER)
+  return mount()
+}
+const renewOther = (server: ServerContextValue) => server.serverSession(OTHER.id, { renew: true })
+const idle = () => new Promise<void>((resolve) => setTimeout(resolve, 40))
+
+it('a refused renewal of another saved server, with nothing to reopen it, stops its calls and drops its session', async () => {
+  const server = await refusedElsewhere()
+  await run(async () => {
+    await renewOther(server)
+    await idle()
+  })
+  expect(reopens).toEqual([OTHER.id])
+  expect(forgotten).toContain(OTHER.id)
+  expect(forgotten).not.toContain(HUB.id)
+  expect(await store.getToken(OTHER.id)).toBeNull()
+  expect(await store.getToken(HUB.id)).not.toBeNull()
+})
+
+it('the certificate reopening it keeps everything', async () => {
+  const server = await refusedElsewhere()
+  reopened = tokenOf(OTHER.id, 7200)
+  await run(async () => {
+    await renewOther(server)
+    await idle()
+  })
+  expect(reopens).toEqual([OTHER.id])
+  expect(forgotten).toEqual([])
+  expect(await store.getToken(OTHER.id)).not.toBeNull()
+})
+
+it('a certificate that could not be asked ends nothing, and is not asked again in this run', async () => {
+  const server = await refusedElsewhere()
+  unasked = true
+  await run(async () => {
+    await renewOther(server)
+    await idle()
+    await renewOther(server)
+    await idle()
+  })
+  expect(reopens).toEqual([OTHER.id])
+  expect(forgotten).toEqual([])
+  expect(await store.getToken(OTHER.id)).not.toBeNull()
+})
+
+it('two refusals at once try once; a refusal after a reopening tries again', async () => {
+  const server = await refusedElsewhere()
+  reopened = tokenOf(OTHER.id, 7200)
+  await run(async () => {
+    await Promise.all([renewOther(server), renewOther(server)])
+    await idle()
+  })
+  expect(reopens).toHaveLength(1)
+  await run(async () => {
+    await renewOther(server)
+    await idle()
+  })
+  expect(reopens).toHaveLength(2)
+})
+
+it('a refused background renewal of another saved server is settled the same way', async () => {
+  await refusedElsewhere()
+  await run(async () => {
+    await renewSessionInBackground(OTHER.id, { serverUrl: OTHER.serverUrl, currentToken: tokenOf(OTHER.id, 7200) })
+    await idle()
+  })
+  expect(forgotten).toContain(OTHER.id)
+})
+
+it('a refused background renewal of the server on screen is left to the opened app', async () => {
+  await refusedElsewhere()
+  await run(async () => {
+    await renewSessionInBackground(HUB.id, { serverUrl: HUB.serverUrl, currentToken: tokenOf(HUB.id, 7200) })
+    await idle()
+  })
+  expect(reopens).toEqual([])
+  expect(await store.getToken(HUB.id)).not.toBeNull()
 })

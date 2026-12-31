@@ -51,7 +51,7 @@ import type { SessionRenewer } from '../auth/session-renewer.js'
 import { PER_SESSION_QUERY_PREFIXES, sessionIdentity } from './session-key.js'
 import { customServerName, fetchServerName } from '../connection/server-name.js'
 import { useSessionNotice } from '../auth/session-notice-store.js'
-import { renewSessionInBackground, sharedSessionRenewer } from './shared-renewer.js'
+import { renewSessionForSignOut, settleRefusedServer, sharedSessionRenewer } from './shared-renewer.js'
 import { useSessionRenewal, type AttachSystem, type RenewReason } from './use-session-renewal.js'
 import { unpairWatchHub } from '../watch-probe/watch-unpair.js'
 import { revokePushForRemovedHub } from '../notifications/registration/runtime.js'
@@ -559,11 +559,15 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
         // Not only the saved address: a hub reachable at another cached one must renew too.
         // The refresh token goes only to addresses that answered as a Dominevo hub, never to a stale address now held by another device.
         // The identity probe (1.5 s, in parallel) shares the 4 s `FRESHEN_TIMEOUT_MS` with the renewal: it leaves 2.5 s for the renewal itself.
-        renew: async () =>
-          renewAcrossCandidates(
+        renew: async () => {
+          const outcome = await renewAcrossCandidates(
             (await verifyServerCandidates(candidates, identityProbeDeps())).map((c) => c.url),
             (serverUrl) => renewer.renew(targetId, { serverUrl, currentToken: stored, client: null }),
-          ),
+          )
+          // The hub answered no: a server nobody looks at has nobody else to hear it.
+          if (outcome.status === 'refused') void settleRefusedServer(targetId)
+          return outcome
+        },
       })
       if (fresh.status !== 'ready') return null
       return { token: fresh.token, candidates }
@@ -935,7 +939,7 @@ async function endSessionOnHub(
     // Only a refused "everywhere" leaves the person signed in, so only that one needs the renewed pair stored. A plain sign-out
     // outlives `waitMs` in the background, and by then the renewer has let go of the session.
     ...(everywhere
-      ? { renewStored: () => renewSessionInBackground(server.id, { serverUrl: server.serverUrl, currentToken: token }) }
+      ? { renewStored: () => renewSessionForSignOut(server.id, { serverUrl: server.serverUrl, currentToken: token }) }
       : {}),
   })
   if (waitMs === null) return ending

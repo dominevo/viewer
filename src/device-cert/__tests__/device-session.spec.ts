@@ -272,7 +272,7 @@ describe('automatic sign-in cooldown', () => {
     await enrolled(r)
     expect((await loginWithCertificate(r.deps, TARGET, { automatic: true })).status).toBe('signed-in')
     clock += AUTO_RELOGIN_COOLDOWN_MS - 1
-    expect(await loginWithCertificate(r.deps, TARGET, { automatic: true })).toEqual({ status: 'none' })
+    expect(await loginWithCertificate(r.deps, TARGET, { automatic: true })).toEqual({ status: 'none', cooling: true })
     expect((await loginWithCertificate(r.deps, TARGET)).status).toBe('signed-in') // the button
     clock += 2
     expect((await loginWithCertificate(r.deps, TARGET, { automatic: true })).status).toBe('signed-in')
@@ -282,7 +282,7 @@ describe('automatic sign-in cooldown', () => {
     const hub = scriptedHub(ok)
     const r = rig(hub.fetchFn, () => NOW)
     await enrolled(r, { lastAutoReloginAt: NOW - 60_000 })
-    expect(await loginWithCertificate(r.deps, TARGET, { automatic: true })).toEqual({ status: 'none' })
+    expect(await loginWithCertificate(r.deps, TARGET, { automatic: true })).toEqual({ status: 'none', cooling: true })
     expect(hub.calls).toEqual([])
   })
 

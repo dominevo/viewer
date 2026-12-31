@@ -13,7 +13,7 @@ import { userIdOf } from '../auth/session-token.js'
 import type { ServerConfig, ServerStore } from '../connection/server-store.js'
 import { deviceCertDeps } from '../device-cert/deps.js'
 import { setAutoLogin } from '../device-cert/device-session.js'
-import { signInWithDeviceCertificate } from '../device-cert/device-sign-in.js'
+import { signInWithDeviceCertificate, type AcceptSession } from '../device-cert/device-sign-in.js'
 import type { DeviceSession } from '../device-cert/types.js'
 import { log } from '../lib/logger.js'
 import { readPersonLeft } from './person-handover.js'
@@ -40,8 +40,10 @@ export async function reopenWithCertificate(
   store: ServerStore,
   server: ServerConfig,
   overtaken: () => boolean = () => false,
+  /** Told when the hub was not asked, or did not answer: `null` then refuses nothing. */
+  onNoAnswer?: () => void,
 ): Promise<string | null> {
-  return signInWithDeviceCertificate(store, server, async (session) => {
+  const accept: AcceptSession = async (session) => {
     const left = await readPersonLeft(server.id)
     const ended = left?.userId ?? null
     // Nobody known was here: whoever left it unsaid is cleared as another person.
@@ -55,5 +57,6 @@ export async function reopenWithCertificate(
     endUnused(server, session)
     await setAutoLogin(deviceCertDeps, server.id, false)
     return false
-  })
+  }
+  return signInWithDeviceCertificate(store, server, accept, undefined, onNoAnswer)
 }

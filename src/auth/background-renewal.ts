@@ -7,7 +7,8 @@
  *
  *  - a renewed token is stored by the renewer and told to the app, which may be alive behind the lock screen;
  *  - a refusal does nothing here. No token is cleared, nobody is signed out, and it does not count against the device
- *    certificate: the app asks again when it is opened, and decides then. The same dead session is not asked twice;
+ *    certificate: the app asks again when it is opened, and decides then. The same dead session is not asked twice.
+ *    The caller is told of it (`onRefused`), for a server the app does not have on screen;
  *  - no refresh token to be read is "not now": a keychain that is still locked after a restart answers the same as an
  *    empty one. The renewer is then not asked at all, so its single flight never holds an answer that the app, joining
  *    it, would take for the end of the session.
@@ -46,11 +47,12 @@ export interface BackgroundRenewalRequest {
 export interface BackgroundRenewerDeps {
   readonly renewer: SessionRenewer
   readonly vault: Pick<SessionVault, 'getRefreshToken'>
+  readonly onRefused?: (serverId: string) => void
 }
 
 export type BackgroundRenewer = (serverId: string, request: BackgroundRenewalRequest) => Promise<BackgroundRenewal>
 
-export function createBackgroundRenewer({ renewer, vault }: BackgroundRenewerDeps): BackgroundRenewer {
+export function createBackgroundRenewer({ renewer, vault, onRefused }: BackgroundRenewerDeps): BackgroundRenewer {
   /** Per server, the access token of the session the hub refused to renew. */
   const refused = new Map<string, string>()
   return async (serverId, request) => {
@@ -65,6 +67,7 @@ export function createBackgroundRenewer({ renewer, vault }: BackgroundRenewerDep
         return { status: 'renewed', token: outcome.token }
       case 'refused':
         refused.set(serverId, request.currentToken)
+        onRefused?.(serverId)
         return { status: 'refused' }
       case 'failed':
         return { status: 'failed' }

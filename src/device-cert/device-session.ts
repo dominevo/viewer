@@ -59,7 +59,7 @@ export function mayAutoSignIn(record: { readonly lastAutoReloginAt?: number }, n
 
 export type DeviceLoginOutcome =
   /** No certificate for this hub (or none usable here: plain http, paused, cooling down). */
-  | { readonly status: 'none' }
+  | { readonly status: 'none'; readonly cooling?: true }
   | { readonly status: 'signed-in'; readonly session: DeviceSession }
   /** The third consecutive definitive answer: key and certificate are gone. */
   | { readonly status: 'disconnected'; readonly reason: string }
@@ -188,7 +188,7 @@ export async function loginWithCertificate(
     if (!record.autoLogin) return { status: 'none' }
     if (!mayAutoSignIn(record, nowOf(deps))) {
       log.info('device-cert', 'Automatic certificate sign-in is cooling down')
-      return { status: 'none' }
+      return { status: 'none', cooling: true }
     }
   }
   if (!(await hasKeySafely(deps, activeAliasOf(target.hubKey, record)))) {
