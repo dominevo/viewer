@@ -31,7 +31,7 @@ public final class RingModule: Module {
 
     // Whether the doorbells and walkie of one hub may ring here; absent `hubKey`: the slot of an earlier build.
     AsyncFunction("setRingAllowed") { (hubKey: String?, allowed: Bool) in
-      RingBarrier().setRinging(allowed, slot: hubKey.map { PushSlot.hub(key: $0) } ?? .legacy)
+      RingBarrier().setAllowed(allowed, hubKey: hubKey)
     }.runOnQueue(.main)
 
     AsyncFunction("setMuted") { (callId: String, muted: Bool) in

@@ -19,7 +19,7 @@ import {
   renewIfDue,
   type DeviceLoginOutcome,
 } from './device-session.js'
-import type { DeviceAnswer } from './revocation-policy.js'
+import { isDefinitiveReason, type DeviceAnswer } from './revocation-policy.js'
 import { deviceTarget, isSecureHub } from './transport.js'
 import type { DeviceSession, DeviceTarget } from './types.js'
 
@@ -66,7 +66,7 @@ export async function signInWithDeviceCertificate(
   server: ServerConfig,
   accept: AcceptSession,
   timeoutMs: number = DEVICE_SIGN_IN_BOOT_TIMEOUT_MS,
-  /** Told when the hub was not asked (cooling down) or did not answer: the `null` is then no refusal. */
+  /** Told when the hub was not asked (cooling down), did not answer, or said no but not for good: nothing is refused. */
   onNoAnswer?: () => void,
 ): Promise<string | null> {
   try {
@@ -82,7 +82,13 @@ export async function signInWithDeviceCertificate(
     })
     try {
       const outcome = await Promise.race([loginOverRoutes(targets), timeout])
-      if (outcome === null || timedOut || outcome.status === 'unreachable' || (outcome.status === 'none' && outcome.cooling === true)) {
+      if (
+        outcome === null ||
+        timedOut ||
+        outcome.status === 'unreachable' ||
+        (outcome.status === 'none' && outcome.cooling === true) ||
+        (outcome.status === 'refused' && !isDefinitiveReason(outcome.reason))
+      ) {
         onNoAnswer?.()
         return null
       }

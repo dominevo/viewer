@@ -19,6 +19,11 @@ public struct RingBarrier {
     defaults.set(slots.sorted(), forKey: Self.key)
   }
 
+  /// What JavaScript says of one hub; `hubKey` `nil` is the one slot of an earlier build.
+  public func setAllowed(_ allowed: Bool, hubKey: String?) {
+    setRinging(allowed, slot: hubKey.map { PushSlot.hub(key: $0) } ?? .legacy)
+  }
+
   /// `nil`: nothing opened the push, so it names no hub; its own path reports and ends it.
   public func mayRing(_ slot: PushSlot?) -> Bool {
     guard let slot = slot else { return true }

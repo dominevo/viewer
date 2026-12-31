@@ -32,6 +32,7 @@ vi.mock('../../../connection/server-store.js', () => ({
   secretKeySafe: (key: string) => key,
   ServerStore: class {
     getToken = async (hubKey: string) => h.tokens.get(hubKey) ?? null
+    getServers = async () => [{ id: 'a' }, { id: 'b' }]
     getActiveServerId = async () => null
   },
 }))
@@ -99,5 +100,32 @@ describe('a sign-out on an iPhone', () => {
     h.tokens.set('a', 'token')
     await (await app()).refreshDoorbellCalls()
     expect(h.ringing.at(-1)).toEqual(['a', true])
+  })
+})
+
+describe('what a start and a sign-in do on an iPhone', () => {
+  it('a saved hub found signed out, whose calls were on, is silenced and owed', async () => {
+    h.offline = true
+    await (await app()).settleSignedOutHubCalls('a')
+    await idle()
+    expect(h.ringing).toEqual([['a', false]])
+    expect(h.stored.get('dominevo.v2.call-token-debts')).toContain('rd-a')
+  })
+
+  it('one whose calls were off, or that never registered, is left alone', async () => {
+    const { voipToken: _off, ...rest } = JSON.parse(meta('a'))
+    h.stored.set('dominevo.v2.push-registration@a', JSON.stringify(rest))
+    const runtime = await app()
+    await runtime.settleSignedOutHubCalls('a')
+    await runtime.settleSignedOutHubCalls('never')
+    expect(h.ringing).toEqual([])
+  })
+
+  it('a sign-in lets the hub ring at once', async () => {
+    h.offline = true
+    await (await app()).forgetDoorbellCalls('a')
+    h.tokens.set('a', 'token')
+    await (await app()).allowDoorbellCalls('a')
+    expect(h.ringing).toContainEqual(['a', true])
   })
 })

@@ -9,6 +9,7 @@ import type { ServerStore } from '../connection/server-store.js'
 import { log } from '../lib/logger.js'
 import { reopenWithCertificate } from './certificate-reopen.js'
 import { notePersonLeaving, settleArrival, settleNobody } from './person-handover.js'
+import { signOutSince } from './signing-out.js'
 
 export interface RefusedServers {
   settle(serverId: string): Promise<void>
@@ -30,14 +31,22 @@ export function createRefusedServers(deps: {
     const token = await store.getToken(serverId)
     if (server === undefined || token === null) return
     await renewer.forget(serverId)
-    // A sign-out or a sign-in from here on wins: the slot is no longer this session's.
+    // A sign-out or a sign-in from here on wins: the slot is no longer this session's. So does a sign-out the person
+    // is making now, which has not reached the slot yet.
     const session = renewer.generation(serverId)
-    const overtaken = (): boolean => renewer.generation(serverId) !== session
+    const leaving = signOutSince(serverId)
+    const overtaken = (): boolean => renewer.generation(serverId) !== session || leaving()
     await notePersonLeaving(serverId, token)
     let unanswered = false
     const reopened = await reopenWithCertificate(store, server, overtaken, () => {
       unanswered = true
     })
+    if (leaving()) {
+      // Stored just before the sign-out was made: it does not stay.
+      if (reopened === null || (await store.getToken(serverId)) !== reopened) return
+      await store.clearToken(serverId, 'sign-out')
+      return settleNobody(server)
+    }
     if (overtaken()) return
     if (reopened !== null) {
       tried.delete(serverId)
@@ -45,6 +54,9 @@ export function createRefusedServers(deps: {
       return
     }
     if (unanswered) return
+    // It may have come on screen while the certificate was tried: the app judges that one.
+    if ((await store.getActiveServerId()) === serverId) return void tried.delete(serverId)
+    if (overtaken()) return
     await store.clearToken(serverId, 'hub-refused-session')
     if (!overtaken()) await settleNobody(server)
   }

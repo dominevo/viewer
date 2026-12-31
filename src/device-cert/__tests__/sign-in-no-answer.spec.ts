@@ -44,9 +44,16 @@ describe('signInWithDeviceCertificate with no answer', () => {
     expect(await unanswered()).toBe(true)
   })
 
-  it('no certificate, a refused one and a disconnected device are answers', async () => {
+  it('a refusal that is not for good is no answer', async () => {
+    for (const reason of ['rate-limited', 'bad-nonce', 'superseded']) {
+      answers({ status: 'refused', reason })
+      expect(await unanswered(), reason).toBe(true)
+    }
+  })
+
+  it('no certificate, a definitive refusal and a disconnected device are answers', async () => {
     expect(await unanswered()).toBe(false)
-    answers({ status: 'refused', reason: 'x' })
+    answers({ status: 'refused', reason: 'revoked' })
     expect(await unanswered()).toBe(false)
     answers({ status: 'disconnected', reason: 'x' })
     expect(await unanswered()).toBe(false)

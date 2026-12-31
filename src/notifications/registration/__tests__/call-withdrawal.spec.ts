@@ -5,6 +5,9 @@ import { createCallWithdrawal, type CallDebt, type CallWithdrawalDeps } from '..
 
 const stored = new Map<string, string>()
 const signedIn = new Set<string>()
+/** The saved hubs, and those of them whose pushes may open with the one slot of an earlier build. */
+const saved = new Set<string>()
+const oldSlotUsers = new Set<string>()
 const patched: CallDebt[] = []
 /** What native keeps: the slots that may not ring. */
 const silent = new Set<string | null>()
@@ -29,6 +32,8 @@ function app(overrides: Partial<CallWithdrawalDeps> = {}) {
       return relay
     },
     slotOf: async (hubKey) => (hubKey === 'old' ? null : hubKey),
+    savedHubKeys: async () => [...saved],
+    mayUseOldSlot: async (hubKey) => oldSlotUsers.has(hubKey),
     setRingAllowed: async (slot, allowed) => void (allowed ? silent.delete(slot) : silent.add(slot)),
     now: () => clock,
     onWarn: () => undefined,
@@ -43,6 +48,8 @@ const debtsStored = (): string[] => JSON.parse(stored.get('dominevo.v2.call-toke
 beforeEach(() => {
   stored.clear()
   signedIn.clear()
+  saved.clear()
+  oldSlotUsers.clear()
   silent.clear()
   patched.length = 0
   relay = 200
@@ -306,4 +313,102 @@ it('a relay that was never reached costs no pause: the next return asks again', 
   await settled()
   await app().settle()
   expect(patched).toHaveLength(2)
+})
+
+/** The same start over and over with nobody signed in: each one withdraws again. */
+describe('a hub withdrawn again', () => {
+  it('keeps the pause of what it owes', async () => {
+    relay = 429
+    await app().withdraw('a', ref('a'))
+    await settled()
+    expect(patched).toHaveLength(1)
+    await app().withdraw('a', ref('a'))
+    await settled()
+    expect(patched).toHaveLength(1)
+  })
+
+  it('owes nothing once the relay took it back, however many starts follow', async () => {
+    await app().withdraw('a', ref('a'))
+    await settled()
+    await app().withdraw('a', ref('a'))
+    await settled()
+    expect(patched).toHaveLength(1)
+    expect(debtsStored()).toEqual([])
+    expect(silent.has('a')).toBe(true)
+  })
+
+  it('owes again after somebody signed in in between', async () => {
+    const withdrawal = app()
+    await withdrawal.withdraw('a', ref('a'))
+    await settled()
+    signedIn.add('a')
+    await withdrawal.signedIn('a')
+    signedIn.delete('a')
+    await withdrawal.withdraw('a', ref('a'))
+    await settled()
+    expect(patched).toHaveLength(2)
+  })
+})
+
+describe('a sign-in', () => {
+  it('lets the hub ring with no registration pass, and drops what was owed', async () => {
+    relay = null
+    const withdrawal = app()
+    await withdrawal.withdraw('a', ref('a'))
+    await settled()
+    signedIn.add('a')
+    await withdrawal.signedIn('a')
+    expect(silent.has('a')).toBe(false)
+    expect(debtsStored()).toEqual([])
+    expect(await withdrawal.owesResend('a')).toBe(true)
+  })
+
+  it('the pass after it failing leaves it ringing', async () => {
+    const withdrawal = app()
+    await withdrawal.withdraw('a', ref('a'))
+    await settled()
+    signedIn.add('a')
+    await withdrawal.signedIn('a')
+    await withdrawal.send('a', 'voip', async () => ({ ok: false }))
+    expect(silent.has('a')).toBe(false)
+  })
+
+  it('lifts nothing for a hub nobody is signed in on', async () => {
+    const withdrawal = app()
+    await withdrawal.withdraw('a', ref('a'))
+    await withdrawal.signedIn('a')
+    expect(silent.has('a')).toBe(true)
+  })
+})
+
+describe('the one slot of an earlier build', () => {
+  it('is left ringing while another signed-in hub may use it', async () => {
+    saved.add('old').add('second')
+    signedIn.add('second')
+    oldSlotUsers.add('old').add('second')
+    await app().withdraw('old', ref('old'))
+    expect(silent.has(null)).toBe(false)
+  })
+
+  it.each([
+    ['the other hub is signed out too', false, true],
+    ['the other hub has a slot of its own', true, false],
+  ])('is silenced when %s', async (_why, otherSignedIn, otherUses) => {
+    saved.add('old').add('second')
+    oldSlotUsers.add('old')
+    if (otherSignedIn) signedIn.add('second')
+    if (otherUses) oldSlotUsers.add('second')
+    await app().withdraw('old', ref('old'))
+    expect(silent.has(null)).toBe(true)
+  })
+
+  it('rings again when a hub that may use it signs in', async () => {
+    saved.add('old').add('second')
+    await app().withdraw('old', ref('old'))
+    expect(silent.has(null)).toBe(true)
+    oldSlotUsers.add('second')
+    signedIn.add('second')
+    await app().signedIn('second')
+    expect(silent.has(null)).toBe(false)
+  })
 })

@@ -16,6 +16,7 @@ import { setAutoLogin } from '../device-cert/device-session.js'
 import { signInWithDeviceCertificate, type AcceptSession } from '../device-cert/device-sign-in.js'
 import type { DeviceSession } from '../device-cert/types.js'
 import { log } from '../lib/logger.js'
+import { allowCalls } from './person-data.js'
 import { readPersonLeft } from './person-handover.js'
 
 /** The session is not used: end it on the hub too, without holding anybody up. */
@@ -58,5 +59,7 @@ export async function reopenWithCertificate(
     await setAutoLogin(deviceCertDeps, server.id, false)
     return false
   }
-  return signInWithDeviceCertificate(store, server, accept, undefined, onNoAnswer)
+  const token = await signInWithDeviceCertificate(store, server, accept, undefined, onNoAnswer)
+  if (token !== null) await allowCalls(server.id)
+  return token
 }

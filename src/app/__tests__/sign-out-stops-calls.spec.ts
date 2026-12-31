@@ -13,13 +13,31 @@ import { ServerStore, signInWrite } from '../../connection/server-store.js'
 import { mountScreen } from '../../testing/mount.js'
 import { asyncKvStore } from '../kv-async-storage.js'
 import { secureKvStore } from '../kv-secure-storage.js'
-import { forgetRefusedServers, renewSessionInBackground } from '../shared-renewer.js'
+import { forgetRefusedServers, renewSessionInBackground, sharedSessionRenewer } from '../shared-renewer.js'
 import { useServer, type ServerContextValue } from '../ServerProvider.js'
 
-const forgotten = vi.hoisted(() => [] as string[])
+const calls = vi.hoisted(() => ({
+  forgotten: [] as string[],
+  silenced: [] as string[],
+  settled: [] as string[],
+  allowed: [] as string[],
+}))
+const { forgotten, silenced, settled, allowed } = calls
 vi.mock('../../notifications/registration/runtime.js', async (original) => ({
   ...(await original<typeof import('../../notifications/registration/runtime.js')>()),
-  forgetDoorbellCalls: async (hubKey: string) => void forgotten.push(hubKey),
+  forgetDoorbellCalls: async (hubKey: string) => void calls.forgotten.push(hubKey),
+  silenceDoorbellCalls: async (hubKey: string) => void calls.silenced.push(hubKey),
+  settleSignedOutHubCalls: async (hubKey: string) => void calls.settled.push(hubKey),
+  allowDoorbellCalls: async (hubKey: string) => void calls.allowed.push(hubKey),
+}))
+/** Held, this stands for the app being killed, or for a hub that takes its time, right after a session is dropped. */
+const positions = vi.hoisted(() => ({ hold: null as Promise<void> | null }))
+vi.mock('../personal-device-handover.js', async (original) => ({
+  ...(await original<typeof import('../personal-device-handover.js')>()),
+  forgetPersonalDevice: async () => {
+    await positions.hold
+    return true
+  },
 }))
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
@@ -47,11 +65,16 @@ let reopened: string | null = null
 /** The certificate could not be asked: no answer, which is no refusal. */
 let unasked = false
 let reopens: string[] = []
+/** Held, the certificate try is still under way. */
+let reopening: Promise<void> | null = null
 vi.mock('../certificate-reopen.js', () => ({
   reopenWithCertificate: async (_store: unknown, server: { id: string }, _overtaken: unknown, onNoAnswer?: () => void) => {
     reopens.push(server.id)
     await new Promise((resolve) => setTimeout(resolve, 5))
+    await reopening
     if (unasked) onNoAnswer?.()
+    // As the real one does: the session it opens is stored before it answers.
+    if (reopened !== null) await store.setSession(server.id, signInWrite({ token: reopened, refreshToken: 'cert' }))
     return reopened
   },
 }))
@@ -85,7 +108,9 @@ async function run(step: () => Promise<unknown>): Promise<void> {
 
 beforeEach(async () => {
   await AsyncStorage.clear()
-  forgotten.length = 0
+  for (const list of [forgotten, silenced, settled, allowed]) list.length = 0
+  positions.hold = null
+  reopening = null
   renewal = 401
   reopened = null
   unasked = false
@@ -258,4 +283,166 @@ it('a refused background renewal of the server on screen is left to the opened a
   })
   expect(reopens).toEqual([])
   expect(await store.getToken(HUB.id)).not.toBeNull()
+})
+
+function gate(): { readonly held: Promise<void>; open(): void } {
+  let open: () => void = () => undefined
+  const held = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  return { held, open: () => open() }
+}
+
+/** The barrier and what is owed are on the phone before anything that can be slow, or never come back. */
+it.each([
+  ['the active hub', HUB.id],
+  ['another saved hub', OTHER.id],
+])('a sign-out of %s stops its calls before anything else is waited for', async (_which, id) => {
+  await sign(HUB)
+  await sign(OTHER)
+  const server = await mount()
+  const slow = gate()
+  positions.hold = slow.held
+  let signingOut: Promise<unknown> = Promise.resolve()
+  await run(async () => {
+    signingOut = server.signOutServer(id)
+    await idle()
+  })
+  expect(await store.getToken(id)).toBeNull()
+  expect(forgotten).toContain(id)
+  await run(async () => {
+    slow.open()
+    await signingOut
+  })
+})
+
+it('the hub ending the active session silences it before the certificate is asked', async () => {
+  await sign(HUB)
+  const server = await mount()
+  const slow = gate()
+  reopening = slow.held
+  let renewing: Promise<unknown> = Promise.resolve()
+  await run(async () => {
+    renewing = server.renewSession('unauthorized')
+    await idle()
+  })
+  expect(reopens).toEqual([HUB.id])
+  expect(silenced).toContain(HUB.id)
+  await run(async () => {
+    slow.open()
+    await renewing
+  })
+})
+
+it('a session found ended when the app starts is silenced before the certificate is asked', async () => {
+  await store.upsertServer(HUB)
+  await store.setSession(HUB.id, signInWrite({ token: tokenOf(HUB.id, -60), refreshToken: null }))
+  await store.setActive(HUB.id)
+  const slow = gate()
+  reopening = slow.held
+  mountScreen(React.createElement(Probe))
+  await vi.waitFor(() => expect(reopens).toEqual([HUB.id]))
+  expect(silenced).toContain(HUB.id)
+  await run(async () => slow.open())
+})
+
+it('a start settles every saved server with nobody signed in, active or not, before the certificate is asked', async () => {
+  await store.upsertServer(HUB)
+  await store.upsertServer(OTHER)
+  const signedIn = { id: 'https://third.test', label: 'third', serverUrl: 'https://third.test' }
+  await sign(signedIn)
+  await store.setActive(HUB.id)
+  const slow = gate()
+  reopening = slow.held
+  mountScreen(React.createElement(Probe))
+  await vi.waitFor(() => expect(reopens).toEqual([HUB.id]))
+  expect([...settled].sort()).toEqual([HUB.id, OTHER.id].sort())
+  await run(async () => slow.open())
+  await store.removeServer(signedIn.id)
+})
+
+it('a sign-in lets the hub ring', async () => {
+  await sign(HUB)
+  const server = await mount()
+  await run(() => server.save(HUB, { token: tokenOf(HUB.id, 7200), refreshToken: 'new' }))
+  expect(allowed).toContain(HUB.id)
+})
+
+/** Starts a refused renewal of the other server and leaves its certificate try under way. */
+async function duringTheTry(): Promise<{ server: ServerContextValue; finish(): Promise<void> }> {
+  const server = await refusedElsewhere()
+  const slow = gate()
+  reopening = slow.held
+  await run(async () => {
+    await renewOther(server)
+    await idle()
+  })
+  expect(reopens).toEqual([OTHER.id])
+  return {
+    server,
+    finish: () =>
+      run(async () => {
+        slow.open()
+        await idle()
+      }),
+  }
+}
+
+it('a server that came on screen during the certificate try is not signed out', async () => {
+  const { finish } = await duringTheTry()
+  await store.setActive(OTHER.id)
+  await finish()
+  expect(await store.getToken(OTHER.id)).not.toBeNull()
+  expect(forgotten).toEqual([])
+})
+
+it('a session signed in during the certificate try is left alone', async () => {
+  const { finish } = await duringTheTry()
+  const fresh = tokenOf('again', 7200)
+  await sharedSessionRenewer().forget(OTHER.id)
+  await store.setSession(OTHER.id, signInWrite({ token: fresh, refreshToken: 'new' }))
+  await finish()
+  expect(await store.getToken(OTHER.id)).toBe(fresh)
+  expect(forgotten).toEqual([])
+})
+
+it('a sign-out under way during the certificate try wins: nothing signs in again', async () => {
+  reopened = tokenOf(OTHER.id, 7200)
+  const { server, finish } = await duringTheTry()
+  const logout = gate()
+  vi.stubGlobal('fetch', async (input: unknown) => {
+    if (String(input).includes('logout')) await logout.held
+    return hubAnswer(String(input))
+  })
+  let signingOut: Promise<unknown> = Promise.resolve()
+  await run(async () => {
+    signingOut = server.signOutServer(OTHER.id)
+    await idle()
+  })
+  await finish()
+  expect(await store.getToken(OTHER.id)).toBeNull()
+  await run(async () => {
+    logout.open()
+    await signingOut
+  })
+  expect(await store.getToken(OTHER.id)).toBeNull()
+})
+
+it('a sign-in on the active server during the certificate try for its ended session is left alone', async () => {
+  await sign(HUB)
+  const server = await mount()
+  const slow = gate()
+  reopening = slow.held
+  let renewing: Promise<unknown> = Promise.resolve()
+  const fresh = tokenOf('again', 7200)
+  await run(async () => {
+    renewing = server.renewSession('unauthorized')
+    await idle()
+    await sharedSessionRenewer().forget(HUB.id)
+    await store.setSession(HUB.id, signInWrite({ token: fresh, refreshToken: 'new' }))
+    slow.open()
+    await renewing
+  })
+  expect(await store.getToken(HUB.id)).toBe(fresh)
+  expect(forgotten).toEqual([])
 })

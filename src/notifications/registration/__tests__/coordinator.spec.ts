@@ -1566,6 +1566,8 @@ describe('registration coordinator: calls taken back while nobody was signed in 
       revoke: async () => null,
       slotOf: async (hubKey) => hubKey,
       setRingAllowed: async () => undefined,
+      savedHubKeys: async () => [],
+      mayUseOldSlot: async () => false,
       onWarn: () => undefined,
     })
   const fresh = () => {

@@ -56,6 +56,8 @@ import { useSessionRenewal, type AttachSystem, type RenewReason } from './use-se
 import { unpairWatchHub } from '../watch-probe/watch-unpair.js'
 import { revokePushForRemovedHub } from '../notifications/registration/runtime.js'
 import { reopenWithCertificate } from './certificate-reopen.js'
+import { allowCalls, forgetCalls, settleSignedOutCalls, silenceCalls } from './person-data.js'
+import { beginSignOut } from './signing-out.js'
 import { deviceTargetsFor, forgetDeviceForServer } from '../device-cert/device-sign-in.js'
 import { deviceCertDeps } from '../device-cert/deps.js'
 import { setAutoLogin } from '../device-cert/device-session.js'
@@ -231,6 +233,8 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
         // Web: before a stored session is dropped or settled below, and before
         // another tab replaces the copies the stores are reading.
         if (Platform.OS === 'web') await recordSaved(store)
+        // Before any certificate is asked: what an app killed mid sign-out left ringing.
+        await settleSignedOutCalls(store)
         const [activeServer, lastUrl] = await Promise.all([
           store.getActiveServer(),
           store.getLastServerUrl(),
@@ -399,6 +403,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
           ? { token: session.token, refresh: { kind: 'keep' } }
           : signInWrite(session),
       )
+      await allowCalls(next.id)
       await store.setActive(next.id)
       const stored = (await store.getActiveServer()) ?? next
       if (samePerson) await settlePerson(stored, session.token)
@@ -452,39 +457,44 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
 
   const removeServer = useCallback(
     async (targetId: string) => {
-      const wasActive = targetId === serverId
-      const target = (await store.getServers()).find((s) => s.id === targetId)
-      // As the person sees it now: removing an entry they already signed out of ends no other session in this browser.
-      const signedIn = (await store.getToken(targetId)) !== null
-      // Push and device at that hub, and its key slot on the phone, BEFORE the sign-out below ends the session the
-      // revoke is authorised by (and a retry holds aside).
-      if (wasActive) await flushAccountEdits()
-      if (target !== undefined) await revokePushForRemovedHub(targetId)
-      if (target !== undefined) await stopPositionReports(targetId)
-      if (target !== undefined && signedIn) await signOutOnHub(store, target, false)
-      // A removed hub leaves no live credential behind: revoke if reachable, forget either way.
-      if (target !== undefined) await forgetDeviceForServer(store, target)
-      // While the hub is still saved: an app that dies here must not keep reporting for a hub nobody sees any more.
-      if (target !== undefined) await forgetPersonalDevice(targetId)
-      await renewer.forget(targetId)
-      if (target !== undefined) await noteHubFilesLeaving(targetId)
-      await store.removeServer(targetId)
-      await unpairWatchHub(targetId)
-      if (target !== undefined) await forgetPerson(target, null)
-      if (target !== undefined) await forgetHubFiles(targetId)
-      if (target !== undefined) await forgetHubConsent(targetId)
-      if (wasActive) {
-        startNextPerson()
-        clearElectedOrigins()
-        setServer(null)
-        setToken(null)
-        setSessionToken(null)
-        setEndpoints([])
-        setInitialCandidates([])
-        setInitialPinnedRouteUrl(null)
+      const removed = beginSignOut(targetId)
+      try {
+        const wasActive = targetId === serverId
+        const target = (await store.getServers()).find((s) => s.id === targetId)
+        // As the person sees it now: removing an entry they already signed out of ends no other session in this browser.
+        const signedIn = (await store.getToken(targetId)) !== null
+        // Push and device at that hub, and its key slot on the phone, BEFORE the sign-out below ends the session the
+        // revoke is authorised by (and a retry holds aside).
+        if (wasActive) await flushAccountEdits()
+        if (target !== undefined) await revokePushForRemovedHub(targetId)
+        if (target !== undefined) await stopPositionReports(targetId)
+        if (target !== undefined && signedIn) await signOutOnHub(store, target, false)
+        // A removed hub leaves no live credential behind: revoke if reachable, forget either way.
+        if (target !== undefined) await forgetDeviceForServer(store, target)
+        // While the hub is still saved: an app that dies here must not keep reporting for a hub nobody sees any more.
+        if (target !== undefined) await forgetPersonalDevice(targetId)
+        await renewer.forget(targetId)
+        if (target !== undefined) await noteHubFilesLeaving(targetId)
+        await store.removeServer(targetId)
+        await unpairWatchHub(targetId)
+        if (target !== undefined) await forgetPerson(target, null)
+        if (target !== undefined) await forgetHubFiles(targetId)
+        if (target !== undefined) await forgetHubConsent(targetId)
+        if (wasActive) {
+          startNextPerson()
+          clearElectedOrigins()
+          setServer(null)
+          setToken(null)
+          setSessionToken(null)
+          setEndpoints([])
+          setInitialCandidates([])
+          setInitialPinnedRouteUrl(null)
+        }
+        setLastServerUrl(await store.getLastServerUrl())
+        await refreshServers()
+      } finally {
+        removed()
       }
-      setLastServerUrl(await store.getLastServerUrl())
-      await refreshServers()
     },
     [store, renewer, serverId, startNextPerson, refreshServers],
   )
@@ -503,6 +513,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       await renewer.forget(server.id)
       await notePersonLeaving(server.id, await store.getToken(server.id))
       await store.clearToken(server.id, 'sign-out')
+      await forgetCalls(server.id)
       // An explicit sign-out must stick: the certificate stays, but stops
       // signing in on its own until the operator signs in again on purpose.
       await setAutoLogin(deviceCertDeps, server.id, false).catch((err: unknown) => {
@@ -536,10 +547,12 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
   const signOut = useCallback(
     async (options?: { readonly everywhere?: boolean }): Promise<LogoutOutcome> => {
       signingOutRef.current = serverId
+      const ended = serverId === null ? null : beginSignOut(serverId)
       try {
         return await endActiveSession(options)
       } finally {
         signingOutRef.current = null
+        ended?.()
       }
     },
     [serverId, endActiveSession],
@@ -588,22 +601,28 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       if (targetId === serverId) return signOut(options)
       const target = (await store.getServers()).find((s) => s.id === targetId)
       if (target === undefined) return 'done'
-      const everywhere = options?.everywhere === true
-      await stopPositionReports(targetId)
-      const ended = await signOutOnHub(store, target, everywhere)
-      // "Everywhere" signs out here only when the hub did, as for the active server.
-      if (everywhere && ended !== 'done') return ended
-      await renewer.forget(targetId)
-      await notePersonLeaving(targetId, await store.getToken(targetId))
-      await store.clearToken(targetId, 'sign-out')
-      await setAutoLogin(deviceCertDeps, targetId, false).catch((err: unknown) => {
-        log.warn('device-cert', 'Could not pause certificate sign-in', {
-          message: err instanceof Error ? err.message : String(err),
+      const signedOut = beginSignOut(targetId)
+      try {
+        const everywhere = options?.everywhere === true
+        await stopPositionReports(targetId)
+        const ended = await signOutOnHub(store, target, everywhere)
+        // "Everywhere" signs out here only when the hub did, as for the active server.
+        if (everywhere && ended !== 'done') return ended
+        await renewer.forget(targetId)
+        await notePersonLeaving(targetId, await store.getToken(targetId))
+        await store.clearToken(targetId, 'sign-out')
+        await forgetCalls(targetId)
+        await setAutoLogin(deviceCertDeps, targetId, false).catch((err: unknown) => {
+          log.warn('device-cert', 'Could not pause certificate sign-in', {
+            message: err instanceof Error ? err.message : String(err),
+          })
         })
-      })
-      await personSignedOut(target)
-      await refreshServers()
-      return ended
+        await personSignedOut(target)
+        await refreshServers()
+        return ended
+      } finally {
+        signedOut()
+      }
     },
     [store, renewer, serverId, signOut, refreshServers],
   )
@@ -636,7 +655,8 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       await renewer.forget(endedServerId)
       // A sign-out or a sign-in that starts from here on wins: the slot is no longer this session's.
       const session = renewer.generation(endedServerId)
-      const overtaken = (): boolean => renewer.generation(endedServerId) !== session
+      const overtaken = (): boolean =>
+        renewer.generation(endedServerId) !== session || signingOutRef.current === endedServerId
       await notePersonLeaving(endedServerId, await store.getToken(endedServerId))
       if (overtaken()) return
       await store.clearToken(endedServerId, 'hub-refused-session')
@@ -648,6 +668,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       // A device certificate signs in again by itself (D855): the session
       // ended, the credential may well stand.
       if (server !== null) {
+        await silenceCalls(server.id)
         const reopened = await reopenWithCertificate(store, server, overtaken)
         if (overtaken()) return
         if (reopened !== null) {
@@ -912,6 +933,7 @@ async function dropStoredSession(
   await renewer.forget(server.id)
   await notePersonLeaving(server.id, token)
   await store.clearToken(server.id, 'stored-session-unrenewable')
+  await silenceCalls(server.id)
   // The session is gone, the device certificate may not be (D855).
   const reopened = await reopenWithCertificate(store, server)
   if (reopened === null) await settleNobody(server)

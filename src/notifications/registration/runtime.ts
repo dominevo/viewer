@@ -587,12 +587,30 @@ function callWithdrawal(): CallWithdrawal {
     revoke: (debt) =>
       createRelayClient({ fetch: relayFetch, baseUrl: debt.relayBaseUrl, attest: lazyAttestPort() }).withdrawVoipToken(debt),
     slotOf: registeredSlotHubKey,
+    savedHubKeys: async () => (await sessions().getServers()).map((server) => server.id),
+    mayUseOldSlot,
     setRingAllowed: async (slot, allowed) => (await import('dominevo-push-kit')).setRingAllowed(slot, allowed),
     onWarn: (message, detail) => {
       log.warn('notifications', message, { detail: detail instanceof Error ? detail.message : String(detail) })
     },
   })
   return withdrawal
+}
+
+/**
+ * A push of this hub may open with the one key of an earlier build: the binary has no other, the hub kept that one, it
+ * registered with it, or the phone holds nothing that tells.
+ */
+async function mayUseOldSlot(hubKey: string): Promise<boolean> {
+  try {
+    if (!(await lazyPushKitSink().keySlots())) return true
+    const meta = await metaStore.load(hubKey)
+    if (meta === null || meta.keySlot === 'legacy') return true
+    return meta.keyFingerprint === (await platformSink().currentFingerprint({ kind: 'legacy' }))
+  } catch (error: unknown) {
+    log.warn('notifications', 'key slot could not be told', { error: error instanceof Error ? error.message : String(error) })
+    return true
+  }
 }
 
 /** Null: this registration cannot be reached at its relay (none, or made before the address was kept). */
@@ -609,7 +627,30 @@ function relayCallRef(meta: RegistrationMeta | null): RelayCallRef | null {
  */
 export async function forgetDoorbellCalls(hubKey: string): Promise<void> {
   if (isAndroid()) await getCoordinator().dropHub(hubKey)
+  await silenceDoorbellCalls(hubKey)
+}
+
+/**
+ * The iPhone's part of the above, all of it on the phone before this returns. Alone before a certificate try, which may
+ * open the session again: an Android phone keeps its registration until that has failed.
+ */
+export async function silenceDoorbellCalls(hubKey: string): Promise<void> {
   if (Platform.OS === 'ios') await callWithdrawal().withdraw(hubKey, relayCallRef(await metaStore.load(hubKey)))
+}
+
+/**
+ * At app start, for a saved hub found with nobody signed in: an app that died between dropping the session and stopping
+ * the calls stops them now. Nothing for a hub whose calls were off.
+ */
+export async function settleSignedOutHubCalls(hubKey: string): Promise<void> {
+  const meta = await metaStore.load(hubKey)
+  if (meta === null || (Platform.OS === 'ios' && meta.voipToken === undefined)) return
+  await forgetDoorbellCalls(hubKey)
+}
+
+/** Somebody signed in to the hub: an iPhone silenced for it rings again at once. */
+export async function allowDoorbellCalls(hubKey: string): Promise<void> {
+  if (Platform.OS === 'ios') await callWithdrawal().signedIn(hubKey)
 }
 
 /** The switch went off: nothing rings from now on, whatever pass is still running. */

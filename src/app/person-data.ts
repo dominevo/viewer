@@ -19,7 +19,13 @@ import { forgetCameraOrderBoot } from '../data/camera-order-boot.js'
 import { browserStorage, clearSeededSession } from '../device-embed/seeded-session.js'
 import { forgetFeeds } from '../device-page/feed-memory.js'
 import { log } from '../lib/logger.js'
-import { forgetDoorbellCalls, forgetWidgetAnswers } from '../notifications/registration/runtime.js'
+import {
+  allowDoorbellCalls,
+  forgetDoorbellCalls,
+  forgetWidgetAnswers,
+  settleSignedOutHubCalls,
+  silenceDoorbellCalls,
+} from '../notifications/registration/runtime.js'
 import { useAppBuildsStore } from '../plugins/app-builds-store.js'
 import { scopedStorageKey } from '../store/server-scope.js'
 import { useNcRuleDraftStore } from '../store/nc-rule-draft-store.js'
@@ -46,6 +52,28 @@ async function attempt(what: string, step: () => Promise<void>): Promise<boolean
 /** This phone stops ringing for that hub's doorbells. */
 export async function forgetCalls(serverId: string): Promise<void> {
   await attempt('doorbell calls', () => forgetDoorbellCalls(serverId))
+}
+
+/** The part of `forgetCalls` that a certificate try can undo (`runtime.ts`). */
+export async function silenceCalls(serverId: string): Promise<void> {
+  await attempt('doorbell calls', () => silenceDoorbellCalls(serverId))
+}
+
+/** Somebody signed in to the hub: it rings again, whatever the registration does next. */
+export async function allowCalls(serverId: string): Promise<void> {
+  await attempt('doorbell calls allowed', () => allowDoorbellCalls(serverId))
+}
+
+/** At app start: every saved server with nobody signed in stops ringing, if its calls were on. */
+export async function settleSignedOutCalls(store: {
+  getServers(): Promise<readonly { readonly id: string }[]>
+  getToken(serverId: string): Promise<string | null>
+}): Promise<void> {
+  await attempt('doorbell calls of signed-out servers', async () => {
+    for (const { id } of await store.getServers()) {
+      if ((await store.getToken(id)) === null) await settleSignedOutHubCalls(id)
+    }
+  })
 }
 
 /** Set while the widgets still hold what somebody who left the hub could read. */

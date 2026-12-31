@@ -32,6 +32,21 @@ final class RingBarrierTests: XCTestCase {
     XCTAssertTrue(next.mayRing(.hub(key: "a")))
   }
 
+  /// What JavaScript says: false silences that hub and no other, true lifts it; no key is the old slot.
+  func testWhatJavaScriptSaysReachesTheRightSlot() {
+    let barrier = RingBarrier(defaults: defaults)
+    barrier.setAllowed(false, hubKey: "a")
+    XCTAssertFalse(barrier.mayRing(.hub(key: "a")))
+    XCTAssertTrue(barrier.mayRing(.legacy))
+    barrier.setAllowed(false, hubKey: nil)
+    XCTAssertFalse(barrier.mayRing(.legacy))
+    barrier.setAllowed(true, hubKey: "a")
+    XCTAssertTrue(barrier.mayRing(.hub(key: "a")))
+    XCTAssertFalse(barrier.mayRing(.legacy))
+    barrier.setAllowed(true, hubKey: nil)
+    XCTAssertTrue(barrier.mayRing(.legacy))
+  }
+
   /// A push nothing could open names no hub: its own path reports and ends it.
   func testAnUnopenedPushIsNotJudgedHere() {
     XCTAssertTrue(RingBarrier(defaults: defaults).mayRing(nil))

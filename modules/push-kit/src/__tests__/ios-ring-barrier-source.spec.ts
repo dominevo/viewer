@@ -23,6 +23,9 @@ describe('the iOS call push handler', () => {
   })
 
   it('takes the setting from JavaScript by hub key', () => {
-    expect(read('../../ios/Module/RingModule.swift')).toContain('AsyncFunction("setRingAllowed")')
+    const module = read('../../ios/Module/RingModule.swift')
+    expect(module).toContain('AsyncFunction("setRingAllowed")')
+    // What the two arguments mean is `RingBarrier.setAllowed`, which the Swift tests run.
+    expect(module).toContain('RingBarrier().setAllowed(allowed, hubKey: hubKey)')
   })
 })

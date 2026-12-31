@@ -40,6 +40,10 @@ export interface CallWithdrawalDeps {
   readonly slotOf: (hubKey: string) => Promise<string | null>
   /** Native's own record of which slot may ring; the call push handler reads it before any JavaScript. */
   readonly setRingAllowed: (slot: string | null, allowed: boolean) => Promise<void>
+  /** Every saved hub. */
+  readonly savedHubKeys: () => Promise<readonly string[]>
+  /** Whether pushes of this hub may open with the one slot of an earlier build; true when it cannot be told. */
+  readonly mayUseOldSlot: (hubKey: string) => Promise<boolean>
   readonly onWarn: (message: string, detail: unknown) => void
   /** Epoch ms; tests pin it. */
   readonly now?: () => number
@@ -52,6 +56,8 @@ export interface CallWithdrawal {
   owesResend(hubKey: string): Promise<boolean>
   /** One send of the call token. A token goes only while somebody is signed in; null: not sent. */
   send<T extends { readonly ok: boolean }>(hubKey: string, voipToken: string | null, run: () => Promise<T>): Promise<T | null>
+  /** Somebody signed in on this hub: it rings from now, whatever the next registration pass does. */
+  signedIn(hubKey: string): Promise<void>
   /** Pays what is owed and due; a hub somebody is signed in on again rings again, and its debt is dropped. */
   settle(): Promise<void>
 }
@@ -67,8 +73,11 @@ const DebtsSchema = z.array(
     notBefore: z.number().optional(),
   }),
 )
-/** Per hub: a number that moves with every withdrawal, and the slot silenced with it. */
-const WithdrawnSchema = z.record(z.string(), z.object({ seq: z.number(), slot: z.string().nullable() }))
+/**
+ * Per hub: a number that moves with every withdrawal, the slot silenced with it, and `paid` once the relay took the
+ * token back: nothing more is owed for it until somebody signs in again.
+ */
+const WithdrawnSchema = z.record(z.string(), z.object({ seq: z.number(), slot: z.string().nullable(), paid: z.boolean().optional() }))
 
 /** One after another, per key. */
 function createQueue(): <T>(key: string, step: () => Promise<T>) => Promise<T> {
@@ -106,6 +115,9 @@ export function createCallWithdrawal(deps: CallWithdrawalDeps): CallWithdrawal {
     else await deps.storage.setItem(CALL_DEBTS_STORAGE_KEY, JSON.stringify(debts))
   }
 
+  const writeWithdrawn = (marks: z.infer<typeof WithdrawnSchema>): Promise<void> =>
+    deps.storage.setItem(CALL_WITHDRAWN_STORAGE_KEY, JSON.stringify(marks))
+
   const dropDebt = (hubKey: string): Promise<void> =>
     perStore('store', async () => writeDebts((await readDebts()).filter((debt) => debt.hubKey !== hubKey)))
 
@@ -129,9 +141,28 @@ export function createCallWithdrawal(deps: CallWithdrawalDeps): CallWithdrawal {
   const allow = (hubKey: string): Promise<boolean> =>
     perStore('store', async () => {
       if (!(await deps.isSignedIn(hubKey))) return false
-      const mark = (await readWithdrawn())[hubKey]
-      return mark === undefined || setRinging(mark.slot, true)
+      const marks = await readWithdrawn()
+      const mark = marks[hubKey]
+      if (mark === undefined) return true
+      // The next send puts a token at the relay again: the next withdrawal has to take it back.
+      if (mark.paid === true) await writeWithdrawn({ ...marks, [hubKey]: { seq: mark.seq, slot: mark.slot } })
+      return setRinging(mark.slot, true)
     })
+
+  const markPaid = (hubKey: string): Promise<void> =>
+    perStore('store', async () => {
+      const marks = await readWithdrawn()
+      const mark = marks[hubKey]
+      if (mark !== undefined) await writeWithdrawn({ ...marks, [hubKey]: { ...mark, paid: true } })
+    })
+
+  /** Whether a signed-in hub other than `hubKey` may be opened by the one slot of an earlier build. */
+  async function oldSlotShared(hubKey: string): Promise<boolean> {
+    for (const other of await deps.savedHubKeys()) {
+      if (other !== hubKey && (await deps.isSignedIn(other)) && (await deps.mayUseOldSlot(other))) return true
+    }
+    return false
+  }
 
   const now = (): number => (deps.now ?? Date.now)()
 
@@ -162,7 +193,10 @@ export function createCallWithdrawal(deps: CallWithdrawalDeps): CallWithdrawal {
       }
       if (isWaiting(debt)) return
       const status = await deps.revoke(debt)
-      if (isPaid(status)) return dropDebt(hubKey)
+      if (isPaid(status)) {
+        await markPaid(hubKey)
+        return dropDebt(hubKey)
+      }
       deps.onWarn('call token not taken back yet', status ?? 'relay not reached')
       // A relay that was never reached carried no load: the next start, return or network asks again.
       if (status !== null) await postpone(hubKey, status)
@@ -178,16 +212,27 @@ export function createCallWithdrawal(deps: CallWithdrawalDeps): CallWithdrawal {
       const owed = await perStore('store', async () => {
         if (await deps.isSignedIn(hubKey)) return false
         const marks = await readWithdrawn()
-        const next = { seq: (marks[hubKey]?.seq ?? 0) + 1, slot }
-        await deps.storage.setItem(CALL_WITHDRAWN_STORAGE_KEY, JSON.stringify({ ...marks, [hubKey]: next }))
-        if (ref !== null) {
-          const others = (await readDebts()).filter((debt) => debt.hubKey !== hubKey)
-          await writeDebts([...others, { hubKey, ...ref }].slice(-MAX_DEBTS))
+        const held = marks[hubKey]
+        const paid = held?.paid === true
+        await writeWithdrawn({ ...marks, [hubKey]: { seq: (held?.seq ?? 0) + 1, slot, ...(paid ? { paid } : {}) } })
+        if (ref !== null && !paid) {
+          const debts = await readDebts()
+          const { tries, notBefore } = debts.find((debt) => debt.hubKey === hubKey) ?? {}
+          const others = debts.filter((debt) => debt.hubKey !== hubKey)
+          // What was already owed keeps its pause: asking again is no reason to ask sooner.
+          await writeDebts([...others, { hubKey, ...ref, tries, notBefore }].slice(-MAX_DEBTS))
         }
-        await setRinging(slot, false)
+        // The old slot opens the pushes of every hub that still uses it: ringing is preferred to silencing one of them.
+        await setRinging(slot, slot === null && (await oldSlotShared(hubKey)))
         return true
       })
       if (owed) void payLogged(hubKey)
+    },
+
+    async signedIn(hubKey) {
+      if (!(await allow(hubKey))) return
+      await dropDebt(hubKey)
+      if ((await deps.isSignedIn(hubKey)) && (await deps.mayUseOldSlot(hubKey))) await setRinging(null, true)
     },
 
     owesResend: async (hubKey) => (await markOf(hubKey)) !== undefined,
@@ -203,7 +248,7 @@ export function createCallWithdrawal(deps: CallWithdrawalDeps): CallWithdrawal {
         await perStore('store', async () => {
           const { [hubKey]: now, ...others } = await readWithdrawn()
           if (now === undefined || now.seq !== before) return
-          await deps.storage.setItem(CALL_WITHDRAWN_STORAGE_KEY, JSON.stringify(others))
+          await writeWithdrawn(others)
         })
         await dropDebt(hubKey)
         return result
