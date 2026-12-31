@@ -37,6 +37,7 @@ import { runHostBack } from './host-back.js'
 import { KitFrameContext } from './kit-frame.js'
 import { KitLaunchContext } from './kit-launch.js'
 import { NO_FRAME_LAUNCH, nextFrameLaunch } from '../apps/app-launch-link.js'
+import { createFrameMediaDevice, type FrameMediaDevice } from './frame-media-device.js'
 import { hostRequire } from './host-modules.js'
 import { pluginCache } from './plugin-cache.js'
 import { createSectionScope, SectionScopeContext } from './app-sections-scope.js'
@@ -131,8 +132,11 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
   const controllerRef = useRef(controller)
   const startedWith = useRef<FrameReach | null>(null)
   const shownRef = useRef(visible)
+  // What the app of the load under way holds of the phone's screen and outputs.
+  const heldRef = useRef<FrameMediaDevice | null>(null)
   useLayoutEffect(() => {
     shownRef.current = visible
+    heldRef.current?.setShown(visible)
   }, [visible])
   // The next load is the frame's own new attempt, not one a person asked for.
   const recovering = useRef(false)
@@ -168,11 +172,14 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     returnLedger.noteFrameLoad(info.app.id, frameLoadReason(loadedRef.current, identity, recovering.current ? 'recovery' : 'person'))
     recovering.current = false
     loadedRef.current = identity
+    const held = createFrameMediaDevice(Platform.OS, AppState)
+    held.setShown(shownRef.current)
+    heldRef.current = held
     const deps: PluginLoaderDeps = {
       fetchText: (uri, headers, signal, watch, build) => fetchPluginText(uri, build, headers, fetch, signal, watch),
       again,
       cache: pluginCache(),
-      require: hostRequire(() => shownRef.current),
+      require: hostRequire(() => shownRef.current, held),
       confirm: (ref, source) =>
         verifyBuild(ref, source, {
           digest: sha256Hex,
@@ -199,6 +206,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     })
     return () => {
       alive = false
+      held.close()
     }
   }, [loadKey, listedBuild, attempt, info.addonId, info.app.id, onPhone, queryClient])
 
@@ -297,6 +305,8 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
   useAppOnScreen(onPhone && visible && state.status === 'ok' && !broken ? family : null)
   const onCrash = useCallback((error: Error) => {
     log.error('plugin', `${appId} crashed while rendering`, { error: error.message })
+    // Its tree is gone: nothing of the phone stays with it.
+    heldRef.current?.close()
     setBroken(true)
     // Retry must not open again on a place that took the app down.
     navTrial?.failed()

@@ -83,7 +83,9 @@ describe('the host module', () => {
   it('is registered lazily, under exactly its id', () => {
     const source = readFileSync(new URL('../host-modules.ts', import.meta.url), 'utf8')
     const lazy = source.slice(source.indexOf('const LAZY'), source.indexOf('let shared'))
-    expect(lazy).toContain("'dominevo-media-device': () => mediaDeviceFor(")
-    expect(lazy).toContain("require('../../modules/dominevo-media-device/src/index').default")
+    expect(lazy).toContain("'dominevo-media-device': () => mediaDevice()")
+    expect(source).toContain("require('../../modules/dominevo-media-device/src/index').default")
+    // Each frame gets its own hold on it (`frame-media-device.ts`).
+    expect(source).toContain('held.wrap(mediaDevice())')
   })
 })

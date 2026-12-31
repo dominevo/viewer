@@ -43,10 +43,15 @@ restoreBrightness(): Promise<void>          // Android: the window follows the s
 addOutputListener(listener: (change: { connected: boolean; kind: 'wired' | 'bluetooth' | 'other' }) => void): { remove(): void }
 ```
 
-- iOS also restores the level by itself when the app leaves the foreground.
+- iOS also restores the level by itself when the app leaves the foreground (Control Center included). On the way back the
+  viewer applies again the last level the open app set.
+- The level and the listeners belong to the app's frame: when the frame closes, reloads or crashes the viewer restores the
+  level and removes the app's listeners. While the app is kept mounted but hidden the level is restored, `setBrightness`
+  is ignored and the listeners hear nothing; they listen again when the app is shown.
 - One `connected: true` for each output that appears after subscribing; none for what was already there, and none for the
   route moving between the receiver and the speaker.
-- One `connected: false` when the output in use goes away, with its kind. On Android: headphones and Bluetooth only.
+- One `connected: false` with its kind when an output goes away. iOS reports the output in use. Android reports any wired
+  or Bluetooth output that is removed, in use or not, and no other kind.
 - No name, no identifier, no permission. The audio session is never configured or activated.
 
 ## `@dominevo/viewer-kit` v2
