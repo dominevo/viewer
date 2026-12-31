@@ -19,8 +19,8 @@
  *
  * The context runs from the first touch and must not take the phone's sound
  * (planning#1771). A context's default type is `ambient`, which mixes
- * (https://w3c.github.io/audio-session/ §6.1), and `page-sound` states
- * `ambient` for the page while nothing else is heard.
+ * (https://w3c.github.io/audio-session/ §6.1), and in our app's web view
+ * `page-sound` states `ambient` for the page while nothing else is heard.
  */
 import type { HighlightSoundTone, HighlightSoundVolume } from '../../../shared/highlight-actions'
 

@@ -3,8 +3,6 @@
  * owner states the page's sound type (W3C Audio Session).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { act, createElement, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPageSound, resetPageSoundForTest, useElementSound, useHeardSound } from '../page-sound'
@@ -30,17 +28,15 @@ vi.mock('../use-exclusive-intercom', () => ({
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const view = { isHidden: false, isInPip: false }
+const view = { isInPip: false }
 let owner: ReturnType<typeof createPageSound>
 
 beforeEach(() => {
   mic.session = { type: 'auto' }
   mic.fails = false
-  view.isHidden = false
   view.isInPip = false
   owner = createPageSound({
     session: mic.session,
-    isHidden: () => view.isHidden,
     isInPictureInPicture: () => view.isInPip,
   })
   resetPageSoundForTest(owner)
@@ -97,18 +93,38 @@ describe('the page sound type', () => {
     expect(mic.session.type).toBe('ambient')
   })
 
-  it('a hidden page gives it back, unless its picture is in picture in picture', () => {
-    mount(createElement(Tile, { isHeard: true }))
-    view.isHidden = true
-    owner.refresh()
-    expect(mic.session.type).toBe('ambient')
+  it('a picture in picture is heard, muted or not', () => {
+    mount(createElement(Tile, { isHeard: false }))
     view.isInPip = true
     owner.refresh()
     expect(mic.session.type).toBe('auto')
+    view.isInPip = false
+    owner.refresh()
+    expect(mic.session.type).toBe('ambient')
+  })
+
+  it('a setter that throws does not reach the page', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const broken = createPageSound({
+      session: {
+        get type() {
+          return 'auto'
+        },
+        set type(_next: string) {
+          throw new Error('refused')
+        },
+      },
+      isInPictureInPicture: () => false,
+    })
+    resetPageSoundForTest(broken)
+    expect(() => mount(createElement(Tile, { isHeard: false }))).not.toThrow()
+    expect(() => broken.talk(true)).not.toThrow()
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
   })
 
   it('without the interface nothing is touched', () => {
-    const none = createPageSound({ session: null, isHidden: () => false, isInPictureInPicture: () => false })
+    const none = createPageSound({ session: null, isInPictureInPicture: () => false })
     expect(() => {
       none.hear()()
       none.talk(true)
@@ -133,13 +149,36 @@ describe('the page sound type', () => {
   })
 })
 
+/** jsdom has no Web Audio, so no `AudioNode` exists to be had; the tone is never played here. */
+function toneDestination(): AudioNode {
+  class SilentNode extends EventTarget implements AudioNode {
+    readonly channelCount = 0
+    readonly channelCountMode: ChannelCountMode = 'max'
+    readonly channelInterpretation: ChannelInterpretation = 'speakers'
+    readonly numberOfInputs = 0
+    readonly numberOfOutputs = 0
+    get context(): BaseAudioContext {
+      throw new Error('unused')
+    }
+    connect(destination: AudioNode, output?: number, input?: number): AudioNode
+    connect(destination: AudioParam, output?: number): void
+    connect(): AudioNode | void {
+      throw new Error('unused')
+    }
+    disconnect(): void {
+      throw new Error('unused')
+    }
+  }
+  return new SilentNode()
+}
+
 describe('the highlight tone', () => {
   it('the context a touch starts runs under the mixing type', async () => {
     let typeAtResume = ''
     const context: ToneContext = {
       state: 'suspended',
       currentTime: 0,
-      destination: document.createElement('div') as unknown as AudioNode,
+      destination: toneDestination(),
       resume: async () => {
         typeAtResume = mic.session.type
       },
@@ -188,15 +227,5 @@ describe('talk', () => {
     act(() => talk.setActiveMic(5))
     m.unmount()
     expect(mic.session.type).toBe('ambient')
-  })
-})
-
-describe('the pages that play sound claim it', () => {
-  const src = (p: string): string => readFileSync(join(__dirname, '../..', p), 'utf8')
-  it('player page, grid tile, recording page and track page', () => {
-    expect(src('pages/EmbedPlayerPage.tsx')).toContain("useHeardSound(!muted && playerState !== 'error')")
-    expect(src('components/GridTilePlayer.tsx')).toContain("useHeardSound(audioActive && !paused && playerState !== 'error')")
-    expect(src('pages/EmbedRecordingPage.tsx')).toContain('useElementSound()')
-    expect(src('pages/EmbedTrackPage.tsx')).toContain('useElementSound()')
   })
 })

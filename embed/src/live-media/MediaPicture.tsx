@@ -17,6 +17,7 @@ import { type ReactElement, useEffect, useLayoutEffect, useRef } from 'react'
 import { type SoundNote, soundNoteOf } from '../../../src/live/live-notes'
 import type { StreamDebugSample } from '../../../src/live/stream-debug-sample'
 import type { EmbedTarget } from '../embed/set-device-command'
+import { pageSound } from '../embed/page-sound'
 import { countOf, mediaSample } from './media-sample'
 import type { MediaTimeline } from './media-timeline'
 import type { PageMedia } from './page-media'
@@ -102,7 +103,13 @@ export function MediaPicture(props: MediaPictureProps): ReactElement {
   }, [])
 
   // An effect ends after its element left the page, so the page finds the small window gone.
-  useEffect(() => () => media.pictureGone(), [media])
+  useEffect(
+    () => () => {
+      media.pictureGone()
+      pageSound().refresh()
+    },
+    [media],
+  )
 
   return (
     <MediaLivePlayer

@@ -44,6 +44,9 @@ export interface PipReport {
  */
 export const PIP_CONFIRM_TIMEOUT_MS = 4000
 
+/** A page that states its sound type offers this: told before the window is asked for, and when it will not come. */
+export const PIP_OPENING_HOOK = '__dominevoPipOpening'
+
 /**
  * Injected into the player WebView. Asks for PiP and posts exactly ONE
  * `{type:'pip'}` message back — never before the platform has answered.
@@ -58,6 +61,7 @@ export const PIP_REQUEST_SCRIPT: string =
   `JSON.stringify({type:'pip',active:active,reason:reason}));};` +
   `var v=document.querySelector('video');` +
   `if(!v){post(false,'no-video');return;}` +
+  `var opening=function(is){try{window.${PIP_OPENING_HOOK}&&window.${PIP_OPENING_HOOK}(is);}catch(e){}};` +
   `if(typeof v.webkitSetPresentationMode==='function'){` +
   // Already there (a second swipe after an unconfirmed first): answer now.
   `if(v.webkitPresentationMode==='picture-in-picture'){post(true,'already');return;}` +
@@ -68,11 +72,13 @@ export const PIP_REQUEST_SCRIPT: string =
   `v.removeEventListener('webkitpresentationmodechanged',onChange);` +
   `post(v.webkitPresentationMode==='picture-in-picture',String(v.webkitPresentationMode));};` +
   `v.addEventListener('webkitpresentationmodechanged',onChange);` +
+  `opening(true);` +
   `v.webkitSetPresentationMode('picture-in-picture');` +
   `return;}` +
   `if(typeof v.requestPictureInPicture==='function'){` +
+  `opening(true);` +
   `v.requestPictureInPicture().then(function(){post(true,'promise');},` +
-  `function(e){post(false,String((e&&e.message)||e));});` +
+  `function(e){opening(false);post(false,String((e&&e.message)||e));});` +
   `return;}` +
   `post(false,'unsupported');})(); true;`
 

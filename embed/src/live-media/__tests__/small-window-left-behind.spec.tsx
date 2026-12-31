@@ -4,6 +4,7 @@
  */
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { pageSound, resetPageSoundForTest } from '../../embed/page-sound'
 import { MediaPicture } from '../MediaPicture'
 import { createMediaTimeline } from '../media-timeline'
 import { createPageMedia } from '../page-media'
@@ -102,4 +103,22 @@ it('keeps it when the player goes from a page that is looked at', () => {
   page.unmount()
   expect(hidden).not.toHaveBeenCalled()
   media.close()
+})
+
+it('the page sound type is given back with the player, though nothing reaches the document (planning#1771)', () => {
+  const session = { type: 'auto' }
+  Object.defineProperty(navigator, 'audioSession', { configurable: true, value: session })
+  vi.stubGlobal('ReactNativeWebView', { postMessage: nothing })
+  resetPageSoundForTest(null)
+  const { page } = onPage()
+  const video = document.querySelector('video')
+  if (video === null) throw new Error('no video')
+  Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, get: () => video })
+  pageSound().presented()
+  expect(session.type).toBe('auto')
+  page.unmount()
+  expect(session.type).toBe('ambient')
+  resetPageSoundForTest(null)
+  Reflect.deleteProperty(navigator, 'audioSession')
+  vi.unstubAllGlobals()
 })
