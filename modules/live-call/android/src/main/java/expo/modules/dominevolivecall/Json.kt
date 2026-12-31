@@ -5,7 +5,7 @@ package expo.modules.dominevolivecall
  * quotes, names without quotes and text behind the end. A value is a `Map`, `List`, `String`, `Double`, `Boolean` or
  * `null`.
  */
-internal class Json private constructor(private val text: String) {
+class Json private constructor(private val text: String) {
   /** `value` may be `null`, which is a value too. */
   class Parsed(val value: Any?)
 

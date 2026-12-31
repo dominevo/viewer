@@ -1,7 +1,9 @@
 package expo.modules.dominevolivecall
 
-/** One POST to a hub. It prints nothing: a header and the body may hold a secret. */
-class HubHttpRequest(val url: String, val headers: Map<String, String>, val body: ByteArray? = null)
+/** One request to a hub or the relay. It prints nothing: a header and the body may hold a secret. */
+class HubHttpRequest(
+  val url: String, val headers: Map<String, String>, val body: ByteArray? = null, val method: String = "POST",
+)
 
 /** One request to a hub: the status (`null` when there was no answer) and the body. It may answer on any thread. */
 fun interface HubSend {

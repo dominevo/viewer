@@ -29,7 +29,8 @@ class HubSender(client: OkHttpClient = OkHttpClient()) : HubSend {
     val made = try {
       val builder = Request.Builder().url(request.url)
       request.headers.forEach(builder::header)
-      builder.post((request.body ?: ByteArray(0)).toRequestBody()).build()
+      val isBodiless = request.method == "GET" || (request.method == "DELETE" && request.body == null)
+      builder.method(request.method, if (isBodiless) null else (request.body ?: ByteArray(0)).toRequestBody()).build()
     } catch (_: IllegalArgumentException) {
       // The library's own words would have the value it did not take.
       return answered(null, ByteArray(0))
