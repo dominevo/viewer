@@ -9,7 +9,7 @@ import * as FileSystem from 'expo-file-system/legacy'
 import React, { useEffect, useRef, useState } from 'react'
 // ui-check-ok: the camera needs the whole screen; a sheet would cut the picture
 import { Modal, StyleSheet, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useWindowInsets } from '../navigation/shell-top-inset.js'
 import { useTranslation } from 'react-i18next'
 
 import { DialogWindow } from '../components/ui/DialogHost.js'
@@ -32,7 +32,7 @@ export interface KitPhotoCaptureProps {
 export function KitPhotoCapture({ onDone }: KitPhotoCaptureProps): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const insets = useSafeAreaInsets()
+  const insets = useWindowInsets()
   const [camera] = useState(loadCamera)
   const [allowed, setAllowed] = useState(false)
   const [ready, setReady] = useState(false)

@@ -29,7 +29,7 @@ import { frameLoadReason, returnLedger, type FrameLoadIdentity } from '../connec
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useThumbAuth } from '../data/use-thumb-auth.js'
 import { log } from '../lib/logger.js'
-import { TopInsetSpentContext } from '../navigation/shell-top-inset.js'
+import { TopInsetSpentContext, WindowInsetsContext } from '../navigation/shell-top-inset.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { chromeSpendsTopInset, usePluginChrome } from './plugin-chrome.js'
 import { loadedFromOf, useAppInfoStore } from '../apps/app-info-store.js'
@@ -365,6 +365,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
       <KitFrameContext.Provider value={frame}>
       <KitLaunchContext.Provider value={launch.current.params}>
       <TopInsetSpentContext.Provider value={spent}>
+      <WindowInsetsContext.Provider value={insets}>
       <SafeAreaInsetsContext.Provider value={pluginInsets}>
         <View style={styles.fill} {...personActs}>
           <PluginNavMemoryContext.Provider value={navMemory}>
@@ -376,6 +377,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
           </PluginNavMemoryContext.Provider>
         </View>
       </SafeAreaInsetsContext.Provider>
+      </WindowInsetsContext.Provider>
       </TopInsetSpentContext.Provider>
       </KitLaunchContext.Provider>
       </KitFrameContext.Provider>

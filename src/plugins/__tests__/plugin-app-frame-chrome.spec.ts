@@ -16,8 +16,11 @@ import { IPHONE_PORTRAIT, setTestViewport } from '../../testing/viewport-control
 import { useAppStore } from '../../apps/app-store.js'
 import { setTestPathname } from '../../testing/native-stubs/expo-router.js'
 import { ShellFrame } from '../../shell/ShellFrame.js'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { SheetModal } from '../../components/ui/SheetModal.js'
 import { useKitShellImmersive, useKitShellTopInset } from '../kit-shell.js'
 import { ScreenToolbar } from '../kit-toolbar.js'
+import { SPACING } from '../../theme/tokens.js'
 import type { PluginLoad, PluginRootProps } from '../plugin-loader.js'
 
 const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad }))
@@ -63,7 +66,10 @@ function screenWith(toolbar: { title: string; back: boolean } | null, immersive 
 const moreSpy = vi.fn()
 
 function mount(toolbar: { title: string; back: boolean } | null, immersive = false): ReturnType<typeof mountScreen> {
-  load.result = { status: 'ok', component: screenWith(toolbar, immersive), from: 'network', build: '1', version: '1', cost: { bytes: 1, readMs: 0, evalMs: 0 } }
+  return mountRoot(screenWith(toolbar, immersive))
+}
+function mountRoot(component: React.ComponentType<PluginRootProps>): ReturnType<typeof mountScreen> {
+  load.result = { status: 'ok', component, from: 'network', build: '1', version: '1', cost: { bytes: 1, readMs: 0, evalMs: 0 } }
   setTestPathname('/media')
   return mountScreen(React.createElement(ShellFrame, null, React.createElement(PluginAppFrame, { info, title: 'Media' })), { hub: {}, pathname: '/media' })
 }
@@ -117,5 +123,17 @@ describe('plugin frame: one bar, the toolbar declared into it', () => {
   it('immersive is still the whole window', async () => {
     mount(null, true)
     await waitFor(() => expect(useAppStore.getState().immersiveOwners.length).toBe(1))
+  })
+
+  it('a sheet the app opens is capped under the status bar, though the app itself sees a top of 0 (planning#1783)', async () => {
+    const seen: { top: number | null } = { top: null }
+    const view = mountRoot(function Root(): React.JSX.Element {
+      seen.top = useSafeAreaInsets().top
+      return React.createElement(SheetModal, { visible: true, onClose: () => undefined, backdropLabel: 'close', testID: 'tall-sheet', children: React.createElement('div') })
+    })
+    const sheet = await waitFor(() => view.getByTestId('tall-sheet'))
+    expect(seen.top).toBe(0)
+    // The window (844) minus the real top inset of the stub (47) minus the gap.
+    expect(sheet.style.maxHeight).toBe(`${IPHONE_PORTRAIT.height - 47 - SPACING.md}px`)
   })
 })

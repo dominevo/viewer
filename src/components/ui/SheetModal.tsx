@@ -59,7 +59,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useWindowInsets } from '../../navigation/shell-top-inset.js'
 
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { KeyboardInsetView } from './KeyboardInset.js'
@@ -231,7 +231,7 @@ export function SheetModal({
   const presentation = centered ? 'dialog' : sheetPresentation(Platform.OS)
   const isDialog = presentation === 'dialog'
   const { height: windowHeight } = useWindowDimensions()
-  const insets = useSafeAreaInsets()
+  const insets = useWindowInsets()
   // Open progress 0..1 of a phone sheet: drives the backdrop's opacity and the
   // card's travel, as two separate layers. The Modal stays mounted until the
   // close animation has finished.

@@ -6,7 +6,7 @@
  */
 import React from 'react'
 import { ScrollView, StyleSheet, useWindowDimensions } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useWindowInsets } from '../../navigation/shell-top-inset.js'
 import { useTranslation } from 'react-i18next'
 import { RemoteControl } from '../../lib/icons.js'
 import { SheetHeader } from '../ui/SheetHeader.js'
@@ -32,7 +32,7 @@ export function remoteSheetMaxHeight(windowHeight: number, insetTop: number): nu
 export function RemoteSheet({ deviceId, deviceName, onClose }: RemoteSheetProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const insets = useSafeAreaInsets()
+  const insets = useWindowInsets()
   const { height: windowHeight } = useWindowDimensions()
   const reads = useRemoteReads(deviceId)
   const answered = !reads.commands.isLoading && !reads.layout.isLoading
