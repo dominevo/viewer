@@ -43,6 +43,11 @@ async function attempt(what: string, step: () => Promise<void>): Promise<boolean
   }
 }
 
+/** This phone stops ringing for that hub's doorbells. */
+export async function forgetCalls(serverId: string): Promise<void> {
+  await attempt('doorbell calls', () => forgetDoorbellCalls(serverId))
+}
+
 /** Set while the widgets still hold what somebody who left the hub could read. */
 const WIDGETS_LEFT_STORAGE_KEY = 'dominevo.v2.widgets-left'
 
@@ -74,7 +79,7 @@ export async function forgetPersonData(server: PersonServer, extent: ForgetExten
   // A person who only signed out keeps his registration, and the widgets that read with its credential.
   if (extent === 'everything') await forgetWidgets(server.id)
   // An Android phone stops ringing for him on a sign-out too.
-  await attempt('doorbell calls', () => forgetDoorbellCalls(server.id))
+  await forgetCalls(server.id)
   forgetCameraOrderBoot(server.id)
   // Last: a screen still mounted may write it until its session is replaced.
   await attempt('camera list', () => forgetCameraListCache(server.serverUrl))

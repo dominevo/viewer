@@ -18,7 +18,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { isOtherTokenUser, isSameTokenUser, userIdOf } from '../auth/session-token.js'
 import { log } from '../lib/logger.js'
 import { scopedStorageKey } from '../store/server-scope.js'
-import { forgetPersonData, retryWidgetAnswers, type PersonServer } from './person-data.js'
+import { forgetCalls, forgetPersonData, retryWidgetAnswers, type PersonServer } from './person-data.js'
 import { keepConsentOfPerson } from './person-consent.js'
 import { keepFilesOfPerson } from './person-files.js'
 import { forgetPersonalDevice } from './personal-device-handover.js'
@@ -154,8 +154,12 @@ async function forgetNobody(server: PersonServer, phoneCleared: boolean): Promis
   else await forgetPersonData(server, 'everything')
 }
 
-/** Nobody is signed in any more: what cannot be told to be anyone's goes now, positions included. */
+/**
+ * Nobody is signed in any more: the phone stops ringing for this hub, whoever it was (a person the hub ended keeps the
+ * rest), and what cannot be told to be anyone's goes now, positions included.
+ */
 export async function settleNobody(server: PersonServer): Promise<void> {
+  await forgetCalls(server.id)
   if (await namesNobody(server.id)) await forgetNobody(server, await forgetPersonalDevice(server.id))
 }
 
