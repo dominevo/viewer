@@ -385,7 +385,8 @@ export function TimelinePlaybackBar({
   quality,
   onQualityMoved,
   overlay = false,
-}: TimelinePlaybackBarProps) {
+  hidden = false,
+}: TimelinePlaybackBarProps & { readonly hidden?: boolean }) {
   const { t } = useTranslation()
   const dock = useDockTransitions()
   const { colors } = useTheme()
@@ -395,6 +396,8 @@ export function TimelinePlaybackBar({
   const chipAnchorRef = useRef<ViewInstance>(null)
   const recordAnchorRef = useRef<ViewInstance>(null)
   const exportAnchorRef = useRef<ViewInstance>(null)
+  // Put away (the other bar has its place): no row, and no menu left up.
+  if (hidden && openMenu !== 'none') setOpenMenu('none')
   const closeMenu = (): void => setOpenMenu('none')
   // A verb opens something else or changes the page under the menu: it starts once the menu's window is gone
   // (planning#1777). A value (speed, quality, jog step) is applied at once, and so is the transport.
@@ -1249,30 +1252,32 @@ export function TimelinePlaybackBar({
           two side slots are the SAME width (`playbackBarSlotWidth`: the wider of the two groups
           drawn), so `space-between` leaves the transport at the row's middle whatever either
           side holds. An empty trailing slot still holds its width. */}
-      <View
-        onLayout={(e) => {
-          const next = e.nativeEvent.layout.width
-          if (next > 0) setRowWidth((current) => (current !== null && Math.abs(current - next) < 1 ? current : next))
-        }}
-        style={[
-          styles.row,
-          { paddingHorizontal: gutter, paddingVertical: ui.space.sm },
-        ]}
-      >
+      {hidden ? null : (
         <View
-          testID={SLOT_START_TEST_ID}
-          style={[styles.slot, styles.slotStart, { width: slots.start }]}
+          onLayout={(e) => {
+            const next = e.nativeEvent.layout.width
+            if (next > 0) setRowWidth((current) => (current !== null && Math.abs(current - next) < 1 ? current : next))
+          }}
+          style={[
+            styles.row,
+            { paddingHorizontal: gutter, paddingVertical: ui.space.sm },
+          ]}
         >
-          {leftGroup}
+          <View
+            testID={SLOT_START_TEST_ID}
+            style={[styles.slot, styles.slotStart, { width: slots.start }]}
+          >
+            {leftGroup}
+          </View>
+          {centreEl}
+          <View
+            testID={SLOT_END_TEST_ID}
+            style={[styles.slot, styles.slotEnd, { width: slots.end }]}
+          >
+            {trailingEl}
+          </View>
         </View>
-        {centreEl}
-        <View
-          testID={SLOT_END_TEST_ID}
-          style={[styles.slot, styles.slotEnd, { width: slots.end }]}
-        >
-          {trailingEl}
-        </View>
-      </View>
+      )}
       {/* The menus live here and not beside their buttons: a button that is swapped out (recording starts, the chip
           goes) would take its menu's Modal off the screen while still visible (planning#1777). */}
       <PlaybackBarPopover open={openMenu === 'chip' && chipOffered} onClose={closeMenu} onClosed={afterMenu.run} anchorRef={chipAnchorRef}>
@@ -1294,7 +1299,7 @@ export function TimelinePlaybackBar({
       {/* The clip's own track, under the transport row, from the SAME flag that
           turned the jog pair into prev/next: one statement that a file is on
           screen, read twice. */}
-      {steppingClips && clipProgress !== undefined ? <ClipProgressBar {...clipProgress} /> : null}
+      {!hidden && steppingClips && clipProgress !== undefined ? <ClipProgressBar {...clipProgress} /> : null}
     </>
   )
 
@@ -1304,13 +1309,15 @@ export function TimelinePlaybackBar({
   if (overlay) {
     return (
       <View
-        style={[styles.container, styles.overlayContainer]}
+        style={hidden ? styles.putAway : [styles.container, styles.overlayContainer]}
         accessibilityRole="toolbar"
         accessibilityLabel={t('v2.theater.playbackBar')}
       >
-        <Animated.View entering={dock.entering} exiting={dock.exiting} style={styles.dockGlass} pointerEvents="none">
-          <GlassSurface fill radius={OVERLAY_RADIUS} shadow={false} pointerEvents="none" />
-        </Animated.View>
+        {hidden ? null : (
+          <Animated.View entering={dock.entering} exiting={dock.exiting} style={styles.dockGlass} pointerEvents="none">
+            <GlassSurface fill radius={OVERLAY_RADIUS} shadow={false} pointerEvents="none" />
+          </Animated.View>
+        )}
         {rows}
       </View>
     )
@@ -1318,7 +1325,7 @@ export function TimelinePlaybackBar({
 
   return (
     <View
-      style={[styles.container, { backgroundColor: colors.background, borderBottomColor: colors.border }]}
+      style={hidden ? styles.putAway : [styles.container, { backgroundColor: colors.background, borderBottomColor: colors.border }]}
       accessibilityRole="toolbar"
       accessibilityLabel={t('v2.theater.playbackBar')}
     >
@@ -1328,6 +1335,8 @@ export function TimelinePlaybackBar({
 }
 
 const styles = StyleSheet.create({
+  /** A bar put away takes no room in the column. */
+  putAway: { position: 'absolute' },
   // The overlay bar's glass layer: the bar's own box, behind its rows.
   dockGlass: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   /** The jog level drawn inside the ↺ / ↻ icon: the icon's own box, no layout of its own. */

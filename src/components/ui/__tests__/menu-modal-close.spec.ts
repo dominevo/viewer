@@ -12,8 +12,10 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { mountScreen } from '../../../testing/mount.js'
 import { setTestPlatform } from '../../../testing/platform-control.js'
 import { setTestViewport } from '../../../testing/viewport-control.js'
+import { dismissClosedModals, modalSpy, resetModalSpy } from '../../../testing/modal-spy.js'
 import { recordBinding } from '../../../testing/record-binding.js'
 import { ThemeProvider } from '../../../theme/theme-provider.js'
+import { log } from '../../../lib/logger.js'
 import type { CompactMoreRow } from '../../camera/theater/compact-more-menu.js'
 import { COMPACT_MORE_TEST_ID, TimelineCompactBar, compactMoreRowTestId } from '../../camera/theater/TimelineCompactBar.js'
 import { TimelineScaleProvider } from '../../camera/theater/TimelineScaleProvider.js'
@@ -23,27 +25,17 @@ import { EventActionMenu } from '../../events/EventActionMenu.js'
 import { AnchoredMenu } from '../AnchoredMenu.js'
 import { RowsMenu, type RowsMenuRow } from '../RowsMenu.js'
 
+vi.mock('../../../lib/logger.js', () => ({ log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
-const modal = vi.hoisted(() => ({ log: [] as string[], dismiss: [] as (() => void)[] }))
-
-vi.mock('react-native', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-native')>()
-  const react = await import('react')
-  /** The native window as far as a spec can see it: what `visible` said, and when the component left the tree. */
-  function Modal(props: { visible?: boolean; onDismiss?: () => void; children?: React.ReactNode }): React.ReactElement {
-    const visible = props.visible !== false
-    react.useEffect(() => () => void modal.log.push('unmount'), [])
-    react.useEffect(() => void modal.log.push(`visible:${String(visible)}`), [visible])
-    if (props.onDismiss !== undefined) modal.dismiss.push(props.onDismiss)
-    return react.createElement('div', { 'data-testid': 'modal', 'data-visible': String(visible) }, props.children)
-  }
-  return { ...actual, Modal }
-})
+vi.mock('react-native', async (importOriginal) =>
+  (await import('../../../testing/modal-spy.js')).modalSpyModule(importOriginal),
+)
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
 )
+const eventClip = vi.hoisted(() => vi.fn())
 vi.mock('../../events/use-event-action-rows.js', () => ({
-  useEventActionRows: () => [{ id: 'clip', testID: 'row-clip', icon: () => null, label: 'Clip', disabled: false, onPress: () => {} }],
+  useEventActionRows: () => [{ id: 'clip', testID: 'row-clip', icon: () => null, label: 'Clip', disabled: false, onPress: eventClip }],
 }))
 
 const WIDE = { width: 1440, height: 900 }
@@ -52,8 +44,8 @@ const ANCHOR = { x: 300, y: 100, width: 40, height: 40 }
 beforeEach(() => {
   vi.useFakeTimers()
   setTestPlatform('ios')
-  modal.log.length = 0
-  modal.dismiss.length = 0
+  resetModalSpy()
+  vi.mocked(log.info).mockClear()
 })
 
 afterEach(() => {
@@ -63,7 +55,7 @@ afterEach(() => {
 
 /** iOS says the window is gone. */
 function dismissed(): void {
-  act(() => modal.dismiss.at(-1)?.())
+  act(dismissClosedModals)
 }
 
 const modalVisible = (): string | null | undefined => screen.queryByTestId('modal')?.getAttribute('data-visible')
@@ -88,7 +80,7 @@ describe.each([
     expect(modalVisible()).toBe('true')
     view.rerender(element(false))
     expect(modalVisible()).toBe('false')
-    expect(modal.log).toEqual(['visible:true', 'visible:false'])
+    expect(modalSpy.log).toEqual(['visible:true', 'visible:false'])
     expect(screen.getByTestId(rowId)).toBeTruthy()
   })
 
@@ -99,6 +91,26 @@ describe.each([
 })
 
 describe('the event menu over the timeline', () => {
+  it('its clip starts once the menu is gone', () => {
+    eventClip.mockClear()
+    function Host(): React.ReactElement {
+      const [open, setOpen] = React.useState(true)
+      return React.createElement(EventActionMenu, {
+        visible: open,
+        target: { deviceId: 1, cameraName: 'c', startMs: 0, endMs: 1 } as never,
+        anchor: ANCHOR,
+        onClose: () => setOpen(false),
+        highlight: null,
+      })
+    }
+    render(themed(React.createElement(Host)))
+    fireEvent.click(screen.getByTestId('row-clip'))
+    expect(modalVisible()).toBe('false')
+    expect(eventClip).not.toHaveBeenCalled()
+    dismissed()
+    expect(eventClip).toHaveBeenCalledTimes(1)
+  })
+
   it('closes its Modal instead of leaving the tree with it open', () => {
     const element = (visible: boolean): React.ReactElement =>
       React.createElement(EventActionMenu, {
@@ -111,7 +123,7 @@ describe('the event menu over the timeline', () => {
     const view = render(themed(element(true)))
     view.rerender(themed(element(false)))
     expect(modalVisible()).toBe('false')
-    expect(modal.log).toEqual(['visible:true', 'visible:false'])
+    expect(modalSpy.log).toEqual(['visible:true', 'visible:false'])
   })
 })
 
@@ -130,7 +142,7 @@ describe('a rows menu shown as a card', () => {
     mountCard([{ id: 'open', label: 'Open sheet', onPress: run }])
     fireEvent.click(screen.getByText('Open sheet'))
     expect(modalVisible()).toBe('false')
-    expect(modal.log).not.toContain('unmount')
+    expect(modalSpy.log).not.toContain('unmount')
     expect(run).not.toHaveBeenCalled()
     dismissed()
     expect(run).toHaveBeenCalledTimes(1)
@@ -223,7 +235,7 @@ describe('the playback bar menus', () => {
     fireEvent.click(screen.getByTestId(`${RECORD_TEST_ID}-selectExport`))
     expect(modalVisible()).toBe('false')
     expect(action).not.toHaveBeenCalled()
-    expect(modal.log).not.toContain('unmount')
+    expect(modalSpy.log).not.toContain('unmount')
     dismissed()
     expect(action).toHaveBeenCalledWith('selectExport')
   })
@@ -235,6 +247,75 @@ describe('the playback bar menus', () => {
     fireEvent.click(screen.getByTestId(`${RECORD_TEST_ID}-deleteRecording`))
     act(() => void vi.advanceTimersByTime(500))
     expect(action).toHaveBeenCalledWith('deleteRecording')
+  })
+
+  const pickExport = (): void => {
+    fireEvent.click(screen.getByTestId(RECORD_TEST_ID))
+    fireEvent.click(screen.getByTestId(`${RECORD_TEST_ID}-selectExport`))
+  }
+
+  it('a menu opened again within the dismissal drops the pick, and says so', () => {
+    const action = vi.fn()
+    mountBar(action, noop)
+    pickExport()
+    act(() => void vi.advanceTimersByTime(200))
+    fireEvent.click(screen.getByTestId(RECORD_TEST_ID))
+    act(() => void vi.advanceTimersByTime(1_000))
+    // Closed again with nothing picked: the dropped pick must not come back with this close.
+    fireEvent.click(screen.getByLabelText(/close menu/i))
+    act(() => void vi.advanceTimersByTime(1_000))
+    dismissed()
+    expect(action).not.toHaveBeenCalled()
+    expect(vi.mocked(log.info).mock.calls.filter((call) => call[1] === 'menu pick dropped: the menu was opened again')).toHaveLength(1)
+  })
+
+  it('opening a menu with nothing waiting says nothing', () => {
+    mountBar(noop, noop)
+    fireEvent.click(screen.getByTestId(RECORD_TEST_ID))
+    expect(log.info).not.toHaveBeenCalled()
+  })
+
+  it('a bar taken off the screen before the delay still starts the pick, once', () => {
+    const action = vi.fn()
+    mountBar(action, noop)
+    pickExport()
+    cleanup()
+    expect(action).toHaveBeenCalledTimes(1)
+    act(() => void vi.advanceTimersByTime(1_000))
+    expect(action).toHaveBeenCalledTimes(1)
+  })
+
+  it('the dismissal and the stand-in timer together start it once', () => {
+    const action = vi.fn()
+    mountBar(action, noop)
+    pickExport()
+    dismissed()
+    act(() => void vi.advanceTimersByTime(1_000))
+    dismissed()
+    expect(action).toHaveBeenCalledTimes(1)
+  })
+
+  it('a button swapped while its menu is open closes the Modal and keeps it', () => {
+    const element = (active: boolean): React.ReactElement =>
+      themed(
+        React.createElement(TimelinePlaybackBar, {
+          mode: 'playback',
+          rate: 1,
+          paused: false,
+          loading: false,
+          onTogglePause: noop,
+          onJogBack: noop,
+          onJogForward: noop,
+          onSelectRate: noop,
+          onGoLive: noop,
+          record: recordBinding({ menu: ['selectExport', 'deleteRecording'], active }),
+        }),
+      )
+    const view = render(element(false))
+    fireEvent.click(screen.getByTestId(RECORD_TEST_ID))
+    view.rerender(element(true))
+    expect(modalVisible()).toBe('false')
+    expect(modalSpy.log).not.toContain('unmount')
   })
 
   it('a speed is applied at once', () => {

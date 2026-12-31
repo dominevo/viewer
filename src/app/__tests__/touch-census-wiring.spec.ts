@@ -14,7 +14,7 @@ import { useRootTouchProbe } from '../use-root-touch-probe.js'
 import { log } from '../../lib/logger.js'
 import { openModalNames } from '../../lib/open-modals.js'
 import { CENSUS_AFTER_ACTIVE_MS, resetTouchCensus } from '../../lib/touch-census.js'
-import { useCameraTouchCensus } from '../../lib/use-camera-touch-census.js'
+import { TopScreenCensus, useCameraTouchCensus } from '../../lib/use-camera-touch-census.js'
 import { emitAppState, setTestAppState } from '../../testing/app-state-control.js'
 import { setTestPlatform } from '../../testing/platform-control.js'
 import { ThemeProvider } from '../../theme/theme-provider.js'
@@ -22,6 +22,11 @@ import { AnchoredMenu } from '../../components/ui/AnchoredMenu.js'
 import { SheetModal } from '../../components/ui/SheetModal.js'
 import '../i18n.js'
 
+vi.mock('expo-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('expo-router')>()),
+  usePathname: () => '/media/home/Alice/clip.mp4',
+  useSegments: () => ['(app)', 'media', '[...place]'],
+}))
 vi.mock('../../lib/logger.js', () => ({ log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 
 const census = (): Record<string, unknown>[] =>
@@ -85,6 +90,17 @@ describe('the modal frames say which of them are up', () => {
     expect(openModalNames()).toEqual(['menu'])
     view.unmount()
     expect(openModalNames()).toEqual([])
+  })
+})
+
+describe('the screen on top', () => {
+  it('is logged as its route pattern, never the path', () => {
+    render(React.createElement(TopScreenCensus))
+    renderHook(() => useRootTouchProbe())
+    renderHook(() => useCameraTouchCensus(7))
+    act(() => emitAppState('inactive'))
+    expect(census()[0]).toMatchObject({ screen: '/(app)/media/[...place]' })
+    expect(JSON.stringify(vi.mocked(log.info).mock.calls)).not.toContain('Alice')
   })
 })
 

@@ -1,7 +1,7 @@
 /** How React feeds the touch census of planning#1777 (`touch-census.ts`). Nothing on the web. */
 import { useEffect } from 'react'
 import { Platform } from 'react-native'
-import { usePathname } from 'expo-router'
+import { useSegments } from 'expo-router'
 
 import { noteTopScreen, openCameraVisit } from './touch-census.js'
 
@@ -13,11 +13,11 @@ export function useCameraTouchCensus(deviceId: number): void {
   }, [deviceId])
 }
 
-/** At the root layout: the screen on top. */
+/** At the root layout: the route pattern of the screen on top, never its path (a path can carry names). */
 export function TopScreenCensus(): null {
-  const pathname = usePathname()
+  const pattern = `/${useSegments().join('/')}`
   useEffect(() => {
-    if (Platform.OS !== 'web') noteTopScreen(pathname)
-  }, [pathname])
+    if (Platform.OS !== 'web') noteTopScreen(pattern)
+  }, [pattern])
   return null
 }

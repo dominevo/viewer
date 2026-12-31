@@ -101,7 +101,8 @@ export const TimelineCompactBar = memo(function TimelineCompactBar({
   onOpenClips,
   clipsActive,
   moreRows,
-}: TimelineCompactBarProps): React.JSX.Element {
+  hidden = false,
+}: TimelineCompactBarProps & { readonly hidden?: boolean }): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const paint = useKindPaint()
@@ -130,13 +131,17 @@ export const TimelineCompactBar = memo(function TimelineCompactBar({
   return (
     <View
       testID={COMPACT_BAR_TEST_ID}
-      onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}
+      onLayout={(event) => {
+        if (!hidden) setBarWidth(event.nativeEvent.layout.width)
+      }}
       style={[
         styles.bar,
         {
           backgroundColor: colors.background,
           borderBottomColor: colors.border,
         },
+        // Put away (the full band has its place): kept, so a menu closes its Modal and a picked verb still happens.
+        hidden ? styles.putAway : null,
       ]}
     >
       <Pressable
@@ -211,6 +216,7 @@ export const TimelineCompactBar = memo(function TimelineCompactBar({
           </Pressable>
         ) : null}
         <BarMenu
+          hidden={hidden}
           testID={COMPACT_ZOOM_VALUE_TEST_ID}
           menuTestID={COMPACT_ZOOM_MENU_TEST_ID}
           disabled={!zoomEnabled}
@@ -295,6 +301,7 @@ export const TimelineCompactBar = memo(function TimelineCompactBar({
       )}
 
       <BarMenu
+        hidden={hidden}
         testID={COMPACT_MORE_TEST_ID}
         menuTestID={COMPACT_MORE_MENU_TEST_ID}
         label={t('v2.library.moreActions')}
@@ -339,6 +346,8 @@ interface BarMenuProps {
   readonly label: string
   readonly rows: number
   readonly disabled?: boolean
+  /** The bar is put away: no menu stays up. */
+  readonly hidden: boolean
   readonly style?: React.ComponentProps<typeof Pressable>['style']
   readonly trigger: React.ReactNode
   readonly children: (close: () => void, closeThen: (action: () => void) => void) => React.ReactNode
@@ -351,6 +360,7 @@ function BarMenu({
   label,
   rows,
   disabled = false,
+  hidden,
   style,
   trigger,
   children,
@@ -359,6 +369,7 @@ function BarMenu({
   const [anchor, setAnchor] = useState<AnchorRect | null>(null)
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
+  if (hidden && open) setOpen(false)
   // A row that opens something else or changes the page under the menu waits until its window is gone (planning#1777).
   const after = useAfterClose()
   const closeThen = (action: () => void): void => after.closeThen(close, action)
@@ -403,6 +414,7 @@ function BarMenu({
 }
 
 const styles = StyleSheet.create({
+  putAway: { display: 'none' },
   bar: {
     height: COMPACT_BAR_HEIGHT,
     flexDirection: 'row',

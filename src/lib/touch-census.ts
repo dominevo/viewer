@@ -1,14 +1,19 @@
 /**
  * touch-census — probes for planning#1777 (a camera page that takes no touch while its picture goes on; cause not
- * proven). Plain counters, one line per camera page visit (when the app becomes inactive, or `CENSUS_AFTER_ACTIVE_MS`
- * after the visit starts, whichever comes first) and a second one only when the counts disagree. A visit starts at the
- * opening of a camera page and again at every return to `active`. Module state only: nothing renders from it, nothing
- * claims a touch, no line per touch, no timer while the app is away. The callers keep it off the web.
+ * proven). Plain counters. A span starts at the opening of a camera page and again at every return to `active`, with
+ * fresh counts. Lines, at most `CENSUS_MAX_LINES` for one opening of a camera page:
+ *  - one `CENSUS_AFTER_ACTIVE_MS` into the first span that lasts that long;
+ *  - at a departure (the app becoming inactive): the first one of the page, the first one after the line above, and any
+ *    later one that follows `CENSUS_AFTER_ACTIVE_MS` without a touch (a page that died says so when it is closed by
+ *    hand); the last kind leaves room for the two before it.
+ * A second line goes with one only when its counts disagree. Module state only: nothing renders from it, nothing claims
+ * a touch, no line per touch, no timer while the app is away. The callers keep it off the web.
  */
 import { log } from './logger.js'
 import { openModalNames } from './open-modals.js'
 
 export const CENSUS_AFTER_ACTIVE_MS = 20_000
+export const CENSUS_MAX_LINES = 5
 
 type Disagreement = 'no-responder-call' | 'gesture-without-raw-touch'
 
@@ -36,7 +41,14 @@ interface Census {
   left: { readonly how: Away['how']; readonly forMs: number } | null
   /** Camera pages mounted, the newest last. */
   pages: readonly { readonly id: number; readonly deviceId: number }[]
-  written: boolean
+  /** When the running span began. */
+  spanAtMs: number
+  lines: number
+  lastLineAtMs: number | null
+  /** The line of a span that lasted has been written for this page. */
+  timedLineWritten: boolean
+  /** That line is waiting for the departure that follows it. */
+  departureDue: boolean
   timer: ReturnType<typeof setTimeout> | null
   screen: string | null
 }
@@ -50,7 +62,11 @@ const fresh = (): Census => ({
   away: null,
   left: null,
   pages: [],
-  written: true,
+  spanAtMs: 0,
+  lines: 0,
+  lastLineAtMs: null,
+  timedLineWritten: false,
+  departureDue: false,
   timer: null,
   screen: null,
 })
@@ -75,8 +91,8 @@ export function notePlayerTouch(): void {
   census.counts.player += 1
 }
 
-export function noteTopScreen(pathname: string): void {
-  census.screen = pathname
+export function noteTopScreen(pattern: string): void {
+  census.screen = pattern
 }
 
 function stopTimer(): void {
@@ -84,12 +100,25 @@ function stopTimer(): void {
   census.timer = null
 }
 
+/** Whether this departure is worth one of the page's lines. */
+function departureSpeaks(now: number): boolean {
+  if (census.lines === 0 || census.departureDue) return true
+  const quietSince = Math.max(census.spanAtMs, census.lastLineAtMs ?? 0, census.lastTouchAtMs ?? 0)
+  // Two lines are kept for the lasting span and the departure after it.
+  const room = census.timedLineWritten ? CENSUS_MAX_LINES : CENSUS_MAX_LINES - 2
+  return now - quietSince >= CENSUS_AFTER_ACTIVE_MS && census.lines < room
+}
+
 function write(when: 'inactive' | '20s'): void {
   stopTimer()
   const page = census.pages.at(-1)
-  if (page === undefined || census.written) return
-  census.written = true
+  if (page === undefined || census.lines >= CENSUS_MAX_LINES) return
+  if (when === 'inactive' && !departureSpeaks(Date.now())) return
   const now = Date.now()
+  census.lines += 1
+  census.lastLineAtMs = now
+  census.departureDue = when === '20s'
+  if (when === '20s') census.timedLineWritten = true
   const { counts, left } = census
   const tags = { deviceId: page.deviceId }
   log.info('live:pip', 'touch census', {
@@ -117,8 +146,12 @@ function startVisit(): void {
   stopTimer()
   census.counts = noCounts()
   census.lastTouchAtMs = null
-  census.written = false
-  if (census.away === null && census.pages.length > 0) census.timer = setTimeout(() => write('20s'), CENSUS_AFTER_ACTIVE_MS)
+  census.spanAtMs = Date.now()
+  // A departure is owed to the span that said it lasted, not to a later one.
+  census.departureDue = false
+  if (census.away === null && census.pages.length > 0 && !census.timedLineWritten) {
+    census.timer = setTimeout(() => write('20s'), CENSUS_AFTER_ACTIVE_MS)
+  }
 }
 
 /** The app's state, as `AppState` says it. */
@@ -147,6 +180,9 @@ export function openCameraVisit(deviceId: number): () => void {
   nextPageId += 1
   const id = nextPageId
   census.pages = [...census.pages, { id, deviceId }]
+  census.lines = 0
+  census.lastLineAtMs = null
+  census.timedLineWritten = false
   startVisit()
   return () => {
     census.pages = census.pages.filter((page) => page.id !== id)

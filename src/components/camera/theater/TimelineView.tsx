@@ -40,6 +40,7 @@ import { STILL_WHEEL, turnWheelEvent, type WheelRoll } from './wheel-roll.js'
 import { TimelinePlaybackBar, type TimelinePlaybackBarProps } from './TimelinePlaybackBar.js'
 import { TimelineCompactBar, type TimelineCompactBarProps } from './TimelineCompactBar.js'
 import { timelineChromeFor } from './compact-timeline.js'
+import { useHeldWhileOpen } from '../../ui/modal-close.js'
 import { TimelineFloatingTools, type TimelineFloatingToolsProps } from './TimelineFloatingTools.js'
 import { TimelineFaultNotice } from './TimelineFaultNotice.js'
 import { TimelineClipIncompleteNotice } from './TimelineClipIncompleteNotice.js'
@@ -260,6 +261,10 @@ export function TimelineView({
   // The lanes exist on the time axis only: over a list of files (`hideActivity`)
   // there is nothing for an icon to name and nothing for the cursor to cross.
   const chrome = timelineChromeFor(compact)
+  const barShown = transport && chrome.transportBand
+  const compactShown = chrome.compactBar && compactBar !== undefined
+  const barSeen = useHeldWhileOpen(true, barShown) === true
+  const compactSeen = useHeldWhileOpen(true, compactShown) === true
   const lanesShown = chrome.laneHeader && playhead && scroller.hideActivity !== true
   const shiftPx = indicator.shiftPx
   const keySteps = Platform.OS === 'web' ? steps : undefined
@@ -283,8 +288,10 @@ export function TimelineView({
   }))
   return (
     <View style={styles.container}>
-      {transport && chrome.transportBand ? <TimelinePlaybackBar {...playback} /> : null}
-      {chrome.compactBar && compactBar !== undefined ? <TimelineCompactBar {...compactBar} /> : null}
+      {/* A bar that was shown stays mounted when the other takes its place: its menus close their Modal and what
+          they had picked still happens (planning#1783). */}
+      {barSeen ? <TimelinePlaybackBar {...playback} hidden={!barShown} /> : null}
+      {compactSeen && compactBar !== undefined ? <TimelineCompactBar {...compactBar} hidden={!compactShown} /> : null}
 
       {/* Directly UNDER the bar, and above everything else: one slot for every
           load that failed — the stream, the recordings, the events. It is the

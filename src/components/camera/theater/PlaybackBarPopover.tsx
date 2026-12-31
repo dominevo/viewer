@@ -14,7 +14,7 @@
  */
 import { useOpenModalName } from '../../../lib/open-modals.js'
 import type { ViewInstance } from 'react-native'
-import React, { useState, type ReactNode, type RefObject } from 'react'
+import React, { useCallback, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 // ui-check-ok: a popover portalled to the window on the web (RNW's Modal), not a sheet
 import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
@@ -57,13 +57,18 @@ function PortalledMenu({ open, onClose, anchorRef, children, onClosed }: Playbac
   useOpenModalName('bar-menu', open)
   const onDismissed = useClosedSignal(open, onClosed)
 
-  // Measured once the portal has mounted: the anchor does not move while the
-  // menu is open (the backdrop takes every press), so one read is the truth.
-  const onPortalLayout = (): void => {
+  // Measured at each opening and once the portal has mounted: the anchor does not move while the menu is open (the
+  // backdrop takes every press). Forgotten at the close, or a rotated window would place the next one where the button
+  // was.
+  if (!open && anchor !== null) setAnchor(null)
+  const measure = useCallback((): void => {
     anchorRef.current?.measureInWindow((x, y, width, height) => {
       setAnchor({ x, y, width, height })
     })
-  }
+  }, [anchorRef])
+  useLayoutEffect(() => {
+    if (open) measure()
+  }, [open, measure])
 
   const placement = anchor !== null && size !== null ? placePopover(anchor, size, viewport, 'up') : null
   const direction: PopoverDirection = placement?.direction ?? 'up'
@@ -78,7 +83,7 @@ function PortalledMenu({ open, onClose, anchorRef, children, onClosed }: Playbac
       onRequestClose={onClose}
       onDismiss={onDismissed}
     >
-      <View style={StyleSheet.absoluteFill} onLayout={onPortalLayout}>
+      <View style={StyleSheet.absoluteFill} onLayout={measure}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onClose}

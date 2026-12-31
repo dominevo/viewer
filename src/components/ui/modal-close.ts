@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Platform } from 'react-native'
 
 import { MODAL_DISMISS_SETTLE_MS } from '../../activity/present-after-dismiss.js'
+import { log } from '../../lib/logger.js'
 
 /**
  * Calls `onClosed` when `shown` (the frame is on the screen) turns false. iOS reports the end of the dismissal itself
@@ -92,6 +93,7 @@ export function useAfterClose(): AfterClose {
       },
       run,
       drop: (): void => {
+        if (waiting.current !== null) log.info('live:pip', 'menu pick dropped: the menu was opened again')
         waiting.current = null
       },
     }),
