@@ -49,10 +49,8 @@ import {
 // data layer puts on a hub that never answers, reused rather than rewritten.
 import { withQueryDeadline } from '../data/query-deadline.js'
 import {
-  PREFERRED_HOLD_MS,
   preferredRouteFailure,
   racePreferred,
-  type PreferredRaceOutcome,
   type PreferredRouteFailure,
 } from './preferred-race.js'
 import {
@@ -199,6 +197,8 @@ export class SystemController {
   private raceReachedHub = false
   /** Counts the races: a late answer belongs to the last one or to nothing. */
   private raceSeq = 0
+  /** Counts the changes of the preferred route: a pass started before one decides nothing. */
+  private preferenceSeq = 0
   /** What the hub announced on the last discovery. */
   private lastAnnounced: readonly DiscoveredEndpoint[] = []
   /** The preferred address the last pass could not reach, and what is known about why. */
@@ -436,8 +436,15 @@ export class SystemController {
     if (inFlight) return inFlight
     const pass = (async () => {
       try {
-        await this.race(reason)
-        await this.discoverAndApply()
+        let why = reason
+        let seq: number
+        do {
+          seq = this.preferenceSeq
+          await this.race(why)
+          await this.discoverAndApply(seq)
+          why = 'pin'
+          // The preference changed while this ran: the new choice gets its own.
+        } while (seq !== this.preferenceSeq && this.system !== null)
       } finally {
         this.routePass = null
       }
@@ -454,6 +461,7 @@ export class SystemController {
 
   private async race(reason: string): Promise<void> {
     const preferred = this.pinnedRouteUrl
+    const preference = this.preferenceSeq
     const others =
       preferred === null
         ? [...this.candidates]
@@ -484,14 +492,13 @@ export class SystemController {
         if (this.routePass === null) this.reportProfileAddress()
       })
     }
-    const running: Promise<CandidateRaceOutcome & Partial<PreferredRaceOutcome>> =
+    const running: Promise<CandidateRaceOutcome> =
       preferred === null
         ? this.runRace(others, RACE_TIMEOUT_MS, onLate)
         : racePreferred({
             preferred,
             others,
             run: (urls, late) => this.runRace(urls, RACE_TIMEOUT_MS, late),
-            holdMs: this.preferredHoldMs(preferred),
             onLate,
             onFallbackStart: (failed) =>
               traceRace('start', {
@@ -508,11 +515,16 @@ export class SystemController {
     // "IPv6 doesn't work" with no line saying /health actually answered.
     // One still in flight is named when it settles.
     this.traceProbes(outcome.results.filter((r) => !isUnfinishedProbe(r)), outcome.results, reason)
+    // Asked for another choice in the meantime: what was measured decides nothing.
+    if (preference !== this.preferenceSeq) {
+      traceRace('failed', { reason, superseded: true })
+      return
+    }
     const configured = normaliseBaseUrl(this.config.serverUrl)
     this.serverUrlProbe = this.configuredProbe(outcome.results)
     this.raceReachedHub = winner !== null && normaliseBaseUrl(winner) !== configured
     const tookPreferred = preferred !== null && winner !== null && normaliseBaseUrl(winner) === preferred
-    if (preferred !== null && preferred === this.pinnedRouteUrl) {
+    if (preferred !== null) {
       const own = outcome.results.find((r) => r.url === preferred)
       const kind = own === undefined ? null : preferredRouteFailure(own)
       this.unanswered = kind === null ? null : { url: preferred, kind }
@@ -521,7 +533,13 @@ export class SystemController {
     // Re-check `this.system`: dispose() may have nulled it during the await.
     if (winner && this.system) {
       markBoot('routeDecided', { reason })
-      const { changed, rebuilt } = this.moveTo(this.system, winner)
+      const moved = this.moveTo(this.system, winner)
+      // Held back: the route in use and its label stay as they are.
+      if (moved === null) {
+        traceRace('failed', { reason, suspended: true, winner, ...step })
+        return
+      }
+      const { changed, rebuilt } = moved
       traceRace('won', {
         winner,
         switched: changed,
@@ -544,43 +562,15 @@ export class SystemController {
       // FALLBACK, not a choice, and the two used to be written down identically.
       this.adoptRoute(system.serverUrl, 'no-winner')
     }
-    if (preferred !== null && outcome.pendingPreferred) {
-      this.takeLatePreferred(preferred, await outcome.pendingPreferred, seq, reason)
-    }
   }
 
   /**
-   * The preferred address settled after the others were adopted. An answer takes
-   * the route back once, inside the same pass: a slow preferred route still wins.
+   * Put the transport on `winner`, rebuilding a dead socket that is already
+   * addressed to it. `null` while the app is suspended: we closed the socket, and
+   * a switch would open one nobody reads. The return runs its own pass.
    */
-  private takeLatePreferred(preferred: string, late: CandidateProbeResult, seq: number, reason: string): void {
-    this.traceProbes([late], [late], reason)
-    const system = this.system
-    if (seq !== this.raceSeq || preferred !== this.pinnedRouteUrl || system === null) return
-    const kind = preferredRouteFailure(late)
-    this.unanswered = kind === null ? null : { url: preferred, kind }
-    if (!late.ok || this.suspended) return
-    // Adds to what the race measured for the profile's own address and erases nothing.
-    const configured = normaliseBaseUrl(this.config.serverUrl)
-    if (preferred === configured) this.serverUrlProbe = late
-    else this.raceReachedHub = true
-    const { changed, rebuilt } = this.moveTo(system, preferred)
-    traceRace('won', { winner: preferred, switched: changed, rebuilt, reason, ms: late.ms, step: 'preferred', late: true })
-    this.adoptRoute(preferred, 'pinned')
-  }
-
-  /**
-   * How long a silent preferred route may delay the others. A pass that starts
-   * on a live preferred route waits for it in full: leaving it early and coming
-   * back would rebuild the socket twice for nothing.
-   */
-  private preferredHoldMs(preferred: string): number {
-    const onIt = this.system !== null && normaliseBaseUrl(this.system.serverUrl) === preferred
-    return onIt && this.prevState === 'connected' ? RACE_TIMEOUT_MS : PREFERRED_HOLD_MS
-  }
-
-  /** Put the transport on `winner`, rebuilding a dead socket that is already addressed to it. */
-  private moveTo(system: System, winner: string): { readonly changed: boolean; readonly rebuilt: boolean } {
+  private moveTo(system: System, winner: string): { readonly changed: boolean; readonly rebuilt: boolean } | null {
+    if (this.suspended) return null
     const changed = winner.replace(/\/+$/, '') !== system.serverUrl.replace(/\/+$/, '')
     const rebuilt = !changed && this.prevState !== 'connected'
     if (changed) {
@@ -672,7 +662,7 @@ export class SystemController {
    * raced — and racing an unchanged list a second time can only re-elect the
    * same winner, at the cost of another full `Promise.any` pass.
    */
-  private async discoverAndApply(): Promise<void> {
+  private async discoverAndApply(preference: number): Promise<void> {
     if (!this.system) return
     const { port, scheme, explicitPort } = parsePortScheme(this.config.serverUrl)
     const advertised = await discoverEndpoints(this.system, port, scheme)
@@ -740,6 +730,8 @@ export class SystemController {
     const unchanged =
       next.length === this.candidates.length && next.every((u, i) => u === this.candidates[i])
     this.candidates = next
+    // The next pass races these under the new preference, and labels its own route.
+    if (preference !== this.preferenceSeq) return
     if (unchanged) {
       traceRace('failed', { reason: 'candidates-unchanged', hadWinner: true, disposed: false })
       // Re-state the route against the freshly-named endpoints. `unchanged` is
@@ -1043,8 +1035,8 @@ export class SystemController {
   /**
    * Probe every known base URL (advertised LAN, pin, configured hub) on
    * `/health`, one at a time, and write a Settings-readable line for each.
-   * Independent of the pin: a pin-only race cannot tell IPv4 from IPv6 from
-   * the tunnel.
+   * Independent of the preferred route: a pass stops at it when it answers,
+   * and so cannot tell IPv4 from IPv6 from the tunnel.
    */
   async diagnoseRoutes(context: Record<string, unknown> = {}): Promise<readonly CandidateProbeResult[]> {
     const urls: string[] = []
@@ -1074,8 +1066,9 @@ export class SystemController {
   }
 
   /**
-   * Force one advertised (or configured) base URL, or `null` to return to the
-   * automatic LAN-vs-tunnel race. Re-runs the route pass immediately.
+   * Prefer one advertised (or configured) base URL, or `null` to return to the
+   * automatic LAN-vs-tunnel race. Runs a route pass for the new choice, after
+   * the one in progress when there is one.
    *
    * A pin this page cannot use is REFUSED and says why. It used to return
    * silently, and Settings — which re-reads the pin every 2 s — showed the
@@ -1100,6 +1093,7 @@ export class SystemController {
     }
     if (next === this.pinnedRouteUrl) return { kind: 'applied' }
     this.pinnedRouteUrl = next
+    this.preferenceSeq += 1
     this.unanswered = null
     traceRace('start', { reason: 'pin', pinned: next, candidates: next === null ? this.candidates.length : 1 })
     await this.optimiseRoute(next === null ? 'reprobe' : 'pin')

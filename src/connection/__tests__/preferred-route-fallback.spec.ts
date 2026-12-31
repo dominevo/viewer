@@ -10,7 +10,7 @@ import {
   type CandidateProbeResult,
   type CandidateRaceOutcome,
 } from '../candidate-probe.js'
-import { PREFERRED_HEAD_START_MS, PREFERRED_HOLD_MS, preferredRouteFailure } from '../preferred-race.js'
+import { PREFERRED_HEAD_START_MS, preferredRouteFailure } from '../preferred-race.js'
 import { SystemController, type SystemControllerConfig } from '../system-controller.js'
 
 const { createSystem, logInfo, logWarn, switched } = vi.hoisted(() => ({
@@ -57,11 +57,21 @@ function race(urls: readonly string[]): Promise<CandidateRaceOutcome> {
   return new Promise((resolve) => setTimeout(() => resolve({ winner: best?.url ?? null, results }), at))
 }
 
+const IDLE_SOCKET = { connectionState: { subscribe: () => ({ unsubscribe: () => {} }) } }
+
+let advertised: readonly string[] = []
 class FakeSystem {
   serverUrl: string
+  readonly wsClient = IDLE_SOCKET
   onConnectionChange: (state: string) => void = () => {}
   readonly trpcClient = {
-    localNetwork: { getConnectionEndpoints: { query: async () => ({ endpoints: [] }) } },
+    localNetwork: {
+      getConnectionEndpoints: {
+        query: async () => ({
+          endpoints: advertised.map((baseUrl) => ({ baseUrl, label: 'LAN', kind: 'lan-ipv4', priority: 0, plausible: true })),
+        }),
+      },
+    },
     auth: { me: { query: async () => ({ id: 1 }) } },
   }
 
@@ -77,8 +87,15 @@ class FakeSystem {
     queueMicrotask(() => this.onConnectionChange('connected'))
   }
 
-  reconnect(): void {}
-  close(): void {}
+  reconnect(): void {
+    this.onConnectionChange('connecting')
+    queueMicrotask(() => this.onConnectionChange('connected'))
+  }
+
+  // As the SDK's: the socket's own close is reported.
+  close(): void {
+    this.onConnectionChange('disconnected')
+  }
   awaitConnected(): Promise<void> {
     return Promise.resolve()
   }
@@ -88,6 +105,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   hub = { [LAN_HTTPS]: fails(), [LAN_HTTP]: answers(30), [PUBLIC]: answers(150) }
   offered = []
+  advertised = []
   switched.mockReset()
   logInfo.mockReset()
   logWarn.mockReset()
@@ -163,22 +181,22 @@ describe('a preferred route that does not answer', () => {
     expect(offered).toEqual([[LAN_HTTPS], [PUBLIC]])
   })
 
-  it('that hangs does not hold the others for the whole race timeout', async () => {
+  it('that hangs is held for its whole probe, with the others already asked', async () => {
     hub = { ...hub, [LAN_HTTPS]: fails(1500, 'AbortError: Aborted') }
     const ctrl = controller()
     await ctrl.connect()
 
     await vi.advanceTimersByTimeAsync(PREFERRED_HEAD_START_MS + 40)
     expect(offered).toEqual([[LAN_HTTPS], [LAN_HTTP, PUBLIC]])
-    expect(inUse(ctrl)).toBe(PUBLIC)
+    expect(switched).not.toHaveBeenCalled()
 
-    await vi.advanceTimersByTimeAsync(PREFERRED_HOLD_MS - PREFERRED_HEAD_START_MS - 40)
-    expect(inUse(ctrl)).toBe(LAN_HTTP)
-    expect(PREFERRED_HOLD_MS).toBeLessThan(1500)
+    await vi.advanceTimersByTimeAsync(1500 - PREFERRED_HEAD_START_MS - 40 - 1)
+    expect(switched).not.toHaveBeenCalled()
 
-    await vi.advanceTimersByTimeAsync(600)
-    expect(inUse(ctrl)).toBe(LAN_HTTP)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(switched.mock.calls).toEqual([[LAN_HTTP]])
     expect(ctrl.getRoute().reason).toBe('preferred-fallback')
+    expect(ctrl.getPreferredRouteFailure()).toBe('no-answer')
   })
 
   it('does not start another pass by itself', async () => {
@@ -248,19 +266,19 @@ describe('a preferred route that works', () => {
     expect(ctrl.getRoute().reason).toBe('pinned')
   })
 
-  it('takes the connection back when it answers after the others were adopted', async () => {
+  it('that answers late in its probe is the only switch of the pass', async () => {
     hub = { ...hub, [LAN_HTTPS]: answers(1300) }
     const ctrl = controller()
     await ctrl.connect()
     await vi.advanceTimersByTimeAsync(2000)
 
-    expect(switched.mock.calls).toEqual([[LAN_HTTP], [LAN_HTTPS]])
+    expect(switched.mock.calls).toEqual([[LAN_HTTPS]])
     expect(ctrl.getRoute().reason).toBe('pinned')
     expect(ctrl.getPreferredRouteFailure()).toBeNull()
-    expect(offered).toHaveLength(2)
+    expect(offered).toEqual([[LAN_HTTPS], [LAN_HTTP, PUBLIC]])
   })
 
-  it('is not left early by a later pass while the app is already on it', async () => {
+  it('is not left by a later pass while the app is already on it', async () => {
     hub = { ...hub, [LAN_HTTPS]: answers(50) }
     const ctrl = controller()
     await ctrl.connect()
@@ -275,6 +293,110 @@ describe('a preferred route that works', () => {
   })
 })
 
+describe('a preferred route that is also the configured one and does not answer', () => {
+  const profile = (): { verdicts: string[]; ctrl: SystemController } => {
+    const verdicts: string[] = []
+    hub = { ...hub, [PUBLIC]: fails(1500, 'AbortError: Aborted'), [LAN_HTTP]: answers(30) }
+    advertised = [LAN_HTTP]
+    const ctrl = controller({
+      pinnedRouteUrl: PUBLIC,
+      candidates: [LAN_HTTP, PUBLIC],
+      onProfileAddress: (v) => verdicts.push(v.kind),
+    })
+    return { verdicts, ctrl }
+  }
+
+  it('records its failure for the profile address', async () => {
+    const { verdicts, ctrl } = profile()
+    await ctrl.connect()
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(verdicts.at(-1)).toBe('dead')
+  })
+
+  it('keeps it when a slow candidate of the others settles before it does', async () => {
+    const { verdicts, ctrl } = profile()
+    const late: SystemControllerConfig['raceCandidatesImpl'] = (urls, _ms, onLate) => {
+      const run = race(urls)
+      if (!urls.includes(PUBLIC)) setTimeout(() => onLate?.(urls.map(result)), 100)
+      return run
+    }
+    const slow = controller({
+      pinnedRouteUrl: PUBLIC,
+      candidates: [LAN_HTTP, PUBLIC],
+      raceCandidatesImpl: late,
+      onProfileAddress: (v) => verdicts.push(v.kind),
+    })
+    ctrl.dispose()
+    await slow.connect()
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(verdicts.at(-1)).toBe('dead')
+  })
+})
+
+describe('what changes while a pass is running', () => {
+  it('a cleared preference: the old pass moves nothing, Automatic gets its own', async () => {
+    hub = { ...hub, [LAN_HTTPS]: answers(800) }
+    const ctrl = controller()
+    await ctrl.connect()
+    await vi.advanceTimersByTimeAsync(400)
+    void ctrl.setPinnedRouteUrl(null)
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(switched.mock.calls).toEqual([[LAN_HTTP]])
+    expect(ctrl.getRoute().reason).toBe('race-won')
+    expect(ctrl.getPreferredRouteFailure()).toBeNull()
+  })
+
+  it('a changed preference: the new one is asked, and the old one is never taken', async () => {
+    hub = { ...hub, [LAN_HTTPS]: answers(800) }
+    const ctrl = controller()
+    await ctrl.connect()
+    await vi.advanceTimersByTimeAsync(400)
+    offered = []
+    void ctrl.setPinnedRouteUrl(PUBLIC)
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(switched).not.toHaveBeenCalled()
+    expect(offered).toEqual([[PUBLIC]])
+    expect(ctrl.getRoute().reason).toBe('pinned')
+    expect(raceLines().filter((l) => l['stage'] === 'won').map((l) => l['winner'])).toEqual([PUBLIC])
+  })
+
+  it('a disposed controller switches nothing and asks nothing more', async () => {
+    hub = { ...hub, [LAN_HTTPS]: fails(1500, 'AbortError: Aborted') }
+    const ctrl = controller()
+    await ctrl.connect()
+    await vi.advanceTimersByTimeAsync(400)
+    ctrl.dispose()
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(switched).not.toHaveBeenCalled()
+    expect(offered).toHaveLength(2)
+    expect(ctrl.getRoute().reason).toBe('disposed')
+  })
+
+  it.each([
+    ['a preferred route', LAN_HTTPS],
+    ['Automatic', null],
+  ])('%s: no switch while the app is suspended, and the return runs its own pass', async (_name, pinned) => {
+    hub = { ...hub, [LAN_HTTPS]: fails(500) }
+    const ctrl = controller({ pinnedRouteUrl: pinned, candidates: pinned === null ? [LAN_HTTP, PUBLIC] : CANDIDATES })
+    await ctrl.connect()
+    await vi.advanceTimersByTimeAsync(10)
+    ctrl.suspendForBackground()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(switched).not.toHaveBeenCalled()
+    expect(ctrl.getRoute().reason).toBe('initial')
+
+    await ctrl.handleForeground(5000)
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(switched.mock.calls).toEqual([[LAN_HTTP]])
+  })
+})
+
 describe('what is known about a silent preferred route', () => {
   const failure = (error: string): string | null =>
     preferredRouteFailure({ url: LAN_HTTPS, ok: false, ms: 5, status: null, error })
@@ -282,6 +404,11 @@ describe('what is known about a silent preferred route', () => {
   it('is the certificate only when the platform names it', () => {
     expect(failure('CodedError: java.security.cert.CertPathValidatorException: Trust anchor not found')).toBe('certificate')
     expect(failure('FetchError: The certificate for this server is invalid.')).toBe('certificate')
+  })
+
+  it('takes the words an iPhone reports in English and in Italian', () => {
+    expect(failure('Error: fetch failed: The certificate for this server is invalid. You might be connecting to a server that is pretending to be it.')).toBe('certificate')
+    expect(failure('Error: fetch failed: Il certificato di questo server non è valido. Potresti connetterti a un server che si spaccia per esso.')).toBe('certificate')
   })
 
   it('is just no answer otherwise', () => {

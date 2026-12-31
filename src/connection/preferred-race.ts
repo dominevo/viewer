@@ -5,14 +5,13 @@
  * The preferred address is asked first, alone. When it fails, or has not
  * answered after {@link PREFERRED_HEAD_START_MS}, the other known addresses
  * race exactly as they do on Automatic. A preferred answer still wins while
- * they race. Once one of them has answered, a silent preferred address is
- * waited for up to {@link PREFERRED_HOLD_MS} from the start of the pass, and
- * its probe stays open: the caller takes the route back when it answers late.
+ * they race. Nothing is decided against a silent preferred address before its
+ * probe ends: it is held for the whole probe, with the others already asked, so
+ * the pass moves the transport at most once.
  *
  * Pure of React and react-native: the race itself is injected.
  */
 import {
-  isUnfinishedProbe,
   UNFINISHED_PROBE_ERROR,
   type CandidateProbeResult,
   type CandidateRaceOutcome,
@@ -20,9 +19,6 @@ import {
 
 /** A LAN or tunnel health answer takes tens of ms: one that is in time never makes the others be asked. */
 export const PREFERRED_HEAD_START_MS = 300
-
-/** Longest a silent preferred address delays one that already answered. Shorter than the probe itself. */
-export const PREFERRED_HOLD_MS = 1000
 
 /** What Settings can say about a preferred route that is not answering. */
 export type PreferredRouteFailure = 'certificate' | 'no-answer'
@@ -48,15 +44,9 @@ export interface PreferredRaceInput {
   /** The other known addresses, already filtered as Automatic filters them. */
   readonly others: readonly string[]
   readonly run: RaceRun
-  readonly holdMs: number
-  /** As in `raceCandidates`, with the preferred result added when it had settled. */
+  /** As in `raceCandidates`, always with the preferred result added: it waits for the preferred probe. */
   readonly onLate: (results: readonly CandidateProbeResult[]) => void
   readonly onFallbackStart: (preferredSettled: boolean) => void
-}
-
-export interface PreferredRaceOutcome extends CandidateRaceOutcome {
-  /** The preferred probe, when the others were adopted before it settled. */
-  readonly pendingPreferred: Promise<CandidateProbeResult> | null
 }
 
 /** `promise`, or `null` when `ms` passed first. The timer never outlives the answer. */
@@ -70,19 +60,15 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   })
 }
 
-export async function racePreferred(input: PreferredRaceInput): Promise<PreferredRaceOutcome> {
-  const { preferred, others, run, holdMs, onLate, onFallbackStart } = input
+export async function racePreferred(input: PreferredRaceInput): Promise<CandidateRaceOutcome> {
+  const { preferred, others, run, onLate, onFallbackStart } = input
   const startedAt = Date.now()
-  let settled: CandidateProbeResult | null = null
-  const first: Promise<CandidateProbeResult> = run([preferred], () => {}).then(({ results }) => {
-    const result = results[0] ?? unfinished(preferred, startedAt)
-    settled = result
-    return result
-  })
-  const alone = (result: CandidateProbeResult): PreferredRaceOutcome => ({
+  const first: Promise<CandidateProbeResult> = run([preferred], () => {}).then(
+    ({ results }) => results[0] ?? unfinished(preferred, startedAt),
+  )
+  const alone = (result: CandidateProbeResult): CandidateRaceOutcome => ({
     winner: result.ok ? preferred : null,
     results: [result],
-    pendingPreferred: null,
   })
 
   const early = await within(first, PREFERRED_HEAD_START_MS)
@@ -90,29 +76,12 @@ export async function racePreferred(input: PreferredRaceInput): Promise<Preferre
   if (others.length === 0) return alone(await first)
 
   onFallbackStart(early !== null)
-  let atDecision: CandidateProbeResult | null = null
-  const rest = run(others, (all) => onLate(atDecision === null ? all : [atDecision, ...all]))
-  const merged = (result: CandidateProbeResult, outcome: CandidateRaceOutcome): PreferredRaceOutcome => {
-    if (!isUnfinishedProbe(result)) atDecision = result
-    return {
-      winner: result.ok ? preferred : outcome.winner,
-      results: [result, ...outcome.results],
-      pendingPreferred: isUnfinishedProbe(result) ? first : null,
-    }
-  }
-
-  const leader = await Promise.race([
-    first.then((result) => ({ result, outcome: null })),
-    rest.then((outcome) => ({ result: null, outcome })),
-  ])
-  if (leader.outcome === null) {
-    // Answered while the others were still racing: they are not waited for.
-    if (leader.result.ok) return alone(leader.result)
-    return merged(leader.result, await rest)
-  }
-  if (leader.outcome.winner === null) return merged(await first, leader.outcome)
-  const held = settled ?? (await within(first, Math.max(0, holdMs - (Date.now() - startedAt))))
-  return merged(held ?? unfinished(preferred, startedAt), leader.outcome)
+  const rest = run(others, (all) => void first.then((result) => onLate([result, ...all])))
+  // Answered while the others were still racing: they are not waited for.
+  const leader = await Promise.race([first, rest.then(() => null)])
+  if (leader?.ok) return alone(leader)
+  const [result, outcome] = await Promise.all([first, rest])
+  return { winner: result.ok ? preferred : outcome.winner, results: [result, ...outcome.results] }
 }
 
 function unfinished(url: string, startedAt: number): CandidateProbeResult {
