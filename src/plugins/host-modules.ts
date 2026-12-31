@@ -18,6 +18,7 @@ import * as NativeStack from '@react-navigation/native-stack'
 import { log } from '../lib/logger.js'
 import { withGatedBack, type AnswersBack } from './gated-back.js'
 import { createHostRequire, type HostRequire, type LazyHostModules } from './host-registry.js'
+import { mediaDeviceFor } from './media-device-host.js'
 import * as ViewerKit from './viewer-kit.js'
 import { MarkingVideo } from './marking-video.js'
 import { RememberingNavigationContainer } from './remembering-navigation.js'
@@ -32,6 +33,8 @@ const LAZY: LazyHostModules = {
   'react-native-volume-manager': () => volumeManagerFor(ReactNative.Platform.OS, () => require('react-native-volume-manager')),
   // API 5. No web build exists: a plugin renders DOM on web and must not require it there.
   'react-native-webview': () => webviewFor(ReactNative.Platform.OS, () => require('react-native-webview')),
+  // Ours (modules/dominevo-media-device): a binary built before it rejects the plugin's `import()`.
+  'dominevo-media-device': () => mediaDeviceFor(ReactNative.Platform.OS, () => require('../../modules/dominevo-media-device/src/index').default),
 }
 
 let shared: HostRequire | null = null

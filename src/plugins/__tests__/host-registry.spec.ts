@@ -24,6 +24,7 @@ describe('host registry', () => {
       'react-native-volume-manager',
       'react-native-webview',
       'react-native-svg',
+      'dominevo-media-device',
     ])
   })
 

@@ -8,7 +8,8 @@ import { parseAppInfos, type RnPluginEntry } from '../app-catalog.js'
 import { appCompat } from '../app-versions.js'
 import { offerBuilds, type OfferOptions } from '../build-choice.js'
 
-vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
+const linked = vi.hoisted(() => new Set<string>())
+vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: (name: string) => (linked.has(name) ? {} : null) }))
 
 const STABLE = { native: 's.js', web: 'w.js', hostApi: 5, version: '0.2.3' }
 const BETA = { native: 'b.js', web: 'w.js', hostApi: 5, version: '0.3.0' }
@@ -64,6 +65,12 @@ describe('what the installed app has', () => {
   afterEach(() => {
     setTestPlatform('ios')
     Reflect.deleteProperty(NativeModules, 'VolumeManager')
+    linked.clear()
+  })
+  it('the media device module is missing from a binary built before it, and there once it is linked', () => {
+    expect(missingModules(['dominevo-media-device'])).toEqual(['dominevo-media-device'])
+    linked.add('DominevoMediaDevice')
+    expect(missingModules(['dominevo-media-device'])).toEqual([])
   })
   it('a module this app does not know, or whose native code the binary lacks, is missing', () => {
     expect(missingModules(['react', 'react-native-webview', 'react-native-svg'])).toEqual([])

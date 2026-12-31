@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "podspecPath": "dominevo-media-device.podspec",
+    "modules": ["DominevoMediaDeviceModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.dominevomediadevice.DominevoMediaDeviceModule"]
+  }
+}

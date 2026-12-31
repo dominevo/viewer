@@ -30,6 +30,25 @@ Root props: `{ appId: string, initialPath: string }`. The root is mounted inside
 by the plugin; `expo-router` is not provided: a plugin navigates with `@react-navigation/native-stack` inside
 its own independent navigation tree. The server's plugin build (`scripts/build-rn-plugin.ts`, `RN_PLUGIN_HOST_MODULES`) must list `react-native-webview` and `react-native-svg` too, or a plugin bundles its own copy.
 
+### `dominevo-media-device` (planning#1762)
+
+The viewer's own module for a media player, lazy, added without a `HOST_API` bump. Load it only with `import()` inside a
+`try`, never on a static import or in `nativeModules`: a binary built before it rejects the import and the app still
+opens. On web the four functions are no-ops.
+
+```ts
+getBrightness(): Promise<number>            // 0..1. Android: the window's level, else the system's
+setBrightness(value: number): Promise<void> // only while the app is active (ignored otherwise); clamped; NaN is refused
+restoreBrightness(): Promise<void>          // Android: the window follows the system again; iOS: the level before the first set
+addOutputListener(listener: (change: { connected: boolean; kind: 'wired' | 'bluetooth' | 'other' }) => void): { remove(): void }
+```
+
+- iOS also restores the level by itself when the app leaves the foreground.
+- One `connected: true` for each output that appears after subscribing; none for what was already there, and none for the
+  route moving between the receiver and the speaker.
+- One `connected: false` when the output in use goes away, with its kind. On Android: headphones and Bluetooth only.
+- No name, no identifier, no permission. The audio session is never configured or activated.
+
 ## `@dominevo/viewer-kit` v2
 
 ```ts
