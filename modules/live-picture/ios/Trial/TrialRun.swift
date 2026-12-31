@@ -17,7 +17,8 @@ public struct TrialResult: Sendable {
   public var codec = ""
   /// From `start` to the first picture due on the screen, as the line counts it.
   public var firstPictureMs: Int?
-  /// From `start` to the layer saying it has a picture to show; `nil` where the system does not say (before iOS 17.4).
+  /// From `start` to the layer saying it has a picture to show, asked every 10 ms; `nil` where the system does not say
+  /// (before iOS 17.4) or the layer is on no screen.
   public var layerReadyMs: Int?
   public var presentedEvents = 0
   /// Different pictures told as presented, and the longest time between two of them.
@@ -65,7 +66,6 @@ public final class TrialRun {
   private var startedAt = DispatchTime.now()
   private var lastPresentedAt: DispatchTime?
   private var lastStreamMs: Int?
-  private var readiness: NSKeyValueObservation?
 
   public init() {}
 
@@ -78,13 +78,6 @@ public final class TrialRun {
       self.hub = hub
       let picture = LivePicture(queue: self.queue, surface: self.surface, makeCarrier: { _, _, _ in hub }) { [weak self] news in self?.heard(news) }
       self.picture = picture
-      if #available(iOS 17.4, macOS 14.4, *) {
-        self.readiness = self.surface.layer.observe(\.isReadyForDisplay, options: [.new]) { [weak self] _, change in
-          guard change.newValue == true else { return }
-          let at = DispatchTime.now()
-          self?.queue.async { if self?.result.layerReadyMs == nil { self?.result.layerReadyMs = self?.since(at) } }
-        }
-      }
       self.startedAt = .now()
       // The address is never dialled: the carrier is the hub above.
       let access = PictureAccess(address: URL(string: "https://trial.invalid")!) { $0(Secret("trial")) }
@@ -95,6 +88,7 @@ public final class TrialRun {
 
   private func sample(until end: DispatchTime, done: @escaping (TrialResult?) -> Void) {
     result.memoryPeakMb = max(result.memoryPeakMb, TrialMemory.footprintMb)
+    if #available(iOS 17.4, macOS 14.4, *), result.layerReadyMs == nil, surface.layer.isReadyForDisplay { result.layerReadyMs = since(.now()) }
     guard DispatchTime.now() < end else {
       result.sentPictures = hub?.sentPictures ?? 0
       result.acks = hub?.acks ?? 0
@@ -105,7 +99,7 @@ public final class TrialRun {
       picture?.stop()
       return done(result)
     }
-    queue.asyncAfter(deadline: .now() + .milliseconds(50)) { [weak self] in self?.sample(until: end, done: done) }
+    queue.asyncAfter(deadline: .now() + .milliseconds(10)) { [weak self] in self?.sample(until: end, done: done) }
   }
 
   private func heard(_ news: LivePictureNews) {

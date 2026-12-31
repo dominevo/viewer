@@ -33,6 +33,8 @@ public final class TrialHub: Carrier {
   private var seq = 0
   private var index = 0
   private var isOver = false
+  private var paceStartedAt: DispatchTime?
+  private var paced = 0
   public private(set) var acks = 0
   public private(set) var keyframeAsks = 0
   public private(set) var sentPictures = 0
@@ -76,8 +78,11 @@ public final class TrialHub: Carrier {
   }
 
   private func pace() {
-    let everyMs = 1000 / footage.framesPerSecond
-    queue.asyncAfter(deadline: .now() + .milliseconds(everyMs)) { [weak self] in
+    // By the camera's own clock, not by when the last one left: a pace that drifts would be a camera whose clock is wrong.
+    let startedAt = paceStartedAt ?? DispatchTime.now()
+    paceStartedAt = startedAt
+    paced += 1
+    queue.asyncAfter(deadline: startedAt + .milliseconds(paced * 1000 / footage.framesPerSecond)) { [weak self] in
       guard let self, !self.isOver else { return }
       let holdMs = self.way.jitterMs > 0 ? Int.random(in: 0...self.way.jitterMs) : 0
       if holdMs == 0 { self.picture(isBurst: false) } else {
