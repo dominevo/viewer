@@ -6,6 +6,10 @@ import { createCallWithdrawal, type CallDebt, type CallWithdrawalDeps } from '..
 const stored = new Map<string, string>()
 const signedIn = new Set<string>()
 const patched: CallDebt[] = []
+/** What native keeps: the slots that may not ring. */
+const silent = new Set<string | null>()
+let clock = 1_800_000_000_000
+const MINUTE = 60_000
 /** What the relay answers; null: it cannot be reached. */
 let relay: number | null = 200
 let beforePatch: () => Promise<void> = async () => undefined
@@ -24,6 +28,9 @@ function app(overrides: Partial<CallWithdrawalDeps> = {}) {
       patched.push(debt)
       return relay
     },
+    slotOf: async (hubKey) => (hubKey === 'old' ? null : hubKey),
+    setRingAllowed: async (slot, allowed) => void (allowed ? silent.delete(slot) : silent.add(slot)),
+    now: () => clock,
     onWarn: () => undefined,
     ...overrides,
   })
@@ -36,6 +43,7 @@ const debtsStored = (): string[] => JSON.parse(stored.get('dominevo.v2.call-toke
 beforeEach(() => {
   stored.clear()
   signedIn.clear()
+  silent.clear()
   patched.length = 0
   relay = 200
   beforePatch = async () => undefined
@@ -211,4 +219,91 @@ describe('signing in wins', () => {
     await sending
     expect(await withdrawal.owesResend('a')).toBe(true)
   })
+})
+
+describe('the phone\'s own refusal to ring', () => {
+  it('is set at the sign-out, before the relay is reached, for the slot of that hub only', async () => {
+    relay = null
+    signedIn.add('b')
+    const withdrawal = app()
+    await withdrawal.withdraw('a', ref('a'))
+    await withdrawal.withdraw('old', null)
+    await withdrawal.withdraw('b', ref('b'))
+    expect([...silent]).toEqual(['a', null])
+  })
+
+  it('stays after the relay was paid', async () => {
+    const withdrawal = app()
+    await withdrawal.withdraw('a', ref('a'))
+    await withdrawal.settle()
+    expect([...silent]).toEqual(['a'])
+  })
+
+  it('is lifted on the next pass of a signed-in hub, even when the relay cannot be told', async () => {
+    const withdrawal = app()
+    await withdrawal.withdraw('a', ref('a'))
+    await settled()
+    signedIn.add('a')
+    await withdrawal.send('a', 'voip', async () => ({ ok: false }))
+    expect([...silent]).toEqual([])
+  })
+
+  it('is lifted on the next start or return for a hub signed in to again', async () => {
+    relay = null
+    await app().withdraw('old', null)
+    signedIn.add('old')
+    await app().settle()
+    expect([...silent]).toEqual([])
+  })
+
+  it('a lift that fails is tried again', async () => {
+    let broken = true
+    const withdrawal = app({
+      setRingAllowed: async (slot, allowed) => {
+        if (allowed && broken) throw new Error('native')
+        if (allowed) silent.delete(slot)
+        else silent.add(slot)
+      },
+    })
+    await withdrawal.withdraw('a', ref('a'))
+    await settled()
+    signedIn.add('a')
+    await withdrawal.send('a', 'voip', async () => ({ ok: true }))
+    broken = false
+    await withdrawal.settle()
+    expect([...silent]).toEqual([])
+  })
+})
+
+it('a relay that answers and does not take it is asked again only after a pause, which grows, more on 429', async () => {
+  relay = 500
+  const withdrawal = app()
+  await withdrawal.withdraw('a', ref('a'))
+  await settled()
+  const asked = async (minutes: number): Promise<number> => {
+    clock += minutes * MINUTE
+    // Killed and started again in between: the pause is stored with the debt.
+    await app().settle()
+    return patched.length
+  }
+  expect(await asked(0.5)).toBe(1)
+  expect(await asked(0.5)).toBe(2)
+  expect(await asked(1)).toBe(2)
+  expect(await asked(1)).toBe(3)
+  relay = 429
+  expect(await asked(4)).toBe(4)
+  // Fifth failure's worth of pause after one 429: 32 minutes, not 8.
+  expect(await asked(31)).toBe(4)
+  expect(await asked(1)).toBe(5)
+  // Never longer than an hour, and the debt is still there.
+  expect(await asked(60)).toBe(6)
+  expect(debtsStored()).toEqual(['a'])
+})
+
+it('a relay that was never reached costs no pause: the next return asks again', async () => {
+  relay = null
+  await app().withdraw('a', ref('a'))
+  await settled()
+  await app().settle()
+  expect(patched).toHaveLength(2)
 })

@@ -42,10 +42,13 @@ public enum WalkieCallDecision: Equatable {
   /// Report a call for this push, then end it. `why` is logged.
   case reportThenEnd(speaker: String?, why: String)
 
-  public static func decide(_ parsed: WalkieWakeParsed, doNotDisturb: Bool, busy: Bool) -> WalkieCallDecision {
+  public static func decide(
+    _ parsed: WalkieWakeParsed, doNotDisturb: Bool, busy: Bool, mayRing: Bool
+  ) -> WalkieCallDecision {
     switch parsed {
     case .invalid(let why): return .reportThenEnd(speaker: nil, why: why.rawValue)
     case .voice(let voice):
+      if !mayRing { return .reportThenEnd(speaker: nil, why: "nobody signed in on this hub") }
       if doNotDisturb { return .reportThenEnd(speaker: voice.speakerName, why: "do not disturb") }
       if busy { return .reportThenEnd(speaker: voice.speakerName, why: "busy") }
       return .ring(voice)

@@ -29,6 +29,11 @@ public final class RingModule: Module {
 
     AsyncFunction("endCall") { (callId: String) in RingCallCenter.shared.endCall(callId: callId) }.runOnQueue(.main)
 
+    // Whether the doorbells and walkie of one hub may ring here; absent `hubKey`: the slot of an earlier build.
+    AsyncFunction("setRingAllowed") { (hubKey: String?, allowed: Bool) in
+      RingBarrier().setRinging(allowed, slot: hubKey.map { PushSlot.hub(key: $0) } ?? .legacy)
+    }.runOnQueue(.main)
+
     AsyncFunction("setMuted") { (callId: String, muted: Bool) in
       RingCallCenter.shared.setMuted(callId: callId, muted: muted)
     }.runOnQueue(.main)

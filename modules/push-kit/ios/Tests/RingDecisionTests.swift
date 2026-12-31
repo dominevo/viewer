@@ -17,7 +17,7 @@ final class RingDecisionTests: XCTestCase {
   }
 
   private func decide(_ parsed: RingPayload.Parsed, live: Set<UUID> = []) -> RingAction {
-    RingDecision.decide(parsed, liveCalls: live, now: now, freshCallUUID: { self.fresh })
+    RingDecision.decide(parsed, liveCalls: live, mayRing: true, now: now, freshCallUUID: { self.fresh })
   }
 
   func testAFreshRingRings() {

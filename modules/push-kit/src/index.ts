@@ -297,6 +297,8 @@ interface RingNative {
   endCall(callId: string): Promise<void>
   simulateRing(ring: RingWire): Promise<boolean>
   addListener(event: RingEventName, listener: (body: RingEventBody) => void): RingSubscription
+  /** iOS, from the binary that has `RingBarrier`: whether one hub's doorbells and walkie may ring. */
+  setRingAllowed?(hubKey: string | null, allowed: boolean): Promise<void>
   /** iOS: the system call UI is asked to show the call muted or not. A call with native sound: its microphone. */
   setMuted?(callId: string, muted: boolean): Promise<void>
   /** The native sound of a call. A binary built before it has none of these three. */
@@ -323,6 +325,11 @@ export async function isRingEnabled(): Promise<boolean> {
 /** The iOS call-push token (hex), or null: Android, a build with the ring off, or no token yet. */
 export async function voipToken(): Promise<string | null> {
   return (await ringNative?.voipToken()) ?? null
+}
+
+/** Whether the doorbells and walkie of one hub may ring here. Nothing on Android or on an older binary. */
+export async function setRingAllowed(hubKey: PushKeyHub, allowed: boolean): Promise<void> {
+  await ringNative?.setRingAllowed?.(hubKey, allowed)
 }
 
 /** The ring answered before JS was listening. Read AND removed. */

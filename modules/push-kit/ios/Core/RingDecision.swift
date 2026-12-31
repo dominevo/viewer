@@ -25,15 +25,19 @@ public enum RingAction: Equatable {
 }
 
 public enum RingDecision {
-  /// `liveCalls` are the system call ids this process is showing right now.
+  /// `liveCalls` are the system call ids this process is showing right now. `mayRing`: somebody is signed in on the
+  /// hub the push came from (`RingBarrier`).
   public static func decide(
-    _ parsed: RingPayload.Parsed, liveCalls: Set<UUID>, now: Date = Date(), freshCallUUID: () -> UUID = UUID.init
+    _ parsed: RingPayload.Parsed, liveCalls: Set<UUID>, mayRing: Bool, now: Date = Date(),
+    freshCallUUID: () -> UUID = UUID.init
   ) -> RingAction {
     switch parsed {
     case .invalid(let reason):
       return .reportThenEnd(callUUID: freshCallUUID(), name: nil, reason: .failed, why: "unreadable: \(reason.rawValue)")
     case .ring(let ring):
       let uuid = ring.callUUID
+      // No camera name: nobody on this phone is entitled to it.
+      if !mayRing { return .reportThenEnd(callUUID: uuid, name: nil, reason: .failed, why: "nobody signed in on this hub") }
       switch ring.operation {
       case .cancel:
         // A cancel is a call push like any other: it is reported (the system errors on a call that already exists,

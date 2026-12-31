@@ -113,11 +113,13 @@ final class RingCallCenter: NSObject {
       return opened.data
     }
     let parsed: RingPayload.Parsed
+    let mayRing = RingBarrier().mayRing(openedBy)
     switch route {
-    case .walkie(let wake): return handleWalkie(wake, provider: provider, completion: completion)
+    case .walkie(let wake):
+      return handleWalkie(wake, mayRing: mayRing, provider: provider, completion: completion)
     case .ring(let ring): parsed = ring
     }
-    switch RingDecision.decide(parsed, liveCalls: Set(rings.keys)) {
+    switch RingDecision.decide(parsed, liveCalls: Set(rings.keys), mayRing: mayRing) {
     case .reportThenEnd(let uuid, let name, let reason, let why):
       log.warning("ring: \(why); reported and ended")
       reportAndEnd(provider, uuid: uuid, name: name ?? RingConfig.callerLabel, reason: cxReason(reason), completion: completion)
@@ -185,10 +187,12 @@ final class RingCallCenter: NSObject {
   // MARK: the walkie wake
 
   /// Every wake is reported as a call, then (when it cannot ring) ended at once: the system punishes an unreported one.
-  private func handleWalkie(_ wake: WalkieWakeParsed, provider: CXProvider, completion: @escaping () -> Void) {
+  private func handleWalkie(
+    _ wake: WalkieWakeParsed, mayRing: Bool, provider: CXProvider, completion: @escaping () -> Void
+  ) {
     let decision = WalkieCallDecision.decide(
       wake, doNotDisturb: WalkiePhone.doNotDisturb,
-      busy: live.dispatch.isBusy(walkie: !walkieCalls.isEmpty || WalkieCallState.engineBusy))
+      busy: live.dispatch.isBusy(walkie: !walkieCalls.isEmpty || WalkieCallState.engineBusy), mayRing: mayRing)
     switch decision {
     case .reportThenEnd(let speaker, let why):
       log.warning("walkie: push not played, \(why); reported and ended")

@@ -73,11 +73,11 @@ final class CallPushRouteTests: XCTestCase {
 
   func testAWalkieCallRingsUnlessDoNotDisturbOrBusy() {
     let voice = WalkieIncoming(sessionId: "s-1", speakerName: "Anna", listenURL: URL(string: "wss://h.test/l")!)
-    XCTAssertEqual(WalkieCallDecision.decide(.voice(voice), doNotDisturb: false, busy: false), .ring(voice))
+    XCTAssertEqual(WalkieCallDecision.decide(.voice(voice), doNotDisturb: false, busy: false, mayRing: true), .ring(voice))
     XCTAssertEqual(
-      WalkieCallDecision.decide(.voice(voice), doNotDisturb: true, busy: false), .reportThenEnd(speaker: "Anna", why: "do not disturb"))
-    XCTAssertEqual(WalkieCallDecision.decide(.voice(voice), doNotDisturb: false, busy: true), .reportThenEnd(speaker: "Anna", why: "busy"))
+      WalkieCallDecision.decide(.voice(voice), doNotDisturb: true, busy: false, mayRing: true), .reportThenEnd(speaker: "Anna", why: "do not disturb"))
+    XCTAssertEqual(WalkieCallDecision.decide(.voice(voice), doNotDisturb: false, busy: true, mayRing: true), .reportThenEnd(speaker: "Anna", why: "busy"))
     XCTAssertEqual(
-      WalkieCallDecision.decide(.invalid(.malformed), doNotDisturb: false, busy: false), .reportThenEnd(speaker: nil, why: "malformed"))
+      WalkieCallDecision.decide(.invalid(.malformed), doNotDisturb: false, busy: false, mayRing: true), .reportThenEnd(speaker: nil, why: "malformed"))
   }
 }

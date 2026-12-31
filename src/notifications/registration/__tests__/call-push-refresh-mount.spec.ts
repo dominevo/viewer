@@ -10,4 +10,10 @@ describe('useCallPushRefresh', () => {
     expect(read('../../../../app/_layout.tsx')).toMatch(/\n {2}useCallPushRefresh\(\);?\n/)
     expect(read('../PushHubClientBridge.tsx')).not.toContain('useCallPushRefresh')
   })
+
+  it('runs again when the network comes back, and has no timer of its own', () => {
+    const hook = read('../use-call-push-refresh.ts')
+    expect(hook).toContain('NetInfo.addEventListener')
+    expect(hook).not.toMatch(/setInterval|setTimeout/)
+  })
 })

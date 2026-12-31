@@ -586,6 +586,8 @@ function callWithdrawal(): CallWithdrawal {
     isSignedIn: async (hubKey) => (await sessions().getToken(hubKey)) !== null,
     revoke: (debt) =>
       createRelayClient({ fetch: relayFetch, baseUrl: debt.relayBaseUrl, attest: lazyAttestPort() }).withdrawVoipToken(debt),
+    slotOf: registeredSlotHubKey,
+    setRingAllowed: async (slot, allowed) => (await import('dominevo-push-kit')).setRingAllowed(slot, allowed),
     onWarn: (message, detail) => {
       log.warn('notifications', message, { detail: detail instanceof Error ? detail.message : String(detail) })
     },

@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   tokens: new Map<string, string>(),
   patches: [] as Array<{ url: string; body: string | undefined }>,
   offline: false,
+  ringing: [] as Array<[string | null, boolean]>,
 }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
@@ -19,7 +20,12 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }))
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('expo-constants', () => ({ default: { expoConfig: {} } }))
-vi.mock('dominevo-push-kit', () => ({ appAttestAssert: async () => 'assertion' }))
+vi.mock('dominevo-push-kit', () => ({
+  appAttestAssert: async () => 'assertion',
+  supportsKeySlots: true,
+  isPushKitAvailable: true,
+  setRingAllowed: async (hubKey: string | null, allowed: boolean) => void h.ringing.push([hubKey, allowed]),
+}))
 vi.mock('../../push-token.js', () => ({ fetchAndStorePushToken: vi.fn(), getNotificationsEnabled: vi.fn(), getPushToken: vi.fn() }))
 vi.mock('../../../lib/logger.js', () => ({ log: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 vi.mock('../../../connection/server-store.js', () => ({
@@ -53,6 +59,7 @@ beforeEach(() => {
   h.stored.clear()
   h.tokens.clear()
   h.patches.length = 0
+  h.ringing.length = 0
   h.offline = false
   h.stored.set('dominevo.v2.push-registration@a', meta('a'))
   h.stored.set('dominevo.v2.push-registration@b', meta('b'))
@@ -70,6 +77,7 @@ describe('a sign-out on an iPhone', () => {
     await (await app()).forgetDoorbellCalls('a')
     await idle()
     expect(h.patches).toEqual([])
+    expect(h.ringing).toEqual([['a', false]])
     h.offline = false
     await (await app()).refreshDoorbellCalls()
     expect(h.patches).toEqual([{ url: 'https://relay.example.test/api/v1/relay/devices/rd-a', body: '{"voipToken":null}' }])
@@ -83,5 +91,13 @@ describe('a sign-out on an iPhone', () => {
     await runtime.forgetDoorbellCalls('b')
     await idle()
     expect(h.patches.map((p) => p.url)).toEqual(['https://relay.example.test/api/v1/relay/devices/rd-a'])
+  })
+
+  it('a hub signed in to again may ring from the next start or return', async () => {
+    h.offline = true
+    await (await app()).forgetDoorbellCalls('a')
+    h.tokens.set('a', 'token')
+    await (await app()).refreshDoorbellCalls()
+    expect(h.ringing.at(-1)).toEqual(['a', true])
   })
 })
