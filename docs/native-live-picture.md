@@ -1,0 +1,186 @@
+# The native live picture (iPhone)
+
+planning#1794. The hub's own live protocol, drawn by the phone itself: a display layer in place of the video element of
+the player page. It sits behind the same switch as the protocol: a phone on the hub's protocol uses this player, and
+there is no way back to another transport when it fails. A failure is shown.
+
+Live first. Recordings, drag and the notification extension come later and are named where the design leaves room for
+them.
+
+## Parts
+
+| Part | Where | Imports | Tested by |
+| --- | --- | --- | --- |
+| Rules: pieces, config, keyframe gate, timeline, line | `modules/live-picture/ios/Core` | Foundation, the protocol of live-call | `swift test` |
+| Sample buffers, the surface (layer, sound, one timeline), the owner of a view | `ios/Render` | AVFoundation, CoreMedia. No UIKit, no AVKit | `swift test`, the trial |
+| Picture in picture | `ios/Pip` | AVKit | iPhone typecheck, a phone |
+| The Expo view and its typed API | `ios/Module`, `src/index.ts` | ExpoModulesCore, UIKit | the app's build |
+| A generated camera, a hub in the process, the measurement | `ios/Trial` | VideoToolbox | `swift test`, the simulator |
+
+### What is shared with live-call, and how
+
+Nothing is copied. The header and its reader (`MediaWire`), the sound config, the limits, the page messages, the guard
+of a hub text (size, depth, JSON), `Secret`, the `Carrier` interface and the socket carrier with its check of the hub's
+certificate are live-call's, and this module depends on them: the pod `dominevo-live-picture` depends on
+`dominevo-live-call`; the Swift package depends on live-call's package.
+
+Two small additions were made to live-call for that, and nothing else of it changed:
+
+- `Core/PageMessage.swift`: the messages a picture sends (`watch`, `ack`, `setProfile`, `accept`, `setAudio`,
+  `keyframe`). The list of what a client may say stays closed and in one place.
+- `Package.swift`: `LiveCallCore` and `LiveCallCarriers` are library products, so that a package beside it can use them.
+
+Not shared: the call's audio engine. It is an engine for a conversation (voice processing, a microphone, routes). A view
+plays the camera's AAC through the system's sample-buffer sound renderer instead, because that renderer and the display
+layer run on one timeline (below). The talk of a view is a later step and will use the call's talk rules.
+
+## Threads
+
+- One serial queue per view, not the main queue: the carrier's events, the line, the surface and every timer.
+- The rules hold no clock and no timer. They are given `now`, answer with effects and say with `nextMs` when they want a
+  `tick`, like `CallLine`.
+- The display layer takes sample buffers from that queue. Its frame, the picture in picture controller, props and events
+  are on the main thread.
+- A callback of an older dial or timer is recognised by its number and does nothing.
+
+## One timeline: who is the master
+
+The layer and the sound renderer are both on one render synchronizer. A picture is placed at
+`stream time + offset`, and a frame of sound with the same offset, so the two agree by construction.
+
+- Sound on: the synchronizer runs on the sound hardware's clock. The sound is the master and the pictures follow it.
+- Muted: the sound renderer is taken off; the same timeline runs on the host clock and the picture is alone.
+
+The first picture that is not part of a burst sets the offset: it is shown 120 ms after it arrived (`targetMs`), which is
+what evens out an uneven way.
+
+## Late pictures
+
+- A picture whose moment has passed is still given to the decoder, marked "do not display": the ones after it need it.
+- Nothing but late pictures for 200 ms means the way became longer: the timeline moves so that the newest picture is
+  120 ms ahead again. Pictures more than 400 ms ahead pull it back. Each move is counted (`clockMoves`) and flushes the
+  sound placed with the old offset.
+- A burst (the pictures from the last keyframe, sent at once on attach) is decoded and not shown, and does not set the
+  timeline.
+- Open: a camera whose clock runs steadily fast or slow is corrected by such a move every few seconds, a visible step.
+  The browser player changes its speed by a few percent instead; the synchronizer's rate can do the same. Measure on real
+  cameras first.
+
+## Config, H.264 and H.265
+
+- The hub sends a config at the start of every run. Two configs are the same when every byte is; the same one builds no
+  new decoder.
+- A decoder is given another config only at a keyframe, and only one that differs. After a start, a new run, a jump, a
+  broken picture or a lost decoder nothing passes before a keyframe, and one is asked for (at most once a second).
+- A picture travels with a u32 length before each NAL. That is the layout a format description with a 4-byte NAL length
+  names, so the bytes go to the decoder unchanged, for both codecs. The format comes from the parameter sets (H.264:
+  SPS, PPS; H.265: VPS, SPS, PPS).
+- The device answers for exact codec strings: H.264 yes; H.265 by what the hardware decodes. A string the hub names as
+  never asked is answered and the stream opened again (or `accept` on an open "Automatic" stream).
+- The coded size is told as `aspect` each time a decoder is built.
+
+## Size, rotation, zoom
+
+The native view is only the layer, with aspect-fit gravity, and follows its box without animation. It handles no touch.
+In `src/live/ready-view` the player sits in one animated parent that carries the pinch: the native view takes the place
+of the web view inside that parent, and the page in overlays-only mode is its sibling above it in the SAME parent. One
+transform then moves picture and page together, in the same frame, and the page needs no zoom of its own. The web view
+takes every touch as today; controls stay native. The `zoom` the page needs for line widths is the app's own value,
+sent over the existing bridge; the player neither knows nor changes it.
+
+## What the page needs from outside
+
+All are events of the view (`src/index.ts`); the app forwards them over its bridge to the page.
+
+| Event | Payload | When |
+| --- | --- | --- |
+| `onPictureAspect` | `width`, `height` of the coded picture | each new decoder |
+| `onPictureState` | `connecting`, `waking`, `loading`, `converting`, `playing`, `stalled`, `reconnecting`, `ended` + `reason` | each change |
+| `onPictureQuality` | `served`, `codecPath`, `reduced`, `profiles`, `autoStep` | `opened` and each change |
+| `onPicturePresented` | `momentMs` (when the camera took the picture on the screen, epoch ms), `streamMs`, `sentAtMs` | each new picture, 10 a second at most |
+| `onPictureSound` | `on`, `reason` | each change |
+
+Boxes follow `momentMs`. The player cannot be told by the layer which picture is on the glass, so it derives it: the
+newest picture whose place on the timeline has passed. `sentAtMs` is the phone's clock when the event left the player;
+the page computes `Date.now() - sentAtMs` on arrival, which is the delay of the bridge, and adds it to `momentMs` when it
+extrapolates between two events. That delay is to be measured on a phone and logged by the page.
+
+## Background and picture in picture
+
+- The picture in picture controller is made on the display layer itself, so the system's window shows the picture and
+  nothing drawn over it. It may start by itself when the app is left with a picture on.
+- A live view has no length and no pause: the system is told an endless range and "not paused".
+- When the person asks for the app back, `onPictureInPicture` says `restore` with the camera; the app shows that
+  camera's page and answers `pictureInPictureRestored`. A window that ends says `stopped`.
+- In the background without a window the app stops the view (`source: null`); the player holds no connection it was not
+  asked to hold. The audio session is the app's: the player sets no category and activates nothing. Picture in picture
+  with sound needs the playback category the app already claims for a live view.
+
+## End and recovery
+
+- `ended source-lost` that may work again: asked anew under another stream number 1 s later, 5 times at most. The last
+  picture stays.
+- A lost carrier: `reconnecting`, then a new dial with a new ticket after 0.3, 1, 2, 4, 4 s; after that
+  `ended connection-lost`. A dial that follows a lost one is a `glance`: it wakes no sleeping camera.
+- No greeting in 3 s, no picture in 20 s (30 s for a camera that says it wakes): `ended late`.
+- No picture for 3 s while playing: `stalled`, and a keyframe is asked for.
+- A layer that cannot go on is flushed and waits for a keyframe.
+- `bye`, a refusal, another end: `ended` with the hub's word. Words are checked to be words before they reach an event
+  or a log; no address, ticket or pass is ever logged or put in an event.
+
+## Memory
+
+Stated bounds, so that the same rules and surface can later run in a notification extension:
+
+| What | Bound |
+| --- | --- |
+| Pieces of an unfinished picture | one picture, 4 MB at most |
+| Pictures the layer has no room for | 240 pictures and 8 MB; past either, all are dropped and a keyframe is asked |
+| Placed pictures remembered for `presented` | 64 entries of three numbers |
+| Runs remembered | 4 |
+| Sound | what the renderer holds; nothing is queued before it |
+
+Decoded pictures are the layer's own. Measured footprint is below.
+
+## Trial and numbers
+
+`ios/Trial` makes a camera (a moving bar, coded by the system's encoder before the measurement), puts a hub in the
+process behind the carrier's interface and runs the real owner, line and surface. No network, no address, no sign-in.
+
+```bash
+node modules/live-picture/scripts/check-swift.mjs                       # tests, then the iPhone typecheck
+node modules/live-picture/scripts/build-trial-app.mjs --out <dir>       # the simulator app; its header says how to run it
+```
+
+Simulator (iPhone 17, iOS 26.5, on an Apple-silicon Mac), 1280x720 at 20 pictures a second, 10 s a view, a burst of 20:
+
+| | H.264 | H.265 |
+| --- | --- | --- |
+| Layer has a picture, from `start` | 63-69 ms | 67-80 ms |
+| First live picture due on the screen | 180-182 ms | 177-192 ms |
+| Pictures presented, of 200 live ones sent | 197 | 197 |
+| Longest time between two pictures, way even / uneven by 0-60 ms | 53 / 53 ms | 52 / 52 ms |
+| Timeline moves, keyframes asked, layer lost | 0, 0, no | 0, 0, no |
+| Footprint of the whole trial app, before / peak | 14.5 / 16.7 MB | 15.3 / 15.5 MB |
+
+These exclude the network, the ticket and the camera: they are the player's own share. The first live picture includes
+the 50 ms to the camera's next picture and the 120 ms target. To compare with today's player, measure both on the same
+phone and camera: from the tap to the first picture, and the footprint of the app process plus, for the page, of its
+web content process.
+
+## Needs a phone
+
+- The hardware decoders, their limits and what a lost decoder looks like (background, another app's video).
+- Sound: the AAC through the sound renderer, lip sync, routes, interruptions, the mute switch.
+- Picture in picture: start, automatic start, restore, the window's size, with and without sound.
+- The transparent page over the layer: touches, zoom and rotation in step, battery.
+- The Expo view (`ios/Module`): it is type-checked only by the app's build, which this work did not run.
+
+## Later
+
+- An http address of the hub (the data channel carrier): the owner takes any `Carrier`; the view only makes the socket
+  today and ends with `no-way` for another address.
+- Recordings and drag: `run` already carries position and rate and `RunMoments` already computes with them; the line
+  needs the timeline commands and a still.
+- Talk, through the call's talk rules.
+- The notification extension: `Core` and `Render` import neither UIKit nor AVKit.

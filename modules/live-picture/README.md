@@ -1,0 +1,28 @@
+# live-picture
+
+The native live picture of a camera over the Dominevo live protocol, for iPhone: the pod `dominevo-live-picture`
+(module `DominevoLivePicture`), which depends on `dominevo-live-call` for the protocol, the carriers and the check of the
+hub's certificate. Design, bounds and measured numbers: `docs/native-live-picture.md`.
+
+| Part | Where |
+| --- | --- |
+| Rules: `PieceAssembly`, `PictureGate`, `PictureClock`, `PictureLine` | `ios/Core` |
+| `PictureBuffers`, `PictureSurface`, `LivePicture` (the owner of one view) | `ios/Render` |
+| `PicturePip` | `ios/Pip` |
+| `LivePictureView`, `LivePictureModule` | `ios/Module`, typed in `src/index.ts` |
+| Generated camera, hub in the process, measurement, simulator app | `ios/Trial` |
+
+For whoever uses the view:
+
+- `source` in (`address`, `camera`), `muted`, `quality`; events out. It draws the picture only and takes no touch.
+- Each dial asks for a ticket with `onTicketNeeded`; answer with `handTicket(id, ticket)` within 5 s. A ticket is never
+  logged, here or there.
+- It sets no audio session category and activates none.
+- `source: null` or `stop()` ends the view and its connection.
+
+```bash
+node modules/live-picture/scripts/check-swift.mjs                    # swift test, then the iPhone typecheck
+node modules/live-picture/scripts/build-trial-app.mjs --out <dir>    # the trial app of the simulator
+```
+
+`ios/Module` needs ExpoModulesCore and is checked by the app's build.
