@@ -9,6 +9,7 @@ import { create } from 'zustand'
 import { ServerStore, secretKeySafe } from '../../connection/server-store.js'
 import { secureKvStore } from '../../app/kv-secure-storage.js'
 import { asyncKvStore } from '../../app/kv-async-storage.js'
+import { readLeaving } from '../../app/signing-out.js'
 import { defaultDeviceName } from '../../device-cert/runtime.js'
 import { log } from '../../lib/logger.js'
 import { forgetWrittenControlIcons } from '../control-icon-mirror.js'
@@ -583,7 +584,9 @@ function callWithdrawal(): CallWithdrawal {
   const sessions = (): ServerStore => new ServerStore(asyncKvStore, { secrets: secureKvStore })
   withdrawal ??= createCallWithdrawal({
     storage: AsyncStorage,
-    isSignedIn: async (hubKey) => (await sessions().getToken(hubKey)) !== null,
+    isSignedIn: async (hubKey) =>
+      (await sessions().getToken(hubKey)) !== null && !(await readLeaving()).includes(hubKey),
+    isLeaving: async (hubKey) => (await readLeaving()).includes(hubKey) && (await sessions().getToken(hubKey)) !== null,
     revoke: (debt) =>
       createRelayClient({ fetch: relayFetch, baseUrl: debt.relayBaseUrl, attest: lazyAttestPort() }).withdrawVoipToken(debt),
     slotOf: registeredSlotHubKey,
@@ -599,7 +602,9 @@ function callWithdrawal(): CallWithdrawal {
 
 /**
  * A push of this hub may open with the one key of an earlier build: the binary has no other, the hub kept that one, it
- * registered with it, or the phone holds nothing that tells.
+ * registered with it, or the phone holds nothing that tells. A signed-in hub with no registration counts too, though it
+ * may never have rung: one whose registration an earlier build filed under no hub looks the same, and silencing a
+ * signed-in hub is the worse mistake.
  */
 async function mayUseOldSlot(hubKey: string): Promise<boolean> {
   try {
@@ -631,8 +636,8 @@ export async function forgetDoorbellCalls(hubKey: string): Promise<void> {
 }
 
 /**
- * The iPhone's part of the above, all of it on the phone before this returns. Alone before a certificate try, which may
- * open the session again: an Android phone keeps its registration until that has failed.
+ * The iPhone's part of the above, all of it on the phone before this returns. Alone before a certificate try on a
+ * session the hub ended, which may open it again: an Android phone keeps its registration until that has failed.
  */
 export async function silenceDoorbellCalls(hubKey: string): Promise<void> {
   if (Platform.OS === 'ios') await callWithdrawal().withdraw(hubKey, relayCallRef(await metaStore.load(hubKey)))
@@ -640,7 +645,8 @@ export async function silenceDoorbellCalls(hubKey: string): Promise<void> {
 
 /**
  * At app start, for a saved hub found with nobody signed in: an app that died between dropping the session and stopping
- * the calls stops them now. Nothing for a hub whose calls were off.
+ * the calls stops them now. Nothing for a hub whose calls were off. An Android registration is dropped here even when a
+ * certificate then opens the session again: the registration pass of that session registers the phone anew.
  */
 export async function settleSignedOutHubCalls(hubKey: string): Promise<void> {
   const meta = await metaStore.load(hubKey)

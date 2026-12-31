@@ -33,7 +33,10 @@ export interface CallWithdrawalDeps {
     setItem(key: string, value: string): Promise<void>
     removeItem(key: string): Promise<void>
   }
+  /** Somebody is signed in, and is not on the way out. */
   readonly isSignedIn: (hubKey: string) => Promise<boolean>
+  /** A sign-out is under way and the session is still stored. */
+  readonly isLeaving: (hubKey: string) => Promise<boolean>
   /** Takes the call token back at the relay; the HTTP status, or null when the relay cannot be asked. */
   readonly revoke: (debt: CallDebt) => Promise<number | null>
   /** The key slot native opens this hub's pushes with; null: the slot of an earlier build. */
@@ -164,6 +167,12 @@ export function createCallWithdrawal(deps: CallWithdrawalDeps): CallWithdrawal {
     return false
   }
 
+  /** The one slot of an earlier build opens a signed-in hub's pushes too: silenced for another, it is lifted here. */
+  const liftOldSlot = (hubKey: string): Promise<void> =>
+    perStore('store', async () => {
+      if ((await deps.isSignedIn(hubKey)) && (await deps.mayUseOldSlot(hubKey))) await setRinging(null, true)
+    })
+
   const now = (): number => (deps.now ?? Date.now)()
 
   /** A clock moved back must not hold a debt for longer than the longest pause. */
@@ -187,6 +196,8 @@ export function createCallWithdrawal(deps: CallWithdrawalDeps): CallWithdrawal {
     return perHub(hubKey, async () => {
       const debt = (await readDebts()).find((entry) => entry.hubKey === hubKey)
       if (debt === undefined) return
+      // A sign-out that has not ended yet may still fail: the relay is asked once it has.
+      if (await deps.isLeaving(hubKey)) return
       if (await deps.isSignedIn(hubKey)) {
         await allow(hubKey)
         return dropDebt(hubKey)
@@ -232,7 +243,7 @@ export function createCallWithdrawal(deps: CallWithdrawalDeps): CallWithdrawal {
     async signedIn(hubKey) {
       if (!(await allow(hubKey))) return
       await dropDebt(hubKey)
-      if ((await deps.isSignedIn(hubKey)) && (await deps.mayUseOldSlot(hubKey))) await setRinging(null, true)
+      await liftOldSlot(hubKey)
     },
 
     owesResend: async (hubKey) => (await markOf(hubKey)) !== undefined,
@@ -243,6 +254,8 @@ export function createCallWithdrawal(deps: CallWithdrawalDeps): CallWithdrawal {
         const before = await markOf(hubKey)
         // Before the send: a relay that cannot be told may still hold the token, and the person is back.
         const lifted = await allow(hubKey)
+        // An app killed between storing the session and `signedIn` comes here first.
+        await liftOldSlot(hubKey)
         const result = await run()
         if (!lifted || !result.ok || !(await deps.isSignedIn(hubKey))) return result
         await perStore('store', async () => {

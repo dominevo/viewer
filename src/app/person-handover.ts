@@ -16,12 +16,16 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { isOtherTokenUser, isSameTokenUser, userIdOf } from '../auth/session-token.js'
+import type { ServerStore } from '../connection/server-store.js'
+import { deviceCertDeps } from '../device-cert/deps.js'
+import { setAutoLogin } from '../device-cert/device-session.js'
 import { log } from '../lib/logger.js'
 import { scopedStorageKey } from '../store/server-scope.js'
 import { forgetCalls, forgetPersonData, retryWidgetAnswers, type PersonServer } from './person-data.js'
 import { keepConsentOfPerson } from './person-consent.js'
 import { keepFilesOfPerson } from './person-files.js'
 import { forgetPersonalDevice } from './personal-device-handover.js'
+import { forgetLeaving, readLeaving } from './signing-out.js'
 
 export const PERSON_LEFT_STORAGE_KEY = 'dominevo.v2.person-left'
 
@@ -171,4 +175,26 @@ export async function personSignedOut(server: PersonServer): Promise<void> {
   const phoneCleared = await forgetPersonalDevice(server.id)
   await forgetPersonData(server, 'synced')
   if (await namesNobody(server.id)) await forgetNobody(server, phoneCleared)
+}
+
+/**
+ * At app start, before any certificate: a sign-out the app died during is finished on this phone, as the person asked.
+ */
+export async function finishSignOuts(store: ServerStore): Promise<void> {
+  for (const serverId of await readLeaving()) {
+    try {
+      const server = (await store.getServers()).find((s) => s.id === serverId)
+      const token = await store.getToken(serverId)
+      if (server !== undefined && token !== null) {
+        // A sign-out sticks: the certificate does not open it again.
+        await setAutoLogin(deviceCertDeps, serverId, false)
+        await notePersonLeaving(serverId, token)
+        await store.clearToken(serverId, 'sign-out')
+        await personSignedOut(server)
+      }
+      await forgetLeaving(serverId)
+    } catch (err) {
+      log.warn('server-store', 'A sign-out could not be finished', { message: err instanceof Error ? err.message : String(err) })
+    }
+  }
 }

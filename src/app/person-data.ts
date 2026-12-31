@@ -25,12 +25,14 @@ import {
   forgetWidgetAnswers,
   settleSignedOutHubCalls,
   silenceDoorbellCalls,
+  syncPushRegistration,
 } from '../notifications/registration/runtime.js'
 import { useAppBuildsStore } from '../plugins/app-builds-store.js'
 import { scopedStorageKey } from '../store/server-scope.js'
 import { useNcRuleDraftStore } from '../store/nc-rule-draft-store.js'
 import { useTrackFlagOverlayStore } from '../store/track-flag-overlay-store.js'
 import { useWorkspaceStore } from '../store/workspace-store.js'
+import { forgetLeaving, noteLeaving } from './signing-out.js'
 
 /** The hub a person was signed in to, as his copies are keyed. */
 export type PersonServer = Pick<ServerConfig, 'id' | 'serverUrl'>
@@ -61,7 +63,36 @@ export async function silenceCalls(serverId: string): Promise<void> {
 
 /** Somebody signed in to the hub: it rings again, whatever the registration does next. */
 export async function allowCalls(serverId: string): Promise<void> {
+  await attempt('note of a sign-out', () => forgetLeaving(serverId))
   await attempt('doorbell calls allowed', () => allowDoorbellCalls(serverId))
+}
+
+/**
+ * Before a sign-out asks the network for anything: noted on the phone, and silent. `dropRegistration` false keeps an
+ * Android registration until the sign-out has come through, for a hub that nothing would register again if it did not.
+ */
+export async function beginLeaving(serverId: string, dropRegistration: boolean): Promise<void> {
+  await attempt('note of a sign-out', () => noteLeaving(serverId))
+  await (dropRegistration ? forgetCalls(serverId) : silenceCalls(serverId))
+}
+
+/** The sign-out is over. True: somebody is still signed in, it did not come through, and the hub rings again. */
+export async function endLeaving(
+  store: { getToken(serverId: string): Promise<string | null> },
+  serverId: string,
+): Promise<boolean> {
+  let stayed = false
+  await attempt('session after a sign-out', async () => {
+    stayed = (await store.getToken(serverId)) !== null
+  })
+  if (!stayed) {
+    await attempt('note of a sign-out', () => forgetLeaving(serverId))
+    return false
+  }
+  await allowCalls(serverId)
+  // An Android registration that was dropped is made again; not waited for.
+  void attempt('registration after a sign-out that did not come through', async () => void (await syncPushRegistration(true)))
+  return true
 }
 
 /** At app start: every saved server with nobody signed in stops ringing, if its calls were on. */
@@ -71,7 +102,10 @@ export async function settleSignedOutCalls(store: {
 }): Promise<void> {
   await attempt('doorbell calls of signed-out servers', async () => {
     for (const { id } of await store.getServers()) {
-      if ((await store.getToken(id)) === null) await settleSignedOutHubCalls(id)
+      // One server's failure leaves the others to be settled.
+      await attempt('doorbell calls of a signed-out server', async () => {
+        if ((await store.getToken(id)) === null) await settleSignedOutHubCalls(id)
+      })
     }
   })
 }

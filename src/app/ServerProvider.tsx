@@ -32,6 +32,7 @@ import {
   notePersonLeaving,
   personSignedOut,
   settleArrival,
+  finishSignOuts,
   settleNobody,
   settlePerson,
 } from './person-handover.js'
@@ -56,7 +57,7 @@ import { useSessionRenewal, type AttachSystem, type RenewReason } from './use-se
 import { unpairWatchHub } from '../watch-probe/watch-unpair.js'
 import { revokePushForRemovedHub } from '../notifications/registration/runtime.js'
 import { reopenWithCertificate } from './certificate-reopen.js'
-import { allowCalls, forgetCalls, settleSignedOutCalls, silenceCalls } from './person-data.js'
+import { allowCalls, beginLeaving, endLeaving, forgetCalls, settleSignedOutCalls, silenceCalls } from './person-data.js'
 import { beginSignOut } from './signing-out.js'
 import { deviceTargetsFor, forgetDeviceForServer } from '../device-cert/device-sign-in.js'
 import { deviceCertDeps } from '../device-cert/deps.js'
@@ -233,7 +234,8 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
         // Web: before a stored session is dropped or settled below, and before
         // another tab replaces the copies the stores are reading.
         if (Platform.OS === 'web') await recordSaved(store)
-        // Before any certificate is asked: what an app killed mid sign-out left ringing.
+        // Before any certificate is asked: what an app killed mid sign-out left signed in, or ringing.
+        await finishSignOuts(store)
         await settleSignedOutCalls(store)
         const [activeServer, lastUrl] = await Promise.all([
           store.getActiveServer(),
@@ -459,14 +461,16 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
     async (targetId: string) => {
       const removed = beginSignOut(targetId)
       try {
+        await beginLeaving(targetId, false)
         const wasActive = targetId === serverId
         const target = (await store.getServers()).find((s) => s.id === targetId)
         // As the person sees it now: removing an entry they already signed out of ends no other session in this browser.
         const signedIn = (await store.getToken(targetId)) !== null
         // Push and device at that hub, and its key slot on the phone, BEFORE the sign-out below ends the session the
         // revoke is authorised by (and a retry holds aside).
-        if (wasActive) await flushAccountEdits()
+        // First: it takes the registration off the phone before it asks anybody anything.
         if (target !== undefined) await revokePushForRemovedHub(targetId)
+        if (wasActive) await flushAccountEdits()
         if (target !== undefined) await stopPositionReports(targetId)
         if (target !== undefined && signedIn) await signOutOnHub(store, target, false)
         // A removed hub leaves no live credential behind: revoke if reachable, forget either way.
@@ -493,7 +497,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
         setLastServerUrl(await store.getLastServerUrl())
         await refreshServers()
       } finally {
-        removed()
+        removed(await endLeaving(store, targetId))
       }
     },
     [store, renewer, serverId, startNextPerson, refreshServers],
@@ -503,6 +507,8 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
     const everywhere = options?.everywhere === true
     // A link stashed for the session that is ending never replays on the next login.
     discardPendingDeepLink()
+    // Before the first request: an app that dies during one still finds the sign-out.
+    if (server !== null) await beginLeaving(server.id, true)
     // The account copies go with the session: what is still unsent leaves now.
     await flushAccountEdits()
     if (server !== null) await stopPositionReports(server.id)
@@ -551,11 +557,12 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       try {
         return await endActiveSession(options)
       } finally {
+        const stayed = serverId !== null && (await endLeaving(store, serverId))
         signingOutRef.current = null
-        ended?.()
+        ended?.(stayed)
       }
     },
-    [serverId, endActiveSession],
+    [store, serverId, endActiveSession],
   )
 
   const serverSession = useCallback(
@@ -604,6 +611,8 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       const signedOut = beginSignOut(targetId)
       try {
         const everywhere = options?.everywhere === true
+        // An "everywhere" that fails leaves him signed in to a hub nothing registers again until it is on screen.
+        await beginLeaving(targetId, !everywhere)
         await stopPositionReports(targetId)
         const ended = await signOutOnHub(store, target, everywhere)
         // "Everywhere" signs out here only when the hub did, as for the active server.
@@ -621,7 +630,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
         await refreshServers()
         return ended
       } finally {
-        signedOut()
+        signedOut(await endLeaving(store, targetId))
       }
     },
     [store, renewer, serverId, signOut, refreshServers],

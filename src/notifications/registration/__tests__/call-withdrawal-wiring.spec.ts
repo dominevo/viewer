@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({
   patches: [] as Array<{ url: string; body: string | undefined }>,
   offline: false,
   ringing: [] as Array<[string | null, boolean]>,
+  os: 'ios',
+  revoked: [] as string[],
 }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
@@ -18,7 +20,16 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
     removeItem: async (key: string) => void h.stored.delete(key),
   },
 }))
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
+vi.mock('react-native', () => ({
+  Platform: {
+    get OS() {
+      return h.os
+    },
+  },
+}))
+vi.mock('../../../../modules/push-kit/src/android-call-push.js', () => ({
+  revokeAndroidCallPush: async (hubKey: string) => void h.revoked.push(hubKey),
+}))
 vi.mock('expo-constants', () => ({ default: { expoConfig: {} } }))
 vi.mock('dominevo-push-kit', () => ({
   appAttestAssert: async () => 'assertion',
@@ -62,6 +73,8 @@ beforeEach(() => {
   h.patches.length = 0
   h.ringing.length = 0
   h.offline = false
+  h.os = 'ios'
+  h.revoked.length = 0
   h.stored.set('dominevo.v2.push-registration@a', meta('a'))
   h.stored.set('dominevo.v2.push-registration@b', meta('b'))
   h.tokens.set('b', 'token')
@@ -127,5 +140,34 @@ describe('what a start and a sign-in do on an iPhone', () => {
     h.tokens.set('a', 'token')
     await (await app()).allowDoorbellCalls('a')
     expect(h.ringing).toContainEqual(['a', true])
+  })
+})
+
+describe('a sign-out not yet over, on an iPhone', () => {
+  it('silences the hub and owes its token while the session is still stored, and asks the relay only after', async () => {
+    h.tokens.set('a', 'token')
+    h.stored.set('dominevo.v2.signing-out', '["a"]')
+    const runtime = await app()
+    await runtime.silenceDoorbellCalls('a')
+    await idle()
+    expect(h.ringing).toEqual([['a', false]])
+    expect(h.stored.get('dominevo.v2.call-token-debts')).toContain('rd-a')
+    expect(h.patches).toEqual([])
+    h.tokens.delete('a')
+    await runtime.forgetDoorbellCalls('a')
+    await idle()
+    expect(h.patches).toHaveLength(1)
+  })
+})
+
+describe('a start on an Android phone', () => {
+  it('drops the registration of a hub found signed out, and does nothing for one whose calls were off', async () => {
+    h.os = 'android'
+    const runtime = await app()
+    await runtime.settleSignedOutHubCalls('never')
+    expect(h.revoked).toEqual([])
+    await runtime.settleSignedOutHubCalls('a')
+    expect(h.revoked).toEqual(['a'])
+    expect(h.stored.has('dominevo.v2.push-registration@a')).toBe(false)
   })
 })

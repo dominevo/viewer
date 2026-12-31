@@ -26,6 +26,7 @@ function app(overrides: Partial<CallWithdrawalDeps> = {}) {
       removeItem: async (key) => void stored.delete(key),
     },
     isSignedIn: async (hubKey) => signedIn.has(hubKey),
+    isLeaving: async () => false,
     revoke: async (debt) => {
       await beforePatch()
       patched.push(debt)
@@ -409,6 +410,19 @@ describe('the one slot of an earlier build', () => {
     oldSlotUsers.add('second')
     signedIn.add('second')
     await app().signedIn('second')
+    expect(silent.has(null)).toBe(false)
+  })
+})
+
+describe('the one slot of an earlier build, after an app killed mid sign-in', () => {
+  it('is lifted by the next send of the hub signed in to', async () => {
+    saved.add('old').add('a')
+    oldSlotUsers.add('old').add('a')
+    await app().withdraw('old', null)
+    expect(silent.has(null)).toBe(true)
+    // The session of `a` was written, and the app died before anything lifted.
+    signedIn.add('a')
+    await app().send('a', 'token-a', async () => ({ ok: true }))
     expect(silent.has(null)).toBe(false)
   })
 })

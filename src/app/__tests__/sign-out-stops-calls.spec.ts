@@ -21,13 +21,29 @@ const calls = vi.hoisted(() => ({
   silenced: [] as string[],
   settled: [] as string[],
   allowed: [] as string[],
+  synced: [] as boolean[],
+  unsettleable: null as string | null,
+  paused: [] as string[],
 }))
-const { forgotten, silenced, settled, allowed } = calls
+vi.mock('../../device-cert/device-session.js', async (original) => ({
+  ...(await original<typeof import('../../device-cert/device-session.js')>()),
+  setAutoLogin: async (_deps: unknown, serverId: string, on: boolean) => {
+    if (!on) calls.paused.push(serverId)
+  },
+}))
+const { forgotten, silenced, settled, allowed, synced, paused } = calls
 vi.mock('../../notifications/registration/runtime.js', async (original) => ({
   ...(await original<typeof import('../../notifications/registration/runtime.js')>()),
   forgetDoorbellCalls: async (hubKey: string) => void calls.forgotten.push(hubKey),
   silenceDoorbellCalls: async (hubKey: string) => void calls.silenced.push(hubKey),
-  settleSignedOutHubCalls: async (hubKey: string) => void calls.settled.push(hubKey),
+  settleSignedOutHubCalls: async (hubKey: string) => {
+    if (hubKey === calls.unsettleable) throw new Error('native said no')
+    calls.settled.push(hubKey)
+  },
+  syncPushRegistration: async (hasChanged = false) => {
+    calls.synced.push(hasChanged)
+    return { kind: 'not-registered' }
+  },
   allowDoorbellCalls: async (hubKey: string) => void calls.allowed.push(hubKey),
 }))
 /** Held, this stands for the app being killed, or for a hub that takes its time, right after a session is dropped. */
@@ -108,7 +124,8 @@ async function run(step: () => Promise<unknown>): Promise<void> {
 
 beforeEach(async () => {
   await AsyncStorage.clear()
-  for (const list of [forgotten, silenced, settled, allowed]) list.length = 0
+  for (const list of [forgotten, silenced, settled, allowed, synced, paused]) list.length = 0
+  calls.unsettleable = null
   positions.hold = null
   reopening = null
   renewal = 401
@@ -445,4 +462,106 @@ it('a sign-in on the active server during the certificate try for its ended sess
   })
   expect(await store.getToken(HUB.id)).toBe(fresh)
   expect(forgotten).toEqual([])
+})
+
+/** What the phone holds of a sign-out that is not over. */
+const leaving = async (): Promise<string> => (await AsyncStorage.getItem('dominevo.v2.signing-out')) ?? '[]'
+
+/** The hub's logout is held, or cannot be reached: the first thing a sign-out asks of the network. */
+function hubLogout(answer: () => Promise<void>): void {
+  vi.stubGlobal('fetch', async (input: unknown) => {
+    if (String(input).includes('logout')) await answer()
+    return hubAnswer(String(input))
+  })
+}
+
+it.each([
+  ['the active hub', HUB.id, (server: ServerContextValue) => server.signOut()],
+  ['another saved hub', OTHER.id, (server: ServerContextValue) => server.signOutServer(OTHER.id)],
+  ['another saved hub, everywhere', OTHER.id, (server: ServerContextValue) => server.signOutServer(OTHER.id, { everywhere: true })],
+  ['a hub being removed', OTHER.id, (server: ServerContextValue) => server.removeServer(OTHER.id)],
+])('the calls of %s are stopped, and the sign-out noted, before the hub is asked anything', async (_which, id, leave) => {
+  await sign(HUB)
+  await sign(OTHER)
+  const server = await mount()
+  const logout = gate()
+  let asked = false
+  hubLogout(() => {
+    asked = true
+    return logout.held
+  })
+  let signingOut: Promise<unknown> = Promise.resolve()
+  await run(async () => {
+    signingOut = leave(server)
+    await vi.waitFor(() => expect(asked).toBe(true))
+  })
+  expect(await store.getToken(id)).not.toBeNull()
+  expect([...silenced, ...forgotten]).toContain(id)
+  expect(await leaving()).toContain(id)
+  await run(async () => {
+    logout.open()
+    await signingOut
+  })
+  expect(await leaving()).not.toContain(id)
+})
+
+it('a sign-out the app died during is finished at the next start, before any certificate', async () => {
+  await sign(HUB)
+  await sign(OTHER)
+  await store.setActive(HUB.id)
+  await AsyncStorage.setItem('dominevo.v2.signing-out', JSON.stringify([HUB.id, OTHER.id]))
+  reopened = tokenOf(HUB.id, 7200)
+  const slow = gate()
+  reopening = slow.held
+  mountScreen(React.createElement(Probe))
+  await vi.waitFor(() => expect(seen.server?.loading === false || reopens.length > 0).toBe(true))
+  expect(await store.getToken(HUB.id)).toBeNull()
+  expect(await store.getToken(OTHER.id)).toBeNull()
+  expect(settled).toEqual(expect.arrayContaining([HUB.id, OTHER.id]))
+  expect(await leaving()).toBe('[]')
+  // The certificate does not open again what the person signed out of.
+  expect(paused).toEqual(expect.arrayContaining([HUB.id, OTHER.id]))
+  await run(async () => slow.open())
+})
+
+it.each([HUB.id, OTHER.id])('an "everywhere" sign-out of %s that does not come through leaves the hub ringing', async (id) => {
+  await sign(HUB)
+  await sign(OTHER)
+  const server = await mount()
+  hubLogout(async () => {
+    throw new TypeError('Network request failed')
+  })
+  let ended: unknown = 'done'
+  await run(async () => {
+    ended = await server.signOutServer(id, { everywhere: true })
+    await idle()
+  })
+  expect(ended).not.toBe('done')
+  expect(await store.getToken(id)).not.toBeNull()
+  expect(allowed).toContain(id)
+  expect(await leaving()).not.toContain(id)
+  expect(synced).toEqual([true])
+})
+
+it('an "everywhere" sign-out that failed during the certificate try does not undo what the try reopened', async () => {
+  reopened = tokenOf('reopened', 7200)
+  const { server, finish } = await duringTheTry()
+  hubLogout(async () => {
+    throw new TypeError('Network request failed')
+  })
+  await run(async () => {
+    await server.signOutServer(OTHER.id, { everywhere: true })
+  })
+  await finish()
+  expect(await store.getToken(OTHER.id)).toBe(reopened)
+})
+
+it('a saved hub that cannot be settled at the start does not leave the others ringing', async () => {
+  await store.upsertServer(HUB)
+  await store.upsertServer(OTHER)
+  await store.setActive(HUB.id)
+  calls.unsettleable = HUB.id
+  mountScreen(React.createElement(Probe))
+  await vi.waitFor(() => expect(seen.server?.loading).toBe(false))
+  expect(settled).toContain(OTHER.id)
 })

@@ -1563,6 +1563,7 @@ describe('registration coordinator: calls taken back while nobody was signed in 
         removeItem: async (key) => void stored.delete(key),
       },
       isSignedIn: async () => signedIn,
+      isLeaving: async () => false,
       revoke: async () => null,
       slotOf: async (hubKey) => hubKey,
       setRingAllowed: async () => undefined,
