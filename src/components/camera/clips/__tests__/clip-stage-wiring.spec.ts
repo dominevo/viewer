@@ -47,7 +47,7 @@ describe('the clip player is a SHEET, and it holds no opinion about the machine'
   })
 
   it('renders in a Modal — a second player that says it is one', () => {
-    expect(code(STAGE)).toContain('<Modal')
+    expect(code(STAGE)).toContain('<AppModal')
   })
 
   it('the timeline still mounts no clip player of its own', () => {

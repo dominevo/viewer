@@ -20,7 +20,7 @@ import { useOpenModalName } from '../../lib/open-modals.js'
 import { useVideoAudioClaim } from '../../audio/use-video-audio-claim.js'
 import React, { memo, useMemo, type ReactElement, type ReactNode } from 'react'
 // ui-check-ok: full-screen media viewer; SheetModal is a layout change (pre-existing)
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Gesture, GestureDetector, GestureHandlerRootView, type GestureType } from 'react-native-gesture-handler'
 import Video from 'react-native-video'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -32,6 +32,7 @@ import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
 import { DialogWindow } from '../ui/DialogHost.js'
 import { MediaStageImage, type MediaImageCache } from './MediaStageImage.js'
 import { mediaStageHeight } from './media-stage-model.js'
+import { AppModal } from '../ui/AppModal.js'
 
 /** What the stage should draw. */
 export type ViewerMedia =
@@ -82,7 +83,7 @@ export interface MediaViewerModalProps {
 export const MediaViewerModal = memo(function MediaViewerModal(props: MediaViewerModalProps) {
   useOpenModalName('media-viewer', props.visible)
   return (
-    <Modal visible={props.visible} animationType="slide" transparent supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={props.onClose}>
+    <AppModal name="media-viewer" visible={props.visible} animationType="slide" transparent supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={props.onClose}>
       {/* A Modal is its own native window: the insets the root provider measured are not the ones this
           window has (0 when it is presented over a sheet), so the close control sat under the status
           bar. The provider inside the Modal measures THIS window, as the library prescribes. */}
@@ -92,7 +93,7 @@ export const MediaViewerModal = memo(function MediaViewerModal(props: MediaViewe
           {props.visible ? <MediaViewerBody {...props} /> : null}
         </DialogWindow>
       </SafeAreaProvider>
-    </Modal>
+    </AppModal>
   )
 })
 

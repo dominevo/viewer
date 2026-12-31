@@ -60,7 +60,6 @@ import {
   View,
   Text,
   Pressable,
-  Modal,
   StyleSheet,
   type AccessibilityActionEvent,
 } from 'react-native'
@@ -73,6 +72,7 @@ import { mediaImageSource } from '../../data/track-media-uri.js'
 import { includedGroupFaceIds, type AnalyzeGroupMember, type AnalyzeGroupRow } from '../../data/face-cluster-review.js'
 import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
 import { DialogWindow } from '../ui/DialogHost.js'
+import { AppModal } from '../ui/AppModal.js'
 
 /**
  * The `accessibilityActions` name for "open this crop large".
@@ -219,7 +219,8 @@ export const AnalyzeGroupCard = memo(function AnalyzeGroupCard({
       {/* The crop, large. Excluding from here goes through the SAME
           `onToggleMember` the grid tile calls — a second write path for one
           fact is how the UI and the hub end up disagreeing. */}
-      <Modal
+      <AppModal
+        name="face-detail"
         visible={detailMember !== undefined}
         transparent
         animationType="fade"
@@ -286,7 +287,7 @@ export const AnalyzeGroupCard = memo(function AnalyzeGroupCard({
             </View>
           </View>
         </DialogWindow>
-      </Modal>
+      </AppModal>
     </View>
   )
 })

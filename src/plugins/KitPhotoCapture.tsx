@@ -8,7 +8,7 @@ import type { CameraView } from 'expo-camera'
 import * as FileSystem from 'expo-file-system/legacy'
 import React, { useEffect, useRef, useState } from 'react'
 // ui-check-ok: the camera needs the whole screen; a sheet would cut the picture
-import { Modal, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { useWindowInsets } from '../navigation/shell-top-inset.js'
 import { useTranslation } from 'react-i18next'
 
@@ -21,6 +21,7 @@ import { SPACING } from '../theme/tokens.js'
 import { base64ToBytes } from './kit-photo-bytes.js'
 import type { CaptureResult } from './kit-photo-desk.js'
 import { loadCamera } from './kit-photo-pickers.js'
+import { AppModal } from '../components/ui/AppModal.js'
 
 const SHUTTER_SIZE = 72
 const QUALITY = 0.9
@@ -82,7 +83,7 @@ export function KitPhotoCapture({ onDone }: KitPhotoCaptureProps): React.JSX.Ele
   if (camera === null || !allowed) return null
   const close = (): void => onDone({ state: 'closed' })
   return (
-    <Modal visible animationType="slide" supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={close}>
+    <AppModal name="kit-photo" visible animationType="slide" supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={close}>
       <DialogWindow>
         <View testID="kit-photo-capture" style={[styles.fill, { backgroundColor: colors.background }]}>
           <camera.CameraView ref={view} style={StyleSheet.absoluteFill} facing={facing} mode="picture" onCameraReady={() => setReady(true)} onMountError={() => onDone({ state: 'failed' })} />
@@ -104,7 +105,7 @@ export function KitPhotoCapture({ onDone }: KitPhotoCaptureProps): React.JSX.Ele
           </View>
         </View>
       </DialogWindow>
-    </Modal>
+    </AppModal>
   )
 }
 

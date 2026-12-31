@@ -71,7 +71,7 @@ describe('the mini-player is hosted at the app root, after the navigator', () =>
 
   it('draws no Modal of its own — a Modal is a second window that eats touches', () => {
     for (const src of [code(host), code(player)]) {
-      expect(src).not.toMatch(/\bModal\b/)
+      expect(src).not.toMatch(/\b(App)?Modal\b/)
       expect(src).not.toMatch(/SheetModal/)
       expect(src).not.toMatch(/ransparentModal/)
     }

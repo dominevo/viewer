@@ -45,7 +45,7 @@ import { useRunningWork } from '../../../lib/running-work.js'
 import { useVideoAudioClaim } from '../../../audio/use-video-audio-claim.js'
 import React, { useCallback, useMemo, useState } from 'react'
 // ui-check-ok: full-screen clip player; SheetModal is a layout change (pre-existing)
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Video from 'react-native-video'
 import { useTranslation } from 'react-i18next'
 
@@ -63,6 +63,7 @@ import type { ClipPlaybackState } from '../../../clips/use-clip-playback.js'
 import { MODAL_ORIENTATIONS } from '../../ui/modal-orientations.js'
 import { DialogWindow } from '../../ui/DialogHost.js'
 import { hubRequestHeaders } from '../../../lib/hub-image-source.js'
+import { AppModal } from '../../ui/AppModal.js'
 
 export interface ClipStageViewProps {
   readonly stage: ClipStage
@@ -145,7 +146,7 @@ export function ClipStageView({
           : null
 
   return (
-    <Modal visible={shows} animationType="slide" transparent={false} supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={onClose}>
+    <AppModal name="clip-stage" visible={shows} animationType="slide" transparent={false} supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={onClose}>
       {/* Dialogs raised while this modal is open are presented from ITS window. */}
       <DialogWindow>
         <View
@@ -230,7 +231,7 @@ export function ClipStageView({
           </View>
         </View>
       </DialogWindow>
-    </Modal>
+    </AppModal>
   )
 }
 

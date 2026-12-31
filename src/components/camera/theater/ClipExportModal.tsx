@@ -38,7 +38,7 @@
 import { useOpenModalName } from '../../../lib/open-modals.js'
 import React, { memo } from 'react'
 // ui-check-ok: the clip picker predates SheetModal; migrating its progress states is its own change (pre-existing)
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
 import { X } from '../../../lib/icons.js'
@@ -51,6 +51,7 @@ import type { ClipQualityOption } from '../../../clips/clip-export-quality.js'
 import type { ClipExportPhase } from '../../../clips/clip-export-progress.js'
 import { MODAL_ORIENTATIONS } from '../../ui/modal-orientations.js'
 import { DialogWindow } from '../../ui/DialogHost.js'
+import { AppModal } from '../../ui/AppModal.js'
 
 export const CLIP_EXPORT_OPTION_TEST_ID = 'clip-export-option'
 export const CLIP_EXPORT_PROGRESS_TEST_ID = 'clip-export-progress'
@@ -82,7 +83,7 @@ export const ClipExportModal = memo(function ClipExportModal({
   const picking = phase.kind === 'idle'
 
   return (
-    <Modal visible={visible} animationType="fade" transparent supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={onClose}>
+    <AppModal name="clip-export" visible={visible} animationType="fade" transparent supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={onClose}>
       {/* Dialogs raised while this modal is open are presented from ITS window. */}
       <DialogWindow>
         <View style={styles.backdrop}>
@@ -122,7 +123,7 @@ export const ClipExportModal = memo(function ClipExportModal({
           </View>
         </View>
       </DialogWindow>
-    </Modal>
+    </AppModal>
   )
 })
 

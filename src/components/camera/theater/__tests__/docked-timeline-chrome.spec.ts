@@ -139,7 +139,7 @@ describe('the docked bands do not float', () => {
     const panel = read(join(THEATER, 'TimelineClusterPanel.tsx'))
     // The import specifier, not the word: the docblock explains what a RN
     // <Modal> did wrong here and must stay free to say so.
-    expect(panel).not.toMatch(/[{,]\s*Modal\s*[,}]/)
+    expect(panel).not.toMatch(/[{,]\s*(App)?Modal\s*[,}]/)
     expect(panel).toContain('TimelinePanelHost')
   })
 

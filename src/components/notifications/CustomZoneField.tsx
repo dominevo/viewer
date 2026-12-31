@@ -14,7 +14,7 @@
  */
 import React, { useMemo, useState } from 'react'
 // ui-check-ok: full-screen zone drawing surface; SheetModal is a layout change (pre-existing)
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { Plus, Trash2 } from '../../lib/icons.js'
 import Svg, { Polygon } from 'react-native-svg'
@@ -26,6 +26,7 @@ import { CustomZoneDrawOverlay } from '../camera/CustomZoneDrawOverlay.js'
 import type { NcMaskPolygonShape } from '../../data/notification-center.js'
 import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
 import { DialogWindow } from '../ui/DialogHost.js'
+import { AppModal } from '../ui/AppModal.js'
 
 interface CustomZoneFieldProps {
   readonly value: readonly NcMaskPolygonShape[]
@@ -165,7 +166,9 @@ export function CustomZoneField({ value, onChange }: CustomZoneFieldProps) {
         </View>
       )}
 
-      <Modal
+      <AppModal
+
+        name="custom-zone"
         visible={drawing && effectiveId !== null}
         animationType="fade"
         transparent
@@ -184,7 +187,7 @@ export function CustomZoneField({ value, onChange }: CustomZoneFieldProps) {
             />
           ) : null}
         </DialogWindow>
-      </Modal>
+      </AppModal>
     </View>
   )
 }

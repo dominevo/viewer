@@ -8,7 +8,6 @@ import React, { useEffect, useState } from 'react'
 // ui-check-ok: compact option menu over the accessory row; SheetModal is a layout change (pre-existing)
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -30,6 +29,7 @@ import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, withAlpha } from '../../theme/tokens.js'
 import { useDialogBlocker } from '../ui/DialogHost.js'
 import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
+import { AppModal } from '../ui/AppModal.js'
 
 /** `Pressable` that accepts an animated style — RN does not export one. */
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
@@ -144,7 +144,7 @@ export function OptionPicker({
         disabled={disabled || options.length === 0}
         onPress={() => setOpen(true)}
       />
-      <Modal transparent visible={open} animationType="fade" supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={() => setOpen(false)}>
+      <AppModal name="option-picker" transparent visible={open} animationType="fade" supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={() => setOpen(false)}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={label}
@@ -180,7 +180,7 @@ export function OptionPicker({
             ))}
           </View>
         </Pressable>
-      </Modal>
+      </AppModal>
     </>
   )
 }

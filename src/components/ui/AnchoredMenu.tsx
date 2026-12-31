@@ -20,9 +20,7 @@
  */
 import { useOpenModalName } from '../../lib/open-modals.js'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-// ui-check-ok: the kit anchored menu owns its Modal, like SheetModal (pre-existing)
 import {
-  Modal,
   Pressable,
   StyleSheet,
   View,
@@ -47,6 +45,7 @@ import {
 } from './dropdown-placement.js'
 import { KeyboardAwareScrollView } from './KeyboardInset.js'
 import { MODAL_ORIENTATIONS } from './modal-orientations.js'
+import { AppModal } from './AppModal.js'
 
 export interface AnchoredMenuProps {
   readonly visible: boolean
@@ -182,7 +181,8 @@ export function AnchoredMenu({
   }
 
   return (
-    <Modal
+    <AppModal
+      name="menu"
       visible={showing}
       onDismiss={onDismissed}
       transparent
@@ -234,7 +234,7 @@ export function AnchoredMenu({
         </Animated.View>
         </View>
       </Pressable>
-    </Modal>
+    </AppModal>
   )
 }
 

@@ -30,7 +30,7 @@ const PALETTE_CLASS = new RegExp(
 const OWNERS = {
   'raw-hex': ['src/theme/tokens.ts'],
   'raw-color-fn': ['src/theme/tokens.ts'],
-  'raw-modal': ['src/components/ui/SheetModal.tsx'],
+  'raw-modal': ['src/components/ui/AppModal.tsx'],
   'rn-switch': ['src/components/ui/ToggleRow.tsx'],
 }
 
@@ -117,7 +117,7 @@ export function checkViewerSource(file, source, tokens = new Map()) {
   if (!embed && file.endsWith('.tsx')) {
     for (const { name, line } of reactNativeImports(source)) {
       if (name === 'Modal') {
-        push(line, 'raw-modal', 'Modal', 'raw react-native Modal → `SheetModal` (sheet on iOS/Android, centred dialog on web) or `PickerSheet`')
+        push(line, 'raw-modal', 'Modal', 'raw react-native Modal → `SheetModal` (sheet on iOS/Android, centred dialog on web) or `PickerSheet`; a window of its own → `AppModal`')
       } else if (name === 'Switch') {
         push(line, 'rn-switch', 'Switch', 'raw react-native Switch → `ToggleRow` inside a `Section`')
       }

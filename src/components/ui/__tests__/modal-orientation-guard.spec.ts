@@ -9,14 +9,14 @@ import { describe, expect, it } from 'vitest'
 
 function sourceFiles(): string[] {
   const root = process.cwd()
-  const out = execFileSync('grep', ['-rlE', '--include=*.tsx', '--include=*.ts', '<Modal([[:space:]]|$)', join(root, 'src')], { encoding: 'utf8' })
-  return out.split('\n').filter((line) => line.length > 0 && !line.includes('__tests__'))
+  const out = execFileSync('grep', ['-rlE', '--include=*.tsx', '--include=*.ts', '<(App)?Modal([[:space:]]|$)', join(root, 'src')], { encoding: 'utf8' })
+  return out.split('\n').filter((line) => line.length > 0 && !line.includes('__tests__') && !line.endsWith('/AppModal.tsx'))
 }
 
 /** The text of each `<Modal ...>` opening tag (up to the `>` that closes it, braces balanced). */
 function modalTags(source: string): string[] {
   const tags: string[] = []
-  const open = /<Modal(?=[\s])/g
+  const open = /<(?:App)?Modal(?=[\s])/g
   for (let m = open.exec(source); m !== null; m = open.exec(source)) {
     let depth = 0
     let i = m.index

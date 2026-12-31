@@ -30,7 +30,6 @@ import React from 'react'
 import {
   ActivityIndicator,
   FlatList,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -55,6 +54,7 @@ import { RADIUS, SPACING, withAlpha } from '../../theme/tokens.js'
 import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
 import { DialogWindow } from '../ui/DialogHost.js'
 import { commandErrorText } from '../../lib/command-error-text.js'
+import { AppModal } from '../ui/AppModal.js'
 
 export interface IdentityAuditModalProps {
   /** Null = closed. The person to analyse when open. */
@@ -217,7 +217,8 @@ export function IdentityAuditModal({
   const { data, isLoading, isError } = useIdentityAudit(identityId)
 
   return (
-    <Modal
+    <AppModal
+      name="identity-audit"
       visible={identityId !== null}
       transparent
       animationType="fade"
@@ -294,7 +295,7 @@ export function IdentityAuditModal({
           </View>
         </View>
       </DialogWindow>
-    </Modal>
+    </AppModal>
   )
 }
 

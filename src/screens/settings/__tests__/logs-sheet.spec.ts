@@ -23,6 +23,7 @@ describe('the logs viewer opens in the sheet frame', () => {
   it('is a SheetModal, never a raw Modal', () => {
     expect(src).toContain('<SheetModal')
     expect(src).not.toMatch(/import \{[^}]*\bModal\b[^}]*\} from 'react-native'/)
+    expect(src).not.toContain('AppModal')
   })
   it('draws the kit header and empty state', () => {
     expect(src).toContain('<SheetHeader')

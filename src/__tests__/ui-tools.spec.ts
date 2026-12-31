@@ -56,7 +56,7 @@ describe('ui:check — React Native rules', () => {
     const src = "import {\n  Modal,\n  Switch,\n  View,\n} from 'react-native'\n"
     expect(reactNativeImports(src).map((i) => i.name)).toEqual(['Modal', 'Switch', 'View'])
     expect(rules(SCREEN, src)).toEqual(['raw-modal', 'rn-switch'])
-    expect(rules('src/components/ui/SheetModal.tsx', src)).toEqual(['rn-switch'])
+    expect(rules('src/components/ui/AppModal.tsx', src)).toEqual(['rn-switch'])
   })
 
   it('flags Alert.alert everywhere — no module is allowed to call it', () => {

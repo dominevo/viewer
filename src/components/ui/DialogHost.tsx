@@ -24,11 +24,9 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react'
-// ui-check-ok: the kit dialog host owns its Modal, like SheetModal (pre-existing)
 import {
   InputAccessoryView,
   Keyboard,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -45,6 +43,7 @@ import { ROOT_HOST_DEPTH, type DialogQueue, type DialogRequest } from './dialog-
 import { KeyboardInsetView } from './KeyboardInset.js'
 import { MODAL_ORIENTATIONS } from './modal-orientations.js'
 import { presetSelected, togglePreset } from './prompt-presets.js'
+import { AppModal } from './AppModal.js'
 
 /** Ties the multiline field to its UIKit keyboard bar (iOS only). */
 const KEYBOARD_ACCESSORY_ID = 'dominevo-prompt-keyboard'
@@ -214,7 +213,8 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
   if (head === undefined) return null
   if (Platform.OS !== 'web' && closedAt !== null && releasedId !== head.id) return null
   return (
-    <Modal
+    <AppModal
+      name="dialog"
       // A new key is a new native presentation.
       key={`${String(head.id)}:${String(attempt)}`}
       visible
@@ -388,7 +388,7 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
           </InputAccessoryView>
         ) : null}
       </KeyboardInsetView>
-    </Modal>
+    </AppModal>
   )
 }
 

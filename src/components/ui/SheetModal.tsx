@@ -38,7 +38,6 @@
 import { useOpenModalName } from '../../lib/open-modals.js'
 import React, { useEffect, useRef, useState } from 'react'
 import {
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -75,6 +74,7 @@ import {
   shouldCloseOnRelease,
 } from './sheet-drag.js'
 import { MODAL_ORIENTATIONS } from './modal-orientations.js'
+import { AppModal } from './AppModal.js'
 
 /**
  * The tallest a phone sheet grows when its caller sets no height of its own: up to a gap under the status bar. Without it a
@@ -437,7 +437,8 @@ export function SheetModal({
     )
   }
   return (
-    <Modal
+    <AppModal
+      name={testID ?? 'sheet'}
       visible={isDialog ? visible : mounted}
       animationType={sheetAnimation(presentation)}
       transparent
@@ -451,7 +452,7 @@ export function SheetModal({
           presenting this sheet, refuses a second modal — the dialog never
           appears and the awaited answer never comes. */}
       <DialogWindow>{shell}</DialogWindow>
-    </Modal>
+    </AppModal>
   )
 }
 

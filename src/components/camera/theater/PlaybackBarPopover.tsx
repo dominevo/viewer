@@ -17,7 +17,7 @@ import type { ViewInstance } from 'react-native'
 import React, { useCallback, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 // ui-check-ok: a popover portalled to the window on the web (RNW's Modal), not a sheet
-import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
 
 import { MENU } from '../../../theme/tokens.js'
 import { GlassPanel } from '../../ui/GlassPanel.js'
@@ -29,6 +29,7 @@ import {
   type WindowRect,
 } from './popover-placement.js'
 import { MODAL_ORIENTATIONS } from '../../ui/modal-orientations.js'
+import { AppModal } from '../../ui/AppModal.js'
 
 export interface PlaybackBarPopoverProps {
   readonly open: boolean
@@ -74,7 +75,8 @@ function PortalledMenu({ open, onClose, anchorRef, children, onClosed }: Playbac
   const direction: PopoverDirection = placement?.direction ?? 'up'
 
   return (
-    <Modal
+    <AppModal
+      name="bar-menu"
       transparent
       statusBarTranslucent
       visible={open}
@@ -107,7 +109,7 @@ function PortalledMenu({ open, onClose, anchorRef, children, onClosed }: Playbac
           {children(direction)}
         </GlassPanel>
       </View>
-    </Modal>
+    </AppModal>
   )
 }
 

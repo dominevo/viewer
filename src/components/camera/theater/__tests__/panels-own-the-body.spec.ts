@@ -49,8 +49,9 @@ function read(file: string): string {
   return readFileSync(file, 'utf8')
 }
 
-/** A react-native `import { … Modal … }` — not the word in a docblock. */
+/** An import of `AppModal`, or a react-native `import { … Modal … }` — not the word in a docblock. */
 function importsReactNativeModal(source: string): boolean {
+  if (/import\s*{[^}]*\bAppModal\b/.test(source)) return true
   const match = source.match(/import\s*{([^}]*)}\s*from\s*'react-native'/)
   if (match === null) return false
   return match[1]

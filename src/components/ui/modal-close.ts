@@ -11,21 +11,27 @@ import { log } from '../../lib/logger.js'
 
 /**
  * Calls `onClosed` when `shown` (the frame is on the screen) turns false. iOS reports the end of the dismissal itself
- * (`onDismiss`, the returned function); if it never does, the time a dismissal takes stands in for it. Elsewhere nothing
- * is dismissed after the frame has left the tree.
+ * (`onDismiss`, the returned function); if it never does, the time a dismissal takes stands in for it, and `onClosed` is
+ * told so (`timedOut`); `standInMs` is how long to wait for it. Elsewhere nothing is dismissed after the frame has left
+ * the tree.
  */
-export function useClosedSignal(shown: boolean, onClosed: (() => void) | undefined): () => void {
+export function useClosedSignal(
+  shown: boolean,
+  onClosed: ((timedOut: boolean) => void) | undefined,
+  standInMs: number = MODAL_DISMISS_SETTLE_MS,
+): () => void {
   const latest = useRef(onClosed)
   useLayoutEffect(() => {
     latest.current = onClosed
   })
   const wasShown = useRef(false)
   const pending = useRef(false)
-  const settle = useCallback((): void => {
+  const finish = useCallback((timedOut: boolean): void => {
     if (!pending.current) return
     pending.current = false
-    latest.current?.()
+    latest.current?.(timedOut)
   }, [])
+  const settle = useCallback((): void => finish(false), [finish])
   useLayoutEffect(() => {
     const closing = !shown && wasShown.current
     wasShown.current = shown
@@ -35,9 +41,9 @@ export function useClosedSignal(shown: boolean, onClosed: (() => void) | undefin
       settle()
       return undefined
     }
-    const timer = setTimeout(settle, MODAL_DISMISS_SETTLE_MS)
+    const timer = setTimeout(() => finish(true), standInMs)
     return () => clearTimeout(timer)
-  }, [shown, settle])
+  }, [shown, settle, finish, standInMs])
   return settle
 }
 

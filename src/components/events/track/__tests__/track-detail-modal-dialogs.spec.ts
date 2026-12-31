@@ -81,10 +81,10 @@ function nativeModalNames(src: string): readonly string[] {
   return names
 }
 
-/** Imports `Modal` from react-native and renders one — at the start of a line
- *  or inline (`return <Modal`), under its own name or an alias. */
+/** Renders an `AppModal`, or imports `Modal` from react-native and renders one — at the start of a line or inline
+ *  (`return <Modal`), under its own name or an alias. */
 function rendersNativeModal(src: string): boolean {
-  return nativeModalNames(src).some((name) =>
+  return /<AppModal(?![\w$.])/.test(src) || nativeModalNames(src).some((name) =>
     new RegExp(`<${name.replace(/[.$]/g, '\\$&')}(?![\\w$.])`).test(src),
   )
 }
@@ -94,9 +94,9 @@ const hostsDialog = (src: string): boolean => /<DialogWindow\b/.test(src)
 describe('a modal window presents the dialogs raised while it is open', () => {
   it('SheetModal wraps its content in a DialogWindow, inside its Modal', () => {
     const src = read('components/ui/SheetModal.tsx')
-    const modalAt = src.indexOf('<Modal\n')
+    const modalAt = src.indexOf('<AppModal\n')
     const windowAt = src.indexOf('<DialogWindow>{shell}</DialogWindow>')
-    const closeAt = src.indexOf('</Modal>')
+    const closeAt = src.indexOf('</AppModal>')
     expect(modalAt).toBeGreaterThan(-1)
     expect(windowAt).toBeGreaterThan(modalAt)
     expect(closeAt).toBeGreaterThan(windowAt)
@@ -121,7 +121,8 @@ describe('a modal window presents the dialogs raised while it is open', () => {
 
   it('every react-native Modal in the app hosts the dialog, or says why not', () => {
     const modals = SCANNED_ROOTS.flatMap((root) => sourceFiles(join(ROOT, root)))
-      .filter((file) => rendersNativeModal(readFileSync(file, 'utf8')))
+      // The wrapper itself: its content, and the host inside it, are the caller's.
+      .filter((file) => !file.endsWith('/AppModal.tsx') && rendersNativeModal(readFileSync(file, 'utf8')))
       .map((file) => relative(ROOT, file))
     // The scan found the windows it exists for; an empty scan proves nothing.
     expect(modals).toContain('src/components/ui/SheetModal.tsx')
