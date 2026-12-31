@@ -59,9 +59,23 @@ describe('the live box grows under the fingers, the player never changes frame',
     expect(SCREEN).not.toContain('videoCoverStyle = useAnimatedStyle')
     expect(SCREEN).toMatch(/<View style={coverLayoutStyle}( onLayout={onCoverLayout})?>/)
     expect(SCREEN).toContain('<Animated.View style={[styles.coverZoom, zoom.videoStyle]}>')
-    // Fill's height is React's too — no animated `height` on the fill box.
-    expect(SCREEN).toContain('[styles.videoWrapFull, { height: winHeight }, boxSideStyle]')
-    expect(SCREEN).not.toContain('[styles.videoWrapFull, boxAnimStyle')
+  })
+
+  it('the box height is React\'s in every layout, both animated styles are applied in every layout (planning#1787)', () => {
+    // Reanimated does not reset a property that disappears: a style applied in
+    // one layout only left the portrait 242 on the landscape box, and the side
+    // timeline's `right` on the portrait one.
+    const body = block(SCREEN, 'const streamBoxStyle = useMemo(', '\n  )')
+    expect(body).toContain('[styles.videoWrapFull, { height: restHeight }, boxSideStyle, boxAnimStyle]')
+    expect(body).toContain('[styles.videoWrap, { width: wideStreamW, height: restHeight }, boxSideStyle, boxAnimStyle]')
+    expect(body).toContain('[styles.videoWrap, { height: restHeight }, boxSideStyle, boxAnimStyle]')
+    expect(body).not.toContain('pinchExpandsHeight')
+  })
+
+  it('that animated style only ever sets `minHeight` (planning#1787)', () => {
+    const body = block(SCREEN, 'const boxAnimStyle = useAnimatedStyle(', '\n  )')
+    expect(body).toContain('minHeight: zoomBoxMinHeight(')
+    expect(body).not.toMatch(/\bheight:/)
   })
 
   it('in fill the cover is 100% of the box whose `right` the drawer animates — it never steps (#700)', () => {

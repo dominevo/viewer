@@ -202,7 +202,13 @@ import type { LiveCaptureFlow } from '../recording/record-control.js'
 import { useStreamZoom } from '../live/use-stream-zoom.js'
 import { dropLiveOpen, noteLiveOpen } from '../live/live-open-intent.js'
 import { DOUBLE_TAP_MAX_DELAY_MS, DOUBLE_TAP_MAX_DISTANCE } from '../lib/zoom-touch-sequence.js'
-import { zoomBoxHeight, type ZoomBoxParams } from './camera-detail/zoom-box.js'
+import { useBoxLayoutLog } from './camera-detail/use-box-layout-log.js'
+import {
+  zoomBoxHeight,
+  zoomBoxMinHeight,
+  zoomBoxRestHeight,
+  type ZoomBoxParams,
+} from './camera-detail/zoom-box.js'
 import { useDeviceCapNames } from '../data/use-device-cap-names.js'
 import { useExportSelection } from '../recording/use-export-selection.js'
 import { talkErrorKey } from '../live/talk-notes.js'
@@ -2351,7 +2357,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
 
   // ── The picture box's height: ONE rule, three readers ────────────────────
   // The zoom hook clamps against it and folds it into the render transform,
-  // and `liveBoxHeight` below sizes the box with it — all from the LIVE pinch
+  // and `boxAnimStyle` below lifts the box with it — all from the LIVE pinch
   // scale, so the box grows under the fingers and nothing moves at a release.
   // The player's wrapper never reads it: on iOS the picture is a WKWebView,
   // and while a `transform` on its wrapper is GPU-composited, a change to its
@@ -2680,16 +2686,9 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   // off, the box stays a clean 16:9 (whole frame, no bars, no crop). When on,
   // it follows the LIVE pinch scale under the fingers — analytically, no
   // animation of its own — cropping the side edges past 16:9. The rule itself
-  // is `zoomBoxHeightFor`, shared with the zoom hook.
+  // is `zoomBoxHeightFor`, shared with the zoom hook. `liveBoxHeight` is that
+  // height, which the zoom trace records.
   const liveBoxHeight = useDerivedValue(() => {
-    // FILL wins over everything. Reanimated does not reset a property that
-    // merely disappears between renders, so "just don't apply the animated
-    // style in fill mode" leaves the last portrait height STUCK on the shared
-    // Animated.View — the box keeps 242pt (= 430/16*9, the portrait 16:9
-    // height) in landscape and the screen background shows through below it.
-    // That exact failure was documented here, mitigated by omission, and came
-    // back the moment an operator pinched before rotating. The style is now
-    // ALWAYS applied and carries the fill height itself.
     return zoomBoxHeightFor(zoom.scale.value)
   }, [zoomBoxHeightFor, zoom.scale])
 
@@ -2705,13 +2704,16 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
     [zoomTraceOn, traceBox],
   )
 
-  // Always returns the SAME property (`height`), and is always APPLIED (see the
-  // JSX and `liveBoxHeight` above): reanimated does not reset a property that
-  // merely disappears between frames, so a style that flipped between `{flex:1}`
-  // and `{height}` left a stale `height` stuck on the view — in landscape the box
-  // stayed 242px tall (the portrait height) instead of filling, leaving a white
-  // band below (the "rettangolone bianco") and a stuck zoom on return.
-  const boxAnimStyle = useAnimatedStyle(() => ({ height: liveBoxHeight.value }))
+  // The box's HEIGHT is React's, in every layout (`streamBoxStyle`). This style
+  // only sets `minHeight`, for the pinch growth, and is APPLIED in every layout:
+  // reanimated does not reset a property that merely disappears, and its write
+  // lands over React's, so an animated `height` left the portrait 242 on the
+  // landscape box (planning#1787), and applying it only where the box can grow
+  // waited for no late worklet (#700) but kept the last one. See `zoom-box.ts`.
+  const boxAnimStyle = useAnimatedStyle(
+    () => ({ minHeight: zoomBoxMinHeight(zoom.scale.value, zoomBoxShared.value) }),
+    [zoom.scale, zoomBoxShared],
+  )
 
   // BESIDE the stream: the picture's box gives up the timeline column's width
   // (0 → 1 over the sheet duration; Reduce Motion jumps). Applied to the OUTER
@@ -2725,9 +2727,10 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
     sideProgress.set(timingTo(timelineBeside ? 1 : 0, MOTION.sheet.ms, sideReduced))
   }, [timelineBeside, sideProgress, sideReduced])
   const sideReserve = sideTimelineWidth(winWidth)
-  // ALWAYS applied, same property: `right` is a no-op on the in-flow boxes of
-  // the other layouts (relative offset 0), and a vanished animated property
-  // would stay stuck (see `coverLayoutStyle`).
+  // Applied in EVERY layout, same property: `right` is 0 on the in-flow boxes of
+  // the other layouts, and a property that merely disappears stays stuck — the
+  // side timeline's reserve shifted the portrait box off to the left
+  // (planning#1787).
   const boxSideStyle = useAnimatedStyle(() => ({
     right: fill ? sideProgress.get() * sideReserve : 0,
   }), [fill, sideReserve])
@@ -2797,6 +2800,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
     },
     [deviceId],
   )
+
+  const onBoxLayout = useBoxLayoutLog(deviceId, winWidth, winHeight)
 
   // No `panelTopOffset` any more. Every panel this screen used to anchor is a
   // panel of the TIMELINE, laid out by its column — so nothing derives a
@@ -3069,13 +3074,6 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   // fullscreen OR naturally landscape WITHOUT remounting LiveView (single
   // WebRTC session).
   //
-  // Box sizing. In fill mode a plain absolute-fill style (no animated height
-  // — reanimated leaves a vanished animated `height` STUCK on the shared
-  // Animated.View instance, which made the SECOND rotation report 242px and
-  // black-band the landscape). On wide the box is statically sized (mouse has
-  // no pinch — height-grow disabled by branch order). The pinch height-grow
-  // (opt-in) is the ONLY case that needs the animated style; otherwise a plain
-  // `height` that React fully controls/resets.
   // Prev / next through the clip list — what "navigate the clips" means on a
   // camera whose clips are files and which therefore has no time axis to
   // anchor navigation to (`clips-surface.ts`). Null at the ends of the list:
@@ -3093,16 +3091,18 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
     return () => clipStage.step(frameClips, 1)
   }, [stageClipId, frameClips, clipStage])
 
+  // Box sizing. The height is React's in every layout; the animated styles add
+  // the side drawer's reserve and the pinch growth on top, and are never
+  // dropped from the list (planning#1787).
+  const restHeight = zoomBoxRestHeight(zoomBoxParams)
   const streamBoxStyle = useMemo(
     () =>
       fill
-        ? [styles.videoWrapFull, { height: winHeight }, boxSideStyle]
+        ? [styles.videoWrapFull, { height: restHeight }, boxSideStyle, boxAnimStyle]
         : isWideDetail
-          ? [styles.videoWrap, { width: wideStreamW, height: wideStreamH }]
-          : pinchExpandsHeight
-            ? [styles.videoWrap, boxAnimStyle]
-            : [styles.videoWrap, { height: defaultHeight }],
-    [fill, winHeight, boxSideStyle, isWideDetail, wideStreamW, wideStreamH, pinchExpandsHeight, boxAnimStyle, defaultHeight],
+          ? [styles.videoWrap, { width: wideStreamW, height: restHeight }, boxSideStyle, boxAnimStyle]
+          : [styles.videoWrap, { height: restHeight }, boxSideStyle, boxAnimStyle],
+    [fill, restHeight, boxSideStyle, isWideDetail, wideStreamW, boxAnimStyle],
   )
   // The app's ready live view, behind this page (on trial, `live/ready-view/`). Off, nothing below changes.
   const readyStage = useReadyViewStage({
@@ -3113,7 +3113,11 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
     zoom: zoom.videoStyle,
   })
   const streamBox = (
-      <Animated.View ref={readyStage.boxRef} style={readyStage.open ? [streamBoxStyle, styles.seeThrough] : streamBoxStyle}>
+      <Animated.View
+        ref={readyStage.boxRef}
+        onLayout={onBoxLayout}
+        style={readyStage.open ? [streamBoxStyle, styles.seeThrough] : streamBoxStyle}
+      >
         <View style={styles.videoContent}>
           {/* Video (transform applied to the inner RTCView via `videoStyle`). */}
           {/* Zoom transform on a WRAPPER, never on the native video layer:
@@ -3124,9 +3128,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
               and pan in lockstep with the video.
               `coverLayoutStyle` sizes it in EVERY mode — 16:9 cover when the
               box is pinch-grown, the window in fill, the rail box when wide.
-              It must never be swapped for a static style: reanimated leaves the
-              properties it last wrote stuck on the view, which pinned the
-              player to the portrait box across a rotation. */}
+              It is a plain React style: no worklet sizes the player (planning#700). */}
           <View style={coverLayoutStyle} onLayout={onCoverLayout}>
           <Animated.View style={[styles.coverZoom, zoom.videoStyle]}>
             {/* The snapshot poster is a LIVE-pause affordance ONLY. In recorded
