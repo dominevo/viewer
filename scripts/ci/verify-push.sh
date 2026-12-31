@@ -10,6 +10,7 @@
 # decided from the changed set:
 #   1. Native deps (expo install --check + check-native-deps) — when
 #      package.json / lock / app.config / plugins / modules change
+#      and the Kotlin checks of the native modules when modules/*/android changed
 #   2. npm run ts-check
 #   3. npm run test:v2  (full suite = CI; --changed-tests scopes to nearby specs)
 #   4. embed web+ota build — when embed/ changes
@@ -218,6 +219,25 @@ if [[ "$NATIVE" == "1" ]]; then
   fi
 fi
 
+# The Kotlin checks of the native modules need a JVM, a compiler from an Android build and Java on the PATH. They
+# answer 2 where the machine has none: skipped with a word, never a red.
+KOTLIN_RESULT="skipped"
+if grep -qE '^modules/[^/]+/android/' "$CHANGED_FILE"; then
+  KOTLIN_RESULT="ok"
+  for check in modules/*/scripts/check-kotlin.mjs; do
+    echo "verify:push: $check"
+    code=0
+    node "$check" || code=$?
+    if [[ $code -eq 2 ]]; then
+      echo "verify:push: no Kotlin compiler on this machine, $check NOT run"
+      [[ "$KOTLIN_RESULT" == "RED" ]] || KOTLIN_RESULT="not run (no compiler)"
+    elif [[ $code -ne 0 ]]; then
+      KOTLIN_RESULT="RED"
+      RC=1
+    fi
+  done
+fi
+
 echo "verify:push: ts-check"
 if npm run ts-check; then
   TC_RESULT="ok"
@@ -280,5 +300,5 @@ if [[ "$UI_COUNT" -gt 0 ]]; then
 fi
 
 if [[ $RC -eq 0 ]]; then VERDICT=GREEN; else VERDICT=RED; fi
-echo "verify:push $VERDICT — native: $NATIVE_RESULT, ts-check: $TC_RESULT, tests: $TEST_RESULT, embed: $EMBED_RESULT, embed tests: $EMBED_TEST_RESULT, ui:check: $UI_RESULT"
+echo "verify:push $VERDICT — native: $NATIVE_RESULT, kotlin: $KOTLIN_RESULT, ts-check: $TC_RESULT, tests: $TEST_RESULT, embed: $EMBED_RESULT, embed tests: $EMBED_TEST_RESULT, ui:check: $UI_RESULT"
 exit $RC
