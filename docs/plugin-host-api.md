@@ -1247,12 +1247,19 @@ KIT_MAX_LIVE_PICTURES: number             // 4
 ```
 KitRemotePad(props: {
   deviceId: number
-  maxWidth?: number                       // 320, as in the viewer's sheet
+  maxWidth?: number                       // unsaid: 420 for the default pad, 320 for a saved layout
+  height?: number                         // the room for the default pad
+  hidePower?: boolean                     // the app draws the power key itself
   onStatusChange?: (status: 'loading' | 'ready' | 'no-remote' | 'no-layout' | 'unavailable' | 'failed') => void
 })
 ```
 
-- It brings no sheet, title or scroll: the app places it. It draws the device's saved remote layout, repeats a held arrow, volume, channel or seek key, opens the source picker and says why a press did not land.
+- With no layout template linked it draws the default pad: a ring (four arrows and OK), then large keys four across (back, home, menu, play/pause; volume down and up, channel down and up, each pair captioned), then the device's other keys and the number keys. A key the device lacks is not drawn.
+- `height`: when the ring and the two rows do not fit it, the pad is the compact one (ring, back, home, volume down and up, no power key); when they do, rows of other keys are drawn only as far as they fit. No target goes under 44 pt, so a box under about 200 pt is overrun. A saved layout ignores `height`.
+- `hidePower` leaves the power key out of either look.
+- A saved layout keeps its own arrangement; a key the device lacks is left out of it too.
+- A viewer older than these two props ignores them (no `HOST_API` bump: additive).
+- It brings no sheet, title or scroll: the app places it. It draws the device's remote layout, repeats a held arrow, volume, channel or seek key, opens the source picker and says why a press did not land.
 - `onStatusChange` is told at the start and on each change. `no-remote` and `no-layout` are said only after the hub answered; before that the state is `loading`, and a read that failed is `failed`, with a retry. `unavailable` is a device the hub refuses to this person, a person who may see it but not act, or a person without the remote feature. The pad names no device and shows no error text of a read.
 - **A held key stops** when the hub is lost, the app goes to the background, another app or page covers it, the pad is unmounted or `deviceId` changes; the source picker closes then too. A refused command also stops it and shows the reason. A command nobody answered is said as that, not as refused.
 

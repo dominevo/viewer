@@ -70,14 +70,14 @@ export interface RemoteKeyPadProps {
   readonly halted?: boolean
 }
 
-interface KeyLook {
+export interface KeyLook {
   readonly background: string
   readonly border: string
   readonly foreground: string
 }
 
 /** A key's colours from its tone and whether it does anything. */
-function keyLook(tone: string | undefined, bound: boolean, colors: ColorTokens): KeyLook {
+export function keyLook(tone: string | undefined, bound: boolean, colors: ColorTokens): KeyLook {
   switch (tone) {
     case 'accent':
       return { background: colors.primary, border: colors.primary, foreground: colors.primaryForeground }
@@ -256,43 +256,102 @@ function BrandMark({ brand, color }: { readonly brand: AppBrand; readonly color:
   )
 }
 
-function Key({ layout, button, bound, commandName, onPress, halted }: KeyProps): React.JSX.Element {
-  const { colors } = useTheme()
-  const { i18n } = useTranslation()
-  const look = keyLook(button.tone, bound, colors)
-  const name = keyName(button, vocabLocale(i18n.language))
-  const legend = keyLegend(button)
-  const brand = keyBrand(button)
-  const glyph = keyGlyph(button)
-  const colourKey = button.tone === undefined ? colourKeyOf(button, commandName) : null
-  const repeatable = isRepeatableRole(button.role)
-  const repeater = useMemo(
-    () => createHoldRepeater({ send: () => onPress(button.role), onRepeat: hapticTap }),
-    [onPress, button.role],
-  )
+/** A key's press: a tap sends once, a held arrow, volume, channel or seek key repeats until anything ends the hold. */
+export function useKeyPress(role: string, bound: boolean, halted: boolean, onPress: (role: string) => Promise<boolean>): {
+  readonly onPressIn: (() => void) | undefined
+  readonly onPressOut: (() => void) | undefined
+  readonly onPress: () => void
+} {
+  const repeatable = isRepeatableRole(role)
+  const repeater = useMemo(() => createHoldRepeater({ send: () => onPress(role), onRepeat: hapticTap }), [onPress, role])
   // Release, unmount, a key that stops being bound and a halted pad all end a repeat.
   useEffect(() => () => repeater.pressOut(), [repeater])
   useEffect(() => {
     if (!bound || halted) repeater.pressOut()
   }, [bound, halted, repeater])
+  return {
+    onPressIn: repeatable ? repeater.pressIn : undefined,
+    onPressOut: repeatable ? repeater.pressOut : undefined,
+    onPress: () => {
+      // A press that became a hold has already sent; its release is not a tap.
+      if (repeatable && repeater.held()) return
+      hapticTap()
+      void onPress(role)
+    },
+  }
+}
+
+interface KeyFaceProps {
+  readonly button: RemoteLayoutButton
+  readonly bound: boolean
+  readonly commandName?: string
+  /** The colour of its glyph and text. */
+  readonly color: string
+  readonly iconSize?: number
+}
+
+/** What a key shows: the app's mark, a digit, a glyph, its name, or the bar of a colour key. */
+export function KeyFace({ button, bound, commandName, color, iconSize = ICON_SIZE }: KeyFaceProps): React.JSX.Element {
+  const { colors } = useTheme()
+  const { i18n } = useTranslation()
+  const name = keyName(button, vocabLocale(i18n.language))
+  const legend = keyLegend(button)
+  const brand = keyBrand(button)
+  const glyph = keyGlyph(button)
+  const colourKey = button.tone === undefined ? colourKeyOf(button, commandName) : null
+  if (colourKey !== null) {
+    return (
+      <>
+        {/* The bar stands for the colour, so the key prints its name above it, not the generic glyph. */}
+        <Text numberOfLines={1} style={[styles.keyText, styles.colourKeyText, { color }]}>
+          {button.label ?? commandName ?? name}
+        </Text>
+        <View
+          testID={`remote-key-${button.id}-colour-${colourKey}`}
+          pointerEvents="none"
+          style={[styles.colourBar, { backgroundColor: barColour(colourKey, colors), opacity: bound ? 1 : 0.45 }]}
+        />
+      </>
+    )
+  }
+  return (
+    <>
+      {brand !== undefined ? (
+        <BrandMark brand={brand} color={color} />
+      ) : legend !== undefined ? (
+        <Text numberOfLines={1} style={[styles.keyText, { color }]}>
+          {legend}
+        </Text>
+      ) : glyph === undefined ? null : (
+        <CatalogIcon iconKey={glyph} size={iconSize} color={color} />
+      )}
+      {keyPrintsName(button) ? (
+        <Text numberOfLines={1} style={[styles.keyText, { color }]}>
+          {name}
+        </Text>
+      ) : null}
+    </>
+  )
+}
+
+function Key({ layout, button, bound, commandName, onPress, halted }: KeyProps): React.JSX.Element {
+  const { colors } = useTheme()
+  const { i18n } = useTranslation()
+  const look = keyLook(button.tone, bound, colors)
+  const press = useKeyPress(button.role, bound, halted, onPress)
   const round = button.shape === 'round'
   const radius = button.shape === 'pill' || round ? RADIUS.pill : button.shape === 'rect' ? RADIUS.sm : RADIUS.lg
   return (
     <View style={[cellStyle(layout, button), styles.cell, round && styles.cellRound]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={name}
+        accessibilityLabel={keyName(button, vocabLocale(i18n.language))}
         accessibilityState={{ disabled: !bound }}
         testID={`remote-key-${button.id}`}
         disabled={!bound}
-        onPressIn={repeatable ? repeater.pressIn : undefined}
-        onPressOut={repeatable ? repeater.pressOut : undefined}
-        onPress={() => {
-          // A press that became a hold has already sent; its release is not a tap.
-          if (repeatable && repeater.held()) return
-          hapticTap()
-          void onPress(button.role)
-        }}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        onPress={press.onPress}
         style={({ pressed }) => [
           styles.key,
           round ? styles.keyRound : styles.keyFill,
@@ -303,36 +362,7 @@ function Key({ layout, button, bound, commandName, onPress, halted }: KeyProps):
           },
         ]}
       >
-        {colourKey !== null ? (
-          // The bar stands for the colour, so the key prints its name above it, not the generic glyph.
-          <Text numberOfLines={1} style={[styles.keyText, styles.colourKeyText, { color: look.foreground }]}>
-            {button.label ?? commandName ?? name}
-          </Text>
-        ) : (
-          <>
-          {brand !== undefined ? (
-            <BrandMark brand={brand} color={look.foreground} />
-          ) : legend !== undefined ? (
-            <Text numberOfLines={1} style={[styles.keyText, { color: look.foreground }]}>
-              {legend}
-            </Text>
-          ) : glyph === undefined ? null : (
-            <CatalogIcon iconKey={glyph} size={ICON_SIZE} color={look.foreground} />
-          )}
-          {keyPrintsName(button) ? (
-            <Text numberOfLines={1} style={[styles.keyText, { color: look.foreground }]}>
-              {name}
-            </Text>
-          ) : null}
-          </>
-        )}
-        {colourKey === null ? null : (
-          <View
-            testID={`remote-key-${button.id}-colour-${colourKey}`}
-            pointerEvents="none"
-            style={[styles.colourBar, { backgroundColor: barColour(colourKey, colors), opacity: bound ? 1 : 0.45 }]}
-          />
-        )}
+        <KeyFace button={button} bound={bound} commandName={commandName} color={look.foreground} />
       </Pressable>
     </View>
   )

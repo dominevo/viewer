@@ -11,7 +11,6 @@ import { StyleSheet, View } from 'react-native'
 
 import { isForbiddenError } from '../auth/forbidden.js'
 import { RemotePad, useRemoteReads } from '../components/remote/RemotePad.js'
-import { REMOTE_SHEET_MAX_WIDTH } from '../components/remote/RemoteKeyPad.js'
 import { RemoteNotice } from '../components/remote/RemoteNotice.js'
 import { remotePadStatus, type RemotePadStatus } from '../components/remote/remote-pad-status.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
@@ -25,8 +24,12 @@ export type KitRemotePadStatus = RemotePadStatus
 
 export interface KitRemotePadProps {
   readonly deviceId: number
-  /** The widest the pad grows, pt; 320 as in the viewer's sheet. */
+  /** The widest the pad grows, pt. Unsaid: 420 for the default pad, 320 for a saved layout. */
   readonly maxWidth?: number
+  /** The room the app has for it, pt: the default pad draws what fits, down to the ring and one row. */
+  readonly height?: number
+  /** The app draws the power key itself. */
+  readonly hidePower?: boolean
   /** Told at the start and on every change, to size or replace the pad. */
   readonly onStatusChange?: (status: KitRemotePadStatus) => void
 }
@@ -36,7 +39,7 @@ export function KitRemotePad(props: KitRemotePadProps): React.JSX.Element {
   return <Pad key={props.deviceId} {...props} />
 }
 
-function Pad({ deviceId, maxWidth = REMOTE_SHEET_MAX_WIDTH, onStatusChange }: KitRemotePadProps): React.JSX.Element {
+function Pad({ deviceId, maxWidth, height, hidePower, onStatusChange }: KitRemotePadProps): React.JSX.Element {
   const frameActive = useKitFrameActive()
   const pageSeen = usePageSeen()
   const { state } = useConnection()
@@ -67,6 +70,8 @@ function Pad({ deviceId, maxWidth = REMOTE_SHEET_MAX_WIDTH, onStatusChange }: Ki
           deviceId={deviceId}
           reads={reads}
           maxWidth={maxWidth}
+          height={height}
+          hidePower={hidePower}
           empty={null}
           halted={!frameActive || !pageSeen || state !== 'connected'}
         />

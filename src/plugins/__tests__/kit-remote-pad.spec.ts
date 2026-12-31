@@ -6,6 +6,7 @@
  * the connection are stood in for.
  */
 import { CommandOutcomeUnknownError } from '@dominevo/sdk'
+import { deriveDefaultLayout } from '@dominevo/types'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React, { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -211,7 +212,7 @@ describe('KitRemotePad: what it says', () => {
 
   it('a role, shape, tone and frame it does not know are drawn, not thrown on', async () => {
     mountPad(hub({
-      'mediaPlayerCommands.describe': describeOf(['warp_drive']),
+      'mediaPlayerCommands.describe': describeOf(['warp_drive', 'another_thing']),
       'remote.getLayout': {
         columns: 2,
         rows: 1,
@@ -354,5 +355,108 @@ describe('KitRemotePad: after a wait', () => {
     const pad = mountPad()
     await waitFor(() => expect(pad.states.at(-1)).toBe('ready'))
     expect(pad.states).toEqual(['loading', 'ready'])
+  })
+})
+
+const TV_ROLES = ['power', 'up', 'down', 'left', 'right', 'ok', 'back', 'home', 'menu', 'pause', 'volume_up', 'volume_down', 'mute', 'channel_up', 'channel_down']
+
+/** A television with no layout template: the hub answers the layout it derives. */
+function television(roles: readonly string[] = TV_ROLES): Record<string, unknown> {
+  return hub({
+    'mediaPlayerCommands.describe': describeOf(roles, []),
+    'remote.getLayout': deriveDefaultLayout((role) => roles.includes(role), []),
+  })
+}
+
+const drawnRoles = (): readonly string[] => screen.queryAllByTestId(/^remote-key-/).map((node) => node.getAttribute('data-testid')!.replace('remote-key-', ''))
+
+describe('KitRemotePad: the default pad', () => {
+  it('is a ring and large keys, with the two captions, not a grid', async () => {
+    mountPad(television())
+    await settle(50)
+    expect(screen.getByTestId('remote-ring')).toBeTruthy()
+    expect(screen.queryByTestId('remote-grid')).toBeNull()
+    for (const name of ['Power', 'Up', 'OK', 'Back', 'Home', 'Menu', 'Pause', 'Volume down', 'Volume up', 'Channel down', 'Channel up']) {
+      expect(screen.getByRole('button', { name })).toBeTruthy()
+    }
+    expect(document.body.textContent).toContain('Volume')
+    expect(document.body.textContent).toContain('Channel')
+  })
+
+  it('draws no key the device lacks, and no caption over nothing', async () => {
+    mountPad(television(['up', 'ok', 'home']))
+    await settle(50)
+    expect(drawnRoles()).toEqual(['dpad-up', 'dpad-ok', 'back-home-menu-home'])
+    expect(document.body.textContent).not.toContain('Volume')
+    expect(document.body.textContent).not.toContain('Channel')
+  })
+
+  it('hides its power key when the app draws one', async () => {
+    mountPad(television(), { hidePower: true })
+    await settle(50)
+    expect(screen.queryByRole('button', { name: 'Power' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy()
+  })
+
+  it('in a short box is the ring and one row', async () => {
+    mountPad(television(), { height: 320 })
+    await settle(50)
+    expect(screen.getByTestId('remote-ring')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Power' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Channel up' })).toBeNull()
+    for (const name of ['Back', 'Home', 'Volume down', 'Volume up']) expect(screen.getByRole('button', { name })).toBeTruthy()
+  })
+
+  it('a held arrow repeats and a release ends it', async () => {
+    mountPad(television())
+    await settle(50)
+    press(screen.getByRole('button', { name: 'Up' }))
+    await settle(HOLD_DELAY_MS + REPEAT_GAP_MS * 3)
+    expect(sends().length).toBeGreaterThan(1)
+    release(screen.getByRole('button', { name: 'Up' }))
+    await noMoreSends(sends().length)
+  })
+
+  it('a held key stops repeating when the pad goes', async () => {
+    const pad = mountPad(television())
+    await settle(50)
+    holdByKeyboard(screen.getByRole('button', { name: 'Volume up' }))
+    await settle(HOLD_DELAY_MS + REPEAT_GAP_MS * 3)
+    const count = sends().length
+    expect(count).toBeGreaterThan(1)
+    act(() => pad.setShown(false))
+    await noMoreSends(count)
+  })
+
+  it('two quick taps are both sent, in order, while the first is still unanswered', async () => {
+    mountPad({ ...television(), 'remote.sendCommand': () => new Promise(() => undefined) })
+    await settle(50)
+    release(screen.getByRole('button', { name: 'Back' }))
+    release(screen.getByRole('button', { name: 'Home' }))
+    await settle(50)
+    expect(sends()).toEqual([
+      { deviceId: 5, role: 'back', repeat: 1 },
+      { deviceId: 5, role: 'home', repeat: 1 },
+    ])
+  })
+})
+
+describe('KitRemotePad: a saved layout', () => {
+  it('keeps its arrangement and leaves out what the device lacks', async () => {
+    mountPad(hub({ 'mediaPlayerCommands.describe': describeOf(['up']) }))
+    await settle(50)
+    expect(screen.getByTestId('remote-grid')).toBeTruthy()
+    expect(screen.queryByTestId('remote-default-pad')).toBeNull()
+    expect(screen.queryByTestId('remote-key-mu')).toBeNull()
+    expect(key('up')).toBeTruthy()
+  })
+
+  it('hides its power key when the app draws one', async () => {
+    const layout = { ...LAYOUT, buttons: [...LAYOUT.buttons.slice(0, 1), { id: 'pw', ...at(0, 1), role: 'power', icon: 'power' }] }
+    mountPad(hub({ 'mediaPlayerCommands.describe': describeOf(['up', 'power']), 'remote.getLayout': layout }), { hidePower: true })
+    await settle(50)
+    expect(screen.queryByTestId('remote-key-pw')).toBeNull()
+    expect(key('up')).toBeTruthy()
   })
 })

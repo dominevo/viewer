@@ -26,14 +26,16 @@ export function useRemoteReads(deviceId: number, strict = false): RemoteReads {
 export interface RemotePadProps {
   readonly deviceId: number
   readonly reads: RemoteReads
-  readonly maxWidth: number
+  readonly maxWidth?: number
+  readonly height?: number
+  readonly hidePower?: boolean
   /** What stands where there is no layout to draw. */
   readonly empty: React.ReactNode
   /** The pad is not looked at, or the hub is gone: nothing keeps repeating and the source picker closes. */
   readonly halted?: boolean
 }
 
-export function RemotePad({ deviceId, reads, maxWidth, empty, halted = false }: RemotePadProps): React.JSX.Element {
+export function RemotePad({ deviceId, reads, maxWidth, height, hidePower, empty, halted = false }: RemotePadProps): React.JSX.Element {
   const { t } = useTranslation()
   const { press, selectSource, failure, detail, unanswered } = useRemotePress(deviceId)
   const status = useMediaPlayerStatus(deviceId, !halted)
@@ -52,6 +54,8 @@ export function RemotePad({ deviceId, reads, maxWidth, empty, halted = false }: 
       bound={new Set(commands?.roles ?? [])}
       names={commands?.names}
       maxWidth={maxWidth}
+      height={height}
+      hidePower={hidePower}
       sources={commands?.sources}
       currentSource={status.data?.source ?? null}
       onSelectSource={(name) => void selectSource(name)}

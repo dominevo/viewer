@@ -4842,6 +4842,8 @@
     "remote": {
       "unreadable": "Il telecomando non si è caricato",
       "title": "Telecomando {{name}}",
+      "volume": "Volume",
+      "channel": "Canale",
       "noLayout": "Questo dispositivo non ha ancora un layout del telecomando.",
       "failure": {
         "no-remote": "Questo dispositivo non ha un telecomando.",

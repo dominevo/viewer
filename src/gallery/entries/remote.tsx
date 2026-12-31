@@ -33,6 +33,39 @@ const LAYOUT: RemoteLayout = {
 const BOUND: ReadonlySet<string> = new Set(['power', 'up', 'left', 'ok', 'right', 'down', 'volume_up', 'volume_down', 'custom:red'])
 const noop = (): void => undefined
 
+/** The layout the hub derives for a television with no template, as it answers it. */
+const derived = (roles: readonly string[]): RemoteLayout => {
+  const cell = (id: string, role: string, row: number, col: number, more: Partial<RemoteLayout['buttons'][number]> = {}) => ({ id, role, ...at(row, col), ...more })
+  const all = [
+    cell('power-power', 'power', 0, 0, { icon: 'power', tone: 'danger' }),
+    cell('dpad-up', 'up', 1, 1, { icon: 'chevron-up' }),
+    cell('dpad-left', 'left', 2, 0, { icon: 'chevron-left' }),
+    cell('dpad-ok', 'ok', 2, 1),
+    cell('dpad-right', 'right', 2, 2, { icon: 'chevron-right' }),
+    cell('dpad-down', 'down', 3, 1, { icon: 'chevron-down' }),
+    cell('rocker-volume-v-up', 'volume_up', 1, 3, { icon: 'plus' }),
+    cell('rocker-volume-v-down', 'volume_down', 2, 3, { icon: 'minus' }),
+    cell('rocker-channel-v-up', 'channel_up', 1, 4, { icon: 'chevron-up' }),
+    cell('rocker-channel-v-down', 'channel_down', 2, 4, { icon: 'chevron-down' }),
+    cell('back-home-menu-back', 'back', 4, 0),
+    cell('back-home-menu-home', 'home', 4, 1),
+    cell('back-home-menu-menu', 'menu', 4, 2),
+    cell('media-transport-pause', 'pause', 5, 2, { icon: 'pause' }),
+  ]
+  return { columns: 6, rows: 6, buttons: all.filter((button) => roles.includes(button.role)), groups: [] }
+}
+const TV = ['power', 'up', 'down', 'left', 'right', 'ok', 'back', 'home', 'menu', 'pause', 'volume_up', 'volume_down', 'channel_up', 'channel_down']
+const FEW = ['up', 'down', 'ok', 'home', 'volume_up', 'volume_down']
+
+/** `width` is the box the app gives: a sheet on a phone, or a dashboard tile. */
+function defaultPad(roles: readonly string[], width: number, extra: { readonly height?: number; readonly hidePower?: boolean } = {}): React.ReactNode {
+  return (
+    <View style={[styles.box, { width }]}>
+      <RemotePadView layout={derived(roles)} empty={null} failureText={null} bound={new Set(roles)} onPress={() => Promise.resolve(false)} {...extra} />
+    </View>
+  )
+}
+
 function keys(failureText: string | null): React.ReactNode {
   return (
     <View style={styles.pad}>
@@ -65,6 +98,10 @@ const NOTICE = 'src/components/remote/RemoteNotice.tsx'
 export const REMOTE_ENTRIES: readonly GalleryEntry[] = [
   { file: VIEW, component: 'RemotePadView', variant: 'keys', state: 'default', render: () => keys(null) },
   { file: VIEW, component: 'RemotePadView', variant: 'keys', state: 'refused', render: () => keys('That button has no command yet.') },
+  { file: VIEW, component: 'RemotePadView', variant: 'default-pad', state: 'sheet', render: () => defaultPad(TV, 350) },
+  { file: VIEW, component: 'RemotePadView', variant: 'default-pad', state: 'no-power', render: () => defaultPad(TV, 350, { hidePower: true }) },
+  { file: VIEW, component: 'RemotePadView', variant: 'default-pad', state: 'tile', render: () => defaultPad(TV, 340, { height: 300, hidePower: true }) },
+  { file: VIEW, component: 'RemotePadView', variant: 'default-pad', state: 'few-keys', render: () => defaultPad(FEW, 350) },
   { file: NOTICE, component: 'RemoteNotice', variant: 'pad', state: 'loading', render: () => notice('loading') },
   { file: NOTICE, component: 'RemoteNotice', variant: 'pad', state: 'failed', render: () => notice('failed') },
   { file: NOTICE, component: 'RemoteNotice', variant: 'pad', state: 'no-remote', render: () => notice('no-remote') },
@@ -72,4 +109,4 @@ export const REMOTE_ENTRIES: readonly GalleryEntry[] = [
   // No `unavailable` block: its words are the ones the gallery's own check reads as a block that fell back.
 ]
 
-const styles = StyleSheet.create({ pad: { width: 340, maxWidth: '100%', padding: SPACING.md, gap: SPACING.md, alignItems: 'center' } })
+const styles = StyleSheet.create({ box: { maxWidth: '100%', alignItems: 'center' }, pad: { width: 340, maxWidth: '100%', padding: SPACING.md, gap: SPACING.md, alignItems: 'center' } })

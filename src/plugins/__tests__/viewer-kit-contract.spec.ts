@@ -940,6 +940,6 @@ describe('host API 37: the remote pad', () => {
     expect(read('../viewer-kit.ts')).toMatch(/export \{ KitRemotePad,[^}]*\} from '.\/KitRemotePad.js'/)
     const states = read('../../components/remote/remote-pad-status.ts').match(/export type RemotePadStatus = ([^\n]+)/)?.[1]?.split(' | ') ?? []
     expect(states).toHaveLength(6)
-    for (const word of ["typeof kit.KitRemotePad === 'function'", 'deviceId: number', 'maxWidth?: number', 'onStatusChange?:', ...states]) expect(section, word).toContain(word)
+    for (const word of ["typeof kit.KitRemotePad === 'function'", 'deviceId: number', 'maxWidth?: number', 'height?: number', 'hidePower?: boolean', 'onStatusChange?:', ...states]) expect(section, word).toContain(word)
   })
 })

@@ -285,6 +285,21 @@ export function isBound(button: RemoteLayoutButton, bound: ReadonlySet<string>):
   return bound.has(button.role)
 }
 
+const inside = (button: RemoteLayoutButton, group: RemoteLayoutGroup): boolean =>
+  button.row >= group.row && button.row < group.row + group.rowSpan && button.col >= group.col && button.col < group.col + group.colSpan
+
+/**
+ * A saved layout as the pad draws it (planning#1696): every key stays where its owner put it, and a key the device
+ * lacks, or one the caller draws itself (`hidden`), is left out, with the frame that held nothing else.
+ */
+export function drawnLayout(layout: RemoteLayout, bound: ReadonlySet<string>, hidden: (role: string) => boolean): RemoteLayout {
+  const buttons = layout.buttons.filter((button) => isSourceSelect(button) || (isBound(button, bound) && !hidden(button.role)))
+  const groups = layout.groups.filter(
+    (group) => !layout.buttons.some((button) => inside(button, group)) || buttons.some((button) => inside(button, group)),
+  )
+  return { ...layout, buttons, groups }
+}
+
 /** A divider takes a thin row of its own; every other group frames its cells. */
 export function isDividerFrame(frame: string): boolean {
   return frame === 'divider'
