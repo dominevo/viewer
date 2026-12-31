@@ -9,6 +9,12 @@ enum Vectors {
   static func protocolFile() throws -> [String: Any] { try object("protocol.json") }
   static func scenarios(_ part: String) throws -> [[String: Any]] { try list(object("scenarios.json"), part) }
 
+  static func addresses(_ part: String) throws -> [String] {
+    let list = try XCTUnwrap(object("addresses.json")[part] as? [String])
+    XCTAssertFalse(list.isEmpty, part)
+    return list
+  }
+
   static func list(_ file: [String: Any], _ part: String) throws -> [[String: Any]] {
     let list = try XCTUnwrap(file[part] as? [[String: Any]])
     XCTAssertFalse(list.isEmpty, part)

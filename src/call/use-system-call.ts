@@ -8,10 +8,11 @@
  * has somebody; with native sound, when native says the call is live, screen or none. `decline` is sent once when the
  * call is over: before an answer only this phone is out, after it the call ends on the hub (`call-over.ts`).
  */
-import { router } from 'expo-router'
+import { router, useNavigation } from 'expo-router'
+import type { NavigationProp, ParamListBase } from 'expo-router/react-navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Platform } from 'react-native'
+import { BackHandler, Platform } from 'react-native'
 
 import { useAudioClaim } from '../audio/use-audio-claim.js'
 import { log } from '../lib/logger.js'
@@ -142,8 +143,27 @@ export function useSystemCall({ deviceId, callId }: SystemCallInput): SystemCall
     }
   }, [callId, deviceId, finish, isOnScreen, leave])
 
-  // Leaving the page any other way (back, sign-out, another server) ends the call too, unless its sound is native: that
-  // call goes on, and the system's call screen ends it.
+  // The person going back hangs up. A removal by navigation comes through here; a page only drawn again, and the app
+  // going to the background, do not.
+  const navigation = useNavigation<NavigationProp<ParamListBase>>()
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('removed', () => { finish('back', true) })
+    // The event follows the unmount, so the listener outlives the page by one turn.
+    return () => queueMicrotask(unsubscribe)
+  }, [navigation, finish])
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined
+    // With no page under this one the system would leave the app and remove nothing.
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!navigation.isFocused()) return false
+      close('back')
+      return true
+    })
+    return () => back.remove()
+  }, [navigation, close])
+
+  // An unmount with no removal ends a call whose sound is the screen's own. A native one goes on: its end is the
+  // system's, the back press above or the end of its session (`left-session.ts`).
   useEffect(() => () => { if (sound !== 'native') finish('unmount', true) }, [finish, sound])
 
   return { over, hearing, served, end, close }

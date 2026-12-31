@@ -222,7 +222,7 @@ fun main(arguments: Array<String>) {
   checkLiveCall()
   checkLiveCallPrivacy()
   checkDoorbellCalls()
-  checkPasses()
+  checkPasses(File(folder))
   checkNeedsPass()
   checkAudio()
   checkRingHost()

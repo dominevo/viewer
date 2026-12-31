@@ -46,7 +46,7 @@ export async function openAnsweredRing(ring: AnsweredRing, ports: RingFlowPorts)
     }
   }
   const serverId = decision.kind === 'switch' ? decision.serverId : ports.activeServerId()
-  noteAnsweredCall(ring.callId, serverId, await ports.soundOf(ring.callId))
+  noteAnsweredCall(ring.callId, serverId, await ports.soundOf(ring.callId), ring.deviceId)
   ports.navigate(callRoutePath(ring))
   return 'opened'
 }

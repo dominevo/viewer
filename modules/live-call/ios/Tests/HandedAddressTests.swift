@@ -8,17 +8,9 @@ final class HandedAddressTests: XCTestCase {
     return nil
   }
 
-  func testHttpIsTakenOnlyForAPrivateOrMeshAddressOrALocalName() {
-    for good in [
-      "http://10.0.0.4:4480", "http://172.16.0.1", "http://172.31.255.1/", "http://192.168.1.5:80",
-      "http://169.254.3.3", "http://100.64.0.7:4480", "http://hub.local", "http://Hub.LOCAL:4480",
-      "http://[fd12:3456::1]:4480", "http://[fe80::1]", "https://hub.example.com", "https://203.0.113.5",
-    ] { XCTAssertNil(refusal(good), good) }
-    for bad in [
-      "http://example.com", "http://203.0.113.5", "http://127.0.0.1", "http://[::1]", "http://172.32.0.1",
-      "http://100.128.0.1", "http://[2001:db8::1]", "http://[::ffff:10.0.0.1]", "http://010.0.0.1", "http://10.1",
-      "http://167772161", "http://hub.local.example.com", "http://.local", "http://local",
-    ] { XCTAssertEqual(refusal(bad), "host", bad) }
+  func testHttpIsTakenOnlyForAPrivateOrMeshAddressOrAHomeName() throws {
+    for good in try Vectors.addresses("taken") { XCTAssertNil(refusal(good), good) }
+    for bad in try Vectors.addresses("host") { XCTAssertEqual(refusal(bad), "host", bad) }
   }
 
   func testWhatCouldBeReadTwoWaysIsRefused() {

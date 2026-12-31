@@ -1,6 +1,7 @@
 package expo.modules.dominevolivecall
 
 import com.sun.net.httpserver.HttpServer
+import java.io.File
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -9,9 +10,9 @@ import java.util.concurrent.TimeUnit
  * The Kotlin twins of `ios/Tests/PassTests.swift`, `HandedAddressTests.swift`, `HubHttpTests.swift` and
  * `LiveWithoutSoundTests.swift`, under the same names.
  */
-internal fun checkPasses() {
+internal fun checkPasses(vectors: File) {
   checkPassOfACall()
-  checkHandedAddresses()
+  checkHandedAddresses(vectors)
   checkRequests()
   checkOutcomes()
   checkSender()
@@ -73,20 +74,14 @@ private fun checkPassOfACall() {
   }
 }
 
-private fun checkHandedAddresses() {
+private fun checkHandedAddresses(vectors: File) {
   fun refusal(text: String): String? = HandedAddress.refusal(text)?.word
 
-  test("http is taken only for a private or mesh address or a local name") {
-    for (good in listOf(
-      "http://10.0.0.4:4480", "http://172.16.0.1", "http://172.31.255.1/", "http://192.168.1.5:80",
-      "http://169.254.3.3", "http://100.64.0.7:4480", "http://hub.local", "http://Hub.LOCAL:4480",
-      "http://[fd12:3456::1]:4480", "http://[fe80::1]", "https://hub.example.com", "https://203.0.113.5",
-    )) expect(good, null, refusal(good))
-    for (bad in listOf(
-      "http://example.com", "http://203.0.113.5", "http://127.0.0.1", "http://[::1]", "http://172.32.0.1",
-      "http://100.128.0.1", "http://[2001:db8::1]", "http://[::ffff:10.0.0.1]", "http://010.0.0.1", "http://10.1",
-      "http://167772161", "http://hub.local.example.com", "http://.local", "http://local",
-    )) expect(bad, "host", refusal(bad))
+  test("http is taken only for a private or mesh address or a home name") {
+    val file = checkNotNull(Json.parse(File(vectors, "addresses.json").readText())).value as Map<*, *>
+    fun list(part: String) = (file[part] as List<*>).map { it as String }.also { expect(part, true, it.isNotEmpty()) }
+    for (good in list("taken")) expect(good, null, refusal(good))
+    for (bad in list("host")) expect(bad, "host", refusal(bad))
   }
 
   test("what could be read two ways is refused") {

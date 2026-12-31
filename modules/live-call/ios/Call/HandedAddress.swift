@@ -1,8 +1,8 @@
 import Foundation
 
-/// The address of a pass handed in by the app's JavaScript. Over `https` any host; over `http` only a `.local` name or
-/// an address of a private network or of a private mesh. Read strictly: what two readers could take for two hosts is
-/// refused.
+/// The address of a pass handed in by the app's JavaScript. Over `https` any host; over `http` only a name of the home
+/// network or an address of a private network or of a private mesh. Read strictly: what two readers could take for two
+/// hosts is refused.
 enum HandedAddress {
   enum Refusal: String, Error {
     case notAnAddress = "not-an-address"
@@ -27,7 +27,7 @@ enum HandedAddress {
         return .failure(.port)
       }
     }
-    guard isSecure || (parts.isBracketed ? isPrivateV6(parts.host) : isPrivateV4(parts.host) || isLocalName(parts.host))
+    guard isSecure || (parts.isBracketed ? isPrivateV6(parts.host) : isPrivateV4(parts.host) || isHomeName(parts.host))
     else { return .failure(.host) }
     // The system's reading must be of the same host.
     guard let url = URL(string: text), url.host?.lowercased() == parts.host else { return .failure(.notAnAddress) }
@@ -67,9 +67,16 @@ enum HandedAddress {
     return bytes[0] & 0xfe == 0xfc || (bytes[0] == 0xfe && bytes[1] & 0xc0 == 0x80)
   }
 
-  private static func isLocalName(_ host: String) -> Bool {
+  /// `.local`, `.lan`, `.internal`, a name under `home.arpa`, or one label that is a word: not a number some reader
+  /// takes for an address, and not this device itself.
+  private static func isHomeName(_ host: String) -> Bool {
     let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-    return labels.count >= 2 && labels.last == "local"
-      && labels.allSatisfy { !$0.isEmpty && $0.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" } }
+    guard labels.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" } }) else { return false }
+    if labels.count == 1 {
+      let isHex = host.hasPrefix("0x") && host.dropFirst(2).allSatisfy(\.isHexDigit)
+      return !isHex && host != "localhost" && host.contains(where: \.isLetter)
+    }
+    if let last = labels.last, ["local", "lan", "internal"].contains(last) { return true }
+    return labels.count >= 3 && host.hasSuffix(".home.arpa")
   }
 }

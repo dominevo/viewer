@@ -8,7 +8,9 @@ import { noteLinkOpened } from '../apps/launch-acts.js'
 import { log } from '../lib/logger.js'
 import { findServerForRelayHub, syncPushRegistration } from '../notifications/registration/runtime.js'
 import { createRingDedupe, isAnsweredCall, parseAnsweredRing } from './answered-ring.js'
+import { endCallsLeftBehind } from './call-over.js'
 import { callSoundAtAnswer } from './call-sound-at-answer.js'
+import { isCallLeftBehind, type CallSession } from './left-session.js'
 import { followLiveProtocol } from './live-protocol-mirror.js'
 import { followRingPasses, type RingPassFollowing } from './ring-pass.js'
 import { openAnsweredRing, serverForReply, type RingFlowPorts } from './ring-flow.js'
@@ -25,7 +27,7 @@ import { replyToRing } from './ring-reply.js'
  */
 export function CallRouting(): null {
   const navigationKey = useRootNavigationState()?.key
-  const { loading, server, servers, switchServer } = useServer()
+  const { loading, server, servers, token, personEpoch, switchServer } = useServer()
   const notice = useNotice()
   const { t } = useTranslation()
   const noticeRef = useRef({ notice, t })
@@ -33,6 +35,21 @@ export function CallRouting(): null {
   // Read at answer time: the server list and the active server change while the listener lives.
   const live = useRef({ activeId: server?.id ?? null, savedIds: servers.map((s) => s.id), switchServer })
   live.current = { activeId: server?.id ?? null, savedIds: servers.map((s) => s.id), switchServer }
+
+  // Here and not on the call's page: a call with native sound has none when it is in the background.
+  const session = useRef<CallSession | null>(null)
+  useEffect(() => {
+    if (loading) return
+    const after: CallSession = {
+      serverId: server?.id ?? null,
+      person: personEpoch,
+      isSignedIn: token !== null,
+      savedServerIds: servers.map((s) => s.id),
+    }
+    const before = session.current
+    session.current = after
+    if (before !== null) endCallsLeftBehind((callServer) => isCallLeftBehind(before, after, callServer))
+  }, [loading, server, servers, token, personEpoch])
 
   useEffect(() => (Platform.OS === 'web' ? undefined : followLiveProtocol()), [])
 

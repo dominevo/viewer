@@ -54,10 +54,25 @@ export function createRingDedupe(): (ring: AnsweredRing) => boolean {
  * (its audio session belongs to the system, and the talk button mutes instead of closing the session). The
  * microphone is never opened by an answer: it is off until the user turns it on.
  */
-const answeredCalls = new Map<string, { readonly serverId: string | null; readonly sound: CallSound }>()
+interface AnsweredCall {
+  readonly serverId: string | null
+  readonly sound: CallSound
+  readonly deviceId: number | undefined
+}
 
-export function noteAnsweredCall(callId: string, serverId: string | null = null, sound: CallSound = 'webrtc'): void {
-  answeredCalls.set(callId, { serverId, sound })
+const answeredCalls = new Map<string, AnsweredCall>()
+
+export function noteAnsweredCall(callId: string, serverId: string | null = null, sound: CallSound = 'webrtc', deviceId?: number): void {
+  answeredCalls.set(callId, { serverId, sound, deviceId })
+}
+
+export function forgetAnsweredCalls(): void {
+  answeredCalls.clear()
+}
+
+/** Every call answered in this run of the app, over or not. */
+export function listAnsweredCalls(): readonly (AnsweredCall & { readonly callId: string })[] {
+  return [...answeredCalls].map(([callId, call]) => ({ callId, ...call }))
 }
 
 /** Who carries the sound of this call, as decided at its answer; `webrtc` for a call that was not answered here. */

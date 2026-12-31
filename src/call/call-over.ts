@@ -7,7 +7,7 @@
  */
 import { audioOwners } from '../audio/audio-owners.js'
 import { log } from '../lib/logger.js'
-import { answeredCallServer, isAnsweredCall } from './answered-ring.js'
+import { answeredCallServer, forgetAnsweredCalls, isAnsweredCall, listAnsweredCalls } from './answered-ring.js'
 import { endCall } from './end-call.js'
 import { ringReplyPorts } from './ring-reply-ports.js'
 import { replyToRing, type RingReply } from './ring-reply.js'
@@ -66,8 +66,19 @@ export function endOtherHeldCalls(callId: string): void {
   }
 }
 
+/** Ends every answered call that `isLeft` says nobody of this session owns any more: its microphone closes. */
+export function endCallsLeftBehind(isLeft: (serverId: string | null) => boolean): void {
+  for (const { callId, serverId, deviceId } of listAnsweredCalls()) {
+    if (finished.has(callId) || !isLeft(serverId)) continue
+    releaseAnsweredCall(callId)
+    tellCallOver(callId, deviceId)
+    void endCall({ deviceId, callId, endSystemCall: true })
+  }
+}
+
 export function resetCallEnds(): void {
   for (const { release } of held.values()) release()
   for (const set of [saidAnswer, saidOver, nativeTells, finished]) set.clear()
   held.clear()
+  forgetAnsweredCalls()
 }

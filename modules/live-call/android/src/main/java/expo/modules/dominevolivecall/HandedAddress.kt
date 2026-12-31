@@ -7,9 +7,9 @@ import java.net.URISyntaxException
 import java.net.UnknownHostException
 
 /**
- * The address of a pass handed in by the app's JavaScript. Over `https` any host; over `http` only a `.local` name or an
- * address of a private network or of a private mesh. Read strictly: what two readers could take for two hosts is
- * refused.
+ * The address of a pass handed in by the app's JavaScript. Over `https` any host; over `http` only a name of the home
+ * network or an address of a private network or of a private mesh. Read strictly: what two readers could take for two
+ * hosts is refused.
  */
 object HandedAddress {
   enum class Refusal(val word: String) {
@@ -24,6 +24,8 @@ object HandedAddress {
 
   private const val PORT_MAX = 65535
   private val LABEL = Regex("[a-z0-9-]+")
+  private val HEX_NUMBER = Regex("0x[0-9a-f]*")
+  private val HOME_SUFFIXES = setOf("local", "lan", "internal")
   private val V6_CHARS = Regex("[0-9a-f.]*:[0-9a-f:.]*")
 
   /** `null`: taken. */
@@ -37,7 +39,7 @@ object HandedAddress {
     val parts = split(authority) ?: return Refusal.HOST
     val port = parts.port
     if (port != null && !isPort(port)) return Refusal.PORT
-    val isPrivate = if (parts.isBracketed) isPrivateV6(parts.host) else isPrivateV4(parts.host) || isLocalName(parts.host)
+    val isPrivate = if (parts.isBracketed) isPrivateV6(parts.host) else isPrivateV4(parts.host) || isHomeName(parts.host)
     if (!isSecure && !isPrivate) return Refusal.HOST
     // The system's reading must be of the same host.
     val read = try {
@@ -91,8 +93,14 @@ object HandedAddress {
     return first and 0xfe == 0xfc || (first == 0xfe && second and 0xc0 == 0x80)
   }
 
-  private fun isLocalName(host: String): Boolean {
+  /**
+   * `.local`, `.lan`, `.internal`, a name under `home.arpa`, or one label that is a word: not a number some reader takes
+   * for an address, and not this device itself.
+   */
+  private fun isHomeName(host: String): Boolean {
     val labels = host.split('.')
-    return labels.size >= 2 && labels.last() == "local" && labels.all(LABEL::matches)
+    if (!labels.all(LABEL::matches)) return false
+    if (labels.size == 1) return !HEX_NUMBER.matches(host) && host != "localhost" && host.any { it in 'a'..'z' }
+    return labels.last() in HOME_SUFFIXES || (labels.size >= 3 && host.endsWith(".home.arpa"))
   }
 }

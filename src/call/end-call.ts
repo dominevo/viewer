@@ -2,7 +2,8 @@
 import { log } from '../lib/logger.js'
 
 export interface EndCallInput {
-  readonly deviceId: number
+  /** Absent when the camera of the call is not known. */
+  readonly deviceId: number | undefined
   /** The hub's event id of the press; absent when the screen was opened by hand. */
   readonly callId: string | undefined
   /** `false` when the system is who said that the call is over. */

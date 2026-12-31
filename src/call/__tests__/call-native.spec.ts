@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React from 'react'
+import { BackHandler } from 'react-native'
 
 import { resetCallEnds } from '../call-over.js'
 import en from '../../../locales/en.json'
@@ -16,7 +17,8 @@ import { CallScreen } from '../../screens/CallScreen.js'
 import { contribute } from '../../shell/contributions.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { mountScreen } from '../../testing/mount.js'
-import { routerCalls } from '../../testing/native-stubs/expo-router.js'
+import { emitRemoved, routerCalls } from '../../testing/native-stubs/expo-router.js'
+import { setTestPlatform } from '../../testing/platform-control.js'
 import { noteAnsweredCall } from '../answered-ring.js'
 import type { CallPassAnswer } from '../call-pass.js'
 import { CallPlace } from '../CallPlace.js'
@@ -138,6 +140,36 @@ describe('a call with native sound', () => {
     // The sound goes on without the page, and so does its claim.
     view.unmount()
     expect(audioOwners.held()).toEqual(['call'])
+  })
+
+  it('the back button of Android hangs up, as the button on the screen does', async () => {
+    setTestPlatform('android')
+    const presses: Parameters<typeof BackHandler.addEventListener>[1][] = []
+    const listen = vi.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
+      presses.push(handler)
+      return { remove: () => undefined }
+    })
+    const { callId } = await open({ state: 'live' })
+    let isTaken: boolean | null | undefined
+    act(() => {
+      isTaken = presses.at(-1)?.({ type: 'hardwareBackPress', timeStamp: 0 })
+    })
+    expect(isTaken).toBe(true)
+    await waitFor(() => expect(kit.endRingCall).toHaveBeenCalledWith(callId))
+    expect(replies()).toEqual(['answer', 'decline'])
+    expect(audioOwners.held()).toEqual([])
+    expect(left()).toBe(1)
+    listen.mockRestore()
+    setTestPlatform('web')
+  })
+
+  it('a navigation that removes the page hangs up; a page only drawn away does not', async () => {
+    const { callId, view } = await open({ state: 'live' })
+    view.unmount()
+    act(() => emitRemoved())
+    await waitFor(() => expect(kit.endRingCall).toHaveBeenCalledWith(callId))
+    expect(replies()).toEqual(['answer', 'decline'])
+    expect(audioOwners.held()).toEqual([])
   })
 
   it('answered before JS was up: the state is read at mount, and a live one counts as answered', async () => {

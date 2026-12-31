@@ -25,6 +25,13 @@ let pathname = '/'
 /** What `router.canGoBack()` answers — `false` is a screen reached COLD
  *  (a deep link, a web reload), with nothing under it to go back to. */
 let canGoBack = true
+/** Listeners for the route on screen having been removed (`removed`). */
+const removalListeners = new Set<() => void>()
+
+/** Navigation removed the route (a back press, a redirect). The router says so after the page unmounted. */
+export function emitRemoved(): void {
+  for (const listener of [...removalListeners]) listener()
+}
 
 export function resetRouterStub(): void {
   calls = []
@@ -32,6 +39,7 @@ export function resetRouterStub(): void {
   searchParams = {}
   pathname = '/'
   canGoBack = true
+  removalListeners.clear()
 }
 
 export function setTestCanGoBack(next: boolean): void {
@@ -96,7 +104,8 @@ export function useSegments(): readonly string[] {
 
 interface NavigationStub {
   readonly setOptions: () => void
-  readonly addListener: () => () => void
+  readonly addListener: (event: string, listener: () => void) => () => void
+  readonly isFocused: () => boolean
   /** Recorded like a router call — a back guard lets a removal through with it. */
   readonly dispatch: (action?: unknown) => void
   /** The navigator above: the Wall tab states its status bar on it (planning#1318). */
@@ -108,7 +117,14 @@ const PARENT_NAVIGATION_STUB = { setOptions: () => undefined }
 export function useNavigation(): NavigationStub {
   return {
     setOptions: () => undefined,
-    addListener: () => () => undefined,
+    addListener: (event, listener) => {
+      if (event !== 'removed') return () => undefined
+      removalListeners.add(listener)
+      return () => {
+        removalListeners.delete(listener)
+      }
+    },
+    isFocused: () => true,
     dispatch: record('dispatch'),
     getParent: () => PARENT_NAVIGATION_STUB,
   }

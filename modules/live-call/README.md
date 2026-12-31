@@ -158,7 +158,10 @@ for the answer, which says which hub rang.
 On the hub, a hang-up from the phone that answered ends the call. It is sent once, and only for a call that is over:
 by this module (`DELETE` on `call-live/<callId>`) when it has a pass of its own, and then the state says `tellsHub`;
 otherwise by the app (`declineCall`, `src/call/call-over.ts`). A call with native sound goes on without its page, and
-its audio claim with it; its end is heard with the ring.
+its audio claim with it; its end is heard with the ring. That is so only while the app is in the background, is handed
+the call by the system's screen, loses its picture or draws the page again. The person going back hangs up
+(`use-system-call.ts`), and signing out, another person, or a removed or switched server end every answered call
+(`left-session.ts`, from `CallRouting`).
 
 ### Security: what JavaScript may hand in
 
@@ -168,8 +171,11 @@ its audio claim with it; its end is heard with the ring.
   anew.
 - Over `http`: with a hub key kept in the app, a proof that fails means nothing is asked and nothing handed. With no key
   kept (none is yet), the address of the live connection is allowed; the pass then travels unencrypted on that network.
-- This module checks no proof. An `http` address is taken only for a `.local` name or an address of a private network or
-  mesh; else the refusal is returned (`scheme`, `user-info`, `host`, `port`, `not-an-address`).
+- This module checks no proof. An `http` address is taken only for a name of the home network (`.local`, `.lan`,
+  `.home.arpa`, `.internal`, one label) or an address of a private network or mesh (`vectors/addresses.json`); else the
+  refusal is returned (`scheme`, `user-info`, `host`, `port`, `not-an-address`). The system has its own rule for plain
+  http: the Android app allows it to any host; iOS, with `NSAllowsLocalNetworking`, to `.local`, one-label names and
+  addresses, not to `.lan`, `.home.arpa` or `.internal`.
 
 Limits of this module's own, over those of the protocol:
 
