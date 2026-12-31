@@ -12,9 +12,8 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 /**
- * The JS side of the ring on Android (planning#972). There is no push
- * transport in the app yet, so a ring is shown by `simulateRing` only; the
- * receiver of a real call push calls `RingNotifier.showIncoming` the same way.
+ * The JS side of the ring on Android (planning#972). A real ring comes in by
+ * `CallPushService`; `simulateRing` takes the same way without a push.
  */
 class RingModule : Module() {
   private val context: Context
@@ -28,6 +27,8 @@ class RingModule : Module() {
     OnCreate { RingBus.emit = { event, body -> sendEvent(event, body) } }
 
     OnDestroy { RingBus.emit = null }
+
+    OnActivityEntersForeground { RingLive.appVisible() }
 
     AsyncFunction("isRingEnabled") { true }
 

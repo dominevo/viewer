@@ -15,6 +15,8 @@ data class RingCall(
   val displayName: String?,
   val hubId: String?,
   val expiresAtMs: Long?,
+  /** Which of this phone's registrations the ring's push was opened with: it may ask for the pass. */
+  val hubKey: String? = null,
 ) {
   /** How long the phone may ring from `nowMs`; zero when the ring already expired. */
   fun ringMillis(nowMs: Long = System.currentTimeMillis()): Long {
@@ -37,6 +39,7 @@ data class RingCall(
     .putExtra(EXTRA_NAME, displayName)
     .putExtra(EXTRA_HUB_ID, hubId)
     .putExtra(EXTRA_EXPIRES, expiresAtMs ?: -1L)
+    .putExtra(EXTRA_HUB_KEY, hubKey)
 
   companion object {
     const val VERSION = 1
@@ -48,6 +51,7 @@ data class RingCall(
     private const val EXTRA_NAME = "ring.name"
     private const val EXTRA_HUB_ID = "ring.hubId"
     private const val EXTRA_EXPIRES = "ring.expires"
+    private const val EXTRA_HUB_KEY = "ring.hubKey"
     private val SAFE_ID = Regex("^[A-Za-z0-9._:-]{1,128}$")
 
     /** Null when the map is not a well-formed ring; the caller logs and shows nothing. */
@@ -65,7 +69,10 @@ data class RingCall(
       val callId = intent?.getStringExtra(EXTRA_CALL_ID) ?: return null
       val deviceId = intent.getIntExtra(EXTRA_DEVICE_ID, 0).takeIf { it > 0 } ?: return null
       val expires = intent.getLongExtra(EXTRA_EXPIRES, -1L).takeIf { it >= 0 }
-      return RingCall(callId, deviceId, intent.getStringExtra(EXTRA_NAME), intent.getStringExtra(EXTRA_HUB_ID), expires)
+      return RingCall(
+        callId, deviceId, intent.getStringExtra(EXTRA_NAME), intent.getStringExtra(EXTRA_HUB_ID), expires,
+        intent.getStringExtra(EXTRA_HUB_KEY),
+      )
     }
   }
 }
@@ -73,6 +80,9 @@ data class RingCall(
 /** The rings of this process that are over: none of them rings or is answered again before its expiry. */
 object RingEnds {
   val calls = EndedRings(System::currentTimeMillis)
+
+  /** The calls this phone answered: a late cancel of their ring does not touch them. */
+  val answered: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 }
 
 /** The process-wide line to JS; null while no module is alive. */

@@ -222,5 +222,7 @@ payloads and words of `PushKitRing` are the iPhone's.
   opened in this call, and neither a mute in the app nor a lost link came in between. The first unmute is made in the app.
 - A headset or Bluetooth takes the sound, else the speaker; `speaker` is the person's choice over it.
 - `onRingCall` has `microphoneSilenced: true` while the system gives silence in place of the microphone (Android 10+).
-- This phone has no credential of its own on a hub yet, so it never asks for a pass: it says `needsPass` as it rings,
-  and `handRingPass` is the only way.
+- A ring that came as a push asks for its pass with the extension credential of the registration whose key opened it
+  (`call-live/<callId>`, https only). Without one it says `needsPass` as it rings and `handRingPass` is the way.
+- An answer from a headset or a watch with no screen of the app starts no microphone (Android refuses it from the
+  background): the call listens, its notification says so, and opening the app takes the microphone.

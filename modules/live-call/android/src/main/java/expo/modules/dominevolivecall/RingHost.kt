@@ -71,8 +71,8 @@ class RingHost(
     val entry = Hosted(ring, ended.after(ring.ringMs))
     hosted[ring.callId] = entry
     var isShown = false
-    // No registration of this phone may ask for a pass yet: it is handed in by `handPass`.
-    calls.ring(DoorbellRing(ring.callId, ring.camera, null)) { isShown = platform.showRinging(ring) }
+    // Without a registration that may ask for the pass, it is handed in by `handPass`.
+    calls.ring(DoorbellRing(ring.callId, ring.camera, ring.hubKey)) { isShown = platform.showRinging(ring) }
     if (!isShown) {
       hosted.remove(ring.callId)
       calls.end(ring.callId, RingEnd.UNANSWERED)
@@ -85,8 +85,36 @@ class RingHost(
     return true
   }
 
-  /** `false`: no such ring. */
-  fun answer(callId: String): Boolean {
+  /**
+   * The hub withdrew the ring. A call this phone answered stays: a cancel ends a ring. `false`: no such ring here.
+   */
+  fun cancel(callId: String, isAnsweredElsewhere: Boolean): Boolean {
+    val entry = hosted[callId] ?: return false
+    if (!entry.isAnswered) {
+      val how = if (isAnsweredElsewhere) RingEnd.ANSWERED_ELSEWHERE else RingEnd.CANCELLED
+      finish(entry, how, "remote", HostEnd.REMOTE)
+    }
+    return true
+  }
+
+  /** A screen of the app is up: a call that only listens takes the microphone, when the person allows it. */
+  fun appVisible() {
+    if (!platform.mayRecord) return
+    for (entry in hosted.values.filter { it.isAnswered && it.grant == ForegroundGrant.LISTEN_ONLY }) {
+      platform.startForeground(entry.ring, true) { grant ->
+        platform.onMain {
+          granted(entry, grant)
+          if (hosted[entry.ring.callId] === entry) entry.last?.let(::publish)
+        }
+      }
+    }
+  }
+
+  /**
+   * `false`: no such ring. `fromScreen`: from the notification, the ring screen or the app. An answer from the system
+   * (a headset, a watch) with no screen of the app gets no microphone from Android: the call listens until `appVisible`.
+   */
+  fun answer(callId: String, fromScreen: Boolean = false): Boolean {
     val entry = hosted[callId] ?: return false
     if (entry.isAnswered) return true
     // One call at a time: the one that was on ends before this one takes the phone.
@@ -98,7 +126,8 @@ class RingHost(
       calls.fail(callId, LiveCallEnd.AudioUnavailable)
       return true
     }
-    platform.startForeground(entry.ring, platform.mayRecord) { grant -> platform.onMain { granted(entry, grant) } }
+    val withMicrophone = platform.mayRecord && (fromScreen || platform.isAppVisible)
+    platform.startForeground(entry.ring, withMicrophone) { grant -> platform.onMain { granted(entry, grant) } }
     entry.call?.answer { isTaken -> platform.onMain { systemAnswered(entry, isTaken) } }
     return true
   }

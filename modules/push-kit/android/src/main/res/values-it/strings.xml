@@ -5,6 +5,7 @@
   <string name="ring_caller_fallback">Campanello</string>
   <string name="ring_incoming_text">C\'è qualcuno alla porta</string>
   <string name="ring_ongoing_text">Chiamata in corso</string>
+  <string name="ring_listen_only_text">Solo ascolto. Apri l’app per parlare.</string>
   <string name="ring_answer">Rispondi</string>
   <string name="ring_decline">Rifiuta</string>
 </resources>

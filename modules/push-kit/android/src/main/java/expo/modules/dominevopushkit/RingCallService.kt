@@ -31,8 +31,9 @@ class RingCallService : Service() {
     }
     generation = intent.getIntExtra(EXTRA_GENERATION, 0)
     val mayRecord = intent.getBooleanExtra(EXTRA_MICROPHONE, false)
+    val needsApp = intent.getBooleanExtra(EXTRA_NEEDS_APP, false)
     val grant = startTyped(mayRecord) { withMicrophone ->
-      ServiceCompat.startForeground(this, NOTIFICATION_ID, RingNotifier.ongoing(this, call), types(withMicrophone))
+      ServiceCompat.startForeground(this, NOTIFICATION_ID, RingNotifier.ongoing(this, call, needsApp), types(withMicrophone))
     }
     if (grant == ForegroundGrant.REFUSED) stopSelf()
     RingLive.serviceStarted(grant)
@@ -56,12 +57,14 @@ class RingCallService : Service() {
     private const val NOTIFICATION_ID = 972_998
     private const val EXTRA_GENERATION = "ring.generation"
     private const val EXTRA_MICROPHONE = "ring.microphone"
+    private const val EXTRA_NEEDS_APP = "ring.needsApp"
     private val generations = ServiceGeneration()
 
-    fun start(context: Context, call: RingCall, mayRecord: Boolean) {
+    fun start(context: Context, call: RingCall, mayRecord: Boolean, needsApp: Boolean) {
       val intent = call.putInto(Intent(context, RingCallService::class.java))
         .putExtra(EXTRA_GENERATION, generations.start())
         .putExtra(EXTRA_MICROPHONE, mayRecord)
+        .putExtra(EXTRA_NEEDS_APP, needsApp)
       ContextCompat.startForegroundService(context, intent)
     }
 

@@ -27,6 +27,17 @@
 
     <receiver android:name=".RingActionReceiver" android:exported="false" />
 
+    <!-- The doorbell ring as a push (planning#1756). It takes `MESSAGING_EVENT` and passes on what is not a ring. -->
+    <service android:name=".CallPushService" android:exported="false">
+      <intent-filter>
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
+
+    <!-- Nothing of Firebase starts or reports by itself: the app starts it, for call pushes only. -->
+    <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+    <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+
     <!-- Holds the microphone while a call is answered. Started only from the visible app. -->
     <service
       android:name=".RingTalkService"

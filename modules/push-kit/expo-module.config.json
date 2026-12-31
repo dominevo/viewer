@@ -6,6 +6,10 @@
     "appDelegateSubscribers": ["RingAppDelegateSubscriber"]
   },
   "android": {
-    "modules": ["expo.modules.dominevopushkit.RingModule", "expo.modules.dominevopushkit.ShareInboxModule"]
+    "modules": [
+      "expo.modules.dominevopushkit.RingModule",
+      "expo.modules.dominevopushkit.ShareInboxModule",
+      "expo.modules.dominevopushkit.AndroidCallPushModule"
+    ]
   }
 }

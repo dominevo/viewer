@@ -28,6 +28,9 @@ private class Handset : RingPlatform {
   override var isChosen = true
   var isShown = true
   override var mayRecord = true
+  override var isAppVisible = false
+  /** `verb hubKey` of every question about a ring's pass. */
+  val passAsked = mutableListOf<String>()
   var answered: String? = null
   val askedWithMicrophone = mutableListOf<Boolean>()
   val ended = EndedRings { clock.now }
@@ -49,7 +52,10 @@ private class Handset : RingPlatform {
       isChosen = { isChosen },
       makeAudio = { FakeAudio(log).also(audios::add) },
       carriers = CarrierMakers(socket = { _, _ -> line() }, channel = { line() }),
-      passes = { _, _, _ -> error("this phone has nothing to ask with") },
+      passes = { verb, ring, answered ->
+        passAsked.add("${verb.name} ${ring.hubKey}")
+        answered(null, ByteArray(0), null)
+      },
       send = { request, answered ->
         requests.add(request)
         if (request.url.endsWith("/session")) {
@@ -129,7 +135,7 @@ private class Handset : RingPlatform {
   }
 
   fun answer(callId: String = "cid-1", isTaken: Boolean = true) {
-    host.answer(callId)
+    host.answer(callId, fromScreen = true)
     settle()
     lines[callId]?.answered?.invoke(isTaken)
     settle()
@@ -169,6 +175,64 @@ internal fun checkRingHost() {
   checkScreens()
   checkProductionWiring()
   checkEndedRings()
+  checkPushedRings()
+}
+
+private fun checkPushedRings() {
+  test("a ring of a registration asks its own pass, and says that it was answered") {
+    val phone = Handset()
+    phone.host.ring(door.copy(hubKey = "home"))
+    phone.settle()
+    expect("asked", listOf("GET home"), phone.passAsked)
+    phone.answer()
+    expect("answered", listOf("GET home", "ANSWERED home"), phone.passAsked)
+  }
+
+  test("the hub's cancel ends a ringing call, and not one this phone answered") {
+    val phone = Handset()
+    phone.host.ring(door)
+    phone.settle()
+    expect("taken", true, phone.host.cancel("cid-1", isAnsweredElsewhere = true))
+    phone.settle()
+    expect("gone", false, phone.host.isNative("cid-1"))
+    expect("told to the system", 1, phone.count("disconnect cid-1 REMOTE"))
+    expect("unknown", false, phone.host.cancel("cid-9", isAnsweredElsewhere = false))
+
+    val answered = Handset()
+    answered.host.ring(door)
+    answered.settle()
+    answered.answer()
+    expect("ours", true, answered.host.cancel("cid-1", isAnsweredElsewhere = false))
+    answered.settle()
+    expect("kept", true, answered.host.isNative("cid-1"))
+  }
+
+  test("an answer with no screen of the app only listens until the app is opened") {
+    val phone = Handset()
+    phone.host.ring(door)
+    phone.settle()
+    phone.grant = ForegroundGrant.LISTEN_ONLY
+    phone.events.getValue("cid-1").onAnswer()
+    phone.settle()
+    expect("no microphone asked", listOf(false), phone.askedWithMicrophone)
+    expect("none held", false, phone.host.hasMicrophone)
+    phone.grant = ForegroundGrant.FULL
+    phone.host.appVisible()
+    phone.settle()
+    expect("asked once the app is up", listOf(false, true), phone.askedWithMicrophone)
+    expect("held", true, phone.host.hasMicrophone)
+    phone.host.appVisible()
+    phone.settle()
+    expect("once", 2, phone.askedWithMicrophone.size)
+
+    val up = Handset()
+    up.isAppVisible = true
+    up.host.ring(door)
+    up.settle()
+    up.events.getValue("cid-1").onAnswer()
+    up.settle()
+    expect("a headset with the app on screen", listOf(true), up.askedWithMicrophone)
+  }
 }
 
 private fun checkRingAndAnswer() {

@@ -129,12 +129,12 @@ object RingNotifier {
   }
 
   /** The notification the talk service and the call service run under. */
-  fun ongoing(context: Context, call: RingCall): Notification {
+  fun ongoing(context: Context, call: RingCall, listensOnly: Boolean = false): Notification {
     ensureChannels(context)
     val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
     val builder = NotificationCompat.Builder(context, TALK_CHANNEL)
       .setSmallIcon(context.applicationInfo.icon)
-      .setContentText(context.getString(R.string.ring_ongoing_text))
+      .setContentText(context.getString(if (listensOnly) R.string.ring_listen_only_text else R.string.ring_ongoing_text))
       .setCategory(NotificationCompat.CATEGORY_CALL)
       .setOngoing(true)
       .setStyle(
@@ -155,6 +155,7 @@ object RingNotifier {
       return
     }
     // With native sound the call is heard and talked at once; the unlock below is for the picture only.
+    RingEnds.answered.add(call.callId)
     val isNative = RingLive.answer(activity, call)
     AnsweredRingStore(activity).write(call)
     cancelIncoming(activity, call)

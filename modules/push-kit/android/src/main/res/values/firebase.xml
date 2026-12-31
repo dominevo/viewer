@@ -1,0 +1,8 @@
+<resources>
+  <!-- The four public values of the Android entry of the push project, written by the build (`plugin`). Empty: call
+       pushes are not configured. -->
+  <string name="dominevo_firebase_project_id" translatable="false"></string>
+  <string name="dominevo_firebase_application_id" translatable="false"></string>
+  <string name="dominevo_firebase_api_key" translatable="false"></string>
+  <string name="dominevo_firebase_sender_id" translatable="false"></string>
+</resources>

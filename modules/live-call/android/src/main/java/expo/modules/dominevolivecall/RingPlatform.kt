@@ -1,7 +1,11 @@
 package expo.modules.dominevolivecall
 
 /** A ring as the phone shows it. `ringMs`: how long it may still ring. */
-data class HostRing(val callId: String, val camera: Int, val name: String?, val ringMs: Long)
+data class HostRing(
+  val callId: String, val camera: Int, val name: String?, val ringMs: Long,
+  /** The registration of this phone that may ask for the ring's pass. */
+  val hubKey: String? = null,
+)
 
 /** How the system's call layer is told that a call is over. */
 enum class HostEnd { LOCAL, REMOTE, REJECTED, MISSED }
@@ -41,6 +45,8 @@ interface RingPlatform {
   /** From any thread. */
   fun onMain(run: () -> Unit)
   fun after(ms: Long, run: () -> Unit)
+  /** A screen of the app is up: the system lets the microphone be taken. */
+  val isAppVisible: Boolean
   /** The person has allowed the microphone. From any thread. */
   val mayRecord: Boolean
   /** The answered ring still kept for JavaScript, if any. */

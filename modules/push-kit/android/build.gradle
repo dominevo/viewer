@@ -20,4 +20,11 @@ dependencies {
   implementation "androidx.core:core-telecom:1.1.0"
   implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
   implementation project(":dominevo-live-call")
+  // Call pushes (planning#1756): the Firebase version `expo-notifications` brings, and its service, which ours extends.
+  implementation "com.google.firebase:firebase-messaging:25.0.1"
+  implementation "com.google.android.gms:play-services-basement:18.3.0"
+  // A project when the app builds it from source, else the publication its package ships, at the installed version.
+  def notifications = new File(rootDir, "../node_modules/expo-notifications/package.json")
+  implementation(findProject(":expo-notifications") ?:
+    "host.exp.exponent:expo.modules.notifications:${new groovy.json.JsonSlurper().parse(notifications).version}")
 }
