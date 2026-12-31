@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { keepCallPass, PASS_RETRY_MS, PASS_TRIES, type CallPassAnswer, type CallPassKeeping, type HubProofWord } from '../call-pass.js'
-import { callPassPort, hubProofAt } from '../call-pass-adapter.js'
+import { hubProofAt } from '../call-pass-adapter.js'
 
 const CALL = { callId: 'c-1', deviceId: 7, serverId: 'srv' }
 type Granted = Extract<CallPassAnswer, { readonly status: 'ok' }>
@@ -281,9 +281,8 @@ describe('the pass of a call', () => {
   })
 })
 
-describe("the app's adapter, until the hub method and a kept hub key exist", () => {
-  it('answers not-supported, and knows no hub key at any address', async () => {
-    expect(await callPassPort.ask({ callId: 'c-1', serverId: null })).toEqual({ status: 'not-supported' })
+describe("the app's adapter, until a hub key is kept", () => {
+  it('knows no hub key at any address', async () => {
     expect(await hubProofAt('http://hub.local', null)).toBe('no-key')
   })
 })

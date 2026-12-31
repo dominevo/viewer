@@ -1,14 +1,17 @@
 /**
  * The app's side of `keepCallPass`.
  *
- * WAITS FOR the hub's `personalDeviceSelf.callPass` in the published types: until then a hub cannot give a pass. No hub
- * key is kept in the app yet either, so no hub can prove itself at an http address.
+ * No hub key is kept in the app yet, so no hub can prove itself at an http address.
  */
 import type { CallPassPort, HubProofWord } from './call-pass.js'
+import { askCallPass } from './call-pass-ask.js'
+import { ringReplyPorts } from './ring-reply-ports.js'
 
 export const callPassPort: CallPassPort = {
-  // TODO(planning#1756): mutate personalDeviceSelf.callPass {deviceId, installationId, callId} and map it to CallPassAnswer.
-  ask: () => Promise.resolve({ status: 'not-supported' }),
+  ask: (input) => {
+    const { client, deviceIdFor, installationId } = ringReplyPorts()
+    return askCallPass(input, { client, deviceIdFor, installationId })
+  },
 }
 
 /** The key the app keeps for a hub, as `proveHub` reads it. */
