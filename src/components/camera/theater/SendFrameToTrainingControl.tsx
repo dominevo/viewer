@@ -203,8 +203,9 @@ export function SendFrameToTrainingControl({
     <>
       {trigger}
 
-      {open && instant !== null ? (
+      {instant !== null ? (
         <PickerSheet
+          visible={open}
           title={t('v2.theater.training.sheetTitle', 'Send this frame to training')}
           subtitle={t('v2.theater.training.sheetSubtitle', '{{when}}', {
             when: new Date(instant).toLocaleString(),

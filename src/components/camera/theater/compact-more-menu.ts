@@ -23,6 +23,8 @@ export type CompactMoreRow =
       readonly label: string
       readonly selected?: boolean
       readonly disabled?: boolean
+      /** A value (speed, live lock): applied at once. Any other row opens or changes something, after the menu is gone. */
+      readonly answer?: boolean
       readonly onPress: () => void
     }
   | { readonly kind: 'heading'; readonly id: string; readonly label: string }
@@ -84,6 +86,7 @@ export function compactMoreRows(input: CompactMoreInput): readonly CompactMoreRo
         id: `rate-${option}`,
         label: formatRateLabel(option),
         selected: option === input.rate,
+        answer: true,
         disabled: clipControlDisabled(clipControls, clipRateAllowed(clipControls.controls, option)),
         onPress: () => input.onSelectRate(option),
       })
@@ -95,6 +98,7 @@ export function compactMoreRows(input: CompactMoreInput): readonly CompactMoreRo
     id: 'liveLock',
     label: labels.liveLock,
     selected: input.liveLocked,
+    answer: true,
     onPress: input.onToggleLiveLock,
   })
   return rows

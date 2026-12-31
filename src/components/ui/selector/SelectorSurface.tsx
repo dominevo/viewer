@@ -15,6 +15,7 @@ import { Check, X } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING } from '../../../theme/tokens.js'
 import { AnchoredMenu } from '../AnchoredMenu.js'
+import { useHeldWhileOpen } from '../modal-close.js'
 import { KeyboardAwareScrollView } from '../KeyboardInset.js'
 import { PickerSearchRow, PickerSheet, PickerSheetButton, type PickerSheetSearch } from '../PickerSheet.js'
 import type { AnchorRect, DropdownAlign } from '../dropdown-placement.js'
@@ -81,10 +82,13 @@ export function SelectorSurface({
   // A popover needs the trigger's box; a caller that opens the surface from
   // somewhere with none (a picker mounted by its screen) gets the sheet, which
   // the kit's SheetModal draws as a centred dialog on the web.
-  if (presentation === 'sheet' || anchor === null) {
-    if (!visible) return null
+  // Once open, the surface stays mounted and closes its Modal (planning#1777), in the shape it was open in.
+  const shape = useHeldWhileOpen(sheet ? 'sheet' : 'card', visible)
+  if (shape === null) return null
+  if (shape === 'sheet') {
     return (
       <PickerSheet
+        visible={visible}
         title={label}
         focusDialog={search?.autoFocus !== true}
         onClose={onClose}

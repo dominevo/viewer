@@ -20,6 +20,7 @@ import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-n
 
 import { MENU } from '../../../theme/tokens.js'
 import { GlassPanel } from '../../ui/GlassPanel.js'
+import { useClosedSignal, useHeldWhileOpen } from '../../ui/modal-close.js'
 import {
   placePopover,
   type PopoverDirection,
@@ -36,18 +37,23 @@ export interface PlaybackBarPopoverProps {
   /** The rows. Handed the direction the menu really opened in, because the
    *  rate list orders itself by it (`playbackRateMenuOrder`). */
   readonly children: (direction: PopoverDirection) => ReactNode
+  /** The menu's window is gone, once per closing: from here on something else may be presented. */
+  readonly onClosed?: () => void
 }
 
 export function PlaybackBarPopover(props: PlaybackBarPopoverProps): React.JSX.Element | null {
-  if (!props.open) return null
+  // Nothing before the first opening; from then on the Modal stays mounted and only says whether it is visible.
+  const opened = useHeldWhileOpen(true, props.open) === true
+  if (!opened) return null
   return <PortalledMenu {...props} />
 }
 
-function PortalledMenu({ onClose, anchorRef, children }: PlaybackBarPopoverProps): React.JSX.Element {
+function PortalledMenu({ open, onClose, anchorRef, children, onClosed }: PlaybackBarPopoverProps): React.JSX.Element {
   const { t } = useTranslation()
   const viewport = useWindowDimensions()
   const [anchor, setAnchor] = useState<WindowRect | null>(null)
   const [size, setSize] = useState<PopoverSize | null>(null)
+  const onDismissed = useClosedSignal(open, onClosed)
 
   // Measured once the portal has mounted: the anchor does not move while the
   // menu is open (the backdrop takes every press), so one read is the truth.
@@ -61,7 +67,15 @@ function PortalledMenu({ onClose, anchorRef, children }: PlaybackBarPopoverProps
   const direction: PopoverDirection = placement?.direction ?? 'up'
 
   return (
-    <Modal transparent statusBarTranslucent visible animationType="none" supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={onClose}>
+    <Modal
+      transparent
+      statusBarTranslucent
+      visible={open}
+      animationType="none"
+      supportedOrientations={MODAL_ORIENTATIONS}
+      onRequestClose={onClose}
+      onDismiss={onDismissed}
+    >
       <View style={StyleSheet.absoluteFill} onLayout={onPortalLayout}>
         <Pressable
           style={StyleSheet.absoluteFill}

@@ -5,7 +5,7 @@
  * bottom in the phone app, and is a centred dialog in a browser, a phone's included. No caller states a presentation. With
  * no button to hang on (`anchor` null: a long press on a poster) it is the sheet at every width.
  *
- * Picking an ACTION closes the menu FIRST and then runs. On a phone "closed" means gone: iOS refuses to present a sheet, a
+ * Picking an ACTION closes the menu FIRST and then runs (`useAfterClose`). On a phone "closed" means gone: iOS refuses to present a sheet, a
  * dialog or the share window while another one is on screen or leaving it, and the action would be lost with no error. So
  * the action waits for `SheetModal`'s `onClosed`, and the menu is still `visible` to its caller until then: a caller that
  * mounts it only while open does not cut its own action short. The web refuses nothing and needs the press itself (the
@@ -17,7 +17,7 @@
  * What is NOT this: a popover of content (activity, device facts), a menu over a live picture or a timeline that a sheet
  * would cover (both `AnchoredMenu`), a choice that needs a sentence for each answer (`ActionSheet`).
  */
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useState } from 'react'
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
@@ -26,6 +26,7 @@ import { Check, X, type LucideIcon } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { accentInk, CONTROL, ICON, MENU, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { AnchoredMenu } from './AnchoredMenu.js'
+import { useAfterClose, useHeldWhileOpen } from './modal-close.js'
 import type { AnchorRect, DropdownAlign } from './dropdown-placement.js'
 import { MenuRow } from './MenuRow.js'
 import { PickerSheet, PickerSheetButton } from './PickerSheet.js'
@@ -93,64 +94,46 @@ function estimatedHeight(rows: readonly RowsMenuRow[]): number {
 
 export function RowsMenu(props: RowsMenuProps): React.JSX.Element | null {
   const presentation = useSelectorPresentation()
-  if (!props.visible) return null
-  if (presentation === 'sheet' || props.anchor === null) return <RowsSheet {...props} />
-  return <RowsCard {...props} />
-}
-
-function RowsCard(props: RowsMenuProps): React.JSX.Element {
-  const { onClose, anchor, align = 'end', minWidth, rows } = props
-  const pick: Pick = (item) => {
-    if (item.keepOpen !== true) onClose()
-    item.onPress()
-  }
-  return (
-    <AnchoredMenu
-      visible
-      onRequestClose={onClose}
-      anchor={anchor}
-      align={align}
-      fit
-      minWidth={minWidth}
-      estimatedHeight={estimatedHeight(rows)}
-    >
-      <Rows {...props} onPick={pick} />
-    </AnchoredMenu>
+  // Once open, the menu stays mounted and closes its Modal. What it showed, and as what, is what it goes on showing.
+  const held = useHeldWhileOpen(
+    { shape: presentation === 'sheet' || props.anchor === null ? 'sheet' : 'card', props },
+    props.visible,
   )
+  // The web has no window that can be left behind, and nothing to wait for: closed, it is gone.
+  if (held === null || (Platform.OS === 'web' && !props.visible)) return null
+  const shown = { ...held.props, visible: props.visible, onClose: props.onClose }
+  return held.shape === 'sheet' ? <RowsSheet {...shown} /> : <RowsCard {...shown} />
 }
 
-function RowsSheet(props: RowsMenuProps): React.JSX.Element {
-  const { onClose, label, subtitle, testID } = props
-  const { colors } = useTheme()
-  const { t } = useTranslation()
+interface MenuFrame {
+  readonly visible: boolean
+  readonly pick: Pick
+  readonly close: () => void
+  /** The menu's window is gone. */
+  readonly onClosed: () => void
+}
+
+/**
+ * What a sheet and a card share: an action closes the menu and starts once its window is gone, an answer is given at
+ * once. The caller hears `onClose` once the menu is gone, so one that mounts it only while open cuts nothing short.
+ */
+function useMenuFrame({ visible, onClose }: RowsMenuProps): MenuFrame {
+  const after = useAfterClose()
   const [leaving, setLeaving] = useState(false)
-  /** What is left to do once the sheet is gone; null while it is not leaving. */
-  const finish = useRef<(() => void) | null>(null)
-
-  const settle = (): void => {
-    const run = finish.current
-    finish.current = null
-    run?.()
+  if (leaving && !visible) setLeaving(false)
+  const leave = (then: () => void): void => {
+    if (leaving) return
+    after.closeThen(
+      () => setLeaving(true),
+      () => {
+        onClose()
+        then()
+      },
+    )
   }
-  // Taken off the screen before it was gone (its page closed, the window became wide): the pick still counts.
-  const settleRef = useRef(settle)
-  useEffect(() => () => settleRef.current(), [])
-
-  const leave = (then?: () => void): void => {
-    if (finish.current !== null) return
-    const end = (): void => {
-      onClose()
-      then?.()
-    }
-    if (Platform.OS === 'web') {
-      end()
-      return
-    }
-    finish.current = end
-    setLeaving(true)
-  }
+  const close = (): void => leave(() => undefined)
   const pick: Pick = (item) => {
-    if (finish.current !== null) return
+    if (leaving) return
     if (item.keepOpen === true) {
       item.onPress()
       return
@@ -159,22 +142,48 @@ function RowsSheet(props: RowsMenuProps): React.JSX.Element {
       leave(item.onPress)
       return
     }
-    leave()
+    close()
     item.onPress()
   }
-  const close = (): void => leave()
+  return { visible: visible && !leaving, pick, close, onClosed: after.run }
+}
+
+function RowsCard(props: RowsMenuProps): React.JSX.Element {
+  const { anchor, align = 'end', minWidth, rows } = props
+  const frame = useMenuFrame(props)
+  return (
+    <AnchoredMenu
+      visible={frame.visible}
+      onRequestClose={frame.close}
+      onClosed={frame.onClosed}
+      anchor={anchor}
+      align={align}
+      fit
+      minWidth={minWidth}
+      estimatedHeight={estimatedHeight(rows)}
+    >
+      <Rows {...props} onPick={frame.pick} />
+    </AnchoredMenu>
+  )
+}
+
+function RowsSheet(props: RowsMenuProps): React.JSX.Element {
+  const { label, subtitle, testID } = props
+  const { colors } = useTheme()
+  const { t } = useTranslation()
+  const frame = useMenuFrame(props)
 
   return (
     <PickerSheet
-      visible={!leaving}
+      visible={frame.visible}
       title={label}
       subtitle={subtitle}
       focusDialog
-      onClose={close}
-      onClosed={settle}
+      onClose={frame.close}
+      onClosed={frame.onClosed}
       testID={testID === undefined ? 'rows-menu-sheet' : `${testID}-sheet`}
       headerRight={
-        <PickerSheetButton label={t('v2.common.close')} onPress={close}>
+        <PickerSheetButton label={t('v2.common.close')} onPress={frame.close}>
           <X size={ICON.lg} color={colors.foreground} />
         </PickerSheetButton>
       }
@@ -185,7 +194,7 @@ function RowsSheet(props: RowsMenuProps): React.JSX.Element {
         contentContainerStyle={styles.sheetRows}
         alwaysBounceVertical={false}
       >
-        <Rows {...props} onPick={pick} />
+        <Rows {...props} onPick={frame.pick} />
       </ScrollView>
     </PickerSheet>
   )

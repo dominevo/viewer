@@ -34,6 +34,7 @@ import { useViewportSize } from '../../hooks/use-viewport-size.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { MENU } from '../../theme/tokens.js'
 import { useDialogBlocker } from './DialogHost.js'
+import { useClosedSignal, useHeldWhileOpen } from './modal-close.js'
 import { MenuGlassFill } from './GlassPanel.js'
 import {
   DROPDOWN_GUTTER,
@@ -76,6 +77,8 @@ export interface AnchoredMenuProps {
   readonly scrim?: boolean
   /** Drawn above the scrim exactly over the anchor; never takes a touch. */
   readonly highlight?: React.ReactNode
+  /** The menu's window is gone, once per closing: from here on something else may be presented. */
+  readonly onClosed?: () => void
 }
 
 /** Tallest a menu is assumed to be (px) when placing it; also the cap of a sheet-height body. */
@@ -97,6 +100,7 @@ export function AnchoredMenu({
   preferredPlacement,
   scrim = false,
   highlight,
+  onClosed,
 }: AnchoredMenuProps): React.JSX.Element | null {
   const window = useViewportSize()
   const { colors } = useTheme()
@@ -151,19 +155,34 @@ export function AnchoredMenu({
     transform: [{ scale: MOTION.menu.fromScale + (1 - MOTION.menu.fromScale) * open.get() }],
   }))
 
-  if (!visible || placed === null) return null
+  // The Modal stays mounted and says `visible={false}`: a closing menu goes on showing what it showed until it is gone.
+  const showing = visible && placed !== null
+  const onDismissed = useClosedSignal(showing, onClosed)
+  const shown = useHeldWhileOpen(
+    placed === null ? null : { placed, anchor, menuWidth, leastWidth, children, scrim, highlight },
+    showing,
+  )
 
-  const origin = menuOrigin(anchor ?? { x: 0, width: 0 }, { left: placed.left, width: menuWidth }, placed.placement)
+  if (shown === null) return null
+
+  const origin = menuOrigin(
+    shown.anchor ?? { x: 0, width: 0 },
+    { left: shown.placed.left, width: shown.menuWidth },
+    shown.placed.placement,
+  )
 
   const menuStyle: ViewStyle = {
-    left: placed.left - DROPDOWN_GUTTER,
-    maxHeight: placed.maxHeight,
-    ...(fit ? { minWidth: leastWidth, maxWidth: Math.max(leastWidth, Math.min(MENU.maxWidth, available)) } : { width: menuWidth }),
+    left: shown.placed.left - DROPDOWN_GUTTER,
+    maxHeight: shown.placed.maxHeight,
+    ...(fit
+      ? { minWidth: shown.leastWidth, maxWidth: Math.max(shown.leastWidth, Math.min(MENU.maxWidth, available)) }
+      : { width: shown.menuWidth }),
   }
 
   return (
     <Modal
-      visible
+      visible={showing}
+      onDismiss={onDismissed}
       transparent
       animationType="none"
       // Without this iOS forces the app to portrait while the menu is open.
@@ -171,22 +190,22 @@ export function AnchoredMenu({
       onRequestClose={onRequestClose}
     >
       <Pressable style={styles.scrim} onPress={onRequestClose}>
-        {scrim ? (
+        {shown.scrim ? (
           <Animated.View
             pointerEvents="none"
             style={[StyleSheet.absoluteFill, { backgroundColor: colors.background + 'CC' }, scrimStyle]}
           />
         ) : null}
-        {scrim && highlight !== undefined && anchor !== null ? (
+        {shown.scrim && shown.highlight !== undefined && shown.anchor !== null ? (
           <View
             pointerEvents="none"
-            style={[styles.highlight, { left: anchor.x, top: anchor.y, width: anchor.width, height: anchor.height }]}
+            style={[styles.highlight, { left: shown.anchor.x, top: shown.anchor.y, width: shown.anchor.width, height: shown.anchor.height }]}
           >
-            {highlight}
+            {shown.highlight}
           </View>
         ) : null}
         {/* The lane spans the gutters whatever the card's place is, so a fitted card is offered the whole width. */}
-        <View style={[styles.lane, { top: placed.top }]} pointerEvents="box-none">
+        <View style={[styles.lane, { top: shown.placed.top }]} pointerEvents="box-none">
         <Animated.View
           testID="anchored-menu-card"
           onLayout={onCardLayout}
@@ -207,7 +226,7 @@ export function AnchoredMenu({
             keyboardShouldPersistTaps="handled"
             nestedScrollEnabled
           >
-            {children}
+            {shown.children}
           </KeyboardAwareScrollView>
         </Pressable>
         </Animated.View>

@@ -146,6 +146,7 @@ import { RECORDED_CLIP_OPTION, type ClipQualityOption } from '../../../clips/cli
 import { playsFromRecording } from '../../../clips/clip-mapping.js'
 import type { ClipProfile } from '../../../clips/clip-quality.js'
 import { ClipExportModal } from './ClipExportModal.js'
+import { useHeldWhileOpen } from '../../ui/modal-close.js'
 import { IDLE_CLIP_EXPORT } from '../../../clips/clip-export-progress.js'
 import { resolveTimelineCursor } from './timeline-cursor.js'
 import type { ClipSaveBinding } from '../../../timeline/TimelineScroller.js'
@@ -1215,6 +1216,8 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
   const clipExport = useClipExport(props.name)
   /** The clip whose picker is open, with the copies to offer. */
   const [qualityPick, setQualityPick] = useState<ClipQualityPick | null>(null)
+  // The dialog closes its Modal rather than leaving the tree with it on screen (planning#1777).
+  const heldPick = useHeldWhileOpen(qualityPick, qualityPick !== null)
 
   // Where the subject's `provider` and `sourceLabel` come from — the SAME read
   // the list itself came from, never a second lookup. `sourceLabel` is frozen
@@ -2709,12 +2712,12 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
 
           Closing it abandons the WATCH and never the job: an export outlives
           this screen and is collected from the Library. */}
-      {qualityPick !== null ? (
+      {heldPick !== null ? (
         <ClipExportModal
-          visible
-          options={qualityPick.options}
-          phase={clipExport.clipId === qualityPick.clip.clipId ? clipExport.phase : IDLE_CLIP_EXPORT}
-          onPick={(profile) => startClipExport(qualityPick.clip, profile)}
+          visible={qualityPick !== null}
+          options={heldPick.options}
+          phase={clipExport.clipId === heldPick.clip.clipId ? clipExport.phase : IDLE_CLIP_EXPORT}
+          onPick={(profile) => startClipExport(heldPick.clip, profile)}
           onClose={() => {
             setQualityPick(null)
             clipExport.reset()

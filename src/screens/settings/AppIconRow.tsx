@@ -69,46 +69,45 @@ export function AppIconRow({ last }: AppIconRowProps): React.JSX.Element | null 
         onPress={() => setOpen(true)}
         last={last}
       />
-      {open ? (
-        <PickerSheet
-          title={t('v2.settings.appIconPickTitle')}
-          onClose={() => setOpen(false)}
-          testID="app-icon-sheet"
-          headerRight={
-            <PickerSheetButton label={t('v2.common.close')} onPress={() => setOpen(false)}>
-              <X size={18} color={colors.foreground} />
-            </PickerSheetButton>
-          }
-        >
-          <View style={styles.grid}>
-            {choices.map((icon) => {
-              const selected = icon === current
-              return (
-                <Pressable
-                  key={icon ?? 'default'}
-                  testID={`app-icon-option-${icon ?? 'default'}`}
-                  onPress={() => pick(icon)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  style={styles.cell}
-                >
-                  <View style={[styles.thumbWrap, { borderColor: selected ? colors.primary : colors.border }]}>
-                    <Image source={icon === null ? DEFAULT_ICON_THUMB : APP_ICON_THUMBS[icon]} style={styles.thumbGrid} />
-                    {selected ? (
-                      <View style={[styles.check, { backgroundColor: colors.primary }]}>
-                        <Check size={12} color={colors.primaryForeground} />
-                      </View>
-                    ) : null}
-                  </View>
-                  <Text numberOfLines={1} style={[styles.name, { color: selected ? colors.foreground : colors.foregroundMuted }]}>
-                    {nameOf(icon)}
-                  </Text>
-                </Pressable>
-              )
-            })}
-          </View>
-        </PickerSheet>
-      ) : null}
+      <PickerSheet
+        visible={open}
+        title={t('v2.settings.appIconPickTitle')}
+        onClose={() => setOpen(false)}
+        testID="app-icon-sheet"
+        headerRight={
+          <PickerSheetButton label={t('v2.common.close')} onPress={() => setOpen(false)}>
+            <X size={18} color={colors.foreground} />
+          </PickerSheetButton>
+        }
+      >
+        <View style={styles.grid}>
+          {choices.map((icon) => {
+            const selected = icon === current
+            return (
+              <Pressable
+                key={icon ?? 'default'}
+                testID={`app-icon-option-${icon ?? 'default'}`}
+                onPress={() => pick(icon)}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                style={styles.cell}
+              >
+                <View style={[styles.thumbWrap, { borderColor: selected ? colors.primary : colors.border }]}>
+                  <Image source={icon === null ? DEFAULT_ICON_THUMB : APP_ICON_THUMBS[icon]} style={styles.thumbGrid} />
+                  {selected ? (
+                    <View style={[styles.check, { backgroundColor: colors.primary }]}>
+                      <Check size={12} color={colors.primaryForeground} />
+                    </View>
+                  ) : null}
+                </View>
+                <Text numberOfLines={1} style={[styles.name, { color: selected ? colors.foreground : colors.foregroundMuted }]}>
+                  {nameOf(icon)}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </View>
+      </PickerSheet>
     </>
   )
 }

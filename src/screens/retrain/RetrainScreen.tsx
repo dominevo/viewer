@@ -385,34 +385,33 @@ export function RetrainScreen() {
         />
       )}
 
-      {sheet === 'move' ? (
-        <PickerSheet
-          title={t('v2.retrain.moveToCollection', 'Add to collection')}
-          onClose={closeSheet}
-          headerRight={
-            <Pressable onPress={closeSheet} hitSlop={8}>
-              <Text style={{ color: colors.primary, fontWeight: '600' }}>
-                {t('v2.common.close', 'Close')}
-              </Text>
-            </Pressable>
-          }
-        >
-          <ScrollView>
-            {collectionRows.length === 0 ? (
-              <EmptyState fill={false} icon={FolderOpen} title={t('v2.retrain.collections.empty')} />
-            ) : (
-              collectionRows.map((c) => (
-                <OptionRow
-                  key={c.id}
-                  label={c.name}
-                  selected={false}
-                  onPress={() => void onMoveToCollection(c.id)}
-                />
-              ))
-            )}
-          </ScrollView>
-        </PickerSheet>
-      ) : null}
+      <PickerSheet
+        visible={sheet === 'move'}
+        title={t('v2.retrain.moveToCollection', 'Add to collection')}
+        onClose={closeSheet}
+        headerRight={
+          <Pressable onPress={closeSheet} hitSlop={8}>
+            <Text style={{ color: colors.primary, fontWeight: '600' }}>
+              {t('v2.common.close', 'Close')}
+            </Text>
+          </Pressable>
+        }
+      >
+        <ScrollView>
+          {collectionRows.length === 0 ? (
+            <EmptyState fill={false} icon={FolderOpen} title={t('v2.retrain.collections.empty')} />
+          ) : (
+            collectionRows.map((c) => (
+              <OptionRow
+                key={c.id}
+                label={c.name}
+                selected={false}
+                onPress={() => void onMoveToCollection(c.id)}
+              />
+            ))
+          )}
+        </ScrollView>
+      </PickerSheet>
     </View>
   )
 }

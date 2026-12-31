@@ -35,7 +35,7 @@
  * What it does not own: the card's content, colours and padding — the caller's,
  * through `children` and `sheetStyle`.
  */
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   Modal,
   Platform,
@@ -63,7 +63,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { KeyboardInsetView } from './KeyboardInset.js'
 import { DialogWindow } from './DialogHost.js'
-import { MODAL_DISMISS_SETTLE_MS } from '../../activity/present-after-dismiss.js'
+import { useClosedSignal } from './modal-close.js'
 import { BottomNavInsetProvider } from '../../navigation/bottom-nav-inset.js'
 import {
   clampDrag,
@@ -199,38 +199,6 @@ export interface SheetModalProps {
    * A sheet unmounted while still open never reports it.
    */
   readonly onClosed?: () => void
-}
-
-/**
- * Calls `onClosed` when `shown` (the frame is on the screen) turns false. iOS reports the end of the dismissal itself
- * (`onDismiss`, the returned function); if it never does, the time a dismissal takes stands in for it. Elsewhere nothing
- * is dismissed after the frame has left the tree.
- */
-function useClosedSignal(shown: boolean, onClosed: (() => void) | undefined): () => void {
-  const latest = useRef(onClosed)
-  useLayoutEffect(() => {
-    latest.current = onClosed
-  })
-  const wasShown = useRef(false)
-  const pending = useRef(false)
-  const settle = useCallback((): void => {
-    if (!pending.current) return
-    pending.current = false
-    latest.current?.()
-  }, [])
-  useLayoutEffect(() => {
-    const closing = !shown && wasShown.current
-    wasShown.current = shown
-    pending.current = closing
-    if (!closing) return undefined
-    if (Platform.OS !== 'ios') {
-      settle()
-      return undefined
-    }
-    const timer = setTimeout(settle, MODAL_DISMISS_SETTLE_MS)
-    return () => clearTimeout(timer)
-  }, [shown, settle])
-  return settle
 }
 
 /** A focus target the owner autofocused to type in: an input, textarea, select or a contenteditable host. */

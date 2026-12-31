@@ -11,6 +11,7 @@ import React from 'react'
 
 import type { EventDownloadTarget } from '../../recording/event-download.js'
 import { AnchoredMenu } from '../ui/AnchoredMenu.js'
+import { useHeldWhileOpen } from '../ui/modal-close.js'
 import type { AnchorRect } from '../ui/dropdown-placement.js'
 import { MenuRow } from '../ui/MenuRow.js'
 import { useEventActionRows } from './use-event-action-rows.js'
@@ -28,22 +29,29 @@ export interface EventActionMenuProps {
 }
 
 export function EventActionMenu(props: EventActionMenuProps): React.JSX.Element | null {
-  if (!props.visible) return null
-  return <OpenEventActionMenu {...props} />
-}
-
-function OpenEventActionMenu({ target, anchor, onClose, highlight }: EventActionMenuProps): React.JSX.Element {
-  const rows = useEventActionRows(target, onClose)
+  // Mounted from the first opening: the menu closes its Modal instead of leaving the tree with it on screen.
+  const held = useHeldWhileOpen(props, props.visible)
+  if (held === null) return null
   return (
     <AnchoredMenu
-      visible
-      onRequestClose={onClose}
-      anchor={anchor}
+      visible={props.visible}
+      onRequestClose={held.onClose}
+      anchor={held.anchor}
       width={MENU_WIDTH}
       estimatedHeight={MENU_HEIGHT}
       scrim
-      highlight={highlight}
+      highlight={held.highlight}
     >
+      <EventActionRows target={held.target} onClose={held.onClose} />
+    </AnchoredMenu>
+  )
+}
+
+/** Inside the menu's window: it goes when the window is gone, so each opening reads the event's files afresh. */
+function EventActionRows({ target, onClose }: Pick<EventActionMenuProps, 'target' | 'onClose'>): React.JSX.Element {
+  const rows = useEventActionRows(target, onClose)
+  return (
+    <>
       {rows.map((row) => (
         <MenuRow
           key={row.id}
@@ -57,6 +65,6 @@ function OpenEventActionMenu({ target, anchor, onClose, highlight }: EventAction
           }}
         />
       ))}
-    </AnchoredMenu>
+    </>
   )
 }

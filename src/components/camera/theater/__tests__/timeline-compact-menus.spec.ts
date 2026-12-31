@@ -42,8 +42,13 @@ vi.mock('../../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../../testing/connection-stub.js')).connectionStubModule())
 // The kit's anchored menu measures a native anchor; here it is its open content.
 vi.mock('../../../ui/AnchoredMenu.js', () => ({
-  AnchoredMenu: (p: { visible: boolean; children: React.ReactNode }) =>
-    p.visible ? React.createElement('div', null, p.children) : null,
+  AnchoredMenu: function Menu(p: { visible: boolean; children: React.ReactNode; onClosed?: () => void }) {
+    // The window is gone as soon as the menu says it is not visible.
+    React.useEffect(() => {
+      if (!p.visible) p.onClosed?.()
+    })
+    return p.visible ? React.createElement('div', null, p.children) : null
+  },
 }))
 
 afterEach(cleanup)

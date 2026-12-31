@@ -29,6 +29,7 @@ import { useTheme } from '../../../theme/theme-provider.js'
 import { controlHitSlop, ICON, MENU, RADIUS, SPACING } from '../../../theme/tokens.js'
 import { useKindPaint } from '../../../../shared/palette.js'
 import { AnchoredMenu } from '../../ui/AnchoredMenu.js'
+import { useAfterClose } from '../../ui/modal-close.js'
 import { MenuRow } from '../../ui/MenuRow.js'
 import type { AnchorRect } from '../../ui/dropdown-placement.js'
 import { zoomSpanLabel } from '../../../timeline/zoom-levels.js'
@@ -301,7 +302,7 @@ export const TimelineCompactBar = memo(function TimelineCompactBar({
         style={[styles.control, styles.round, chip]}
         trigger={<MoreHorizontal size={GLYPH} color={colors.foreground} />}
       >
-        {(close) =>
+        {(close, closeThen) =>
           shownMoreRows.map((row) =>
             row.kind === 'heading' ? (
               <Text key={row.id} style={[styles.heading, { color: colors.foregroundMuted }]}>
@@ -316,8 +317,12 @@ export const TimelineCompactBar = memo(function TimelineCompactBar({
                 {...(row.disabled === undefined ? {} : { disabled: row.disabled })}
                 onPress={() => {
                   hapticTap()
-                  row.onPress()
-                  close()
+                  if (row.answer === true) {
+                    row.onPress()
+                    close()
+                    return
+                  }
+                  closeThen(row.onPress)
                 }}
               />
             ),
@@ -336,7 +341,7 @@ interface BarMenuProps {
   readonly disabled?: boolean
   readonly style?: React.ComponentProps<typeof Pressable>['style']
   readonly trigger: React.ReactNode
-  readonly children: (close: () => void) => React.ReactNode
+  readonly children: (close: () => void, closeThen: (action: () => void) => void) => React.ReactNode
 }
 
 /** A bar control that opens the kit's anchored menu under itself. */
@@ -354,8 +359,12 @@ function BarMenu({
   const [anchor, setAnchor] = useState<AnchorRect | null>(null)
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
+  // A row that opens something else or changes the page under the menu waits until its window is gone (planning#1777).
+  const after = useAfterClose()
+  const closeThen = (action: () => void): void => after.closeThen(close, action)
   const openMenu = (): void => {
     hapticTap()
+    after.drop()
     ref.current?.measureInWindow((x, y, width, height) => {
       setAnchor({ x, y, width, height })
       setOpen(true)
@@ -380,13 +389,14 @@ function BarMenu({
       <AnchoredMenu
         visible={open}
         onRequestClose={close}
+        onClosed={after.run}
         anchor={anchor}
         align="end"
         fit
         minWidth={160}
         estimatedHeight={rows * MENU_ROW_ESTIMATE + 2 * MENU.inset}
       >
-        <View testID={menuTestID}>{children(close)}</View>
+        <View testID={menuTestID}>{children(close, closeThen)}</View>
       </AnchoredMenu>
     </>
   )

@@ -82,6 +82,7 @@ import {
   type PlaybackBarTrailing,
 } from './playback-bar-fit.js'
 import { PlaybackBarPopover } from './PlaybackBarPopover.js'
+import { useAfterClose } from '../../ui/modal-close.js'
 import { CaptureBlock, CaptureSegment } from './CaptureBlock.js'
 import type { PlaybackBarQuality } from './playback-bar-bindings.js'
 import type { PopoverDirection } from './popover-placement.js'
@@ -395,7 +396,13 @@ export function TimelinePlaybackBar({
   const recordAnchorRef = useRef<ViewInstance>(null)
   const exportAnchorRef = useRef<ViewInstance>(null)
   const closeMenu = (): void => setOpenMenu('none')
-  const toggleMenu = (menu: OpenMenu): void => setOpenMenu((m) => (m === menu ? 'none' : menu))
+  // A verb opens something else or changes the page under the menu: it starts once the menu's window is gone
+  // (planning#1777). A value (speed, quality, jog step) is applied at once, and so is the transport.
+  const afterMenu = useAfterClose()
+  const toggleMenu = (menu: OpenMenu): void => {
+    afterMenu.drop()
+    setOpenMenu((m) => (m === menu ? 'none' : menu))
+  }
 
   const layout = playbackBarLayout(
     mode,
@@ -598,8 +605,7 @@ export function TimelinePlaybackBar({
       disabled={disabled}
       onPress={() => {
         hapticTap()
-        closeMenu()
-        onPress()
+        afterMenu.closeThen(closeMenu, onPress)
       }}
       style={[styles.menuItem, styles.menuVerb, menuPad, { gap: ui.space.sm }, disabled ? styles.disabled : null]}
       accessibilityRole="menuitem"
@@ -975,9 +981,6 @@ export function TimelinePlaybackBar({
               {chipBody}
             </View>
           )}
-          <PlaybackBarPopover open={openMenu === 'chip'} onClose={closeMenu} anchorRef={chipAnchorRef}>
-            {chipRows}
-          </PlaybackBarPopover>
         </View>
       ) : null}
     </View>
@@ -1184,9 +1187,6 @@ export function TimelinePlaybackBar({
         >
           <View style={[styles.recDot, { backgroundColor: colors.danger }]} />
         </Pressable>
-        <PlaybackBarPopover open={openMenu === 'record' && recordIdle} onClose={closeMenu} anchorRef={recordAnchorRef}>
-          {recordRows}
-        </PlaybackBarPopover>
       </View>
     )
   })()
@@ -1236,9 +1236,6 @@ export function TimelinePlaybackBar({
           >
             <ChevronDown size={14} color={colors.foregroundMuted} />
           </Pressable>
-          <PlaybackBarPopover open={openMenu === 'export'} onClose={closeMenu} anchorRef={exportAnchorRef}>
-            {exportRows}
-          </PlaybackBarPopover>
         </View>
       ) : null}
     </View>
@@ -1276,6 +1273,17 @@ export function TimelinePlaybackBar({
           {trailingEl}
         </View>
       </View>
+      {/* The menus live here and not beside their buttons: a button that is swapped out (recording starts, the chip
+          goes) would take its menu's Modal off the screen while still visible (planning#1777). */}
+      <PlaybackBarPopover open={openMenu === 'chip' && chipOffered} onClose={closeMenu} onClosed={afterMenu.run} anchorRef={chipAnchorRef}>
+        {chipRows}
+      </PlaybackBarPopover>
+      <PlaybackBarPopover open={openMenu === 'record' && recordIdle} onClose={closeMenu} onClosed={afterMenu.run} anchorRef={recordAnchorRef}>
+        {recordRows}
+      </PlaybackBarPopover>
+      <PlaybackBarPopover open={openMenu === 'export'} onClose={closeMenu} onClosed={afterMenu.run} anchorRef={exportAnchorRef}>
+        {exportRows}
+      </PlaybackBarPopover>
       {/* The training sheet has no trigger of its own: the caret's menu row opens it. */}
       {trainingCollect?.render({
         appearance: 'hidden',

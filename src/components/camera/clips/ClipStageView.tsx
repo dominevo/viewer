@@ -42,7 +42,7 @@
  */
 import { useRunningWork } from '../../../lib/running-work.js'
 import { useVideoAudioClaim } from '../../../audio/use-video-audio-claim.js'
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 // ui-check-ok: full-screen clip player; SheetModal is a layout change (pre-existing)
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import Video from 'react-native-video'
@@ -126,8 +126,12 @@ export function ClipStageView({
     [stage],
   )
 
-  // One authority for whether this sheet exists at all — `clipSheetShows`.
-  if (!clipSheetShows(stage)) return null
+  // One authority for whether this sheet is on screen — `clipSheetShows`. Once shown, its Modal stays and says
+  // `visible={false}` to close: it is never taken off the screen while visible (planning#1777).
+  const shows = clipSheetShows(stage)
+  const [shown, setShown] = useState(shows)
+  if (shows && !shown) setShown(true)
+  if (!shown) return null
 
   const notice =
     stage.kind === 'refused'
@@ -139,7 +143,7 @@ export function ClipStageView({
           : null
 
   return (
-    <Modal visible animationType="slide" transparent={false} supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={onClose}>
+    <Modal visible={shows} animationType="slide" transparent={false} supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={onClose}>
       {/* Dialogs raised while this modal is open are presented from ITS window. */}
       <DialogWindow>
         <View
