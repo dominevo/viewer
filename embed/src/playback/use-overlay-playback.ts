@@ -13,7 +13,14 @@ import {
   windowStartFor,
   type WindowRead,
 } from '../../../src/playback-overlay/playback-window-read'
-import type { PlaybackOverlayFrame } from '../../../src/playback-overlay/playback-overlay-source'
+import {
+  AUDIO_LEVEL_HISTORY_KEY,
+  AUDIO_MAX_POINTS,
+  createAudioRangeReader,
+  levelAt,
+  type AudioRange,
+} from '../../../src/playback-overlay/audio-range'
+import type { RecordedPlaybackFrame } from '../embed/overlay-view'
 import {
   INITIAL_FEED,
   embedWindowQuery,
@@ -27,6 +34,8 @@ import {
   type FeedState,
 } from './overlay-playback'
 
+/** Same bound as the window reads. */
+const AUDIO_DEADLINE_MS = 30_000
 /** How often the interpolated playhead is re-read. */
 const TICK_MS = 200
 
@@ -40,7 +49,7 @@ export interface OverlayPlaybackFeedApi {
 
 export interface OverlayPlayback {
   /** Undefined on the live edge. */
-  readonly frame: PlaybackOverlayFrame | undefined
+  readonly frame: RecordedPlaybackFrame | undefined
   readonly feed: OverlayPlaybackFeedApi
 }
 
@@ -96,11 +105,36 @@ export function useOverlayPlayback(system: System, deviceId: number): OverlayPla
     }
   }, [system, deviceId, block])
 
-  const frame = useMemo<PlaybackOverlayFrame | undefined>(() => {
+  // The audio level has its own held range: it stays through a scrub and is
+  // renewed before its edge (`audio-range`).
+  const [audio, setAudio] = useState<AudioRange | null>(null)
+  const audioReader = useMemo(() => {
+    const query = embedWindowQuery(system.trpcClient)
+    return createAudioRangeReader({
+      now: () => Date.now(),
+      onChange: setAudio,
+      read: (id, from, to) =>
+        query(
+          'deviceHistory',
+          'query',
+          { deviceId: id, key: AUDIO_LEVEL_HISTORY_KEY, from, to, resolution: 'auto', maxPoints: AUDIO_MAX_POINTS },
+          { deadlineMs: AUDIO_DEADLINE_MS, rethrow: true },
+        ),
+    })
+  }, [system])
+  useEffect(() => () => audioReader.reset(), [audioReader, recorded])
+  useEffect(() => {
+    if (recorded && t !== null) audioReader.want(deviceId, t)
+  }, [audioReader, recorded, deviceId, t])
+
+  const frame = useMemo<RecordedPlaybackFrame | undefined>(() => {
     if (!recorded) return undefined
-    if (t === null) return { availability: 'unknown' }
-    return frameFromWindow(keepPreviousWindow(read, deviceId, t), t)
-  }, [recorded, t, read, deviceId])
+    if (t === null) return { availability: 'unknown', audioDbfs: null }
+    return {
+      ...frameFromWindow(keepPreviousWindow(read, deviceId, t), t),
+      audioDbfs: levelAt(audio, deviceId, t),
+    }
+  }, [recorded, t, read, audio, deviceId])
 
   return { frame, feed }
 }

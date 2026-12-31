@@ -142,18 +142,15 @@ describe('readPlaybackWindow — audio and motion reads (planning#745)', () => {
     }
   }
 
-  it('queries the stored audio series at the auto resolution (raw points are kept only days), and the motion episodes, for the window', async () => {
-    const read = await readWindow(hubWith({ audio: { series: [{ points: [{ t: block, last: -33, mean: -33, min: -40, max: -30, samples: 1 }] }] }, motion: [{ timestamp: block + 1_000, durationMs: 3_000 }] }), 7, block)
-    const hist = calls.find((c) => c.path === 'deviceHistory.query')
-    expect(hist?.input).toMatchObject({ deviceId: 7, key: 'addon:pipeline-analytics/audio-level', resolution: 'auto' })
+  it('queries the motion episodes, and leaves the audio level to its own range (planning#1767)', async () => {
+    const read = await readWindow(hubWith({ motion: [{ timestamp: block + 1_000, durationMs: 3_000 }] }), 7, block)
+    expect(calls.some((c) => c.path === 'deviceHistory.query')).toBe(false)
     expect(calls.some((c) => c.path === 'getMotionEvents' && c.input.deviceId === 7)).toBe(true)
-    expect(read.audio?.points).toHaveLength(1)
     expect(read.motion).toHaveLength(1)
   })
 
-  it('a failed audio or motion read leaves the window readable, with those two unknown', async () => {
-    const read = await readWindow(hubWith({ failAudio: true, failMotion: true }), 7, block)
-    expect(read.audio).toBeNull()
+  it('a failed motion read leaves the window readable, with motion unknown', async () => {
+    const read = await readWindow(hubWith({ failMotion: true }), 7, block)
     expect(read.motion).toBeNull()
     expect(read.windowTracks).toBe(0)
     expect(frameFromWindow({ ...read, probeTracks: 1 }, block + 1_000).availability).toBe('known')

@@ -9,7 +9,6 @@ const known: PlaybackOverlayFrame = {
   boxes: [],
   occupancy: [],
   motion: false,
-  audioDbfs: -30,
   motionRegions: [],
 }
 
@@ -61,18 +60,13 @@ describe('what the transport hides', () => {
     for (const id of ['doorbell', 'viewers', 'virtual:a']) expect(isGatedOut(id, recorded), id).toBe(true)
   })
 
-  it('a range the hub no longer holds is unknown: nothing stored is drawn', () => {
-    for (const id of ['motionBadge', 'occupancy', 'audioMeter']) expect(isGatedOut(id, unknownRange), id).toBe(true)
+  it('a range the hub no longer holds is unknown: no stored motion or occupancy is drawn', () => {
+    for (const id of ['motionBadge', 'occupancy']) expect(isGatedOut(id, unknownRange), id).toBe(true)
     expect(isGatedOut('cameraName', unknownRange)).toBe(false)
   })
 
-  it('the meter needs a real level in playback: null is not 0', () => {
-    expect(isGatedOut('audioMeter', { livePaused: false, playback: { ...known, audioDbfs: null } })).toBe(true)
-  })
-
-  it('a gated row reserves no room in the stack', () => {
-    const o = tileOverlaySchema.parse({ cameraName: 'top-left', doorbell: 'top-left' })
-    const ids = buildTileStacks(o, {}, { gatedOut: (id) => isGatedOut(id, held) }).flatMap((s) => s.ids)
-    expect(ids).toEqual(['cameraName'])
+  it('the meter is never hidden in recorded playback: no level draws the dash (planning#1767)', () => {
+    expect(isGatedOut('audioMeter', unknownRange)).toBe(false)
+    expect(isGatedOut('audioMeter', recorded)).toBe(false)
   })
 })

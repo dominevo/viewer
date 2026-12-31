@@ -5,11 +5,8 @@ import {
   boxesAt,
   motionEpisodes,
   resolveCoverage,
-  parseAudioSeries,
-  audioAt,
   MOTION_OPEN_MAX_MS,
   parseMotionEvents,
-  AUDIO_LEVEL_HISTORY_KEY,
   type OverlayTrack,
 } from '../playback-overlay-source'
 
@@ -102,10 +99,6 @@ describe('track alive / dead edges', () => {
     expect(off.availability === 'known' && off.motion).toBe(false)
   })
 
-  it('never invents an audio level', () => {
-    const f = frameAt({ tracks: tracksOf(walker), coverage: 'known' }, 12_000)
-    expect(f.availability === 'known' && f.audioDbfs).toBeNull()
-  })
 })
 
 describe('pruned range is UNKNOWN, never "no detections"', () => {
@@ -129,7 +122,7 @@ describe('pruned range is UNKNOWN, never "no detections"', () => {
   })
   it('known + empty is an explicit empty frame, not unknown', () => {
     const f = frameAt({ tracks: [], coverage: 'known' }, 12_000)
-    expect(f).toEqual({ availability: 'known', boxes: [], occupancy: [], motion: false, audioDbfs: null, motionRegions: [] })
+    expect(f).toEqual({ availability: 'known', boxes: [], occupancy: [], motion: false, motionRegions: [] })
   })
 })
 
@@ -141,72 +134,7 @@ describe('normalizeTracks', () => {
   })
 })
 
-// ── planning#745: audio level and motion episodes in recorded playback ───────
-
-function audioAnswer(points: readonly { t: number; last: number | null; mean: number | null }[]): unknown {
-  return {
-    resolution: 'raw',
-    truncated: false,
-    series: [{ scope: '', before: null, derivedFrom: null, points: points.map((p) => ({ min: -60, max: -20, samples: 1, ...p })) }],
-  }
-}
-
-describe('stored audio level', () => {
-  const answer = audioAnswer([
-    { t: 100_000, last: -50, mean: -51 },
-    { t: 110_000, last: -30, mean: -31 },
-    { t: 120_000, last: null, mean: -40 },
-  ])
-
-  it('is read from the history key the hub stores it under', () => {
-    expect(AUDIO_LEVEL_HISTORY_KEY).toBe('addon:pipeline-analytics/audio-level')
-  })
-
-  it('shows the latest stored level at or before the playback position', () => {
-    const series = parseAudioSeries(answer)
-    expect(audioAt(series, 100_000)).toBe(-50)
-    expect(audioAt(series, 109_999)).toBe(-50)
-    expect(audioAt(series, 112_000)).toBe(-30)
-  })
-
-  it('a 5m-resolution answer holds a bucket for its width, not as a hole', () => {
-    const rolled = parseAudioSeries({
-      resolution: '5m',
-      series: [{ points: [{ t: 0, last: null, mean: -42 }, { t: 600_000, last: -35, mean: -36 }] }],
-    })
-    expect(audioAt(rolled, 200_000)).toBe(-42)
-    expect(audioAt(rolled, 599_000)).toBeNull()
-    expect(audioAt(rolled, 650_000)).toBe(-35)
-    expect(audioAt(rolled, 600_000 + 301_000)).toBeNull()
-    // the same gap read as raw is a hole
-    expect(audioAt(parseAudioSeries({ series: [{ points: [{ t: 0, mean: -42 }] }] }), 200_000)).toBeNull()
-  })
-
-  it('falls back to the mean when a point has no last value', () => {
-    expect(audioAt(parseAudioSeries(answer), 121_000)).toBe(-40)
-  })
-
-  it('a query that did not answer, or answered no point, is unknown — never 0 (D315/D393)', () => {
-    expect(parseAudioSeries(null)).toBeNull()
-    expect(parseAudioSeries({ series: [] })).toBeNull()
-    expect(parseAudioSeries(audioAnswer([]))).toBeNull()
-    expect(audioAt(null, 100_000)).toBeNull()
-    expect(audioAt(undefined, 100_000)).toBeNull()
-  })
-
-  it('a hole wider than the hold is unknown, and so is a time before the first point', () => {
-    const series = parseAudioSeries(answer)
-    expect(audioAt(series, 99_000)).toBeNull()
-    expect(audioAt(series, 400_000)).toBeNull()
-  })
-
-  it('frameAt carries the level into the frame, and null when no series was read', () => {
-    const withAudio = frameAt({ tracks: [], coverage: 'known', audio: parseAudioSeries(answer) }, 112_000)
-    expect(withAudio.availability === 'known' && withAudio.audioDbfs).toBe(-30)
-    const without = frameAt({ tracks: [], coverage: 'known', audio: null }, 112_000)
-    expect(without.availability === 'known' && without.audioDbfs).toBeNull()
-  })
-})
+// ── planning#745: motion episodes in recorded playback ───────────────────────
 
 describe('stored motion episodes', () => {
   const row = (timestamp: number, durationMs: number | null | undefined, extra: Record<string, unknown> = {}) => ({

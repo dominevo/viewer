@@ -5,6 +5,10 @@
  */
 import type { PlaybackOverlayFrame } from '../../../src/playback-overlay/playback-overlay-source'
 
+/** The recorded frame as the embed draws it: the stored-track frame plus the
+ *  level from its own held range, which does not depend on `availability`. */
+export type RecordedPlaybackFrame = PlaybackOverlayFrame & { readonly audioDbfs: number | null }
+
 /** The client's safe-area padding, in px: what its own chrome keeps clear of
  *  the notch, the home bar and a side timeline. Added to the stack gutter. */
 export interface Insets {
@@ -42,14 +46,15 @@ const ALWAYS = new Set<string>(['cameraName', 'stats', 'deviceInfo'])
  * True when an indicator must not draw right now — the single view's old
  * gates, in one place. The live feeds describe what the camera sees NOW, so a
  * held live stream shows none of them; recorded playback draws what the hub
- * stored (motion, occupancy, the audio level) and only when that range is
- * known, and has no doorbell, viewers or hub lines (they are live facts).
+ * stored (motion and occupancy only when that range is known; the audio meter
+ * always, with a dash where there is no level), and has no doorbell, viewers or
+ * hub lines (they are live facts).
  */
 export function isGatedOut(id: string, gate: OverlayGate): boolean {
   if (ALWAYS.has(id)) return false
   const playback = gate.playback
   if (playback === undefined) return gate.livePaused
   if (id === 'motionBadge' || id === 'occupancy') return playback.availability !== 'known'
-  if (id === 'audioMeter') return playback.availability !== 'known' || playback.audioDbfs === null
+  if (id === 'audioMeter') return false
   return true
 }

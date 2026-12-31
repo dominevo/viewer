@@ -16,11 +16,10 @@ import type { System } from '@dominevo/sdk'
 import type { TileOverlayConfig } from '../embed/embed-grid-config'
 import type { ReservedSlots } from '../embed/overlay-contract'
 import type { DeviceInfo } from '../embed/device-info'
-import { isGatedOut, NO_INSETS, type Insets } from '../embed/overlay-view'
+import { isGatedOut, NO_INSETS, type Insets, type RecordedPlaybackFrame } from '../embed/overlay-view'
 import { DEFAULT_TILE_LABELS, resolveTileLabels, type TileLabels } from '../embed/tile-labels'
 import { scaleVarStyle } from '../embed/overlay-size'
 import { stepScale } from '../../../src/lib/overlay-size'
-import type { PlaybackOverlayFrame } from '../../../src/playback-overlay/playback-overlay-source'
 import { buildTileStacks, type TileIndicatorId } from '../embed/tile-stack'
 import { useVirtualOsd } from '../embed/use-virtual-osd'
 import { virtualItemId, type VirtualOsdLine } from '../embed/virtual-osd'
@@ -51,7 +50,7 @@ export interface TileOverlayStacksProps {
   /** Space the client's native chrome occupies, per anchor. */
   readonly reserved?: ReservedSlots
   /** Recorded playback: the shared source's frame at the playhead. Absent = live. */
-  readonly playback?: PlaybackOverlayFrame
+  readonly playback?: RecordedPlaybackFrame
   /** The auto-hiding controls are showing — what `overlay.fade` follows. A
    *  client without auto-hiding controls leaves it `true`: nothing fades. */
   readonly controlsVisible?: boolean
@@ -155,7 +154,7 @@ export function TileOverlayStacks({
           <TileAudioMeter
             deviceId={deviceId}
             anchor={anchor}
-            playbackDbfs={playback ? (playback.availability === 'known' ? playback.audioDbfs : null) : undefined}
+            playbackDbfs={playback ? playback.audioDbfs : undefined}
             onPress={onPressAudioMeter}
           />
         )

@@ -5,9 +5,9 @@
  * One pure source behind the existing overlay components: detection boxes from
  * each track's `positions[]` interpolated at the playback time, occupancy as
  * the tracks alive at that time, the motion badge from the merged spans of
- * those tracks (or, when the hub answered, the stored motion EPISODES), and the
- * audio level read from the stored device-history series
- * ({@link AUDIO_LEVEL_HISTORY_KEY}).
+ * those tracks (or, when the hub answered, the stored motion EPISODES). The
+ * audio level is not part of this frame: it has its own held range
+ * (`audio-range`), so it does not blink when the frame is unknown.
  *
  * D315: a range whose tracks were pruned is UNKNOWN, never "no detections" —
  * {@link resolveCoverage} is the one place that tells the two apart, and
@@ -52,20 +52,6 @@ export interface MotionEpisode {
   readonly end: number
 }
 
-/** One stored audio-level point: the time and the dBFS the hub recorded. */
-export interface AudioPoint {
-  readonly t: number
-  readonly dbfs: number
-}
-
-/** The stored audio level over a window, sorted by time. Absent (null where it
- *  travels) means the hub did not answer or holds nothing for the window. */
-export interface AudioSeries {
-  readonly points: readonly AudioPoint[]
-  /** How long one point stands for (the answered resolution's bucket width). */
-  readonly holdMs: number
-}
-
 /** A stored motion region at playback time, normalised to the frame. */
 export interface MotionRegionBox {
   readonly x: number
@@ -94,20 +80,6 @@ export interface MotionSample {
  *  second, so a longer silence is unknown, not "still there". */
 export const MOTION_SAMPLE_HOLD_MS = 2_000
 
-/** The device-history series the hub keeps the audio level in. */
-export const AUDIO_LEVEL_HISTORY_KEY = 'addon:pipeline-analytics/audio-level'
-/** How long a stored level is held past its point: the raw step is ~10 s, so a
- *  point answers the next step and a half, and nothing beyond (a hole is
- *  unknown, not the last value forever). A rollup bucket answers its own width. */
-export const AUDIO_HOLD_MS = 15_000
-/** How long a point of each answered resolution stands for: its bucket width.
- *  An answer that names no known resolution is read as raw. */
-export const AUDIO_HOLD_BY_RESOLUTION: Readonly<Record<string, number>> = {
-  raw: AUDIO_HOLD_MS,
-  '5m': 300_000,
-  '1h': 3_600_000,
-  '1d': 86_400_000,
-}
 /** An open motion episode (no duration stored) is never drawn longer than this
  *  past its start: a recorder crash can leave one open for ever, and it would
  *  otherwise show motion at every later playback time. */
@@ -122,8 +94,6 @@ export type PlaybackOverlayFrame =
       readonly boxes: readonly DetectionBox[]
       readonly occupancy: readonly OccupancyCount[]
       readonly motion: boolean
-      /** Null = no level available; the meter stays hidden. Never 0. */
-      readonly audioDbfs: number | null
       /** Stored motion regions of the episode at this time (empty = none
        *  stored; the regions layer draws nothing). */
       readonly motionRegions: readonly MotionRegionBox[]
@@ -134,8 +104,6 @@ export type Coverage = 'known' | 'unknown'
 export interface PlaybackOverlaySourceData {
   readonly tracks: readonly OverlayTrack[]
   readonly coverage: Coverage
-  /** The stored audio level; null = unanswered or empty (unknown, never 0). */
-  readonly audio?: AudioSeries | null
   /** The stored motion episodes; null = unanswered (motion then falls back to
    *  the tracks' spans). An empty list is a real answer: no motion. */
   readonly motion?: readonly StoredMotionEpisode[] | null
@@ -311,49 +279,6 @@ export function motionEpisodes(tracks: readonly OverlayTrack[]): readonly Motion
   return out
 }
 
-/**
- * `deviceHistory.query` answer → the audio series. A malformed answer, a query
- * that returned no point, and a point without a value all yield null/skip — the
- * caller treats null as UNKNOWN, never as silence (D315, D393).
- */
-export function parseAudioSeries(raw: unknown): AudioSeries | null {
-  if (!isRecord(raw) || !Array.isArray(raw.series)) return null
-  const first = raw.series.find(isRecord)
-  if (first === undefined || !Array.isArray(first.points)) return null
-  const points: AudioPoint[] = []
-  for (const p of first.points) {
-    if (!isRecord(p)) continue
-    const t = num(p.t)
-    const dbfs = num(p.last) ?? num(p.mean)
-    if (t === null || dbfs === null) continue
-    points.push({ t, dbfs })
-  }
-  if (points.length === 0) return null
-  const holdMs = (typeof raw.resolution === 'string' ? AUDIO_HOLD_BY_RESOLUTION[raw.resolution] : undefined) ?? AUDIO_HOLD_MS
-  return { points: points.sort((a, b) => a.t - b.t), holdMs }
-}
-
-/** The level at `t`: the latest point at or before it, held for
- *  the answered resolution's bucket ({@link AUDIO_HOLD_BY_RESOLUTION}); null across a hole or with no series. */
-export function audioAt(series: AudioSeries | null | undefined, t: number): number | null {
-  if (series === null || series === undefined) return null
-  let lo = 0
-  let hi = series.points.length - 1
-  let found = -1
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1
-    if ((series.points[mid]?.t ?? Infinity) <= t) {
-      found = mid
-      lo = mid + 1
-    } else hi = mid - 1
-  }
-  const point = series.points[found]
-  if (point === undefined) return null
-  // A point stands for its bucket; the next point, when closer, takes over
-  // by itself (the search picks the latest point at or before t).
-  return t - point.t <= series.holdMs ? point.dbfs : null
-}
-
 function parseMotionRegions(row: Record<string, unknown>): readonly MotionRegionBox[] {
   const w = num(row.frameWidth)
   const h = num(row.frameHeight)
@@ -484,7 +409,6 @@ export function frameAt(source: PlaybackOverlaySourceData, t: number): PlaybackO
     boxes: boxesAt(source.tracks, t),
     occupancy: occupancyAt(source.tracks, t),
     motion,
-    audioDbfs: audioAt(source.audio, t),
     motionRegions: active === undefined ? NO_REGIONS : motionRegionsAt(active, t),
   }
 }

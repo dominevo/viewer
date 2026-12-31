@@ -31,14 +31,10 @@ export type WindowQuery = (
   options: WindowQueryOptions,
 ) => Promise<unknown>
 import {
-  AUDIO_LEVEL_HISTORY_KEY,
-  AUDIO_HOLD_MS,
   frameAt,
   normalizeTracks,
-  parseAudioSeries,
   parseMotionEvents,
   resolveCoverage,
-  type AudioSeries,
   type OverlayTrack,
   type StoredMotionEpisode,
   type PlaybackOverlayFrame,
@@ -66,9 +62,6 @@ export interface WindowRead {
   readonly windowTracks: number
   readonly truncated: boolean
   readonly probeTracks: number
-  /** The stored audio level over the window; null = the read did not answer or
-   *  held no point (unknown — never silence). */
-  readonly audio: AudioSeries | null
   /** The stored motion episodes; null = the read did not answer or hit its row
    *  limit (the tracks' spans stand in). */
   readonly motion: readonly StoredMotionEpisode[] | null
@@ -108,10 +101,10 @@ export async function readPlaybackWindow(
 ): Promise<WindowRead> {
   const opts = { deadlineMs: WINDOW_DEADLINE_MS, rethrow: true }
   const until = block + OVERLAY_WINDOW_MS
-  // The audio level and the motion episodes are reads of their own: when one of
-  // them fails the window still draws the tracks, and that overlay is unknown.
+  // The motion episodes are a read of their own: when it fails the window still
+  // draws the tracks, and that overlay is unknown.
   const soft = { deadlineMs: WINDOW_DEADLINE_MS }
-  const [windowRaw, probeRaw, audioRaw, motionRaw] = await Promise.all([
+  const [windowRaw, probeRaw, motionRaw] = await Promise.all([
     query(
       'pipelineAnalytics',
       'listTracks',
@@ -123,18 +116,6 @@ export async function readPlaybackWindow(
       'listTracks',
       { deviceId, until, limit: 1, projection: 'slim' },
       opts,
-    ),
-    query(
-      'deviceHistory',
-      'query',
-      {
-        deviceId,
-        key: AUDIO_LEVEL_HISTORY_KEY,
-        from: block - OVERLAY_PREFETCH_MS - AUDIO_HOLD_MS,
-        to: until,
-        resolution: 'auto',
-      },
-      soft,
     ),
     query(
       'pipelineAnalytics',
@@ -153,7 +134,6 @@ export async function readPlaybackWindow(
     windowTracks: windowRows.length,
     truncated: windowRows.length >= WINDOW_TRACK_LIMIT,
     probeTracks: rows(probeRaw).length,
-    audio: parseAudioSeries(audioRaw),
     motion: parseMotionEvents(motionRows, Date.now()),
   }
 }
@@ -167,5 +147,5 @@ export function frameFromWindow(read: WindowRead | undefined, t: number): Playba
     probeTracks: read.probeTracks,
     truncated: read.truncated,
   })
-  return frameAt({ tracks: read.tracks, coverage, audio: read.audio, motion: read.motion }, t)
+  return frameAt({ tracks: read.tracks, coverage, motion: read.motion }, t)
 }

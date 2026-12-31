@@ -121,13 +121,33 @@ describe('TileOccupancy — live uses the snapshot, recorded uses the playhead c
         deviceId: 4,
         overlay: { occupancy: 'top-right' },
         reserved: {},
-        playback: { availability: 'unknown' },
+        playback: { availability: 'unknown', audioDbfs: null },
         containerRef: { current: null },
       }),
     )
     await flush()
     expect(stack.host.textContent).toBe('')
     stack.unmount()
+  })
+
+  it('RECORDED meter shows the held level over an unknown range, and a dash without one (planning#1767)', async () => {
+    const meter = (audioDbfs: number | null) =>
+      createElement(TileOverlayStacks, {
+        system: fakeSystem(trpcLike({})),
+        deviceId: 4,
+        overlay: { audioMeter: 'top-right' },
+        reserved: {},
+        playback: { availability: 'unknown', audioDbfs },
+        containerRef: { current: null },
+      })
+    const level = mount(meter(-33))
+    await flush()
+    expect(level.host.textContent).toBe('-33')
+    level.unmount()
+    const none = mount(meter(null))
+    await flush()
+    expect(none.host.textContent).toBe('\u2014')
+    none.unmount()
   })
 
   it('LIVE, answered with an empty scene, states P 0 (planning#887)', async () => {

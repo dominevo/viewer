@@ -16,7 +16,6 @@ const known: PlaybackOverlayFrame = {
   boxes: [{ label: 'person', score: 0.9, x1: 0.1, y1: 0.1, x2: 0.4, y2: 0.6 }],
   occupancy: [],
   motion: true,
-  audioDbfs: null,
   motionRegions: [{ x: 0.2, y: 0.2, w: 0.1, h: 0.1, pixelCount: 40 }],
 }
 const unknown: PlaybackOverlayFrame = { availability: 'unknown' }
