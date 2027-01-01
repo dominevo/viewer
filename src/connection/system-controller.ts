@@ -24,9 +24,16 @@ import {
   traceRace,
   traceResumeProbe,
     traceRoute,
+    traceReconnectPass,
     traceStaleSwitchClose,
     traceSwitchDropped,
 } from './lifecycle-trace.js'
+import {
+  NETWORK_CHANGE_MS,
+  stallDelayMs,
+  type ReconnectOutcome,
+  type ReconnectTrigger,
+} from './reconnect-stall.js'
 import { markBoot } from './boot-timeline.js'
 import { judgeProfileAddress, type ProfileAddressVerdict } from './profile-address.js'
 import { hubLanguage } from './hub-language.js'
@@ -68,6 +75,20 @@ import {
 } from './endpoint-discovery.js'
 
 const RACE_TIMEOUT_MS = 1500
+
+/**
+ * How long a route pass waits for the hub's endpoint list. The query rides the
+ * socket, and on one that just dropped it is queued until the socket is back:
+ * unbounded, it kept the pass open, and a pass that is open is the one every
+ * later pass joins.
+ */
+const DISCOVERY_DEADLINE_MS = 8_000
+
+/** The reasons a route pass runs. `stalled` = the socket stayed down (`reconnect-stall.ts`). */
+type RoutePassReason = 'connect' | 'recovery' | 'reprobe' | 'pin' | 'stalled'
+
+/** A timer of the stall watch. */
+type StallTimer = ReturnType<typeof setTimeout>
 
 /** Why a pin was refused: plain http on an https page, or an IPv6 URL the hub never advertised. */
 export type PinRefusal = 'mixed-content' | 'unknown-ipv6'
@@ -229,6 +250,17 @@ export class SystemController {
   private suspended = false
   /** When that close happened — `backgroundMs` on the resume line. */
   private suspendedAtMs: number | null = null
+
+  /** False from the departure to the return, whether or not a socket was closed for it. */
+  private inFront = true
+  /** The wait before the next pass of a socket that stays down, or null. */
+  private stallTimer: StallTimer | null = null
+  /** Passes run since the socket went down; the pause grows with it. */
+  private stallAttempt = 0
+  /** What started the current wait: the `trigger` of the first pass after it. */
+  private stallTrigger: ReconnectTrigger = 'drop'
+  /** True while such a pass runs: nothing says "offline" meanwhile. */
+  private stallPassRunning = false
 
   /** Optional observer of connection-state changes (e.g. to mirror into React
    *  state). Part of the public contract — set it before `connect()`. */
@@ -416,7 +448,12 @@ export class SystemController {
     // `heldMs` separates "held for an hour, dropped the moment the app woke"
     // from "flapping every few seconds" — the same symptom, different faults.
     traceConnection(this.tracker.transition(next), { rerace, selfSwitchEcho })
-    this.onStateChange?.(next)
+    // Down: start counting, unless already counting. Up: nothing is owed. Our
+    // own switch or a token renewal is up again long before the wait ends.
+    if (next === 'connected') this.stopStallWatch()
+    else this.watchStall('drop', false)
+    // A pass is asking the other addresses: "offline" is not known yet.
+    this.onStateChange?.(this.stallPassRunning && next === 'disconnected' ? 'connecting' : next)
     if (rerace) await this.optimiseRoute('recovery')
   }
 
@@ -431,17 +468,21 @@ export class SystemController {
    * disagree usefully, and the loser's `switchServerUrl` is a second transport
    * teardown for nothing.
    */
-  private async optimiseRoute(reason: 'connect' | 'recovery' | 'reprobe' | 'pin'): Promise<void> {
+  private async optimiseRoute(reason: RoutePassReason): Promise<void> {
     const inFlight = this.routePass
     if (inFlight) return inFlight
+    // A socket that is down cannot carry the endpoint query: that pass asks the
+    // addresses already known, and the recovery pass of the next connection
+    // refreshes them.
+    const discover = reason !== 'stalled'
     const pass = (async () => {
       try {
-        let why = reason
+        let why: RoutePassReason = reason
         let seq: number
         do {
           seq = this.preferenceSeq
           await this.race(why)
-          await this.discoverAndApply(seq)
+          if (discover) await this.discoverAndApply(seq)
           why = 'pin'
           // The preference changed while this ran: the new choice gets its own.
         } while (seq !== this.preferenceSeq && this.system !== null)
@@ -665,8 +706,12 @@ export class SystemController {
   private async discoverAndApply(preference: number): Promise<void> {
     if (!this.system) return
     const { port, scheme, explicitPort } = parsePortScheme(this.config.serverUrl)
-    const advertised = await discoverEndpoints(this.system, port, scheme)
-    if (advertised.endpoints.length === 0 || !this.system) return
+    const advertised = await withQueryDeadline(
+      discoverEndpoints(this.system, port, scheme),
+      'endpoint discovery',
+      DISCOVERY_DEADLINE_MS,
+    ).catch(() => null)
+    if (advertised === null || advertised.endpoints.length === 0 || !this.system) return
     // ── The port is the SERVER's fact ────────────────────────────────────────
     //
     // A hub on the D226 contract resolves its own listen port and reports it as
@@ -776,6 +821,7 @@ export class SystemController {
    * Never throws: a departure must not be able to fail.
    */
   suspendForBackground(): SuspendDecision {
+    this.inFront = false
     const system = this.system
     const decision = decideBackgroundSuspend({
       suspended: this.suspended,
@@ -821,6 +867,7 @@ export class SystemController {
    * (reopen it), or we did not (ask whether it survived).
    */
   async handleForeground(awayMs: number | null): Promise<ForegroundOutcome> {
+    this.inFront = true
     if (decideForegroundAction(this.suspended) === 'resume') {
       return this.resumeFromBackground(awayMs)
     }
@@ -860,6 +907,8 @@ export class SystemController {
       return 'resume-failed'
     }
     traceBackgroundResume('resumed', { awayMs, backgroundMs, route: this.route.url })
+    // The address the app left on may not answer where it woke up.
+    this.watchStall('foreground', true)
     return 'resumed'
   }
 
@@ -928,6 +977,7 @@ export class SystemController {
         })
         return 'rebuild-failed'
       }
+      this.watchStall('foreground', true)
       return 'rebuilt'
     }
   }
@@ -945,6 +995,92 @@ export class SystemController {
     } catch {
       this.onStateChange?.('disconnected')
     }
+    // The person asked: the wait starts over from its shortest.
+    this.watchStall('retry', true)
+  }
+
+  /**
+   * The platform reported another network. One more reason to ask the known
+   * addresses soon, and only that: a socket that is up is left alone, and the
+   * pass is the same one every other trigger runs.
+   */
+  handleNetworkChange(): void {
+    if (this.prevState === 'connected') return
+    this.watchStall('network', true)
+  }
+
+  /**
+   * Count towards a pass over the known addresses, for a socket that is down.
+   * `restart` = a new reason to ask soon (the return, Retry, another network):
+   * the pause starts over. Without it an armed wait is left as it is, so the
+   * transport's own retries never bring a pass forward or push it back.
+   */
+  private watchStall(trigger: ReconnectTrigger, restart: boolean): void {
+    if (this.system === null) return
+    if (!restart && (this.stallTimer !== null || this.stallPassRunning)) return
+    if (restart) {
+      this.stallAttempt = 0
+      this.stallTrigger = trigger
+    } else if (this.stallAttempt === 0) {
+      this.stallTrigger = trigger
+    }
+    if (this.stallTimer !== null) clearTimeout(this.stallTimer)
+    const delayMs = trigger === 'network' ? NETWORK_CHANGE_MS : stallDelayMs(this.stallAttempt)
+    this.stallTimer = setTimeout(() => {
+      this.stallTimer = null
+      void this.runStallPass()
+    }, delayMs)
+  }
+
+  /** Read at the moment of asking: the state moves while a pass is awaited. */
+  private socketIsUp(): boolean {
+    return this.prevState === 'connected'
+  }
+
+  private stopStallWatch(): void {
+    if (this.stallTimer !== null) clearTimeout(this.stallTimer)
+    this.stallTimer = null
+    this.stallAttempt = 0
+  }
+
+  /**
+   * The socket stayed down for the whole wait: one ordinary pass over the known
+   * addresses, through `optimiseRoute` like every other — the same candidates,
+   * the same preferred address first, the same `preferenceSeq` and `moveTo`.
+   * Then the next wait, longer, while the app is in front and not connected.
+   */
+  private async runStallPass(): Promise<void> {
+    const system = this.system
+    // The pass in progress arms the next wait when it ends.
+    if (system === null || this.stallPassRunning) return
+    // Nobody is looking, or the socket came back: nothing to ask, nothing to re-arm.
+    if (!this.inFront || this.suspended || this.socketIsUp()) return
+    const trigger = this.stallAttempt === 0 ? this.stallTrigger : 'backoff'
+    this.stallAttempt += 1
+    const attempt = this.stallAttempt
+    const from = normaliseBaseUrl(system.serverUrl)
+    const startedAt = Date.now()
+    this.stallPassRunning = true
+    // Withdraws an "offline" that is pending or shown: the answer is being looked for.
+    this.onStateChange?.('connecting')
+    try {
+      await this.optimiseRoute('stalled')
+    } finally {
+      this.stallPassRunning = false
+    }
+    const outcome = this.stallOutcome(system, from)
+    traceReconnectPass({ trigger, outcome, ms: Date.now() - startedAt, attempt })
+    if (this.system !== system || this.socketIsUp()) return
+    // Found nothing: say what the socket says, and let the banner's own grace run.
+    if (this.prevState === 'disconnected' && this.inFront) this.onStateChange?.('disconnected')
+    if (this.stallTimer === null) this.watchStall('backoff', false)
+  }
+
+  private stallOutcome(system: System, from: string): ReconnectOutcome {
+    if (this.system !== system) return 'disposed'
+    if (!this.inFront || this.suspended) return 'held'
+    if (normaliseBaseUrl(system.serverUrl) !== from) return 'moved'
+    return this.route.reason === 'no-winner' ? 'no-answer' : 'same-address'
   }
 
   /** Manual re-probe (the Settings "re-probe" action): re-fetch the hub's
@@ -1123,6 +1259,7 @@ export class SystemController {
     this.socketWatch = null
     this.system?.close()
     this.system = null
+    this.stopStallWatch()
     // A disposed controller is not a backgrounded one. Leaving the flag set
     // would hand the next foreground a `resumed` for a transport that no
     // longer exists.
