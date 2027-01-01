@@ -118,7 +118,7 @@ import { parseTimelineGestureReport } from './timeline-gesture-report.js'
 import { useLiveOpen } from './use-live-open.js'
 import { takeOf } from './ready-view/ready-view.js'
 import { HOST_PICTURE, parsePictureMessage } from './host-picture.js'
-import { heardByNativePicture, useNativePicture } from './use-native-picture.js'
+import { useNativePicture } from './use-native-picture.js'
 import { useReadyView, type PlayerSurface } from './ready-view/use-ready-view.js'
 import { useMediaCaptureGrant, useStayOnPage } from './web-view-page.js'
 
@@ -1130,7 +1130,11 @@ go();})(); true;`
     // Any message is proof the page's own script is running — the only
     // evidence there is when a WebView declines a load without reporting it.
     reportEmbedAlive()
-    if (heardByNativePicture(native, parsePictureMessage(raw))) return
+    const wanted = picture === null ? null : parsePictureMessage(raw)
+    if (wanted !== null) {
+      picture?.page(wanted)
+      return
+    }
     // Stats reply (from getStats's injected probe) → resolve the pending promise.
     //
     // Matched on the TYPE, not on the word. The sniff used to be
@@ -1361,7 +1365,7 @@ go();})(); true;`
         onPlaybackState?.(mode)
       }
     }
-  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onClipAllows, onClipRate, onLiveCaptureError, onLiveCaptureEnded, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, openingPass, onLiveNotes, heardMic, native, picture, tellState])
+  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onClipAllows, onClipRate, onLiveCaptureError, onLiveCaptureEnded, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, openingPass, onLiveNotes, heardMic, picture, tellState])
   const handleMessage = useCallback((event: WebViewMessageEvent): void => handleRaw(event.nativeEvent.data), [handleRaw])
 
   useLayoutEffect(() => {

@@ -6,7 +6,7 @@ import { createElement, useEffect, useLayoutEffect, useState, useSyncExternalSto
 import { AppState, type StyleProp, type ViewStyle } from 'react-native'
 
 import type { System } from '@dominevo/sdk'
-import { hostPictureScript, type HostPictureReport, type PictureMessage } from './host-picture.js'
+import { hostPictureScript, type HostPictureReport } from './host-picture.js'
 import { nativeLivePicture } from './native-live-picture.js'
 import {
   createNativePicture,
@@ -110,11 +110,4 @@ export function useNativePicture(input: NativePictureInput): NativePicture {
           style: input.style,
         })
   return { controller, layer }
-}
-
-/** A message of the page that is the picture's. */
-export const heardByNativePicture = (picture: NativePicture, message: PictureMessage | null): boolean => {
-  if (message === null || picture.controller === null) return false
-  picture.controller.page(message)
-  return true
 }

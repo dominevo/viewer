@@ -170,7 +170,8 @@ export function createNativePicture(start: NativePictureStart, now: () => number
     isSuspended = true
     line.close()
     changed()
-    ports?.hidden()
+    // A recording or a clip on the page is not the app's picture: no poster goes over it.
+    if (by === 'host') ports?.hidden()
   }
 
   const opens = (next: LivePictureIntent): void => {

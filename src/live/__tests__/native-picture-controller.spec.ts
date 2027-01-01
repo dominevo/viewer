@@ -190,6 +190,14 @@ describe('the background', () => {
     expect(made.snapshot()).toMatchObject({ isOn: true, intent: 'glance' })
   })
 
+  it('puts no poster over the page’s recording', () => {
+    const made = picture()
+    made.page(want({ by: 'page', muted: true }))
+    made.page(shows)
+    made.background()
+    expect(hidden).toBe(0)
+  })
+
   it('keeps the source while the picture is in its window, and ends it when the window goes', async () => {
     const made = picture()
     const answered = made.startPip()
