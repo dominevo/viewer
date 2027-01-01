@@ -20,7 +20,7 @@ import Foundation
 //           `cal.agenda`     up to four timed events from now (a `schedule` node reads them): time ("16:15", or "now" while it
 //                           runs), title (the weekday first on another day), now, later; then, when the hub's could not be
 //                           read, a row that says it: title, note
-//           `cal.todayAllDay`  the all-day events of today: title
+//           `cal.todayAllDay`  the all-day events of today: title, lead ("today", what stands where a time would)
 //   record  `cal.scheduleEmpty`  what stands where there is none: why nothing could be read, else "nothing scheduled"
 //   day view only (a `timeline` node reads them; the axis is minutes of the day):
 //           `cal.timeline`  the timed events: title, start, end, color
@@ -89,10 +89,14 @@ public enum WidgetCalendarSource {
     }
   }
 
-  static func todayAllDay(_ events: [CalendarEventItem], now: Date, calendar: Calendar) -> [WidgetItem] {
+  static func todayAllDay(_ events: [CalendarEventItem], now: Date, calendar: Calendar, locale: Locale, languages: [String]) -> [WidgetItem] {
     let today = calendar.startOfDay(for: now)
     let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? now
-    return events.filter { $0.allDay && CalendarLayout.touches($0, dayStart: today, nextDay: tomorrow) }.map { ["title": .text($0.title)] }
+    // Written like a time of day ("now", "16:15"): without the capital the word has as a title.
+    let lead = CalendarText.today(preferredLanguages: languages).lowercased(with: locale)
+    return events.filter { $0.allDay && CalendarLayout.touches($0, dayStart: today, nextDay: tomorrow) }.map {
+      ["title": .text($0.title), "lead": .text(lead)]
+    }
   }
 
   public static func data(
@@ -183,7 +187,7 @@ public enum WidgetCalendarSource {
     collections["\(key).agenda"] =
       agenda(snapshot.events, now: now, calendar: calendar, locale: locale, languages: languages)
       + (unread.map { [["title": .text($0), "note": .flag(true)]] } ?? [])
-    collections["\(key).todayAllDay"] = todayAllDay(snapshot.events, now: now, calendar: calendar)
+    collections["\(key).todayAllDay"] = todayAllDay(snapshot.events, now: now, calendar: calendar, locale: locale, languages: languages)
     for (name, items) in glance.collections { collections["\(key).\(name)"] = items }
     return ([key: head], collections)
   }

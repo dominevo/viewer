@@ -1014,8 +1014,6 @@
       "notificationsManage": "Gestisci notifiche",
       "pinchExpandsHeight": "Il pizzico ingrandisce la vista",
       "pinchExpandsHeightHint": "Pizzicando per lo zoom il video cresce in altezza (ritaglia i bordi laterali sulle camere 16:9).",
-      "reopenLastCamera": "Riapri l'ultima camera",
-      "reopenLastCameraHint": "All'avvio riapre la camera che stavi guardando. Solo se guardarla è stata l'ultima cosa che hai fatto — cambiare pagina la dimentica.",
       "timeline.gapPercent": "Gap cluster (%)",
       "timeline.sizePercent": "Dimensione cluster (%)",
       "timeline.indicatorPositionPct": "Posizione indicatore (%)",
@@ -5300,7 +5298,37 @@
         "sourceAddon": "Componente calendario",
         "sourcePhone": "Questo iPhone",
         "footer": "Vale per i widget calendario del blocco schermo e per le complicazioni del Watch. I widget della schermata Home non sono toccati.",
-        "writeFailed": "Impossibile salvare la scelta su questo dispositivo. Nulla è cambiato."
+        "writeFailed": "Impossibile salvare la scelta su questo dispositivo. Nulla è cambiato.",
+        "linesSection": "Dimensione del testo nella schermata di blocco",
+        "words": {
+          "now": "ora",
+          "today": "oggi"
+        },
+        "preview": {
+          "own": "I tuoi prossimi eventi. La schermata di blocco disegna i widget in un solo colore.",
+          "ownHubOnly": "I tuoi prossimi eventi dall'hub. I calendari di questo telefono non possono comparire in questa anteprima.",
+          "ownNoPhone": "I tuoi prossimi eventi dall'hub. Non è stato possibile leggere i calendari di questo telefono.",
+          "ownNoHub": "I tuoi prossimi eventi da questo telefono. L'hub non è raggiungibile.",
+          "loading": "Caricamento dei tuoi eventi",
+          "sample": "Eventi di esempio. Scegli un calendario per vedere i tuoi.",
+          "samplePhone": "Eventi di esempio. I calendari di questo telefono non possono comparire in questa anteprima.",
+          "samplePhoneFailed": "Eventi di esempio. Non è stato possibile leggere i calendari di questo telefono.",
+          "sampleEmpty": "Eventi di esempio. Nei tuoi calendari non c'è nulla in programma.",
+          "sampleOffline": "Eventi di esempio. L'hub non è raggiungibile."
+        },
+        "lines": {
+          "compact": "Compatto",
+          "compactHint": "Quattro righe",
+          "large": "Grande",
+          "largeHint": "Tre righe, testo più grande"
+        },
+        "sample": {
+          "first": "Turno mattina",
+          "second": "Consegna della spesa",
+          "third": "Dentista",
+          "allDay": "Vacanze scuola",
+          "allDayOther": "Raccolta carta"
+        }
       },
       "save": {
         "invalid": "Questo widget non è abbastanza completo per essere salvato. Controlla i campi evidenziati.",

@@ -3,6 +3,20 @@ import Foundation
 // The `schedule` leaf (planning#1729): the next appointments with their times in one column, and the titles that have no
 // time (today's all-day events) in a second, narrow column beside them. Everything that depends on how many rows there
 // are is decided here; a host only places the texts.
+//
+// The lock screen's own calendar writes it another way (`ScheduleLines`): one line per title over the full width, at one of
+// two sizes the person picks, and today's all-day events in the last row with a count. A schedule that names no lines
+// (a design on the home screen or the Watch) keeps the two columns.
+
+/// The two writings of the lock screen's calendar. The raw values are stored (`LockCalendarSelection`) and named in a tree.
+public enum ScheduleLines: String, Codable, Equatable, Sendable, CaseIterable {
+  case compact, large
+
+  /// How many rows the height is shared by, whatever number of them is written.
+  public var rows: Int { self == .compact ? 4 : 3 }
+  /// The size of every text of a row: the time, the title and the count.
+  public var points: Double { self == .compact ? 13 : 16 }
+}
 
 /// One appointment of a schedule. `time` is nil for a title that has none (an all-day event in the one column).
 public struct DrawScheduleRow: Equatable, Sendable {
@@ -12,12 +26,15 @@ public struct DrawScheduleRow: Equatable, Sendable {
   public let now: Bool
   /// The appointment is on another day: its row is dimmed.
   public let later: Bool
+  /// How many more events the row stands for: today's all-day events after the one it names ("+1").
+  public let more: Int
 
-  public init(time: String?, title: String, now: Bool = false, later: Bool = false) {
+  public init(time: String?, title: String, now: Bool = false, later: Bool = false, more: Int = 0) {
     self.time = time
     self.title = title
     self.now = now
     self.later = later
+    self.more = more
   }
 }
 
@@ -41,6 +58,8 @@ public struct DrawSchedule: Equatable, Sendable {
   public let titlePoints: Double
   /// The one width of the time column, so every title starts at the same place.
   public let timeWidth: Double
+  /// The lock screen's writing; nil draws the two columns.
+  public let lines: ScheduleLines?
 
   /// `note`: what the list cannot tell of itself, whole on a last row of its own; left out where an event would give way to it.
   public static func make(timed: [DrawScheduleRow], allDay: [String], note: String? = nil) -> DrawSchedule {
@@ -48,6 +67,35 @@ public struct DrawSchedule: Equatable, Sendable {
     guard let note, events.rows.count < maxRows else { return events }
     return DrawSchedule(rows: events.rows + [DrawScheduleRow(time: nil, title: note)], side: events.side)
   }
+
+  /// The lock screen's writing: appointments first, then today's all-day events in ONE row that starts with `today`, names
+  /// the first and counts the others. Without an all-day event that row is one more appointment. `note` as above.
+  public static func make(timed: [DrawScheduleRow], allDay: [String], note: String? = nil, lines: ScheduleLines, today: String) -> DrawSchedule {
+    let day = allDay.first.map { DrawScheduleRow(time: today, title: cut($0), more: allDay.count - 1) }
+    let appointments = timed.prefix(lines.rows - (day == nil ? 0 : 1)).map {
+      DrawScheduleRow(time: $0.time, title: cut($0.title), now: $0.now, later: $0.later)
+    }
+    let events = appointments + (day.map { [$0] } ?? [])
+    let said = note.flatMap { events.count < lines.rows ? DrawScheduleRow(time: nil, title: $0) : nil }
+    return DrawSchedule(rows: events + (said.map { [$0] } ?? []), lines: lines)
+  }
+
+  private init(rows: [DrawScheduleRow], lines: ScheduleLines) {
+    self.rows = rows
+    self.lines = lines
+    side = []
+    slots = lines.rows
+    timePoints = lines.points
+    titlePoints = lines.points
+    timeWidth = min(Self.widestTime, lines.points * max(Self.clockEms, rows.compactMap(\.time).map(Self.ems).max() ?? 0))
+  }
+
+  /// The most the time column of the lock screen's writing takes, in points: a twelve hour time at the compact size. At the
+  /// large size such a time is written smaller, so that the titles keep most of the width.
+  static let widestTime = 59.0
+  /// The size of a note under the lock screen's lines: a sentence, written smaller than a title so that it is said whole.
+  public static let notePoints = 11.0
+  public static let noteScale = 0.8
 
   private static func events(timed: [DrawScheduleRow], allDay: [String]) -> DrawSchedule {
     let titles = allDay.map(cut)
@@ -64,6 +112,7 @@ public struct DrawSchedule: Equatable, Sendable {
   private init(rows: [DrawScheduleRow], side: [String]) {
     self.rows = rows
     self.side = side
+    lines = nil
     slots = max(Self.leastSlots, rows.count, side.count)
     let points = Self.points(slots: slots, twoColumns: !side.isEmpty)
     timePoints = points.time
@@ -86,7 +135,7 @@ public struct DrawSchedule: Equatable, Sendable {
   }
 
   /// The height of a line of the system font in sizes of its text.
-  static let lineHeight = 1.194
+  public static let lineHeight = 1.194
 
   /// The title in its thirty letters, cut with an ellipsis and never without one.
   public static func cut(_ title: String) -> String {
@@ -108,7 +157,7 @@ public struct DrawSchedule: Equatable, Sendable {
 extension WidgetInterpreter {
   /// The items of a schedule: `time`, `title`, `now` and `later` of each appointment, and the `title` of each side one. An item
   /// with `note` is not an appointment: its title is said after them, and alone it leaves the list empty.
-  func schedule(_ of: String, side: String?, empty: WidgetNode?, item: WidgetItem?) -> WidgetDraw {
+  func schedule(_ of: String, side: String?, empty: WidgetNode?, lines: ScheduleLines? = nil, item: WidgetItem?) -> WidgetDraw {
     func word(_ row: WidgetItem, _ name: String) -> String {
       if case .text(let text)? = row[name] { return text }
       return ""
@@ -119,8 +168,12 @@ extension WidgetInterpreter {
     let timed = rows.filter { !flag($0, "note") }.map {
       DrawScheduleRow(time: word($0, "time"), title: word($0, "title"), now: flag($0, "now"), later: flag($0, "later"))
     }
-    let titles = side.map { items($0, item: item).map { word($0, "title") } } ?? []
+    let sided = side.map { items($0, item: item) } ?? []
+    let titles = sided.map { word($0, "title") }
     if timed.isEmpty, titles.isEmpty, let empty { return resolve(empty, item: item) }
+    if let lines {
+      return .schedule(DrawSchedule.make(timed: timed, allDay: titles, note: note, lines: lines, today: sided.first.map { word($0, "lead") } ?? ""))
+    }
     return .schedule(DrawSchedule.make(timed: timed, allDay: titles, note: note))
   }
 

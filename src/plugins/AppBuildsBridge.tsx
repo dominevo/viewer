@@ -24,6 +24,7 @@ import { confirmBuild } from './confirm-build.js'
 import { createDownloadBackoff } from './download-backoff.js'
 import { HOST_API } from './host-registry.js'
 import { phoneBuilds } from './phone-builds.js'
+import { phoneSignatureCheck } from './phone-signature-check.js'
 import { downloadOnce, fetchPluginText } from './plugin-download.js'
 import { pluginRefOf } from './plugin-ref.js'
 import { sha256Hex } from './sha256.js'
@@ -94,10 +95,11 @@ function PhoneBridge(): null {
     let timer: ReturnType<typeof setTimeout> | undefined
     const deps: AppBuildUpdaterDeps = {
       held: phoneBuilds(),
+      signature: phoneSignatureCheck(),
       hostApi: HOST_API,
       alive: () => alive,
       report: useAppBuildsStore.getState().report,
-      refOf: ({ addonId, app, assets }) => pluginRefOf({ hubId, addonId, appId: app.id, entry: app.entry, assets, platform: Platform.OS, serverUrl: reach.current.serverUrl ?? '', token: reach.current.token }),
+      refOf: ({ addonId, app, assets, packageName, author }) => pluginRefOf({ hubId, addonId, appId: app.id, entry: app.entry, assets, packageName, author, platform: Platform.OS, serverUrl: reach.current.serverUrl ?? '', token: reach.current.token }),
       download: (ref) => downloadOnce(ref, (uri, headers, signal, watch) => fetchPluginText(uri, ref, headers, fetch, signal, watch)),
       backoff,
       busy: isPersonBusy,

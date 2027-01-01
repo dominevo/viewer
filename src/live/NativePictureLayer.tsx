@@ -61,6 +61,7 @@ export function NativePictureLayer(props: NativePictureLayerProps): ReactElement
           onPictureAspect={(event) => controller.heardAspect(event.nativeEvent)}
           onPictureQuality={(event) => controller.heardServed(event.nativeEvent)}
           onPictureSound={(event) => controller.heardSound(event.nativeEvent)}
+          onPictureHeard={(event) => controller.heardHeard(event.nativeEvent)}
           onPicturePresented={(event) => controller.heardPresented(event.nativeEvent)}
           onPictureInPicture={(event) => controller.heardPip(event.nativeEvent)}
           onTicketNeeded={(event) => {

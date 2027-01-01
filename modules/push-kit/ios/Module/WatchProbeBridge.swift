@@ -150,24 +150,21 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   func sendFavourites(_ body: [String: Any]) -> Bool { queueLatest(body, kind: "watch-favourites") }
 
   /// Queues the calendars the lock-screen widgets and the watch complications read (planning#1408), the same way: only
-  /// the newest choice matters. The stored choice is what is sent, so a watch paired later is told again when it becomes
-  /// usable (`announceState`).
+  /// the newest choice matters. The stored choice is what is offered, and only a watch body that differs from the last
+  /// one this process queued is sent (`WatchCalendarQueue`): the lines and the phone's calendars never reach the watch,
+  /// so writing them queues nothing. A choice that could not be queued (no watch yet) is offered again at the next
+  /// write and whenever the link changes (`announceState`), so a watch paired later is told.
   @discardableResult
-  func sendCalendarSelection() -> Bool {
-    guard let selection = LockCalendarStore.appGroup()?.load() else { return false }
-    guard queueLatest(selection.watchBody, kind: LockCalendarSelection.watchKind) else { return false }
-    lastSentCalendarSelection = selection
-    return true
+  func sendCalendarSelection() -> WatchCalendarQueue.Outcome {
+    guard let selection = LockCalendarStore.appGroup()?.load() else { return .failed }
+    calendarQueueLock.lock()
+    defer { calendarQueueLock.unlock() }
+    return calendarQueue.offer(selection) { queueLatest($0, kind: LockCalendarSelection.watchKind) }
   }
 
-  /// The watch-state announcement fires on every change of the link; the choice is re-sent only when it differs from
-  /// the last one queued by this process (the first call always sends).
-  private func sendCalendarSelectionIfChanged() {
-    guard let selection = LockCalendarStore.appGroup()?.load(), selection != lastSentCalendarSelection else { return }
-    sendCalendarSelection()
-  }
-
-  private var lastSentCalendarSelection: LockCalendarSelection?
+  private var calendarQueue = WatchCalendarQueue()
+  /// The app's call and the session's delegate reach `calendarQueue` on different queues.
+  private let calendarQueueLock = NSLock()
 
   /// Queues the designs a watch face can draw (planning#1410), from the list the app wrote for the iPhone widget. Called
   /// whenever that list is written or cleared; an empty list is sent too, so the watch forgets what it drew.
@@ -313,7 +310,7 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     if let lastContactAt { body["lastContactAt"] = lastContactAt }
     deliver(body)
     if session.activationState == .activated, session.isPaired, session.isWatchAppInstalled {
-      sendCalendarSelectionIfChanged()
+      sendCalendarSelection()
       sendWatchDesignsIfChanged()
     }
   }
@@ -339,6 +336,12 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   public func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?) {
     if userInfoTransfer.userInfo["kind"] as? String == WatchDesignSync.watchKind {
       return designTransferFinished(userInfoTransfer.userInfo, error: error)
+    }
+    // A calendar choice the watch never got is offered again at the next write or change of the link.
+    if error != nil, userInfoTransfer.userInfo["kind"] as? String == LockCalendarSelection.watchKind {
+      calendarQueueLock.lock()
+      defer { calendarQueueLock.unlock() }
+      return calendarQueue.undelivered(userInfoTransfer.userInfo)
     }
     guard error != nil, userInfoTransfer.userInfo["kind"] as? String == "watch-pair" else { return }
     deliver(["kind": "watch-pair-undelivered", "pairingId": userInfoTransfer.userInfo["pairingId"] ?? ""])

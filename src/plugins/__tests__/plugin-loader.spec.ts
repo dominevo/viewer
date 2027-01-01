@@ -7,7 +7,7 @@ import { evaluatePlugin, HELD_PATIENCE_MS, loadPlugin, type PluginLoaderDeps } f
 import { pluginRefOf, type PluginRef } from '../plugin-ref.js'
 
 const GOOD = 'module.exports.default = function Root() { return null }; module.exports.hostApi = 1'
-const ref: PluginRef = { family: 'hub1|media|native.js', formerly: 'hub1|media|native.js', beta: false, unfit: null, withdrawn: false, signed: { addonId: 'media', appId: 'media', version: '1.0.0', hostApi: 1, nativeSha256: null, webSha256: null, signature: null }, fallback: null, build: '1.0.0', version: '1.0.0', sha256: null, bytes: null, identified: true, cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
+const ref: PluginRef = { family: 'hub1|media|native.js', formerly: 'hub1|media|native.js', beta: false, unfit: null, withdrawn: false, signed: { addonId: 'media', appId: 'media', version: '1.0.0', hostApi: 1, nativeSha256: null, webSha256: null, signature: null }, publisher: { packageName: null, author: null }, fallback: null, build: '1.0.0', version: '1.0.0', sha256: null, bytes: null, identified: true, cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
 
 function deps(over: Partial<PluginLoaderDeps> = {}): PluginLoaderDeps {
   return {

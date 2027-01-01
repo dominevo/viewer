@@ -31,14 +31,12 @@
  *    off switch is REPORTED off; disabled must never look like broken.
  */
 import React, { useEffect, useState } from 'react'
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
 import { Check, ChevronLeft, Pencil } from '../../../lib/icons.js'
 import { SheetIconButton } from '../../ui/SheetHeader.js'
-import { sheetPresentation } from '../../ui/SheetModal.js'
 import { DeviceDetailBody } from '../../../screens/DeviceDetailBody.js'
-import { deviceSheetHeight } from '../../../screens/device-sheet-size.js'
 import {
   deviceCardSession,
   dropParkedDeviceCard,
@@ -63,24 +61,18 @@ export interface CameraAccessoryPanelProps {
   /** The camera's display name — the picker's subtitle. A host that cannot
    *  name the camera passes what it has; the panel never invents one. */
   readonly cameraName: string
-  /**
-   * The host gives the panel a DEFINITE height (a device-sheet sized frame): the
-   * open detail's card fills it instead of carrying a height of its own, so the
-   * host is exactly as tall as the device sheet and no taller.
-   */
-  readonly fillDetail?: boolean
   /** Close the host, before a page is opened from here: it would open under it otherwise. */
   readonly onLeave: () => void
-  /** Told whenever a device's detail opens or closes. A host that stacks other
-   *  sections above this panel (the controls sheet's PTZ pad) uses it to give
-   *  the detail the whole panel instead of nesting it under them. */
-  readonly onDetailOpenChange?: (open: boolean) => void
+  /** Told whenever a device's detail opens or closes. An open detail fills the
+   *  host and scrolls itself, so the host gives it its whole frame (`filled`),
+   *  stands still, and puts away what it stacks above this panel. Required: a
+   *  host that goes on scrolling hides the detail's last rows behind two drags. */
+  readonly onDetailOpenChange: (open: boolean) => void
 }
 
 export function CameraAccessoryPanel({
   deviceId,
   cameraName,
-  fillDetail = false,
   onLeave,
   onDetailOpenChange,
 }: CameraAccessoryPanelProps): React.JSX.Element {
@@ -113,7 +105,6 @@ export function CameraAccessoryPanel({
     }
     setRetained(null)
   })
-  const { height: windowHeight } = useWindowDimensions()
   // The person's own value and controls, asked for from the device's page: the sheet the list's edit mode opens.
   const [ownChoiceFor, setOwnChoiceFor] = useState<number | null>(null)
   const openDetails = (row: AccessoryPanelRow): void => {
@@ -130,25 +121,24 @@ export function CameraAccessoryPanel({
   const card = detail ?? retained
   const detailOpen = detail !== null
   useEffect(() => {
-    onDetailOpenChange?.(detailOpen)
+    onDetailOpenChange(detailOpen)
   }, [detailOpen, onDetailOpenChange])
   // A panel that goes away with its detail open must not leave the host believing it is.
-  useEffect(() => () => onDetailOpenChange?.(false), [onDetailOpenChange])
+  useEffect(() => () => onDetailOpenChange(false), [onDetailOpenChange])
   // The badge's read, for the non-admin only: an admin's switches share the
   // same cache entry (`cameraSwitchesKey`) and reports the fact itself.
   const switchedOffMap = useSwitchedOffMap(isAdmin ? [] : [deviceId], !isAdmin)
   const switchedOff = switchedOffMap[deviceId] ?? []
 
   return (
-    <View style={detail !== null && fillDetail ? styles.fill : styles.panel}>
+    <View style={detail !== null ? styles.fill : styles.panel}>
       {card === null ? null : (
-        <View style={detail === null ? styles.parked : fillDetail ? styles.fill : undefined} pointerEvents={detail === null ? 'none' : 'auto'}>
+        <View style={detail === null ? styles.parked : styles.fill} pointerEvents={detail === null ? 'none' : 'auto'}>
           <DeviceDetailBody
             deviceId={card.id}
             deviceName={card.name}
             active={detail !== null}
             onOwnChoice={() => setOwnChoiceFor(card.id)}
-            cardHeight={fillDetail ? undefined : deviceSheetHeight(sheetPresentation(Platform.OS), windowHeight)}
             leading={
               <SheetIconButton
                 icon={ChevronLeft}

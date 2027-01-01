@@ -4,9 +4,11 @@
  * the app); Home Screen widgets keep their own pick in the iOS edit sheet. Only the ticked calendars are shown: there is
  * no "all", and nothing ticked shows nothing. An unreachable hub leaves the stored choice alone and says so; the
  * iPhone's calendars still work. The hub section exists only for a session that holds `calendars.view` (planning#1535);
- * hub calendars picked earlier stay in the stored choice.
+ * hub calendars picked earlier stay in the stored choice. Above them: how the lock-screen widget writes its rows
+ * (planning#1729), with a preview of the person's own next events, the hub's and the iPhone's, that follows the choice
+ * and the ticks.
  */
-import React from 'react'
+import React, { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
@@ -17,10 +19,25 @@ import { Section } from '../../components/ui/Section.js'
 import { Check, Info } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
-import { isSelected, toggleCalendar, type CalendarSource } from './lock-calendar-model.js'
+import { LockCalendarPreview } from './LockCalendarPreview.js'
+import { isSelected, LINES_ORDER, toggleCalendar, withLines, type CalendarSource, type LockCalendarLines } from './lock-calendar-model.js'
+import type { LockPreviewEvents } from './lock-calendar-sources.js'
+import { useLockCalendarEvents } from './use-lock-calendar-events.js'
 import { useHubCalendars, useLockCalendarChoice, usePhoneCalendars, type ListedCalendar } from './use-lock-calendars.js'
 
 const SWATCH = 12
+/** Until the stored choice is read the preview draws no event: which calendars are ticked is not known yet. */
+const NOT_READ: LockPreviewEvents = { hub: { kind: 'loading' }, phone: { kind: 'loading' } }
+
+interface LinesText {
+  readonly label: string
+  readonly hint: string
+}
+
+const LINES_TEXT: Readonly<Record<LockCalendarLines, LinesText>> = {
+  compact: { label: 'v2.widgets.lock.lines.compact', hint: 'v2.widgets.lock.lines.compactHint' },
+  large: { label: 'v2.widgets.lock.lines.large', hint: 'v2.widgets.lock.lines.largeHint' },
+}
 
 function sourceKey(calendar: ListedCalendar): string {
   switch (calendar.source) {
@@ -42,6 +59,9 @@ export function LockCalendarPage({ onBack }: { readonly onBack: () => void }): R
   const hub = useHubCalendars()
   const phone = usePhoneCalendars()
   const { selection } = choice
+  // The moment the page opened: the preview's "now".
+  const [nowMs] = useState(() => Date.now())
+  const events = useLockCalendarEvents(selection, hub.access, nowMs)
 
   const pick = (source: CalendarSource, id: string): void => choice.update(toggleCalendar(selection, source, id))
 
@@ -77,6 +97,23 @@ export function LockCalendarPage({ onBack }: { readonly onBack: () => void }): R
             {t('v2.widgets.lock.writeFailed')}
           </Text>
         ) : null}
+
+        <LockCalendarPreview lines={selection.lines} events={choice.ready ? events : NOT_READ} nowMs={nowMs} />
+        {/* save-discard: the choice is written as it is made, like the calendars below; the widget has no other place to read it from. */}
+        <Section title={t('v2.widgets.lock.linesSection')}>
+          {LINES_ORDER.map((lines, index) => (
+            <Row
+              key={lines}
+              label={t(LINES_TEXT[lines].label)}
+              description={t(LINES_TEXT[lines].hint)}
+              right={selection.lines === lines ? <Check size={18} color={colors.primary} /> : <View style={styles.checkSlot} />}
+              onPress={() => choice.update(withLines(selection, lines))}
+              disabled={!choice.ready}
+              last={index === LINES_ORDER.length - 1}
+              testID={`lock-calendar-lines-${lines}`}
+            />
+          ))}
+        </Section>
 
         {hubDenied ? null : (
           <Section title={t('v2.widgets.lock.hubSection')}>

@@ -28,7 +28,7 @@
  * theater's panels wear, so the two hosts of the shared surface do not drift
  * apart in chrome either.
  */
-import React from 'react'
+import React, { useState } from 'react'
 import { View, Text, Pressable, StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
@@ -63,6 +63,7 @@ export function GridCellPanelOverlay({
 }: GridCellPanelOverlayProps): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
+  const [detailOpen, setDetailOpen] = useState(false)
 
   if (panel === null) return null
 
@@ -76,7 +77,7 @@ export function GridCellPanelOverlay({
       />
       <View style={styles.center} pointerEvents="box-none">
         <View style={[styles.card, { backgroundColor: colors.backgroundElevated, borderColor: colors.border }]}>
-          <TimelinePanelHost title={cameraName} onClose={onClose} sheetSurface>
+          <TimelinePanelHost title={cameraName} onClose={onClose} sheetSurface filled={detailOpen}>
             <PanelBody
               key={`${panel.kind}:${panel.deviceId}`}
               panel={panel}
@@ -84,6 +85,7 @@ export function GridCellPanelOverlay({
               hasPtz={hasPtz}
               onSelect={onSelect}
               onClose={onClose}
+              onDetailOpenChange={setDetailOpen}
             />
           </TimelinePanelHost>
         </View>
@@ -98,10 +100,11 @@ interface PanelBodyProps {
   readonly hasPtz: boolean
   readonly onSelect: (kind: GridCellPanelKind) => void
   readonly onClose: () => void
+  readonly onDetailOpenChange: (open: boolean) => void
 }
 
 /** Route the open panel to the component that already implements it. */
-function PanelBody({ panel, cameraName, hasPtz, onSelect, onClose }: PanelBodyProps): React.JSX.Element {
+function PanelBody({ panel, cameraName, hasPtz, onSelect, onClose, onDetailOpenChange }: PanelBodyProps): React.JSX.Element {
   switch (panel.kind) {
     case 'ptz':
       // Centred in the card: the pad is short and the frame is the same tall
@@ -115,7 +118,7 @@ function PanelBody({ panel, cameraName, hasPtz, onSelect, onClose }: PanelBodyPr
       // This host IS the single-camera screen's linked-devices panel (the
       // shelf route), and on the wall it is one cell — one camera either way,
       // so the panel's "+" (a LOCAL addition) is never ambiguous.
-      return <CameraAccessoryPanel deviceId={panel.deviceId} cameraName={cameraName} onLeave={onClose} />
+      return <CameraAccessoryPanel deviceId={panel.deviceId} cameraName={cameraName} onLeave={onClose} onDetailOpenChange={onDetailOpenChange} />
     case 'actions':
       return <CellActionsList deviceId={panel.deviceId} hasPtz={hasPtz} onSelect={onSelect} />
   }

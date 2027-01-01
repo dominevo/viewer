@@ -41,10 +41,12 @@
  */
 import { useEffect, useRef } from 'react'
 import { AppState, type AppStateStatus } from 'react-native'
+import NetInfo from '@react-native-community/netinfo'
 
 import { traceAppPhase } from './lifecycle-trace.js'
 import { classifyPresence } from './background-suspend.js'
 import { useConnection } from './ConnectionProvider.js'
+import { isNetworkChange, type NetworkReport } from './reconnect-stall.js'
 import { RETURN_SETTLE_MS, returnLedger, traceReturn } from './return-ledger.js'
 import { subscribeMemoryWarning } from '../lib/memory-warning.js'
 import { useSnapshotRefreshStore } from '../store/snapshot-refresh-store.js'
@@ -121,6 +123,18 @@ export function AppPhaseTracer(): null {
       stopWarning()
       if (pending !== null) clearTimeout(pending.timer)
     }
+  }, [controller])
+
+  // Another network is one more reason to ask the known addresses soon. The
+  // controller decides whether there is anything to ask (`reconnect-stall.ts`).
+  useEffect(() => {
+    let previous: NetworkReport | null = null
+    return NetInfo.addEventListener((state) => {
+      const next: NetworkReport = { type: state.type, isConnected: state.isConnected }
+      const changed = isNetworkChange(previous, next)
+      previous = next
+      if (changed) controller.handleNetworkChange()
+    })
   }, [controller])
 
   return null

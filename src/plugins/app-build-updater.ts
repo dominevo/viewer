@@ -14,6 +14,7 @@ import { proofOf } from './build-proof.js'
 import { compareBuildVersions } from './build-version.js'
 import type { DownloadBackoff, Failure } from './download-backoff.js'
 import type { HeldBuilds } from './held-builds.js'
+import { copyOf, type SignatureChecker } from './signature-check.js'
 import { BuildMovedError, InvalidChecksumError } from './plugin-download.js'
 import { sourceProblem } from './plugin-loader.js'
 import type { BuildVerdict, PluginRef } from './plugin-ref.js'
@@ -26,6 +27,8 @@ export function pluginApps(apps: readonly AppInfo[]): readonly PluginAppInfo[] {
 
 export interface AppBuildUpdaterDeps {
   readonly held: HeldBuilds
+  /** Told of a build that was fetched and confirmed; nothing waits for it. */
+  readonly signature?: SignatureChecker
   /** Read when the app's turn comes: the token and the route may have moved since the round started. */
   readonly refOf: (info: PluginAppInfo) => PluginRef
   readonly download: (ref: PluginRef) => Promise<string>
@@ -59,6 +62,7 @@ async function fetchBuild(info: PluginAppInfo, ref: PluginRef, deps: AppBuildUpd
   const verdict = await deps.confirm(info, ref, source)
   if (verdict === 'changed') throw new BuildMovedError('the download is another build than the one listed') // i18n-ok: logged diagnostic, never drawn
   if (verdict !== 'same') throw new Error('nothing confirmed the build') // i18n-ok: logged diagnostic, never drawn
+  void deps.signature?.(copyOf(ref, ref.build, ref.version, proofOf(ref.signed), source))
   if (!(await deps.held.store(ref.family, ref.build, source, ref.version, ref.beta, proofOf(ref.signed)))) throw new Error('the copy could not be stored') // i18n-ok: logged diagnostic, never drawn
 }
 

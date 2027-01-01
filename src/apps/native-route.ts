@@ -6,6 +6,7 @@
  */
 import { findApp, hostedAppOf, nativeRouteOf, type AppCatalog, type AppInfo } from './app-catalog.js'
 import type { AppId } from './app-launch.js'
+import { viewerDetailAt } from '../navigation/nav-items.js'
 import { ACCOUNT_PATH, CALL_PATH, GENERAL_SETTINGS_PATH } from './shell-model.js'
 
 /**
@@ -68,14 +69,14 @@ export interface GoAppInput {
   readonly pathname: string
   /** A page of the Viewer the framed app opened is on screen (`use-viewer-visit.ts`). */
   readonly visited?: boolean
-  /** The section the Viewer was left on (`viewer-section.ts`). */
+  /** The page the Viewer was left on (`viewer-section.ts`). */
   readonly home: string
 }
 
 /**
  * What a tap on an app in the drawer does. `null` is "already there".
  * A native app: show its route, clear any framed app. A framed app: frame it, and pop off any
- * native route so it does not stay underneath. The Viewer: clear the frame, leave a native route, and be on its last section.
+ * native route so it does not stay underneath. The Viewer: clear the frame, leave a native route, and be on its last page.
  */
 export function planGoApp({ catalog, target, storeAppId, pathname, visited = false, home }: GoAppInput): GoAppPlan | null {
   const info = findApp(catalog, target)
@@ -85,13 +86,17 @@ export function planGoApp({ catalog, target, storeAppId, pathname, visited = fal
   const route = nativeRouteOf(info.app.entry)
   if (route !== null) {
     if (storeAppId === null && isOnRoute(pathname, route)) return null
-    return { appId: null, move: isOnRoute(pathname, route) ? null : { kind: 'navigate', route } }
+    // Over a camera or a grid it takes the page's place: left under the app, that would go on playing.
+    return { appId: null, move: isOnRoute(pathname, route) ? null : { kind: viewerDetailAt(pathname) === null ? 'navigate' : 'replace', route } }
   }
   if (hostedAppOf(catalog)?.app.id === target) {
     if (storeAppId === null && !onNative) return null
     // Under a framed app that replaced a native route, or opened at launch, the tabs still are at their start.
     const atStart = pathOnly(pathname) === VIEWER_HOME_ROUTE && home !== VIEWER_HOME_ROUTE
-    return { appId: null, move: onNative || atStart ? { kind: 'replace', route: home } : null }
+    if (!onNative && !atStart) return { appId: null, move: null }
+    if (viewerDetailAt(home) === null) return { appId: null, move: { kind: 'replace', route: home } }
+    // A camera or a grid: gone back to when it is still under the app (never two players of one camera), else put over the tabs.
+    return { appId: null, move: { kind: onNative ? 'dismissTo' : 'navigate', route: home } }
   }
   // Over a Viewer page the app opened, its own tile pops back to where it was opened from.
   if (storeAppId === target && visited) return { appId: target, move: { kind: 'dismissTo', route: VIEWER_HOME_ROUTE } }

@@ -16,8 +16,31 @@ import { emitAppState, setTestAppState } from '../../testing/app-state-control.j
 
 import { AppPhaseTracer } from '../AppPhaseTracer.js'
 
+interface FakeNetworkReport {
+  readonly type: string
+  readonly isConnected: boolean | null
+}
+
+const network = vi.hoisted(() => ({
+  listeners: new Set<(state: FakeNetworkReport) => void>(),
+}))
+
+vi.mock('@react-native-community/netinfo', () => ({
+  default: {
+    addEventListener: (listener: (state: FakeNetworkReport) => void): (() => void) => {
+      network.listeners.add(listener)
+      return () => network.listeners.delete(listener)
+    },
+  },
+}))
+
+function reportNetwork(state: FakeNetworkReport): void {
+  for (const listener of [...network.listeners]) listener(state)
+}
+
 const { controller } = vi.hoisted(() => ({
   controller: {
+    handleNetworkChange: vi.fn(),
     suspendForBackground: vi.fn(() => 'suspend'),
     handleForeground: vi.fn(async (_awayMs: number | null) => 'resumed'),
     isSuspended: vi.fn(() => false),
@@ -36,6 +59,7 @@ function mountTracer(): void {
 beforeEach(() => {
   controller.suspendForBackground.mockClear()
   controller.handleForeground.mockClear()
+  controller.handleNetworkChange.mockClear()
 })
 
 afterEach(() => {
@@ -44,6 +68,21 @@ afterEach(() => {
 })
 
 describe('AppPhaseTracer', () => {
+  it('tells the controller when the network is another one, and only then', () => {
+    mountTracer()
+    // The network the app started on, then the same link again.
+    reportNetwork({ type: 'wifi', isConnected: true })
+    reportNetwork({ type: 'wifi', isConnected: true })
+    expect(controller.handleNetworkChange).not.toHaveBeenCalled()
+    reportNetwork({ type: 'cellular', isConnected: true })
+    expect(controller.handleNetworkChange).toHaveBeenCalledTimes(1)
+    reportNetwork({ type: 'none', isConnected: false })
+    expect(controller.handleNetworkChange).toHaveBeenCalledTimes(2)
+    cleanup()
+    reportNetwork({ type: 'wifi', isConnected: true })
+    expect(controller.handleNetworkChange).toHaveBeenCalledTimes(2)
+  })
+
   it('closes the socket when the app goes to the background', () => {
     mountTracer()
     act(() => emitAppState('background'))

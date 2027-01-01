@@ -50,6 +50,8 @@ export interface HostPictureInput {
   readonly deviceId: number
   /** The page opens on a recording or a clip. */
   readonly opensInPage: boolean
+  /** The host's picture can be heard. Where not, the page draws while the person listens (planning#1368). */
+  readonly hasHostSound: boolean
   readonly post: (message: PictureMessage) => void
   /** The phone's clock, which the host's words are stamped with. */
   readonly now: () => number
@@ -74,7 +76,7 @@ export interface HostPictureController {
   dispose(): void
 }
 
-export function createHostPicture({ deviceId, opensInPage, post, now }: HostPictureInput): HostPictureController {
+export function createHostPicture({ deviceId, opensInPage, hasHostSound, post, now }: HostPictureInput): HostPictureController {
   const listeners = new Set<() => void>()
   let shot: HostPictureSnapshot = {
     phase: opensInPage ? 'page' : 'host',
@@ -151,7 +153,10 @@ export function createHostPicture({ deviceId, opensInPage, post, now }: HostPict
     if (from === 'to-page' && phase === 'host' && state !== null) hears?.state(hostPictureReport(state))
   }
 
-  const needs = (): void => step({ kind: 'needs-page', needs: isRecorded || isTalking })
+  const needs = (): void => {
+    const isListening = !hasHostSound && person !== null && !person.muted
+    step({ kind: 'needs-page', needs: isRecorded || isTalking || isListening })
+  }
 
   const heardState = (said: PictureStateSaid): void => {
     // Said of a view that was let go, by us.
@@ -198,7 +203,7 @@ export function createHostPicture({ deviceId, opensInPage, post, now }: HostPict
     },
     person: (next) => {
       person = next
-      send()
+      needs()
     },
     again: () => send(true),
     recorded: (is) => {

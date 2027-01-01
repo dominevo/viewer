@@ -8,7 +8,7 @@
  * name. An app is absent only from a list that ANSWERED (D315): pending and a
  * failed read are their own states.
  */
-import type { AppBuildSignature, AppDeclaration as WireAppDeclaration, AppEntry, AppLabel, AppNavItem, AppNavSection } from '@dominevo/types'
+import type { AppAuthor, AppBuildSignature, AppDeclaration as WireAppDeclaration, AppEntry, AppLabel, AppNavItem, AppNavSection } from '@dominevo/types'
 import type { UpdateTrack } from '../app/update-track.js'
 import type { ViewerFeatureId } from '../hooks/viewer-features.js'
 
@@ -96,6 +96,10 @@ export interface AppAsset {
 
 export interface AppInfo {
   readonly addonId: string
+  /** The package the app is published in: part of what a build is signed over. Absent from an older hub. */
+  readonly packageName?: string
+  /** The key the hub accepted for the author of a package that is not this project's. */
+  readonly author?: AppAuthor
   /** The version of the addon that ships the app; absent when the hub predates the field. */
   readonly addonVersion?: string
   /** The app's files by asset path. Absent: a hub that gives no checksums. A path missing from it: a file the hub could not read. */
@@ -289,6 +293,14 @@ function parseAssets(raw: unknown): AppInfo['assets'] {
   )
 }
 
+/** A base64 key of 32 bytes and hex fingerprints, by length alone: whether they hold is the signature check's to say. */
+function parseAuthor(raw: unknown): AppAuthor | null {
+  if (!isRecord(raw)) return null
+  const { acceptedKey, fingerprint, pendingFingerprint } = raw
+  if (typeof acceptedKey !== 'string' || acceptedKey.length !== 44 || typeof fingerprint !== 'string' || !SHA256_HEX.test(fingerprint)) return null
+  return { acceptedKey, fingerprint, ...(typeof pendingFingerprint === 'string' && SHA256_HEX.test(pendingFingerprint) ? { pendingFingerprint } : {}) }
+}
+
 /** The list as the hub sent it, field by field; `null` when it is not a list at all. */
 export function parseAppInfos(raw: unknown): readonly AppInfo[] | null {
   if (!Array.isArray(raw)) return null
@@ -299,7 +311,10 @@ export function parseAppInfos(raw: unknown): readonly AppInfo[] | null {
     const app = parseDeclaration(entry.app)
     const addonVersion = str(entry.addonVersion)
     const assets = parseAssets(entry.assets)
-    if (addonId !== null && app !== null) infos.push({ addonId, ...(addonVersion !== null && addonVersion !== '' ? { addonVersion } : {}), ...(assets !== undefined ? { assets } : {}), app })
+    const packageName = str(entry.packageName)
+    const author = parseAuthor(entry.author)
+    const publisher = { ...(packageName !== null && packageName !== '' ? { packageName } : {}), ...(author !== null ? { author } : {}) }
+    if (addonId !== null && app !== null) infos.push({ addonId, ...publisher, ...(addonVersion !== null && addonVersion !== '' ? { addonVersion } : {}), ...(assets !== undefined ? { assets } : {}), app })
   }
   return infos
 }

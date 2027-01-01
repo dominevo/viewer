@@ -21,6 +21,7 @@ import { buildKey } from './held-index.js'
 import type { PluginCache } from './plugin-cache.js'
 import { BuildMovedError, downloadOnce, type FetchText } from './plugin-download.js'
 import type { BuildVerdict, PluginRef } from './plugin-ref.js'
+import { copyOf, type SignatureChecker } from './signature-check.js'
 
 /** The props the shell gives the plugin's root component. */
 export interface PluginRootProps {
@@ -53,6 +54,8 @@ export interface PluginLoaderDeps {
   readonly confirm: (ref: PluginRef, source: string) => Promise<BuildVerdict>
   /** A phone's copies; absent in a browser. */
   readonly held?: HeldBuilds
+  /** Told of a build of a phone that opened; nothing waits for it. */
+  readonly signature?: SignatureChecker
 }
 
 type Evaluated =
@@ -143,12 +146,13 @@ function timedEvaluate(source: string, hostRequire: HostRequire): Timed<Evaluate
 type Attempt = Extract<PluginLoad, { status: 'ok' }> | Exclude<Evaluated, { status: 'ok' }> | null
 
 /** One cached copy: `null` when it is not there. */
-async function tryCached(deps: PluginLoaderDeps, read: () => Promise<string | null>, build: string, version: string | null): Promise<Attempt> {
+async function tryCached(deps: PluginLoaderDeps, read: () => Promise<string | null>, build: string, version: string | null, ran?: (source: string) => void): Promise<Attempt> {
   const from = clock()
   const source = await read()
   if (source === null) return null
   const readMs = clock() - from
   const { value, ms } = timedEvaluate(source, deps.require)
+  if (value.status === 'ok') ran?.(source)
   return value.status === 'ok' ? { ...value, from: 'cache', build, version, cost: { bytes: source.length, readMs, evalMs: ms } } : value
 }
 
@@ -162,7 +166,8 @@ async function openHeld(ref: PluginRef, deps: PluginLoaderDeps, held: HeldBuilds
   for (const build of builds) {
     // On disk before the copy runs: one that takes the process with it can only be known by what it left (`held-builds.ts`).
     const ticket = await held.opening(ref.family, build)
-    const result = await tryCached(deps, () => held.read(ref.family, build), build, held.version(ref.family, build))
+    const check = (source: string): void => void deps.signature?.(copyOf(ref, build, held.version(ref.family, build), held.proof(ref.family, build), source))
+    const result = await tryCached(deps, () => held.read(ref.family, build), build, held.version(ref.family, build), check)
     if (result?.status === 'ok') {
       held.opened(ref.family, build)
       return { ...result, ticket }
@@ -189,6 +194,7 @@ async function keep(ref: PluginRef, deps: PluginLoaderDeps, source: string, verd
     return
   }
   if (deps.held !== undefined) {
+    void deps.signature?.(copyOf(ref, ref.build, ref.version, proofOf(ref.signed), source))
     await deps.held.store(ref.family, ref.build, source, ref.version, ref.beta, proofOf(ref.signed))
     return
   }

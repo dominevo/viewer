@@ -357,7 +357,9 @@ public indirect enum WidgetNode: Equatable, Sendable {
   case timeline(of: String, ticks: String?, from: String, to: String, now: String?, size: WidgetSize)
   /// Appointments with their times in one column (`of`: `time`, `title`, `now`, `later`) and titles without a time beside them
   /// (`side`: `title`). The sizes follow the number of rows (`DrawSchedule`); `empty` is drawn when there are neither.
-  case schedule(of: String, side: String?, empty: WidgetNode?)
+  /// `lines` is the lock screen calendar's own writing (`ScheduleLines`: the side titles, with their `lead`, then share the
+  /// last row); absent, or a word this build does not know, draws the two columns.
+  case schedule(of: String, side: String?, empty: WidgetNode?, lines: ScheduleLines? = nil)
   /// Up to seven equal `cells` in a row, each drawn from `item`, and bars under them (`of`: `title`, `color`, `from`, `to`,
   /// `opens`, `closes`) that cover one cell or several (`DrawSpans`). A cell's `link` is the address of its whole column.
   case spans(cells: String, of: String, item: WidgetNode)
@@ -520,7 +522,7 @@ extension WidgetNode: Decodable {
         self = .unsupported(kind)
         return
       }
-      self = .schedule(of: of, side: container.optionalToken(.side), empty: node(.empty))
+      self = .schedule(of: of, side: container.optionalToken(.side), empty: node(.empty), lines: container.optionalToken(.lines))
     case "spans":
       guard let cells: String = container.optionalToken(.cells), let of: String = container.optionalToken(.of), let item = node(.item) else {
         self = .unsupported(kind)
@@ -613,8 +615,8 @@ extension WidgetNode {
         return nil
       }
       return .button(action: action, bind: bind, child: child)
-    case .schedule(let of, let side, let empty):
-      return .schedule(of: of, side: side, empty: empty?.clamp(depth: depth + 1, budget: &budget, report: &report))
+    case .schedule(let of, let side, let empty, let lines):
+      return .schedule(of: of, side: side, empty: empty?.clamp(depth: depth + 1, budget: &budget, report: &report), lines: lines)
     case .spans(let cells, let of, let item):
       guard let item = item.clamp(depth: depth + 1, budget: &budget, report: &report) else {
         Self.record(1, depth: depth + 1, &report)
@@ -634,7 +636,7 @@ extension WidgetNode {
       return 1 + item.count + (overflow?.count ?? 0) + (empty?.count ?? 0)
     case .gauge(_, _, _, _, let center, _, _): return 1 + (center?.count ?? 0)
     case .button(_, _, let child): return 1 + child.count
-    case .schedule(_, _, let empty): return 1 + (empty?.count ?? 0)
+    case .schedule(_, _, let empty, _): return 1 + (empty?.count ?? 0)
     case .spans(_, _, let item): return 1 + item.count
     default: return 1
     }
@@ -769,11 +771,12 @@ extension WidgetNode: Encodable {
       try container.encode(to, forKey: .to)
       try container.encodeIfPresent(now, forKey: .now)
       try container.encode(size, forKey: .size)
-    case .schedule(let of, let side, let empty):
+    case .schedule(let of, let side, let empty, let lines):
       try container.encode("schedule", forKey: .kind)
       try container.encode(of, forKey: .of)
       try container.encodeIfPresent(side, forKey: .side)
       try container.encodeIfPresent(empty, forKey: .empty)
+      try container.encodeIfPresent(lines, forKey: .lines)
     case .spans(let cells, let of, let item):
       try container.encode("spans", forKey: .kind)
       try container.encode(cells, forKey: .cells)

@@ -359,6 +359,8 @@ interface EmbedPlayerProps {
   readonly media: PageMedia | null
   /** The host draws this camera's live picture itself, where `media` draws it at all. */
   readonly isHostPicture: boolean
+  /** That picture can be heard as well. */
+  readonly hasHostSound: boolean
   /** The host loaded this page again by itself. */
   readonly isUnasked: boolean
 }
@@ -379,6 +381,7 @@ function EmbedPlayer({
   probeAuthToken,
   media,
   isHostPicture,
+  hasHostSound,
   isUnasked,
 }: EmbedPlayerProps) {
   const { system } = attachment
@@ -510,6 +513,7 @@ function EmbedPlayer({
   // Where the host draws the live picture, this page draws only what is not live (planning#1794).
   const host = useHostPicture({
     isOn: isHostPicture && transport.link !== null,
+    hasHostSound,
     deviceId,
     opensInPage: initialSeekMs !== undefined || (initialClipId !== undefined && initialClipProvider !== undefined),
     muted,
@@ -1646,7 +1650,7 @@ function EmbedPlayer({
           }}
           onSoundNote={(sound) => tellNotes({ sound })}
           onSoundThere={recordingSound.knows}
-          onSoundLine={(data) => emitHost({ type: 'log', scope: 'live-audio', msg: 'sound after unmute', data })}
+          onSoundLine={(data) => emitHost({ type: 'log', scope: 'sound', msg: 'sound after unmute', data: { tags: { deviceId }, ...data } })}
           onClimb={(report) =>
             emitHost({ type: 'log', scope: 'transport', msg: 'automatic quality', data: { deviceId, ...report } })
           }
@@ -1760,6 +1764,7 @@ export function EmbedPlayerPage() {
             probeAuthToken={liveToken}
             media={(swap?.media ?? config.media === true) ? media : null}
             isHostPicture={config.picture === HOST_PICTURE && nativeHost() !== null}
+            hasHostSound={config.pictureSound === HOST_PICTURE}
             isUnasked={swap === null && config.unasked === true}
             deviceId={effectiveDeviceId}
             initialTarget={effectiveTarget}

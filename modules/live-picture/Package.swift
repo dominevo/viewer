@@ -18,7 +18,7 @@ let package = Package(
     // A generated camera behind a carrier, and the measurement.
     .target(
       name: "LivePictureTrial", dependencies: ["LivePictureCore", "LivePictureRender", liveCallCore, liveCallCarriers], path: "ios/Trial",
-      exclude: ["App"]),
+      exclude: ["App", "Mac"]),
     .testTarget(
       name: "LivePictureTests", dependencies: ["LivePictureCore", "LivePictureRender", "LivePictureTrial", liveCallCore, liveCallCarriers],
       path: "ios/Tests"),

@@ -7,6 +7,9 @@
  *   xcrun simctl launch --console-pty <device> dev.livepicture.trial      # one line per codec, then it ends
  *
  * `SIMCTL_CHILD_TRIAL_SECONDS` and `SIMCTL_CHILD_TRIAL_JITTER_MS` set how long each view lasts and how uneven its way is.
+ * `SIMCTL_CHILD_TRIAL_SOUND_AFTER` (seconds, 0 for at once) gives the camera a tone and prints each second how much of it
+ * really came out; `…_SOUND_LAG_MS`: how long after its picture a frame of sound leaves; `…_STALL_MS`: the line stands so long every 4 s;
+ * `…_SOUND_BURST_MS`: so much older sound comes at once with the first frame.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -28,8 +31,11 @@ const run = (command, ...args) => execFileSync(command, args, { stdio: 'inherit'
 const sdk = execFileSync('xcrun', ['--sdk', 'iphonesimulator', '--show-sdk-path'], { encoding: 'utf8' }).trim()
 const PARTS = ['live-call/ios/Core', 'live-call/ios/Carriers', 'live-picture/ios/Core', 'live-picture/ios/Render', 'live-picture/ios/Trial', 'live-picture/ios/Trial/App']
 const sources = PARTS.flatMap((dir) => readdirSync(path.join(MODULES, dir)).filter((name) => name.endsWith('.swift')).map((name) => path.join(MODULES, dir, name)))
+run('xcrun', '--sdk', 'iphonesimulator', 'clang', '-dynamiclib', '-target', 'arm64-apple-ios16.0-simulator', '-isysroot', sdk, '-framework', 'AudioToolbox', '-framework', 'CoreFoundation',
+  '-install_name', '@executable_path/librendered.dylib', path.join(MODULES, 'live-picture/ios/Trial/App/RenderedSound.m'), '-o', path.join(app, 'librendered.dylib'))
+run('codesign', '--force', '--sign', '-', path.join(app, 'librendered.dylib'))
 run('xcrun', '--sdk', 'iphonesimulator', 'swiftc', '-O', '-sdk', sdk, '-target', 'arm64-apple-ios16.0-simulator', '-swift-version', '5',
-  '-module-name', 'LivePictureTrial', ...sources, '-o', path.join(app, 'LivePictureTrial'))
+  '-module-name', 'LivePictureTrial', ...sources, path.join(app, 'librendered.dylib'), '-o', path.join(app, 'LivePictureTrial'))
 const info = {
   CFBundleIdentifier: 'dev.livepicture.trial', CFBundleExecutable: 'LivePictureTrial', CFBundleName: 'LivePictureTrial', CFBundlePackageType: 'APPL',
   CFBundleVersion: '1', CFBundleShortVersionString: '1', MinimumOSVersion: '16.0', UILaunchScreen: {},

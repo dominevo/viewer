@@ -53,6 +53,9 @@ const EMBED_INFO_SCOPES: ReadonlySet<string> = new Set([
   // One line for each talk over the media connection that ended or did not begin, with the words that no person is
   // shown (planning#1368).
   'talk',
+  // What came of the sound a person asked for on the media connection (planning#1368): how long until the first was
+  // heard, or why none was. One line 2 s after an unmute, and one when that changes.
+  'sound',
 ])
 
 /** The level `embed:<scope>` must be logged at by the native host bridge. */

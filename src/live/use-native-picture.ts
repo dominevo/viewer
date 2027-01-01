@@ -6,8 +6,9 @@ import { createElement, useEffect, useLayoutEffect, useState, useSyncExternalSto
 import { AppState, type StyleProp, type ViewStyle } from 'react-native'
 
 import type { System } from '@dominevo/sdk'
+import { liveSoundSession, type LiveSoundHold } from '../audio/live-sound-session.js'
 import { hostPictureScript, type HostPictureReport } from './host-picture.js'
-import { nativeLivePicture } from './native-live-picture.js'
+import { nativeLivePicture, nativePlaysSound } from './native-live-picture.js'
 import {
   createNativePicture,
   type NativePictureController,
@@ -39,6 +40,8 @@ export interface NativePictureInput {
 export interface NativePicture {
   /** `null`: off. */
   readonly controller: NativePictureController | null
+  /** The view can be heard as well. Where not, the page's own player takes over while the camera is heard. */
+  readonly hasSound: boolean
   /** The view, to be drawn under the page. */
   readonly layer: ReactElement | null
   /** The picture on the screen is the app's, and its state is the player's. */
@@ -46,7 +49,7 @@ export interface NativePicture {
 }
 
 const OFF: NativePictureSnapshot = {
-  camera: 0, isOn: false, intent: 'glance', isDrawing: false, isPageMuted: false, quality: null, hasEnded: false,
+  camera: 0, isOn: false, intent: 'glance', isDrawing: false, isOpened: false, isPageMuted: false, quality: null, hasEnded: false,
 }
 const unheard = (): (() => void) => () => undefined
 const off = (): NativePictureSnapshot => OFF
@@ -62,7 +65,7 @@ export function useNativePicture(input: NativePictureInput): NativePicture {
     const View = input.isWanted ? nativeLivePicture() : null
     if (View === null) return null
     const intent = isWakeUsed() ? 'glance' : 'play'
-    return { View, controller: createNativePicture({ camera: deviceId, opensInPage, intent }) }
+    return { View, hasSound: nativePlaysSound(), controller: createNativePicture({ camera: deviceId, opensInPage, intent }) }
   })
   const controller = held?.controller ?? null
   const seen = useSyncExternalStore(controller?.subscribe ?? unheard, controller?.snapshot ?? off)
@@ -99,11 +102,30 @@ export function useNativePicture(input: NativePictureInput): NativePicture {
     }
   }, [controller])
 
-  // The view may sound only from the commit after the one that asked for it: by then the player has taken the app's
-  // claim on the audio, and gives it back after the view was muted (planning#1771).
-  const wantsSound = seen.isOn && !seen.hasEnded && !seen.isPageMuted && !input.muted
-  const [isClaimed, setClaimed] = useState(false)
-  useEffect(() => setClaimed(wantsSound), [wantsSound])
+  // The view may sound only once the player has the app's claim on the audio and the phone's session was asked for it:
+  // in the category the app starts with, a phone on silent plays nothing (planning#1368). Both go back after the view
+  // was muted, and nothing changes before sound is wanted (planning#1771).
+  const hasSound = held?.hasSound ?? false
+  const wantsSound = hasSound && seen.isOn && !seen.hasEnded && !seen.isPageMuted && !input.muted
+  const [hold, setHold] = useState<LiveSoundHold | null>(null)
+  useEffect(() => {
+    if (!wantsSound) return undefined
+    const mine = liveSoundSession.hold()
+    let isOver = false
+    void mine.ready.then(() => {
+      if (!isOver) setHold(mine)
+    })
+    return () => {
+      isOver = true
+      mine.release()
+      setHold(null)
+    }
+  }, [wantsSound])
+  // Another camera in this player is heard with the same session, and has its own line in the log.
+  useEffect(
+    () => (hold === null || !seen.isOpened ? undefined : controller?.sounds(hold)),
+    [hold, controller, seen.camera, seen.isOpened],
+  )
 
   const layer =
     held === null
@@ -113,10 +135,11 @@ export function useNativePicture(input: NativePictureInput): NativePicture {
           controller: held.controller,
           seen,
           address: input.address,
-          muted: !(wantsSound && isClaimed),
+          // Only of an open stream: between the view's own ask and the hub's answer an unmute is lost.
+          muted: !(wantsSound && seen.isOpened && hold !== null),
           quality: seen.quality ?? qualityOf(input.target),
           getSystem: input.getSystem,
           style: input.style,
         })
-  return { controller, layer, isDrawing: seen.isDrawing }
+  return { controller, hasSound, layer, isDrawing: seen.isDrawing }
 }

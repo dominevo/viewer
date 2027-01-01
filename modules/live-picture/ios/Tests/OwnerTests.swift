@@ -173,7 +173,8 @@ final class OwnerTests: XCTestCase {
     XCTAssertEqual(WatchIntent.named("Play"), .glance)
   }
 
-  /// The audio session and the life of the app belong to the app: this module reads and sets neither.
+  /// The audio session and the life of the app belong to the app: this module reads and sets neither. One file hears
+  /// the system's word that a call has the sound, and reaches for no session to do so.
   func testNothingOfThePlayerTouchesTheAudioSessionOrTheAppsLife() throws {
     let ios = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     var read = 0
@@ -181,7 +182,8 @@ final class OwnerTests: XCTestCase {
       for file in try FileManager.default.contentsOfDirectory(at: ios.appendingPathComponent(part), includingPropertiesForKeys: nil) where file.pathExtension == "swift" {
         let code = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
         read += 1
-        for name in ["AVAudioSession", "UIApplication", "NotificationCenter", "UIScene"] {
+        let heardOnly = file.lastPathComponent == "SoundHold.swift" ? ["AVAudioSession", "NotificationCenter"] : []
+        for name in ["AVAudioSession", "UIApplication", "NotificationCenter", "UIScene", "sharedInstance", "setActive", "setCategory"] where !heardOnly.contains(name) {
           XCTAssertFalse(code.contains(name), "\(file.lastPathComponent) names \(name)")
         }
       }

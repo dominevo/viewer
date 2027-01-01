@@ -973,7 +973,7 @@ public struct WidgetInterpreter {
     case .swatch(let tint, let size): return .swatch(ink: ink(tint, item: item), size: size)
     case .timeline(let of, let ticks, let from, let to, let now, let size):
       return timeline(of, ticks, from, to, now, size, item: item)
-    case .schedule(let of, let side, let empty): return schedule(of, side: side, empty: empty, item: item)
+    case .schedule(let of, let side, let empty, let lines): return schedule(of, side: side, empty: empty, lines: lines, item: item)
     case .spans(let cells, let of, let head): return spans(cells: cells, bars: of, head: head, item: item)
     case .unsupported: return .notice(WidgetText.unsupported(preferredLanguages: languages))
     }

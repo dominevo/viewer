@@ -1,24 +1,8 @@
 /**
- * last-camera-store — the camera the operator was watching, across launches.
+ * last-camera-store — the camera the person has not closed, across launches.
  *
  * Thin glue, like `settings-store` and `camera-prefs-store`: the rules are pure
  * in `navigation/last-camera.ts`, this holds the value and persists it.
- *
- * ## Two fields because there are two different facts
- *
- * `startupDeviceId` is the camera the app STARTED with. It is read once at
- * hydrate and never written again for the life of the process — the launch
- * decision reads it, and only it.
- *
- * `current` is what the navigation is writing right now. It is the value on
- * disk, and it is not what the launch reads.
- *
- * Keeping them apart is not tidiness, it is the whole reason this works: at
- * launch the app lands on `/cameras`, `note()` correctly treats that as "changed
- * page" and clears the stored camera — so a single field would be wiped
- * milliseconds before the reopen bridge could read it. The frozen field is
- * immune to the app's own first navigation, which is exactly the property
- * needed.
  *
  * Writes are deduped against `current`: an operator sitting on one camera
  * re-renders the route plenty, and rewriting the same id to AsyncStorage on
@@ -39,17 +23,9 @@ function parseStored(raw: string | null): number | null {
 }
 
 interface LastCameraState {
-  /**
-   * The camera the app started with — frozen for the life of the process. The
-   * launch decision reads THIS. `null` when nothing was remembered.
-   */
-  readonly startupDeviceId: number | null
-  /** True once storage has been read. Before that, `startupDeviceId` means
-   *  nothing and the launch decision must wait rather than conclude. */
+  /** True once storage has been read: nothing is written before. */
   readonly hydrated: boolean
-  /** What the launch did with it. `pending` until it is decided: whatever else the launch restores waits for it. */
-  readonly launch: 'pending' | 'reopened' | 'none'
-  /** What is on disk right now. Internal — the dedupe for `note()`. */
+  /** The camera, as it is on disk. */
   readonly current: number | null
   /** The hub `current` belongs to (`server-scope.ts`): a camera id is per hub. */
   readonly serverId: string | null
@@ -78,8 +54,6 @@ function persist(serverId: string | null, deviceId: number | null): void {
 }
 
 export const useLastCameraStore = create<LastCameraState>((set, get) => ({
-  startupDeviceId: null,
-  launch: 'pending',
   hydrated: false,
   current: null,
   serverId: null,
@@ -90,10 +64,9 @@ export const useLastCameraStore = create<LastCameraState>((set, get) => ({
       const serverId = await whenServerScoped()
       if (get().hydrated) return
       const stored = parseStored(await AsyncStorage.getItem(scopedStorageKey(LAST_CAMERA_STORAGE_KEY, serverId)))
-      set({ startupDeviceId: stored, current: stored, serverId, hydrated: true })
+      set({ current: stored, serverId, hydrated: true })
     } catch (e) {
-      // A storage failure is "nothing remembered", which is the normal launch —
-      // never a launch that hangs waiting for a read that already failed.
+      // A storage failure is "nothing remembered".
       log.error('nav', 'last-camera hydrate failed', {
         error: e instanceof Error ? e.message : String(e),
       })
@@ -119,8 +92,7 @@ export const useLastCameraStore = create<LastCameraState>((set, get) => ({
   },
 }))
 
-// A hub switch reads that hub's remembered camera. `startupDeviceId` stays
-// frozen: the launch decision is made once per process.
+// A hub switch reads that hub's remembered camera.
 onServerScopeChange((serverId) => {
   void AsyncStorage.getItem(scopedStorageKey(LAST_CAMERA_STORAGE_KEY, serverId))
     .catch(() => null)

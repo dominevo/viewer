@@ -11,12 +11,15 @@ enum WidgetDesignWriteError: Error {
   case save
   /// The bundle has no App Group container.
   case noAppGroup
+  /// The span of a calendar read is not one: it does not end after it starts, or it is longer than a read may be.
+  case range
 
   var exception: Exception {
     switch self {
     case .decode: return Exception(name: "ERR_WIDGET_DESIGNS_DECODE", description: "the widget design list cannot be decoded")
     case .save: return Exception(name: "ERR_WIDGET_DESIGNS_SAVE", description: "the widget design list cannot be saved")
     case .noAppGroup: return Exception(name: "ERR_WIDGET_DESIGNS_NO_APP_GROUP", description: "the app has no App Group container")
+    case .range: return Exception(name: "ERR_CALENDAR_RANGE", description: "the span of the calendar read is not valid")
     }
   }
 }
@@ -171,7 +174,8 @@ public final class PushKitModule: Module {
     }
 
     // The calendars the lock-screen widgets and the watch complications read (planning#1408): one global choice, the JSON of
-    // `LockCalendarSelection`. A write stores it, reloads the lock widget and queues it for the watch.
+    // `LockCalendarSelection`. A write stores it, reloads the lock widget and offers it to the watch, which is queued it only
+    // when what the watch gets of it changed.
     AsyncFunction("readLockCalendarSelection") { () throws -> String in
       guard let store = LockCalendarStore.appGroup() else { throw WidgetDesignWriteError.noAppGroup.exception }
       let data = try JSONEncoder().encode(store.load())
@@ -191,6 +195,16 @@ public final class PushKitModule: Module {
     // The iPhone's own calendars for the picker: empty without full access to them.
     AsyncFunction("listPhoneCalendars") { () -> [[String: String]] in
       PhoneCalendars.calendars().map { ["id": $0.id, "name": $0.name, "color": $0.colorHex] }
+    }
+
+    // The iPhone's own events of the calendars named, for the preview of the lock-screen calendar (planning#1729). It
+    // never asks for access: without full access the answer is empty. The events go to the app's own screen and nowhere
+    // else; nothing of them is logged. The span, the calendars and the answer are bounded by `PhoneCalendarEvents`.
+    AsyncFunction("listPhoneCalendarEvents") { (startMs: Double, endMs: Double, calendarIds: [String]) throws -> [[String: Any]] in
+      guard let range = PhoneCalendarEvents.range(startMs: startMs, endMs: endMs) else { throw WidgetDesignWriteError.range.exception }
+      let ids = PhoneCalendarEvents.ids(calendarIds)
+      guard !ids.isEmpty else { return [] }
+      return PhoneCalendarEvents.rows(PhoneCalendars.events(range: range, calendarIds: ids)).map(\.body)
     }
 
     // The hub the calendar widget reads with: its slot, stamped like the design list. Another hub's cache is dropped.

@@ -21,6 +21,7 @@ import {
   injectedWebViewScripts,
   webViewBootProps,
 } from '../../testing/webview-control.js'
+import { log } from '../../lib/logger.js'
 import { FAST_FIRST_DELAY_MS } from '../host-retry-schedule.js'
 import { PAGE_WANT_MS } from '../native-picture-controller.js'
 import { readyView } from '../ready-view/ready-view.js'
@@ -36,18 +37,36 @@ interface FakeProps {
   readonly muted: boolean
   readonly quality: string
   readonly onPictureState: (event: { nativeEvent: object }) => void
+  readonly onPictureQuality: (event: { nativeEvent: object }) => void
+  readonly onPictureHeard: (event: { nativeEvent: object }) => void
   readonly onTicketNeeded: (event: { nativeEvent: { id: number } }) => void
   readonly onChannelOfferNeeded: (event: { nativeEvent: { id: number; offer: string } }) => void
 }
 const native = vi.hoisted(() => ({
   isThere: true,
+  hasSound: true,
   props: null as object | null,
   asked: [] as string[],
   /** Whether the app held its claim on the audio each time the view was told it may sound. */
   sounded: [] as boolean[],
+  /** What was asked of the phone's audio session, and when the view was told it may sound or may not. */
+  session: [] as string[],
   isHubCopy: false,
   handed: [] as string[],
   refusal: null as string | null,
+}))
+
+vi.mock('../../audio/live-sound-session.js', () => ({
+  liveSoundSession: {
+    hold: () => {
+      native.session.push('asked')
+      const ready = Promise.resolve().then(() => {
+        native.session.push('answered')
+        return 'taken'
+      })
+      return { ready, release: () => void native.session.push('back') }
+    },
+  },
 }))
 
 vi.mock('../native-picture-access.js', () => {
@@ -78,6 +97,7 @@ vi.mock('../native-live-picture.js', async () => {
   const Fake = react.forwardRef((props: { muted: boolean }, ref: React.Ref<object>) => {
     native.props = props
     react.useLayoutEffect(() => {
+      native.session.push(props.muted ? 'muted' : 'heard')
       if (!props.muted) native.sounded.push(owners.isBusy())
     }, [props.muted])
     react.useEffect(() => () => void (native.props = null), [])
@@ -92,7 +112,7 @@ vi.mock('../native-live-picture.js', async () => {
     }))
     return null
   })
-  return { nativeLivePicture: () => (native.isThere ? Fake : null) }
+  return { nativeLivePicture: () => (native.isThere ? Fake : null), nativePlaysSound: () => native.isThere && native.hasSound }
 })
 
 const seen = (): FakeProps | null => native.props as FakeProps | null
@@ -103,6 +123,9 @@ const view = (): FakeProps => {
 }
 const says = (state: object, camera = view().source?.camera): void =>
   act(() => view().onPictureState({ nativeEvent: { camera, ...state } }))
+/** The hub has opened the stream: what it serves is the first word of it. */
+const opened = (camera = view().source?.camera): void =>
+  act(() => view().onPictureQuality({ nativeEvent: { camera, served: 'high', codecPath: 'as-is', reduced: null, profiles: ['high'], autoStep: null } }))
 const page = (message: object): void => act(() => emitWebViewMessage(message))
 const want = (more: object = {}): object => ({
   type: 'picture.want', by: 'host', deviceId: 101, intent: 'play', quality: 'auto', muted: false, seq: 1, ...more,
@@ -143,9 +166,11 @@ beforeEach(() => {
   resetStubConnection()
   choose('hub')
   native.isThere = true
+  native.hasSound = true
   native.props = null
   native.asked = []
   native.sounded = []
+  native.session = []
   native.isHubCopy = false
   native.handed = []
   native.refusal = null
@@ -216,6 +241,7 @@ describe('the player’s state', () => {
 describe('the sound', () => {
   it('is claimed before the view may sound, and let go after it is muted', async () => {
     const mounted = await mount({ muted: true })
+    opened()
     expect(audioOwners.isBusy()).toBe(false)
     mounted.set({ muted: false })
     await waitFor(() => expect(view().muted).toBe(false))
@@ -226,11 +252,83 @@ describe('the sound', () => {
     await waitFor(() => expect(audioOwners.isBusy()).toBe(false))
   })
 
+  it('leaves the phone’s session alone while muted, and has it before the view may sound and until after', async () => {
+    const mounted = await mount({ muted: true })
+    opened()
+    says({ state: 'playing' })
+    expect(native.session).toEqual(['muted'])
+    mounted.set({ muted: false })
+    await waitFor(() => expect(view().muted).toBe(false))
+    mounted.set({ muted: true })
+    expect(native.session).toEqual(['muted', 'asked', 'answered', 'heard', 'muted', 'back'])
+  })
+
+  /** planning#1368 — the binaries whose sound renderer gets its frames too late. */
+  it('is not asked of a binary that cannot play it: the page is told nothing of it, and the session is left alone', async () => {
+    native.hasSound = false
+    await mount({ muted: false })
+    opened()
+    says({ state: 'playing' })
+    await act(async () => undefined)
+    expect(config()).toContain('"picture":"host"')
+    expect(config()).not.toContain('pictureSound')
+    expect(view().muted).toBe(true)
+    expect(native.session).toEqual(['muted'])
+  })
+
+  it('is written to the log when the view says that the camera is heard', async () => {
+    const info = vi.spyOn(log, 'info')
+    await mount({ muted: false })
+    opened()
+    await waitFor(() => expect(view().muted).toBe(false))
+    act(() => view().onPictureHeard({ nativeEvent: { camera: 101, word: 'heard', afterMs: 480, frames: 9, late: 0, lateByMs: 0 } }))
+    expect(info).toHaveBeenCalledWith('live:sound', expect.any(String), expect.objectContaining({ tags: { deviceId: 101 }, afterMs: 480 }))
+    info.mockRestore()
+  })
+
+  it('is told to the page where the binary plays it', async () => {
+    await mount({ muted: true })
+    expect(config()).toContain('"pictureSound":"host"')
+  })
+
+  it('keeps the session over another camera in the same player', async () => {
+    const mounted = await mount({ muted: false })
+    opened()
+    await waitFor(() => expect(view().muted).toBe(false))
+    mounted.set({ deviceId: 102 })
+    await waitFor(() => expect(view().source?.camera).toBe(102))
+    opened()
+    await waitFor(() => expect(view().muted).toBe(false))
+    expect(native.session.filter((word) => word === 'asked')).toHaveLength(1)
+  })
+
+  it('gives the session back when the player goes', async () => {
+    const mounted = await mount({ muted: false })
+    opened()
+    await waitFor(() => expect(view().muted).toBe(false))
+    mounted.unmount()
+    expect(native.session.at(-1)).toBe('back')
+  })
+
   it('is not heard while the page draws', async () => {
     await mount({ muted: false })
+    opened()
     await waitFor(() => expect(view().muted).toBe(false))
     page(want({ by: 'page', muted: true }))
     expect(view().muted).toBe(true)
+  })
+
+  it('is asked of an open stream only: before the hub answers, and while it is dialled again, an unmute is lost', async () => {
+    await mount({ muted: false })
+    await waitFor(() => expect(native.session).toContain('answered'))
+    says({ state: 'loading' })
+    expect(view().muted).toBe(true)
+    opened()
+    await waitFor(() => expect(view().muted).toBe(false))
+    says({ state: 'reconnecting' })
+    expect(view().muted).toBe(true)
+    opened()
+    expect(view().muted).toBe(false)
   })
 })
 

@@ -1,16 +1,16 @@
-/** The Viewer reopens on the entry of its bottom bar the person left (`viewer-section.ts`), once per launch, and it is followed from there. */
+/** The Viewer reopens on the page the person left (`viewer-section.ts`), once per launch, and it is followed from there. */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, type Href } from 'expo-router'
 
 import { watchOpening } from '../plugins/restore-guard.js'
 import { isAdminFrame } from '../shell/admin-frame.js'
-import { useLastCameraStore } from '../store/last-camera-store.js'
+import { viewerDetailAt } from '../navigation/nav-items.js'
 import { camerasAsked, forgetCamerasAsked, launchActs, listenForWheelAndKeys } from './launch-acts.js'
 import { VIEWER_HOME_ROUTE } from './native-route.js'
 import type { PlaceSession } from './place-memory.js'
 import { usePlaceSession } from './use-place-session.js'
 import { setViewerTrial } from './viewer-trial.js'
-import { isFrontDoor, launchSection, viewerHome, viewerSectionAt } from './viewer-section.js'
+import { isFrontDoor, launchSection, viewerHome, viewerPlaceAt } from './viewer-section.js'
 
 export interface ViewerSectionInput {
   /** It is known that no app with a route of its own opens in this launch. */
@@ -23,7 +23,6 @@ export interface ViewerSectionInput {
 export function useViewerSection({ noNativeApp, covered }: ViewerSectionInput): boolean {
   const router = useRouter()
   const pathname = usePathname()
-  const lastCamera = useLastCameraStore((s) => s.launch)
   const places = usePlaceSession()
   const memory = useMemo(() => places?.viewer(), [places])
   const [read, setRead] = useState<PlaceSession | null>(null)
@@ -59,34 +58,44 @@ export function useViewerSection({ noNativeApp, covered }: ViewerSectionInput): 
     const timer = setTimeout(() => {
       const { touches, links } = launchActs()
       const taken = camerasAsked() || links !== linksBefore || touches !== touchesBefore.current
-      const plan = launchSection({ pathname, taken, ready: read === places, noNativeApp, covered, lastCamera, home: () => viewerHome(memory.recall()) })
+      const plan = launchSection({ pathname, taken, ready: read === places, noNativeApp, covered, home: () => viewerHome(memory.recall()) })
       if (plan.kind === 'wait') return
       forgetCamerasAsked()
       decidedAt.current = pathname
       setDecided(true)
       if (plan.kind === 'stay') return
       setRestoredFrom(pathname)
+      const above = viewerDetailAt(plan.route) !== null
       // Counted before the section is drawn: one that throws in its first render leaves no effect to do it.
       memory.opening()
       setViewerTrial(() => {
         memory.forget()
-        router.replace(VIEWER_HOME_ROUTE)
+        if (above) router.dismissTo(VIEWER_HOME_ROUTE)
+        else router.replace(VIEWER_HOME_ROUTE)
       })
-      // Documented type boundary: `viewerHome` answers a segment of `navItems`; expo-router's Href is a template-literal
+      // Documented type boundary: `viewerHome` answers a route of this app; expo-router's Href is a template-literal
       // union no runtime string can satisfy structurally.
-      router.replace(plan.route as Href)
+      const href = plan.route as Href
+      // A camera or a grid goes OVER the bar, as from a tap: Back finds the list under it.
+      if (above) router.push(href)
+      else router.replace(href)
     }, 0)
     return () => clearTimeout(timer)
-  }, [on, decided, memory, read, places, pathname, noNativeApp, covered, lastCamera, router, linksBefore])
+  }, [on, decided, memory, read, places, pathname, noNativeApp, covered, router, linksBefore])
 
   useEffect(() => {
-    if (!on || !decided || covered) return
+    if (!on || !decided) return
+    // What is under an app is no choice of the person: it may have been closed there (`use-viewer-aside.ts`).
+    if (covered) {
+      decidedAt.current = pathname
+      return
+    }
     const from = decidedAt.current
     if (from !== null && (pathname === from || (isFrontDoor(pathname) && isFrontDoor(from)))) return
     decidedAt.current = null
     forgetCamerasAsked()
-    const section = viewerSectionAt(pathname)
-    if (section !== null) memory?.remember(section)
+    const place = viewerPlaceAt(pathname)
+    if (place !== null) memory?.remember(place)
   }, [on, decided, covered, pathname, memory])
 
   // This hook unmounts with the whole app, also when the section it opened took it down: an unmount settles nothing.

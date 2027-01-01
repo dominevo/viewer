@@ -637,6 +637,7 @@ go();})(); true;`
         ...clipConfigOf(initialClip),
         ...(offersMedia ? { media: true, ...knownHubFeatures() } : {}),
         ...(picture === null || isHubCopy ? {} : { picture: HOST_PICTURE }),
+        ...(native.hasSound ? { pictureSound: HOST_PICTURE } : {}),
         ...(ownPage.isUnasked ? { unasked: true } : {}),
       })
     : undefined

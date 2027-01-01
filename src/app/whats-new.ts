@@ -31,6 +31,54 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.268',
+    date: '2027-01-01',
+    notes: {
+      en: [
+        'Cameras reopens on the page you left, also a camera or a grid.',
+        'A camera no longer plays behind another app.',
+        'Live sound with the Dominevo protocol breaks up less on iPhone.',
+      ],
+      it: [
+        "Telecamere si riapre sulla pagina che hai lasciato, anche una telecamera o una griglia.",
+        "Una telecamera non va più avanti dietro un'altra app.",
+        "L'audio dal vivo col protocollo Dominevo si interrompe meno su iPhone.",
+      ],
+    },
+  },
+  {
+    version: '0.1.267',
+    date: '2027-01-01',
+    notes: {
+      en: [
+        'Lock-screen calendar: easier to read, one line per event.',
+        'Settings > Widgets: choose compact or large text, with a preview of your events.',
+        'A device opened from a camera now scrolls in one place, down to its last row.',
+      ],
+      it: [
+        'Calendario sul blocco schermo: più leggibile, una riga per appuntamento.',
+        'Impostazioni > Widget: scegli testo compatto o grande, con l’anteprima dei tuoi eventi.',
+        'Un dispositivo aperto da una telecamera scorre in un punto solo, fino all’ultima riga.',
+      ],
+    },
+  },
+  {
+    version: '0.1.266',
+    date: '2027-01-01',
+    notes: {
+      en: ['The app finds the hub again by itself when you change network.'],
+      it: ['L’app ritrova da sola l’hub quando cambi rete.'],
+    },
+  },
+  {
+    version: '0.1.265',
+    date: '2027-01-01',
+    notes: {
+      en: ['On iPhone, a camera over the Dominevo connection can be heard again.'],
+      it: ['Su iPhone si sente di nuovo l’audio delle telecamere con la connessione Dominevo.'],
+    },
+  },
+  {
     version: '0.1.264',
     date: '2027-01-01',
     notes: {

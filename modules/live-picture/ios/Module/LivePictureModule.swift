@@ -4,11 +4,14 @@ public class LivePictureModule: Module {
   public func definition() -> ModuleDefinition {
     Name("DominevoLivePicture")
 
+    // The view can be heard: sound that comes later than its picture is waited for (planning#1368). The app reads it.
+    Constant("playsLateSound") { true }
+
     // For the comparison of two players on one device: what the system counts against this process.
     Function("footprintMb") { () -> Double in PictureMemory.footprintMb }
 
     View(LivePictureView.self) {
-      Events("onPictureState", "onPictureAspect", "onPictureQuality", "onPictureSound", "onPicturePresented", "onPictureInPicture", "onTicketNeeded", "onChannelOfferNeeded")
+      Events("onPictureState", "onPictureAspect", "onPictureQuality", "onPictureSound", "onPictureHeard", "onPicturePresented", "onPictureInPicture", "onTicketNeeded", "onChannelOfferNeeded")
 
       Prop("source") { (view: LivePictureView, source: LivePictureSource?) in view.setSource(source) }
       Prop("muted") { (view: LivePictureView, muted: Bool?) in view.setMuted(muted ?? true) }

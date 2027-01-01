@@ -44,6 +44,8 @@ export interface TimelinePanelHostProps {
   /** False while a child (export heatmap) owns the finger, so the scroller
    *  cannot steal a horizontal scrub. */
   readonly scrollEnabled?: boolean
+  /** True while the body is one child that fills the panel and scrolls itself (an open device): the host stands still. */
+  readonly filled?: boolean
   /** The panel sits in a sheet/card: use the sheet surface (`backgroundElevated`)
    *  every other sheet wears, instead of the page background. */
   readonly sheetSurface?: boolean
@@ -56,6 +58,7 @@ export function TimelinePanelHost({
   onBack,
   scroll = true,
   scrollEnabled = true,
+  filled = false,
   sheetSurface = false,
   children,
 }: TimelinePanelHostProps) {
@@ -132,13 +135,14 @@ export function TimelinePanelHost({
           style={styles.scroll}
           showsVerticalScrollIndicator
           scrollEnabled={scrollEnabled}
+          filled={filled}
           // This panel may hold a text field (the accessory panel's inline
           // rename). The keyboard-aware scroll pads the content by the keyboard
           // and scrolls the focused field into view on iOS and Android; the
           // default `handled` taps keep every other control usable while it is up.
           keyboardDismissMode="interactive"
         >
-          <View style={[styles.body, { padding: ui.space.lg, gap: ui.space.lg }]}>{children}</View>
+          <View style={[filled ? styles.bodyFilled : styles.body, { padding: ui.space.lg, gap: ui.space.lg }]}>{children}</View>
         </KeyboardAwareScrollView>
       ) : (
         <View style={styles.scroll}>{children}</View>
@@ -170,5 +174,8 @@ const styles = StyleSheet.create({
   },
   body: {
     flexGrow: 1,
+  },
+  bodyFilled: {
+    flex: 1,
   },
 })

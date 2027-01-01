@@ -1016,8 +1016,6 @@
       "notificationsManage": "Manage notifications",
       "pinchExpandsHeight": "Pinch enlarges the view",
       "pinchExpandsHeightHint": "Pinching to zoom also grows the video taller (crops the side edges on 16:9 cameras).",
-      "reopenLastCamera": "Reopen the last camera",
-      "reopenLastCameraHint": "Start on the camera you were watching. Only if watching it was the last thing you did — going to another page clears it.",
       "timeline.gapPercent": "Cluster gap (%)",
       "timeline.sizePercent": "Cluster size (%)",
       "timeline.indicatorPositionPct": "Indicator position (%)",
@@ -5300,7 +5298,37 @@
         "sourceAddon": "Calendar add-on",
         "sourcePhone": "This phone",
         "footer": "Applies to calendar widgets on the lock screen and to Watch complications. Home Screen widgets are not affected.",
-        "writeFailed": "The choice could not be saved on this device. Nothing changed."
+        "writeFailed": "The choice could not be saved on this device. Nothing changed.",
+        "linesSection": "Text size on the lock screen",
+        "words": {
+          "now": "now",
+          "today": "today"
+        },
+        "preview": {
+          "own": "Your next events. The lock screen draws widgets in one colour.",
+          "ownHubOnly": "Your next events from the hub. This phone's calendars can't be shown in this preview.",
+          "ownNoPhone": "Your next events from the hub. This phone's calendars couldn't be read.",
+          "ownNoHub": "Your next events from this phone. The hub can't be reached.",
+          "loading": "Loading your events",
+          "sample": "Sample events. Choose a calendar to see your own.",
+          "samplePhone": "Sample events. This phone's calendars can't be shown in this preview.",
+          "samplePhoneFailed": "Sample events. This phone's calendars couldn't be read.",
+          "sampleEmpty": "Sample events. Your calendars have nothing coming up.",
+          "sampleOffline": "Sample events. The hub can't be reached."
+        },
+        "lines": {
+          "compact": "Compact",
+          "compactHint": "Four rows",
+          "large": "Large",
+          "largeHint": "Three rows, larger text"
+        },
+        "sample": {
+          "first": "Morning shift",
+          "second": "Grocery delivery",
+          "third": "Dentist",
+          "allDay": "School holidays",
+          "allDayOther": "Paper collection"
+        }
       },
       "save": {
         "invalid": "This widget is not complete enough to save. Check the highlighted fields.",

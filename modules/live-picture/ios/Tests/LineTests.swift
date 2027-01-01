@@ -193,7 +193,7 @@ final class LineTests: XCTestCase {
     _ = bench.picture(1000, flags: TrialWire.keyframe, now: 100)
     XCTAssertEqual(bench.line.bytes(frame, now: 110), [.sound(Data([1, 2, 3]), atMs: 120 + PictureClock.targetMs)])
     XCTAssertEqual(bench.line.bytes(frame, now: 400), [], "its moment has passed")
-    XCTAssertEqual(bench.line.setSound(false), [.send(.setAudio(stream: 1, isOn: false)), .flushSound])
+    XCTAssertEqual(bench.line.setSound(false, now: 110), [.send(.setAudio(stream: 1, isOn: false)), .flushSound])
     XCTAssertEqual(bench.line.bytes(frame, now: 110), [])
   }
 
@@ -232,14 +232,53 @@ final class LineTests: XCTestCase {
     XCTAssertEqual(heard(1080), [.sound(Data([1]), atMs: 5210 + PictureClock.targetMs)])
   }
 
+  /// A call has the sound, or its renderer failed: the pictures do not wait for it, and every frame is still given,
+  /// because the owner tries with them whether the sound is back.
+  func testWhileTheSoundIsTakenThePicturesDoNotWaitForItAndItsFramesAreStillGiven() {
+    func late(isTaken: Bool) -> (moves: Int, given: Int) {
+      var bench = Bench(sound: true)
+      bench.open()
+      let soundConfig = Data([1, 1, 9, 2, 0, 0, 0x3e, 0x80]) + Data("mp4a.40.2".utf8) + Data([0x14, 0x08])
+      _ = bench.line.bytes(TrialWire.messages(.init(kind: .audioConfig, seq: 90, timeMs: 0), soundConfig)[0], now: 50)
+      bench.line.soundTaken(isTaken, now: 60)
+      var given = 0
+      for index in 0..<40 {
+        _ = bench.picture(1000 + index * 40, flags: index == 0 ? TrialWire.keyframe : 0, now: 100 + index * 40)
+        // Each frame 400 ms after the picture of its moment: over, when the pictures wait their own 120 ms.
+        given += bench.line.bytes(TrialWire.messages(.init(kind: .audioFrame, seq: 91, timeMs: 600 + index * 40), Data([1]))[0], now: 100 + index * 40).count
+      }
+      return (bench.line.clockMoves, given)
+    }
+    XCTAssertGreaterThan(late(isTaken: false).moves, 0, "heard, the timeline moves for it")
+    XCTAssertEqual(late(isTaken: true).moves, 0)
+    XCTAssertEqual(late(isTaken: true).given, 40)
+  }
+
   func testMutedAndUnmutedItStaysOnTheSameStreamAndKeyframe() {
     var bench = Bench(sound: true)
     bench.open()
     XCTAssertEqual(shownAt(bench.picture(1000, flags: TrialWire.keyframe, now: 100)).count, 1)
-    XCTAssertEqual(bench.line.setSound(false), [.send(.setAudio(stream: 1, isOn: false)), .flushSound])
+    XCTAssertEqual(bench.line.setSound(false, now: 110), [.send(.setAudio(stream: 1, isOn: false)), .flushSound])
     XCTAssertEqual(shownAt(bench.picture(1040, now: 140)).count, 1, "the next picture still follows the first keyframe")
-    XCTAssertEqual(bench.line.setSound(true), [.send(.setAudio(stream: 1, isOn: true))])
+    XCTAssertEqual(bench.line.setSound(true, now: 150), [.send(.setAudio(stream: 1, isOn: true))])
     XCTAssertEqual(shownAt(bench.picture(1080, now: 180)).count, 1)
+  }
+
+  /// Between the opening and the hub's answer no command can be sent: an unmute there was lost for good.
+  func testAnUnmuteBeforeTheHubHasOpenedIsSaidWithTheAnswer() {
+    var bench = Bench(sound: false)
+    _ = bench.line.carrierOpened(now: 0)
+    _ = bench.line.text(welcome, now: 10)
+    XCTAssertEqual(bench.line.setSound(true, now: 12), [])
+    XCTAssertEqual(sent(bench.line.text(opened(1), now: 20)), [.setAudio(stream: 1, isOn: true)])
+  }
+
+  func testAnUnmuteThatTheHubNeverAnswersIsSaidAfterASecond() {
+    var bench = Bench(sound: false)
+    bench.open()
+    _ = bench.line.setSound(true, now: 100)
+    let said = events(bench.line.tick(now: 1100))
+    XCTAssertEqual(said, [.heard(SoundReport(word: .noFrames, afterMs: 1000, frames: 0, late: 0, lateByMs: 0))])
   }
 
   func testQualityIsAskedOfTheOpenStream() {

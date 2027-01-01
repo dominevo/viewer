@@ -202,8 +202,7 @@ export function liveLoadingAfterPlayerState(
  *
  * The overlay now survives navigation, so navigation no longer closes it and
  * something must: an overlay that outlives its own subject is the next defect.
- * This is the `ReopenLastCameraBridge` rule ("refuses a camera that is gone or
- * disabled") and `resolveCellPanel`'s ("kept only while its camera is still one
+ * This is `resolveCellPanel`'s rule ("kept only while its camera is still one
  * the shelf could have offered"), at this scope.
  *
  * `undefined` means the camera list has not ANSWERED and the request is KEPT.

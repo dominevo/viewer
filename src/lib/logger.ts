@@ -98,6 +98,9 @@ const NEVER_SHIP_SCOPES: ReadonlySet<string> = new Set([SHIP_SCOPE, LOG_FILE_SCO
 const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
   // One line per opening of the app's own live picture (planning#1794).
   'live:picture',
+  // What came of the sound a person asked for (planning#1368): one line per unmute, from the page and from the app.
+  'embed:sound',
+  'live:sound',
   // Native notification code (extensions, delegate) has no JS of its own; its redacted lines are fed here.
   'push-kit',
   'boot',

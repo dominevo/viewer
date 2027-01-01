@@ -19,6 +19,8 @@ export interface HostPictureOptions extends Omit<HostPicturePerson, 'isAsked'> {
   readonly isOn: boolean
   readonly deviceId: number
   readonly opensInPage: boolean
+  /** The host's picture can be heard. Read once, as `isOn`. */
+  readonly hasHostSound: boolean
   readonly isAsked: boolean
   /** Another number: the picture is asked for again. */
   readonly reconnectSignal: number
@@ -56,9 +58,9 @@ function clearPage(): () => void {
 }
 
 export function useHostPicture(options: HostPictureOptions): HostPictureHold {
-  const { isOn, deviceId, opensInPage, muted, quality, isAsked, reconnectSignal, post } = options
+  const { isOn, deviceId, opensInPage, hasHostSound, muted, quality, isAsked, reconnectSignal, post } = options
   const [controller] = useState(() =>
-    isOn ? createHostPicture({ deviceId, opensInPage, post, now: () => Date.now() }) : null,
+    isOn ? createHostPicture({ deviceId, opensInPage, hasHostSound, post, now: () => Date.now() }) : null,
   )
   const shot = useSyncExternalStore(controller?.subscribe ?? unheard, controller?.snapshot ?? off)
   const view = handoffView(shot.phase)

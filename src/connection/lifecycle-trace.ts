@@ -39,6 +39,7 @@
  *    the transport.
  */
 import { log } from '../lib/logger.js'
+import type { ReconnectOutcome, ReconnectTrigger } from './reconnect-stall.js'
 import { routeSummary, type RouteDescription } from './route-channel.js'
 import {
   probeFailureHint,
@@ -209,6 +210,32 @@ export function traceStaleSwitchClose(url: string, ageMs: number): void {
  */
 export function traceBackgroundSuspend(outcome: string, meta?: Record<string, unknown>): void {
   log.info(LIFECYCLE_SCOPE, `background suspend ${outcome}`, { outcome, ...meta })
+}
+
+/** The one line of a pass over the known addresses for a socket that stayed down (`reconnect-stall.ts`). */
+export interface ReconnectPassRecord {
+  readonly trigger: ReconnectTrigger
+  readonly outcome: ReconnectOutcome
+  readonly ms: number
+  /** 1 = the first pass since the socket went down or the wait was restarted. */
+  readonly attempt: number
+}
+
+/**
+ * Report a pass over the known addresses for a socket that stayed down: what
+ * started it, how it ended, how long it took. No address on this line — the
+ * `race` and `route` lines of the same pass carry those.
+ */
+export function traceReconnectPass(record: ReconnectPassRecord): void {
+  log.info(LIFECYCLE_SCOPE, `reconnect pass ${record.outcome}`, { ...record })
+}
+
+/**
+ * The hub's endpoint list did not come (`timedOut` = within the deadline of the
+ * route pass): the pass went on with the addresses it had. No address on this line.
+ */
+export function traceDiscoveryUnanswered(timedOut: boolean, ms: number): void {
+  log.info(LIFECYCLE_SCOPE, 'endpoint discovery unanswered', { timedOut, ms })
 }
 
 /**

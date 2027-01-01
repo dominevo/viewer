@@ -73,7 +73,7 @@ export interface PlaceSession {
   readonly nav: (addonId: string, appId: string, build: string) => NavMemory
   readonly section: (addonId: string, appId: string) => SectionMemory
   readonly place: (addonId: string, appId: string, name: string) => KitPlaceMemory
-  /** The entry of the Viewer's own bottom bar (`viewer-section.ts`). */
+  /** The page the Viewer was left on (`viewer-section.ts`). */
   readonly viewer: () => SectionMemory
 }
 

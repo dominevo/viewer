@@ -280,7 +280,7 @@ describe('a page that was offered it', () => {
     act(() => player().onSound?.({ state, reason, isThere: null, report: { ...REPORT, ...more } }))
   const soundNotes = (): unknown[] => said.filter((m) => m.type === 'liveNotes').map((m) => m.sound)
   const soundLines = (): unknown[] =>
-    said.filter((m) => m.type === 'log' && m.scope === 'live-audio' && m.msg === 'sound after unmute').map((m) => m.data)
+    said.filter((m) => m.type === 'log' && m.scope === 'sound' && m.msg === 'sound after unmute').map((m) => m.data)
 
   it('has the camera’s sound itself, in the touch that asks for it, and again when it is asked for again', async () => {
     await openPage(media())
@@ -330,7 +330,7 @@ describe('a page that was offered it', () => {
     sounds('heard', null, { heardAfterMs: 310 })
     expect(soundLines()).toEqual([])
     await settle(2_100)
-    expect(soundLines()).toEqual([{ deviceId: A, verdict: 'heard', reason: null, isThere: null, ...REPORT, heardAfterMs: 310 }])
+    expect(soundLines()).toEqual([{ deviceId: A, tags: { deviceId: A }, verdict: 'heard', reason: null, isThere: null, ...REPORT, heardAfterMs: 310 }])
     act(() => controls().setMuted(true))
     sounds('muted', null, { heardAfterMs: 310, offsetMs: 12, restarts: 1 })
     await settle(5_000)

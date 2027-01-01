@@ -80,6 +80,7 @@ export const SHELL_MODULES: ShellModules = {
   'lib/touch-census': () => require('../lib/touch-census.js'),
   'live/HighlightTonePlayer': () => require('../live/HighlightTonePlayer.js'),
   'audio/audio-owners': () => require('../audio/audio-owners.js'),
+  'audio/live-sound-session': () => require('../audio/live-sound-session.js'),
   'live/embed-channel': () => require('../live/embed-channel.js'),
   'live/pinned-hub-protocol': () => require('../live/pinned-hub-protocol.js'),
   'live/highlight-sound-host': () => require('../live/highlight-sound-host.js'),

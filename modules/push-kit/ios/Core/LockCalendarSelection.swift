@@ -8,10 +8,30 @@ public struct LockCalendarSelection: Codable, Equatable, Sendable {
   /// The calendars explicitly picked, per source. There is no "all": an empty list reads nothing of its source.
   public var hubIds: [String]
   public var phoneIds: [String]
+  /// How the lock-screen widget writes its rows (planning#1729). A value stored before the choice existed, and a word this
+  /// build does not know, read as compact. The watch is not sent it: its complications do not draw a schedule.
+  public var lines: ScheduleLines
 
-  public init(hubIds: [String] = [], phoneIds: [String] = []) {
+  public init(hubIds: [String] = [], phoneIds: [String] = [], lines: ScheduleLines = .compact) {
     self.hubIds = hubIds
     self.phoneIds = phoneIds
+    self.lines = lines
+  }
+
+  private enum Key: String, CodingKey { case hubIds, phoneIds, lines }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: Key.self)
+    hubIds = try container.decode([String].self, forKey: .hubIds)
+    phoneIds = try container.decode([String].self, forKey: .phoneIds)
+    lines = (try? container.decodeIfPresent(String.self, forKey: .lines)).flatMap { $0 }.flatMap(ScheduleLines.init(rawValue:)) ?? .compact
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: Key.self)
+    try container.encode(hubIds, forKey: .hubIds)
+    try container.encode(phoneIds, forKey: .phoneIds)
+    try container.encode(lines, forKey: .lines)
   }
 
   /// The choice nobody made: no calendar, so the widgets draw nothing and say where to choose.
