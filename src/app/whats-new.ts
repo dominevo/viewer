@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.266',
+    date: '2027-01-01',
+    notes: {
+      en: ['The app finds the hub again by itself when you change network.'],
+      it: ['L’app ritrova da sola l’hub quando cambi rete.'],
+    },
+  },
+  {
     version: '0.1.265',
     date: '2027-01-01',
     notes: {
