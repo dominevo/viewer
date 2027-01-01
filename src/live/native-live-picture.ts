@@ -16,11 +16,21 @@ interface LivePictureFacts {
 }
 
 /**
+ * Off until the native sound was heard on a real phone: the page goes on playing the sound, which works, whatever the
+ * binary can do. It is turned on over the air, for the binaries that can (planning#1368).
+ */
+const NATIVE_SOUND_IS_TRUSTED: boolean = false
+
+/** The rule of `nativePlaysSound`, apart from the phone and from the switch above. */
+export const mayPlaySoundNatively = (trusted: boolean, facts: LivePictureFacts | null): boolean =>
+  trusted && facts?.playsLateSound === true
+
+/**
  * The native view can be heard. The binaries before this constant give the phone's sound renderer each frame too
  * shortly before it is due, and it plays little or nothing of it (planning#1368): there the page plays the sound.
  */
 export const nativePlaysSound = (): boolean =>
-  Platform.OS === 'ios' && requireOptionalNativeModule<LivePictureFacts>('DominevoLivePicture')?.playsLateSound === true
+  Platform.OS === 'ios' && mayPlaySoundNatively(NATIVE_SOUND_IS_TRUSTED, requireOptionalNativeModule<LivePictureFacts>('DominevoLivePicture'))
 
 let found: LivePictureComponent | null | undefined
 

@@ -71,6 +71,8 @@ export interface LivePictureHeard {
   readonly late: number
   /** The most one of them was late. */
   readonly lateByMs: number
+  /** Frames the phone's renderer did not take, not being ready for more; absent in an older binary. */
+  readonly refused?: number
   /** Of `renderer-failed`: the system's number. */
   readonly code?: number
 }

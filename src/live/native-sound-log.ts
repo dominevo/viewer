@@ -43,8 +43,8 @@ export function openNativeSoundLine(deviceId: number, now: () => number = Date.n
       hubMs = isOn ? (hubMs ?? now() - startedAt) : null
       refusal = isOn ? null : (reason ?? 'no-reason')
     },
-    view: ({ word, afterMs, frames, late, lateByMs, code }) => {
-      const facts = { afterMs, frames, late, lateByMs, ...(code === undefined ? {} : { code }) }
+    view: ({ word, afterMs, frames, late, lateByMs, refused, code }) => {
+      const facts = { afterMs, frames, late, lateByMs, ...(refused === undefined ? {} : { refused }), ...(code === undefined ? {} : { code }) }
       if (word !== 'heard' || session === 'failed') return none(word, facts)
       clearTimeout(due)
       log.info(LIVE_SOUND_SCOPE, 'the camera is heard', { tags: { deviceId }, session, hubMs, ...facts })

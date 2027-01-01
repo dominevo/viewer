@@ -14,8 +14,8 @@ describe('the line of an unmute', () => {
   })
   const spies = () => ({ info: vi.spyOn(log, 'info'), warn: vi.spyOn(log, 'warn') })
 
-  const heard = { word: 'heard', afterMs: 480, frames: 9, late: 1, lateByMs: 60 } as const
-  const facts = { afterMs: 480, frames: 9, late: 1, lateByMs: 60 }
+  const heard = { word: 'heard', afterMs: 480, frames: 9, late: 1, lateByMs: 60, refused: 2 } as const
+  const facts = { afterMs: 480, frames: 9, late: 1, lateByMs: 60, refused: 2 }
 
   it('says when the phone played the first sound, once', () => {
     const { info, warn } = spies()
