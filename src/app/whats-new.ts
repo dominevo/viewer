@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.268',
+    date: '2027-01-01',
+    notes: {
+      en: [
+        'Cameras reopens on the page you left, also a camera or a grid.',
+        'A camera no longer plays behind another app.',
+        'Live sound with the Dominevo protocol breaks up less on iPhone.',
+      ],
+      it: [
+        "Telecamere si riapre sulla pagina che hai lasciato, anche una telecamera o una griglia.",
+        "Una telecamera non va più avanti dietro un'altra app.",
+        "L'audio dal vivo col protocollo Dominevo si interrompe meno su iPhone.",
+      ],
+    },
+  },
+  {
     version: '0.1.267',
     date: '2027-01-01',
     notes: {
