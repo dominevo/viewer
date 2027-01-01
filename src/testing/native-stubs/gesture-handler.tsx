@@ -73,8 +73,14 @@ export type SimultaneousGesture = StubGesture
 /** Every gesture a `GestureDetector` was given on its latest render, newest last. */
 export const detectedGestures: StubGesture[] = []
 
-export const GestureDetector = ({ children, gesture }: ViewProps & { gesture?: StubGesture }): React.ReactElement => {
-  if (gesture !== undefined) detectedGestures.push(gesture)
+/** The `touchAction` each of {@link detectedGestures} was drawn with, in the same order (`undefined`: the library's own). */
+export const detectedTouchActions: (string | undefined)[] = []
+
+export const GestureDetector = ({ children, gesture, touchAction }: ViewProps & { gesture?: StubGesture; touchAction?: string }): React.ReactElement => {
+  if (gesture !== undefined) {
+    detectedGestures.push(gesture)
+    detectedTouchActions.push(touchAction)
+  }
   return <View>{children}</View>
 }
 

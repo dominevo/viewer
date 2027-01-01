@@ -9,7 +9,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Pressable, Text } from 'react-native'
 
 import '../../../app/i18n.js'
-import { detectedGestures, type StubGesture } from '../../../testing/native-stubs/gesture-handler.js'
+import { detectedGestures, detectedTouchActions, type StubGesture } from '../../../testing/native-stubs/gesture-handler.js'
+import { setTestPlatform } from '../../../testing/platform-control.js'
 import { ThemeProvider } from '../../../theme/theme-provider.js'
 import { isControlDragActive } from '../control-drag-lock.js'
 import { EDIT_GRID_ACTIONS, stepOfAction, stepOfKey } from '../edit-grid-model.js'
@@ -18,6 +19,8 @@ import { EDIT_GRID_HOLD_MS, EditGrid, type EditGridItem, type EditGridProps } fr
 afterEach(() => {
   cleanup()
   detectedGestures.length = 0
+  detectedTouchActions.length = 0
+  setTestPlatform('ios')
 })
 
 const ITEMS: readonly EditGridItem[] = [
@@ -46,7 +49,7 @@ function mount(over: Partial<EditGridProps> = {}) {
   return props
 }
 
-type Handler = (event?: { translationX: number; translationY: number }) => void
+type Handler = (event?: { translationX: number; translationY: number }, success?: boolean) => void
 const handler = (gesture: StubGesture | undefined, name: string): Handler => {
   const found = gesture?.__handlers[name]
   if (found === undefined) throw new Error(`no ${name} on the gesture`)
@@ -72,7 +75,7 @@ describe('EditGrid', () => {
     expect(isControlDragActive()).toBe(true)
     act(() => handler(carry, 'onUpdate')({ translationX: 30, translationY: 12 }))
     expect(onHover).toHaveBeenLastCalledWith('a', 'move', { dx: 30, dy: 12 })
-    act(() => handler(carry, 'onEnd')({ translationX: 110, translationY: 0 }))
+    act(() => handler(carry, 'onEnd')({ translationX: 110, translationY: 0 }, true))
     act(() => handler(carry, 'onFinalize')())
     expect(onDrop).toHaveBeenCalledWith('a', { dx: 110, dy: 0 })
     expect(onHover).toHaveBeenLastCalledWith('a', 'move', null)
@@ -88,6 +91,63 @@ describe('EditGrid', () => {
     expect(isControlDragActive()).toBe(false)
   })
 
+  it('a gesture the system cancels lets nothing go: no drop, no stretch, and the page is free again', () => {
+    const { onDrop, onResize, onHover } = mount({ selectedId: 'a' })
+    const [carry, corner] = latest(3)
+    act(() => handler(carry, 'onStart')())
+    act(() => handler(carry, 'onUpdate')({ translationX: 60, translationY: 60 }))
+    act(() => handler(carry, 'onEnd')({ translationX: 60, translationY: 60 }, false))
+    act(() => handler(carry, 'onFinalize')())
+    expect(onDrop).not.toHaveBeenCalled()
+    expect(onHover).toHaveBeenLastCalledWith('a', 'move', null)
+    expect(isControlDragActive()).toBe(false)
+    act(() => handler(corner, 'onStart')())
+    act(() => handler(corner, 'onEnd')({ translationX: 40, translationY: 40 }, false))
+    act(() => handler(corner, 'onFinalize')())
+    expect(onResize).not.toHaveBeenCalled()
+    expect(isControlDragActive()).toBe(false)
+  })
+
+  it('a grid that goes away while a tile is held frees the page, once', () => {
+    mount({ selectedId: 'a' })
+    const [carry, corner] = latest(3)
+    act(() => handler(carry, 'onStart')())
+    expect(isControlDragActive()).toBe(true)
+    cleanup()
+    expect(isControlDragActive()).toBe(false)
+    // A finalize that arrives late releases nothing a second time: another control's hold survives it.
+    mount({ selectedId: 'a' })
+    const [, other] = latest(3)
+    act(() => handler(other, 'onStart')())
+    act(() => handler(carry, 'onFinalize')())
+    act(() => handler(corner, 'onFinalize')())
+    expect(isControlDragActive()).toBe(true)
+    act(() => handler(other, 'onFinalize')())
+    expect(isControlDragActive()).toBe(false)
+  })
+
+  it('in a browser a swipe on a tile scrolls the page, and the finger is refused only while the tile is carried', () => {
+    setTestPlatform('web')
+    mount({ selectedId: 'a' })
+    // Drawn in order: the carry of `a`, its corner, the carry of `b`. The corner keeps the library's own (no scroll from it).
+    expect(detectedTouchActions.slice(-3)).toEqual(['pan-y', undefined, 'pan-y'])
+    const [carry] = latest(3)
+    const tile = screen.getByTestId('grid-a')
+    const move = (): Event => {
+      const event = new Event('touchmove', { bubbles: true, cancelable: true })
+      tile.dispatchEvent(event)
+      return event
+    }
+    expect(move().defaultPrevented).toBe(false)
+    act(() => handler(carry, 'onStart')())
+    expect(move().defaultPrevented).toBe(true)
+    act(() => handler(carry, 'onFinalize')())
+    expect(move().defaultPrevented).toBe(false)
+    const menu = new Event('contextmenu', { bubbles: true, cancelable: true })
+    tile.dispatchEvent(menu)
+    expect(menu.defaultPrevented).toBe(true)
+  })
+
   it('draws a corner on the chosen tile only when it can be stretched', () => {
     mount({ selectedId: 'b' })
     expect(screen.queryByTestId('grid-b-corner')).toBeNull()
@@ -99,7 +159,7 @@ describe('EditGrid', () => {
     act(() => handler(corner, 'onStart')())
     act(() => handler(corner, 'onUpdate')({ translationX: 40, translationY: 5 }))
     expect(onHover).toHaveBeenLastCalledWith('a', 'resize', { dx: 40, dy: 5 })
-    act(() => handler(corner, 'onEnd')({ translationX: 100, translationY: 0 }))
+    act(() => handler(corner, 'onEnd')({ translationX: 100, translationY: 0 }, true))
     act(() => handler(corner, 'onFinalize')())
     expect(onResize).toHaveBeenCalledWith('a', { dx: 100, dy: 0 })
     expect(isControlDragActive()).toBe(false)
