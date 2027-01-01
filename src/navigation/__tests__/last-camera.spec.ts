@@ -74,6 +74,7 @@ function ready(patch: Partial<ReopenLastCameraInput> = {}): ReopenLastCameraInpu
     startupDeviceId: 5,
     cameras: CAMERAS,
     pathname: '/cameras',
+    launchOpens: 'viewer',
     ...patch,
   }
 }
@@ -112,6 +113,20 @@ describe('the launch decision', () => {
       action: 'skip',
       reason: 'left-the-landing-route',
     })
+  })
+})
+
+describe('a launch that opens another app', () => {
+  it('leaves the camera closed: it would play behind that app', () => {
+    expect(resolveReopenLastCamera(ready({ launchOpens: 'another-app' }))).toEqual({ action: 'skip', reason: 'another-app' })
+  })
+
+  it('waits while it is not known which app opens', () => {
+    expect(resolveReopenLastCamera(ready({ launchOpens: 'undecided' }))).toEqual({ action: 'wait' })
+  })
+
+  it('does not wait for it with the setting off', () => {
+    expect(resolveReopenLastCamera(ready({ enabled: false, launchOpens: 'undecided' }))).toEqual({ action: 'skip', reason: 'setting-off' })
   })
 })
 

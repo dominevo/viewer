@@ -23,6 +23,7 @@ import { routerCalls } from '../../testing/native-stubs/expo-router.js'
 import { useCameras } from '../../data/use-cameras.js'
 import { DEFAULTS, useSettingsStore } from '../../store/settings-store.js'
 import { useLastCameraStore } from '../../store/last-camera-store.js'
+import { useAppStore } from '../../apps/app-store.js'
 import { LAST_CAMERA_STORAGE_KEY } from '../last-camera.js'
 
 /** The mounted harness's hub copy of the remembered camera (`server-scope.ts`). */
@@ -40,7 +41,14 @@ const CAMERAS = [
   { id: 9, name: 'Garage', isCamera: true, online: true, disabled: true },
 ]
 
-const HUB = { 'deviceManager.listAll': CAMERAS }
+const appRow = (id: string, entry: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> => ({
+  addonId: `addon-${id}`,
+  version: '1',
+  app: { id, label: { key: `apps.${id}`, fallback: id }, icon: { kind: 'glyph', name: 'layers' }, entry, reach: { kind: 'hub' }, adminOnly: false, nav: [], settings: null },
+})
+const APPS = [appRow('framed', { kind: 'web', path: '/framed' }), appRow('routed', { kind: 'native', route: '/media' })]
+
+const HUB = { 'deviceManager.listAll': CAMERAS, 'apps.listApps': () => APPS, 'auth.me': () => ({ id: 'u1', username: 'user', isAdmin: true }) }
 
 function setReopenSetting(reopenLastCamera: boolean): void {
   useSettingsStore.setState({
@@ -62,10 +70,13 @@ beforeEach(async () => {
   await AsyncStorage.clear()
   setReopenSetting(true)
   setRemembered(null)
+  // A launch into the Viewer, already decided (`AppHost`).
+  useAppStore.setState({ launchPreference: 'last', lastApp: null, active: { appId: null }, launchSettled: true })
 })
 
 afterEach(() => {
   cleanup()
+  useAppStore.setState({ launchPreference: 'last', lastApp: null, active: { appId: null }, launchSettled: false })
   useSettingsStore.setState({ settings: DEFAULTS, hydrated: false })
   useLastCameraStore.setState({ startupDeviceId: null, current: null, hydrated: false, serverId: TEST_SERVER_ID })
 })
@@ -179,6 +190,42 @@ describe('the launch reopens the camera the operator was watching', () => {
     await launch()
     await settle()
     expect(routerCalls()).toEqual([{ kind: 'push', target: '/camera/5' }])
+  })
+})
+
+describe('a launch into another app leaves the camera closed', () => {
+  it('a framed app, which covers the Viewer without changing the route', async () => {
+    useAppStore.setState({ lastApp: 'framed', active: { appId: 'framed' } })
+    setRemembered(5)
+    await launch()
+    expect(routerCalls()).toEqual([])
+    expect(useLastCameraStore.getState().launch).toBe('none')
+  })
+
+  it('an app with a route of its own, before its route has moved', async () => {
+    useAppStore.setState({ lastApp: 'routed' })
+    useLastCameraStore.setState({ launch: 'pending' })
+    setRemembered(5)
+    await launch()
+    await waitFor(() => expect(useLastCameraStore.getState().launch).toBe('none'))
+    expect(routerCalls()).toEqual([])
+  })
+
+  it('opens nothing until the launch has settled, then the camera when it settled on the Viewer', async () => {
+    useAppStore.setState({ launchSettled: false })
+    setRemembered(5)
+    await launch()
+    await settle()
+    expect(routerCalls()).toEqual([])
+    act(() => useAppStore.getState().settleLaunch(null))
+    await waitFor(() => expect(routerCalls()).toEqual([{ kind: 'push', target: '/camera/5' }]))
+  })
+
+  it('a framed app the launch gave up on left the Viewer on screen: the camera reopens', async () => {
+    useAppStore.setState({ lastApp: 'framed' })
+    setRemembered(5)
+    await launch()
+    await waitFor(() => expect(routerCalls()).toEqual([{ kind: 'push', target: '/camera/5' }]))
   })
 })
 

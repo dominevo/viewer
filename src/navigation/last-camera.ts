@@ -103,6 +103,7 @@ export type ReopenSkipReason =
   | 'setting-off'
   | 'nothing-remembered'
   | 'left-the-landing-route'
+  | 'another-app'
   | 'camera-gone'
   | 'camera-disabled'
 
@@ -126,7 +127,12 @@ export interface ReopenLastCameraInput {
   readonly cameras: readonly ReopenCandidate[] | undefined
   /** `usePathname()`. */
   readonly pathname: string
+  /** What this launch opens. A framed app covers the Viewer without changing the route, so `pathname` cannot tell. */
+  readonly launchOpens: LaunchOpens
 }
+
+/** `undecided` until the launch has settled; `another-app` = an app other than the Viewer. */
+export type LaunchOpens = 'undecided' | 'viewer' | 'another-app'
 
 /**
  * Should this launch open a camera, and which?
@@ -146,6 +152,7 @@ export function resolveReopenLastCamera({
   startupDeviceId,
   cameras,
   pathname,
+  launchOpens,
 }: ReopenLastCameraInput): ReopenDecision {
   if (!settingsHydrated || !memoryHydrated) return { action: 'wait' }
   if (!enabled) return { action: 'skip', reason: 'setting-off' }
@@ -154,6 +161,9 @@ export function resolveReopenLastCamera({
   // outranks a remembered one — see `pending-deep-link.ts`, which resolves
   // before this ever runs.
   if (!LANDING_ROUTES.has(pathname)) return { action: 'skip', reason: 'left-the-landing-route' }
+  // The camera would play, with its sound, behind the app the person opened.
+  if (launchOpens === 'undecided') return { action: 'wait' }
+  if (launchOpens === 'another-app') return { action: 'skip', reason: 'another-app' }
   if (cameras === undefined) return { action: 'wait' }
   const camera = cameras.find((c) => c.id === startupDeviceId)
   if (camera === undefined) return { action: 'skip', reason: 'camera-gone' }

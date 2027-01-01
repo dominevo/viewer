@@ -12,11 +12,16 @@
 import { useEffect, useRef } from 'react'
 import { useRouter, usePathname, type Href } from 'expo-router'
 
+import { findApp, nativeRouteOf } from '../apps/app-catalog.js'
+import { launchResolvable, resolveLaunchApp } from '../apps/app-launch.js'
+import { useAppStore } from '../apps/app-store.js'
+import { useAppCatalog } from '../data/use-apps.js'
+import { isAdminFrame } from '../shell/admin-frame.js'
 import { log } from '../lib/logger.js'
 import { useCameras } from '../data/use-cameras.js'
 import { useSettings } from '../data/use-settings.js'
 import { useLastCameraStore } from '../store/last-camera-store.js'
-import { cameraRoute, resolveReopenLastCamera } from './last-camera.js'
+import { cameraRoute, resolveReopenLastCamera, type LaunchOpens } from './last-camera.js'
 
 /**
  * Remembers the single stream and clears on every other page.
@@ -38,6 +43,27 @@ export function LastCameraWatcher(): null {
   }, [pathname, note, hydrated])
 
   return null
+}
+
+/**
+ * What this launch opens, as far as it is known. A framed app is in the store once the launch has settled. An app with a
+ * route of its own never is, and its route may not have moved yet: that one is read from what the launch wants. A framed
+ * app the launch gave up on left the Viewer on screen, so wanting it is not enough.
+ */
+function useLaunchOpens(): LaunchOpens {
+  const settled = useAppStore((s) => s.launchSettled)
+  const activeId = useAppStore((s) => s.active.appId)
+  const preference = useAppStore((s) => s.launchPreference)
+  const lastApp = useAppStore((s) => s.lastApp)
+  const { catalog } = useAppCatalog()
+  if (activeId !== null) return 'another-app'
+  if (!settled) return 'undecided'
+  // The admin UI frames the Viewer alone, whatever was used last.
+  if (isAdminFrame()) return 'viewer'
+  if (!launchResolvable(preference, lastApp, catalog)) return 'undecided'
+  const wanted = resolveLaunchApp(preference, lastApp, catalog)
+  const info = wanted === null ? null : findApp(catalog, wanted)
+  return info !== null && nativeRouteOf(info.app.entry) !== null ? 'another-app' : 'viewer'
 }
 
 /**
@@ -66,6 +92,7 @@ export function ReopenLastCameraBridge(): null {
    * the effect — the only place a ref may be read — enforces the one shot.
    */
   const decided = useRef(false)
+  const launchOpens = useLaunchOpens()
 
   const decision = resolveReopenLastCamera({
     enabled: settings.stream.reopenLastCamera,
@@ -76,6 +103,7 @@ export function ReopenLastCameraBridge(): null {
     // is what makes a slow hub indistinguishable from a deleted camera.
     cameras,
     pathname,
+    launchOpens,
   })
 
   useEffect(() => {
