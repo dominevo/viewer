@@ -4,6 +4,9 @@ public class LivePictureModule: Module {
   public func definition() -> ModuleDefinition {
     Name("DominevoLivePicture")
 
+    // For the comparison of two players on one device: what the system counts against this process.
+    Function("footprintMb") { () -> Double in PictureMemory.footprintMb }
+
     View(LivePictureView.self) {
       Events("onPictureState", "onPictureAspect", "onPictureQuality", "onPictureSound", "onPicturePresented", "onPictureInPicture", "onTicketNeeded", "onChannelOfferNeeded")
 

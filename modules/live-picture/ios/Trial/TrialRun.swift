@@ -32,8 +32,9 @@ public struct TrialResult: Sendable {
   public var acks = 0
   public var keyframeAsks = 0
   public var clockMoves = 0
-  /// The speed the timeline runs at in the end, as the synchronizer says it.
+  /// The speed the timeline was told last, and how fast it really ran over the whole view, against this device's clock.
   public var clockRate = 1.0
+  public var timelineSpeed = 1.0
   public var isLayerLost = false
   public var aspect = ""
   /// Every event of the view by its kind, in order; the `presented` ones only once in a row.
@@ -46,20 +47,8 @@ public struct TrialResult: Sendable {
     let ready = layerReadyMs.map(String.init) ?? "not-said"
     return "live-picture trial codec=\(codec) aspect=\(aspect) firstPictureMs=\(first) layerReadyMs=\(ready) sent=\(sentPictures) "
       + "enqueued=\(enqueued) presentedPictures=\(presentedPictures) presentedEvents=\(presentedEvents) longestGapMs=\(longestGapMs) "
-      + "acks=\(acks) keyframeAsks=\(keyframeAsks) clockMoves=\(clockMoves) clockRate=\(String(format: "%.4f", clockRate)) layerLost=\(isLayerLost) "
+      + "acks=\(acks) keyframeAsks=\(keyframeAsks) clockMoves=\(clockMoves) clockRate=\(String(format: "%.4f", clockRate)) timelineSpeed=\(String(format: "%.4f", timelineSpeed)) layerLost=\(isLayerLost) "
       + String(format: "memoryBeforeMb=%.1f memoryPeakMb=%.1f", memoryBeforeMb, memoryPeakMb)
-  }
-}
-
-public enum TrialMemory {
-  /// What the system counts against the process, the number an extension's limit is about.
-  public static var footprintMb: Double {
-    var info = task_vm_info_data_t()
-    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-    let status = withUnsafeMutablePointer(to: &info) {
-      $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
-    }
-    return status == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
   }
 }
 
@@ -71,6 +60,7 @@ public final class TrialRun {
   private var hub: TrialHub?
   private var result = TrialResult()
   private var startedAt = DispatchTime.now()
+  private var timelineStartedMs = 0
   private var lastPresentedAt: DispatchTime?
   private var lastStreamMs: Int?
 
@@ -82,13 +72,14 @@ public final class TrialRun {
     queue.async {
       guard let footage = TrialFootage.make(codec: codec) else { return done(nil) }
       self.result.codec = footage.config.codecString
-      self.result.memoryBeforeMb = TrialMemory.footprintMb
+      self.result.memoryBeforeMb = PictureMemory.footprintMb
       let hub = TrialHub(queue: self.queue, footage: footage, way: way)
       self.hub = hub
       let carriers = PictureCarriers(socket: { _, _, _ in hub }, channel: { ask, queue in ChannelCarrier(peer: TrialPeer(hub: hub), queue: queue, ask: ask) })
       let picture = LivePicture(queue: self.queue, surface: self.surface, carriers: carriers) { [weak self] news in self?.heard(news) }
       self.picture = picture
       self.startedAt = .now()
+      self.timelineStartedMs = self.surface.nowMs
       // The address is never dialled: the carrier is the hub above, behind a socket or behind a data channel.
       let address = URL(string: overChannel ? "http://trial.invalid" : "https://trial.invalid")!
       let access = PictureAccess(address: address, ticket: { $0(Secret("trial")) }, channel: { _, answered in answered(TrialPeer.description) })
@@ -98,7 +89,7 @@ public final class TrialRun {
   }
 
   private func sample(until end: DispatchTime, done: @escaping (TrialResult?) -> Void) {
-    result.memoryPeakMb = max(result.memoryPeakMb, TrialMemory.footprintMb)
+    result.memoryPeakMb = max(result.memoryPeakMb, PictureMemory.footprintMb)
     if #available(iOS 17.4, macOS 14.4, *), result.layerReadyMs == nil, surface.layer.isReadyForDisplay { result.layerReadyMs = since(.now()) }
     guard DispatchTime.now() < end else {
       result.sentPictures = hub?.sentPictures ?? 0
@@ -107,6 +98,7 @@ public final class TrialRun {
       result.enqueued = surface.enqueued
       result.clockMoves = picture?.clockMoves ?? 0
       result.clockRate = surface.rate
+      result.timelineSpeed = Double(surface.nowMs - timelineStartedMs) / Double(max(1, since(.now())))
       result.isLayerLost = surface.isLost
       picture?.stop()
       return done(result)

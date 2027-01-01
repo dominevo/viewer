@@ -33,6 +33,10 @@ run('xcrun', '--sdk', 'iphonesimulator', 'swiftc', '-O', '-sdk', sdk, '-target',
 const info = {
   CFBundleIdentifier: 'dev.livepicture.trial', CFBundleExecutable: 'LivePictureTrial', CFBundleName: 'LivePictureTrial', CFBundlePackageType: 'APPL',
   CFBundleVersion: '1', CFBundleShortVersionString: '1', MinimumOSVersion: '16.0', UILaunchScreen: {},
+  UIApplicationSceneManifest: {
+    UIApplicationSupportsMultipleScenes: false,
+    UISceneConfigurations: { UIWindowSceneSessionRoleApplication: [{ UISceneConfigurationName: 'Trial', UISceneDelegateClassName: 'TrialScene' }] },
+  },
 }
 writeFileSync(path.join(app, 'Info.plist'), JSON.stringify(info))
 run('plutil', '-convert', 'binary1', path.join(app, 'Info.plist'))

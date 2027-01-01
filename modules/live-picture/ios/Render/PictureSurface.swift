@@ -28,6 +28,8 @@ public final class PictureSurface {
   public init() {
     layer.videoGravity = .resizeAspect
     synchronizer.addRenderer(layer)
+    // The timeline is the clock of the whole view from the first moment, with or without a picture to show.
+    synchronizer.delaysRateChangeUntilHasSufficientMediaData = false
     synchronizer.setRate(1, time: .zero)
   }
 
@@ -36,11 +38,13 @@ public final class PictureSurface {
 
   /// How fast the timeline runs against its clock, the sound's or the host's. Picture and sound are on it together,
   /// so they stay together at any speed.
-  public var rate: Double { Double(synchronizer.rate) }
+  /// What it was told last: the synchronizer's own answer lags behind a change.
+  public private(set) var rate = 1.0
 
-  public func setRate(_ rate: Double) {
-    guard abs(Double(synchronizer.rate) - rate) > 1e-6 else { return }
-    synchronizer.rate = Float(rate)
+  public func setRate(_ next: Double) {
+    guard next != rate else { return }
+    rate = next
+    synchronizer.rate = Float(next)
   }
 
   /// The layer cannot go on with what it has: flush it and give it a keyframe.

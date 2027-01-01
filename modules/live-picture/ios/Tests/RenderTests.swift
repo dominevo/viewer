@@ -91,9 +91,11 @@ final class SurfaceRateTests: XCTestCase {
     XCTAssertEqual(surface.rate, 1)
     surface.setRate(1.004)
     XCTAssertEqual(surface.rate, 1.004, accuracy: 0.00001)
+    // Not an exact speed, which a sleep cannot show: that it runs at all, with no picture given yet.
     let before = surface.nowMs
     usleep(200_000)
     XCTAssertGreaterThan(surface.nowMs - before, 150, "it goes on")
+    XCTAssertLessThan(surface.nowMs - before, 400)
     surface.setRate(1)
     XCTAssertEqual(surface.rate, 1)
   }

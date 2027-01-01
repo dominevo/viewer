@@ -116,7 +116,9 @@ shorter. That is followed by the speed of the timeline, not by a move:
 
 Tested with a generated camera that drifts (`DriftTests`): 0.03 % to 0.4 % either way for five minutes gives no move,
 no picture too late to show, waits between 60 and 200 ms, and a timeline at the camera's speed in the end. The trial
-app takes `TRIAL_DRIFT` and prints the speed the system's synchronizer runs at.
+app takes `TRIAL_DRIFT` and prints the speed the system's synchronizer runs at. In the simulator, a camera 0.4 % fast
+for 30 seconds per codec: 599 of 599 pictures presented, no move of the clock, the timeline measured at 1.0033 on
+average while the trim was still rising, longest gap 53 ms.
 
 ## Config, H.264 and H.265
 
@@ -129,7 +131,9 @@ app takes `TRIAL_DRIFT` and prints the speed the system's synchronizer runs at.
   SPS, PPS; H.265: VPS, SPS, PPS).
 - The device answers for exact codec strings: H.264 yes; H.265 by what the hardware decodes. A string the hub names as
   never asked is answered and the stream opened again (or `accept` on an open "Automatic" stream).
-- The coded size is told as `aspect` each time a decoder is built.
+- The coded size is told as `aspect` each time a decoder is built: the width and height the hub's config names. No
+  rotation is read, because the protocol carries none; a camera mounted on its side is turned by whoever lays the view
+  out, as for the page player.
 
 ## Size, rotation, zoom
 
@@ -164,9 +168,28 @@ extrapolates between two events. That delay is to be measured on a phone and log
 - A live view has no length and no pause: the system is told an endless range and "not paused".
 - When the person asks for the app back, `onPictureInPicture` says `restore` with the camera; the app shows that
   camera's page and answers `pictureInPictureRestored`. A window that ends says `stopped`.
-- In the background without a window the app stops the view (`source: null`); the player holds no connection it was not
-  asked to hold. The audio session is the app's: the player sets no category and activates nothing. Picture in picture
-  with sound needs the playback category the app already claims for a live view.
+- The background has one owner, the app. The player watches neither the app's life nor its scenes and never closes a
+  view by itself: it is told `source: null` (or `stop()`). The app does that when it goes to the background and no
+  `started` came, and when `stopped` or `failed` comes while it is in the background. A view left on there is not
+  kept alive by the player: the system suspends the app, the carrier is lost, and the view says `reconnecting` and
+  then `ended connection-lost`. Coming back, the app sets the source again or calls `reopen('glance')`.
+
+## The audio session
+
+The player has none of its own. It never reads, sets, activates or releases the audio session; a test fails when one
+of its sources names it.
+
+- Muted (`muted` is true, the default): no sound renderer exists, no frame of sound is placed, and nothing of the
+  player reaches the audio hardware. The music of another app goes on.
+- Sound on: the player makes the system's sample-buffer sound renderer and gives it the camera's AAC. That plays
+  through the app's one session as it is at that moment. The app owns it: before it sets `muted` to false it sets the
+  category and activates the session through the claim it already has for a live view, and after it set `muted` to
+  true again (the renderer is then gone) it releases the claim.
+- Another player of the app at the same time (a video component, an answered call of live-call): there is one session
+  for the process and they share it. The player changes nothing of it, so a call's category, mode and route stay, and
+  the camera's sound plays on the call's route. Who may release the session is decided by the app's claim, never here:
+  releasing it for the view while a call is on would cut the call.
+- Picture in picture with sound needs the playback category from that same claim.
 
 ## End and recovery
 
@@ -232,7 +255,32 @@ The pod has no Swift module name of its own: the list of Expo modules the app ge
 
 Not proven by that build: signing, the device architecture's own slice, and everything under "Needs a phone".
 
+## Comparing with the page player
+
+`LivePictureComparison` (`modules/live-picture/src/LivePictureComparison.tsx`) is a trial screen part: one tap runs
+the native view and then today's page player, each alone for `seconds` on the same camera, and writes one line:
+
+```
+live-picture compare | native first=182ms bridge=3/9ms(120) memory=41.2>44.0MB | page first=… bridge=… memory=…
+```
+
+`first`: from the mount to the first picture. `bridge`: the usual and the worst (95 of 100) delay from a message
+leaving its player to JavaScript having it, with the count. `memory`: the footprint of the app's process before and at
+its most (`livePictureFootprintMb()`). The line names no address, camera or ticket.
+
+The app mounts it where it has a signed-in connection and gives it: the source, `ticket` (and `channelAnswer` for an
+http address), and `page(probe)`, which renders today's player and calls `probe.firstPicture()` at its first picture
+and `probe.bridge(sentAtMs)` with the page's own `Date.now()` of a message. `src/measure.ts` holds the arithmetic and
+is tested.
+
+What the line cannot say on a phone: the memory of the page's web content, which is another process the app cannot
+read. Read it in Xcode's memory report, or on a simulator from the host; add it to the page's number.
+
 ## Needs a phone
+
+- The comparison above, on the operator's phone and a real camera.
+- A speed of the timeline other than 1 with sound on: that no change of it is heard.
+- A view over a data channel to a hub with an http address.
 
 - The hardware decoders, their limits and what a lost decoder looks like (background, another app's video).
 - Sound: the AAC through the sound renderer, lip sync, routes, interruptions, the mute switch.

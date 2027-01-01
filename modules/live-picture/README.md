@@ -20,6 +20,8 @@ For whoever uses the view:
   5 s. Each dial to an http address gives an offer with `onChannelOfferNeeded`; answer with
   `handChannelAnswer(id, answer)`. None of the three is ever logged, here or there.
 - After `ended`, `reopen(intent)` asks for the same camera again.
+- In the background the app ends the view (`source: null`) unless picture in picture started; the player never does.
+- `LivePictureComparison` compares it with the page player on one device (`docs/native-live-picture.md`).
 - It sets no audio session category and activates none.
 - `source: null` or `stop()` ends the view and its connection.
 

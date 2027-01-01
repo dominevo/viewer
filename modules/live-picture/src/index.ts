@@ -2,7 +2,7 @@
  * The native live picture of one camera (iPhone only). The view draws the picture and nothing else: controls, overlays
  * and touches stay with what is drawn over it. `modules/live-picture/README.md` says what each event is for.
  */
-import { requireNativeViewManager } from 'expo-modules-core'
+import { requireNativeModule, requireNativeViewManager } from 'expo-modules-core'
 import type { ComponentType, Ref } from 'react'
 import type { NativeSyntheticEvent, ViewProps } from 'react-native'
 
@@ -109,3 +109,12 @@ export interface LivePictureViewProps extends ViewProps {
 }
 
 export const LivePictureView: ComponentType<LivePictureViewProps> = requireNativeViewManager('DominevoLivePicture')
+
+interface LivePictureNative {
+  footprintMb(): number
+}
+
+/** What the system counts against the app's process now, in MB. A page player's web content is another process. */
+export function livePictureFootprintMb(): number {
+  return requireNativeModule<LivePictureNative>('DominevoLivePicture').footprintMb()
+}

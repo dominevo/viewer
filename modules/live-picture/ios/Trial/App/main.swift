@@ -2,12 +2,18 @@ import UIKit
 
 /// The trial app of the simulator: one view of the generated camera per codec, on a real window, then one line each
 /// and the end. No network, no address, no sign-in.
-final class TrialDelegate: NSObject, UIApplicationDelegate {
+final class TrialDelegate: NSObject, UIApplicationDelegate {}
+
+/// The one scene of the trial (named in the app's property list by the build script): the system refuses an app
+/// without one.
+@objc(TrialScene)
+final class TrialScene: NSObject, UIWindowSceneDelegate {
   var window: UIWindow?
   private var runs: [TrialRun] = []
 
-  func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-    let window = UIWindow(frame: UIScreen.main.bounds)
+  func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+    guard let scene = scene as? UIWindowScene else { return }
+    let window = UIWindow(windowScene: scene)
     window.rootViewController = UIViewController()
     window.rootViewController?.view.backgroundColor = .black
     window.makeKeyAndVisible()
@@ -18,7 +24,6 @@ final class TrialDelegate: NSObject, UIApplicationDelegate {
     way.burstPictures = 20
     way.drift = Double(ProcessInfo.processInfo.environment["TRIAL_DRIFT"] ?? "") ?? 0
     view(codecs: [.h264, .h265], seconds: seconds, way: way)
-    return true
   }
 
   private func view(codecs: [PictureCodec], seconds: Double, way: TrialHub.Way) {
