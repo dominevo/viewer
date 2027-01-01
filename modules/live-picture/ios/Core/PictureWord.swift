@@ -67,12 +67,12 @@ public enum PictureWord: Equatable, Sendable {
       guard let stream, let state = word(fields["state"]) else { return nil }
       return .state(stream: stream, word: state)
     case "run":
-      guard let stream, let run = whole(fields["run"], 0...0xffff), let atMs = whole(fields["atMs"], 0...Int(1e15)),
+      guard let stream, let run = whole(fields["run"], 0...0xffff), let atMs = whole(fields["atMs"], 0...positionMax),
         let rate = fields["rate"] as? Double, rate > 0, rate <= 64, let ptsBase = whole(fields["ptsBase"], 0...0xffff_ffff)
       else { return nil }
       return .run(stream: stream, run: run, atMs: atMs, rate: rate, ptsBase: ptsBase)
     case "drop":
-      guard let stream, let pictures = whole(fields["pictures"], 1...Int(1e9)) else { return nil }
+      guard let stream, let pictures = whole(fields["pictures"], 1...countMax) else { return nil }
       return .drop(stream: stream, pictures: pictures)
     case "ended":
       guard let stream, let reason = word(fields["reason"]) else { return nil }
@@ -84,9 +84,16 @@ public enum PictureWord: Equatable, Sendable {
     }
   }
 
+  /// The largest position the hub writes, and the largest whole number a text carries exactly.
+  private static let positionMax = 8_640_000_000_000_000
+  private static let countMax = 9_007_199_254_740_991
+  /// The qualities a camera can have. Each is named once, in this order, and one of a later hub is left out: as the hub's own reader has it.
+  private static let cameraQualities = PictureQuality.allCases.filter { $0 != .auto }.map(\.rawValue)
+
   private static func served(_ fields: [String: Any]) -> ServedPicture? {
     guard let path = word(fields["codecPath"]) else { return nil }
-    let profiles = (fields["profiles"] as? [Any] ?? []).prefix(32).compactMap { word($0) }
+    let named = (fields["profiles"] as? [Any] ?? []).prefix(32).compactMap { word($0) }
+    let profiles = cameraQualities.filter(named.contains)
     let auto = fields["auto"] as? [String: Any]
     return ServedPicture(
       served: word(fields["served"]), codecPath: path, reduced: word(fields["reduced"]), profiles: profiles, autoStep: word(auto?["step"]))

@@ -34,6 +34,18 @@ Not shared: the call's audio engine. It is an engine for a conversation (voice p
 plays the camera's AAC through the system's sample-buffer sound renderer instead, because that renderer and the display
 layer run on one timeline (below). The talk of a view is a later step and will use the call's talk rules.
 
+## The words, against the hub's schema
+
+`vectors/words.json` is written by `scripts/generate-vectors.mjs` from the hub's own schema: every kind of text, each
+field at its smallest and largest, each word of a list and one no list has, with and without what may be absent. No
+message is written down by hand. The Swift tests read every text of a hub in it and must find what the schema means, and
+must write every message of a picture exactly as the schema has it. A kind the hub adds stops the generator until it is
+placed as read or unread, said or unsaid. With `HUB_DIR`, `check-swift.mjs` also gives every text a whole view says in
+the tests to the hub's reader.
+
+What it found and changed: a position and a count up to the schema's own bounds are read (a `run` past a lower bound
+of this side's own was dropped), and the qualities of a camera are the ones the hub's reader keeps, each once.
+
 ## Threads
 
 - One serial queue per view, not the main queue: the carrier's events, the line, the surface and every timer.

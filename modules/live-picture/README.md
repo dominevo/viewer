@@ -20,8 +20,12 @@ For whoever uses the view:
 - It sets no audio session category and activates none.
 - `source: null` or `stop()` ends the view and its connection.
 
+`HUB_DIR` is a server checkout that has `packages/types/src/media-protocol`.
+
 ```bash
 node modules/live-picture/scripts/check-swift.mjs                    # swift test, then the iPhone typecheck
+HUB_DIR=… node modules/live-picture/scripts/check-swift.mjs          # also: the vectors and a view's texts against the hub's schema
+node modules/live-picture/scripts/generate-vectors.mjs --hub <dir>   # writes vectors/words.json from the hub's schema
 node modules/live-picture/scripts/build-trial-app.mjs --out <dir>    # the trial app of the simulator
 ```
 
