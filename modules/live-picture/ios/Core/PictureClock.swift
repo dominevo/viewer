@@ -7,13 +7,25 @@ public enum Placement: Equatable, Sendable {
   case decodeOnly
 }
 
+/// What became of the timeline under a sound that is already placed.
+public enum TimelineMove: Equatable, Sendable {
+  case none
+  /// From now on everything is later: what is placed stays true, and a pause follows it.
+  case later
+  /// What is placed would be heard over what comes now: it is no longer true.
+  case earlier
+}
+
 /// Where a picture belongs on the timeline of the view: about `targetMs` after it could have been shown at the
 /// earliest, so that an uneven way does not show. The sound is placed with the same offset, so the two agree by
-/// construction, whichever of them drives the timeline. It holds no clock: it is given `now` of that timeline.
+/// construction, whichever of them drives the timeline. While there is sound the pictures wait as long as the sound
+/// needs (`SoundLead`). It holds no clock: it is given `now` of that timeline.
 public struct PictureClock: Sendable {
   public static let targetMs = 120
   /// More than this ahead is delay nobody needs: a stall ended, or the camera's clock is fast.
   static let aheadMaxMs = 400
+  /// With sound: adding its renderer stops the timeline for a moment, and that wait is worn off by the speed.
+  static let aheadMaxWithSoundMs = 1800
   /// Nothing but late pictures for so long: the way is longer now, and the timeline moves.
   static let lateMaxMs = 200
   static let backMaxMs = 1000
@@ -34,53 +46,90 @@ public struct PictureClock: Sendable {
   /// How strongly the speed answers to pictures that wait longer or shorter than the target: one part in this for
   /// each ms, and as much again for each `2 * trimGainMs` the difference lasts, which is the part that learns a drift.
   static let trimGainMs = 10_000.0
+  /// Each change of speed costs the sound about a tenth of a second: the system throws away what its renderer holds.
+  /// So with sound the speed is changed only for a wait this much too long, held until the wait is right, and then set
+  /// to the drift that was seen.
+  static let soundBandMs = 300.0
+  static let soundSettledMs = 20.0
+  /// A drift is read from a wait that took at least so long to go astray; faster, it was a step and no drift.
+  static let soundDriftAfterMs = 60_000
   /// Over so long the waits are evened out, so that an uneven way is not taken for a drift.
   static let trimSmoothMs = 2000.0
+  /// One picture counts for no more than this, so that the old one a line that stood delivers does not look like a wait
+  /// that grew short.
+  static let trimWeightMaxMs = 100.0
 
   /// How fast the timeline should run now, 1 being the speed of its own clock. A camera whose clock runs steadily
   /// fast or slow is followed by this, within `trimMax`, and the timeline is not moved for it.
   public private(set) var rate = 1.0
-  /// How much longer than the target the pictures wait, evened out, in ms.
-  private var waitsOver = 0.0
+  /// How long the pictures really wait, evened out, in ms.
+  private var waited = Double(targetMs)
+  private var waitsOver: Double { waited - Double(waitMs) }
   /// The part of the speed that was learned: the drift of the camera's clock.
   private var learned = 0.0
   private var trimmedAtMs: Int?
   private var rateAtMs: Int?
+  /// With sound: since when the speed is the drift's, `nil` while a wait is being put right.
+  private var settledAtMs: Int?
+
+  /// `nil`: nobody listens.
+  private var sound: SoundLead?
 
   public init() {}
 
-  /// `moved`: the offset changed under a sound that may already be placed with the old one.
-  public mutating func place(_ unit: PictureUnit, now: Int) -> (placement: Placement, moved: Bool) {
+  /// How long a picture should wait now.
+  public var waitMs: Int { max(Self.targetMs, sound?.waitMs ?? 0) }
+
+  /// Muted, the pictures go back to their own wait by the speed of the timeline, which nobody sees.
+  public mutating func listens(_ isOn: Bool) {
+    guard isOn != (sound != nil) else { return }
+    sound = isOn ? SoundLead() : nil
+    settledAtMs = trimmedAtMs
+    // Before the first sound, so that it is no change for it.
+    if isOn { rate = 1 + Self.stepped(learned) }
+  }
+
+  public mutating func place(_ unit: PictureUnit, now: Int) -> (placement: Placement, moved: TimelineMove) {
     if let lastRun, unit.isAfterJump || unit.run != lastRun || unit.timeMs < lastTimeMs - Self.backMaxMs {
       offsetMs = nil
       lateSinceMs = nil
       // The camera is the same one and so is its clock: what was learned of it stays.
-      waitsOver = 0
       trimmedAtMs = nil
     }
     lastRun = unit.run
     lastTimeMs = unit.timeMs
-    guard !unit.isBurst else { return (.decodeOnly, false) }
+    guard !unit.isBurst else { return (.decodeOnly, .none) }
     guard let offset = offsetMs else {
-      offsetMs = now + Self.targetMs - unit.timeMs
+      offsetMs = now + waitMs - unit.timeMs
+      waited = Double(waitMs)
       trimmedAtMs = now
-      return (.show(atMs: now + Self.targetMs), false)
+      return (.show(atMs: now + waitMs), .none)
     }
     let aheadMs = unit.timeMs + offset - now
     trim(aheadMs: aheadMs, now: now)
     if aheadMs < 0 {
       let since = lateSinceMs ?? now
       lateSinceMs = since
-      guard now - since >= Self.lateMaxMs else { return (.decodeOnly, false) }
-      return (move(to: unit, now: now), true)
+      guard now - since >= Self.lateMaxMs else { return (.decodeOnly, .none) }
+      return (move(to: unit, now: now), .later)
     }
     lateSinceMs = nil
-    if aheadMs > Self.aheadMaxMs { return (move(to: unit, now: now), true) }
-    return (.show(atMs: unit.timeMs + offset), false)
+    if aheadMs > (sound == nil ? Self.aheadMaxMs : Self.aheadMaxWithSoundMs) { return (move(to: unit, now: now), .earlier) }
+    return (.show(atMs: unit.timeMs + offset), .none)
   }
 
-  /// When a frame of sound of that stream time plays. `nil`: no picture has set the timeline yet.
-  public func soundAt(timeMs: Int) -> Int? { offsetMs.map { timeMs + $0 } }
+  /// When a frame of sound of that stream time plays; it may be over already. `nil`: no picture has set the timeline
+  /// yet. Sound that keeps coming too short before it is due moves the timeline later, pictures included.
+  public mutating func soundAt(timeMs: Int, now: Int) -> Int? {
+    guard let offset = offsetMs else { return nil }
+    let laterMs = sound?.came(leadMs: timeMs + offset - now, pictureMs: Int(waited.rounded()), now: now) ?? 0
+    guard laterMs > 0 else { return timeMs + offset }
+    offsetMs = offset + laterMs
+    waited += Double(laterMs)
+    lateSinceMs = nil
+    moves += 1
+    return timeMs + offset + laterMs
+  }
 
   public mutating func clear() { self = PictureClock() }
 
@@ -89,21 +138,44 @@ public struct PictureClock: Sendable {
   private mutating func trim(aheadMs: Int, now: Int) {
     let passedMs = Double(min(1000, max(0, now - (trimmedAtMs ?? now))))
     trimmedAtMs = now
-    waitsOver += (Double(aheadMs - Self.targetMs) - waitsOver) * min(1, passedMs / Self.trimSmoothMs)
+    waited += (Double(aheadMs) - waited) * min(passedMs, Self.trimWeightMaxMs) / Self.trimSmoothMs
+    guard sound == nil else { return trimForSound(now: now) }
     let bound = -Self.trimMax...Self.trimMax
-    learned = (learned + waitsOver * passedMs / (2 * Self.trimGainMs * Self.trimGainMs)).clamped(to: bound)
-    let wanted = ((waitsOver / Self.trimGainMs + learned).clamped(to: bound) / Self.trimStep).rounded() * Self.trimStep
+    // At its bound the speed cannot answer any more: learning on would hold it there long after the wait is right.
+    if abs(waitsOver / Self.trimGainMs + learned) < Self.trimMax || waitsOver * learned < 0 {
+      learned = (learned + waitsOver * passedMs / (2 * Self.trimGainMs * Self.trimGainMs)).clamped(to: bound)
+    }
+    let wanted = Self.stepped((waitsOver / Self.trimGainMs + learned).clamped(to: bound))
     guard abs(1 + wanted - rate) >= Self.trimStep / 2, rateAtMs.map({ now - $0 >= Self.trimEveryMs }) ?? true else { return }
     rate = 1 + wanted
     rateAtMs = now
   }
 
+  private mutating func trimForSound(now: Int) {
+    guard let since = settledAtMs else {
+      guard waitsOver <= Self.soundSettledMs else { return }
+      rate = 1 + Self.stepped(learned)
+      settledAtMs = now
+      return
+    }
+    // Too short is the matter of `soundAt`: a step of a few ms costs the sound less than a change of speed.
+    guard waitsOver >= Self.soundBandMs else { return }
+    if now - since >= Self.soundDriftAfterMs {
+      learned = (rate - 1 + waitsOver / Double(now - since)).clamped(to: -Self.trimMax...Self.trimMax)
+    }
+    rate = 1 + Self.trimMax
+    settledAtMs = nil
+  }
+
+  private static func stepped(_ speed: Double) -> Double { (speed / trimStep).rounded() * trimStep }
+
   private mutating func move(to unit: PictureUnit, now: Int) -> Placement {
-    offsetMs = now + Self.targetMs - unit.timeMs
+    offsetMs = now + waitMs - unit.timeMs
     lateSinceMs = nil
-    waitsOver = 0
+    waited = Double(waitMs)
+    sound?.moved()
     moves += 1
-    return .show(atMs: now + Self.targetMs)
+    return .show(atMs: now + waitMs)
   }
 }
 

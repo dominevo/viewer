@@ -143,7 +143,7 @@ final class WordVectorTests: XCTestCase {
     note(bench.config(configA, stream: 2, now: 40))
     for at in 0..<40 { note(bench.picture(at * 50, flags: at == 0 ? TrialWire.keyframe : 0, stream: 2, bytes: 40_000, now: 50 + at * 50)) }
     note(bench.line.setQuality(.high))
-    note(bench.line.setSound(true))
+    note(bench.line.setSound(true, now: 150))
     note(bench.line.decoderLost(now: 2100))
     note(bench.line.stop(now: 2200))
 

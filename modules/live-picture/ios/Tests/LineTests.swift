@@ -193,7 +193,7 @@ final class LineTests: XCTestCase {
     _ = bench.picture(1000, flags: TrialWire.keyframe, now: 100)
     XCTAssertEqual(bench.line.bytes(frame, now: 110), [.sound(Data([1, 2, 3]), atMs: 120 + PictureClock.targetMs)])
     XCTAssertEqual(bench.line.bytes(frame, now: 400), [], "its moment has passed")
-    XCTAssertEqual(bench.line.setSound(false), [.send(.setAudio(stream: 1, isOn: false)), .flushSound])
+    XCTAssertEqual(bench.line.setSound(false, now: 110), [.send(.setAudio(stream: 1, isOn: false)), .flushSound])
     XCTAssertEqual(bench.line.bytes(frame, now: 110), [])
   }
 
@@ -236,10 +236,27 @@ final class LineTests: XCTestCase {
     var bench = Bench(sound: true)
     bench.open()
     XCTAssertEqual(shownAt(bench.picture(1000, flags: TrialWire.keyframe, now: 100)).count, 1)
-    XCTAssertEqual(bench.line.setSound(false), [.send(.setAudio(stream: 1, isOn: false)), .flushSound])
+    XCTAssertEqual(bench.line.setSound(false, now: 110), [.send(.setAudio(stream: 1, isOn: false)), .flushSound])
     XCTAssertEqual(shownAt(bench.picture(1040, now: 140)).count, 1, "the next picture still follows the first keyframe")
-    XCTAssertEqual(bench.line.setSound(true), [.send(.setAudio(stream: 1, isOn: true))])
+    XCTAssertEqual(bench.line.setSound(true, now: 150), [.send(.setAudio(stream: 1, isOn: true))])
     XCTAssertEqual(shownAt(bench.picture(1080, now: 180)).count, 1)
+  }
+
+  /// Between the opening and the hub's answer no command can be sent: an unmute there was lost for good.
+  func testAnUnmuteBeforeTheHubHasOpenedIsSaidWithTheAnswer() {
+    var bench = Bench(sound: false)
+    _ = bench.line.carrierOpened(now: 0)
+    _ = bench.line.text(welcome, now: 10)
+    XCTAssertEqual(bench.line.setSound(true, now: 12), [])
+    XCTAssertEqual(sent(bench.line.text(opened(1), now: 20)), [.setAudio(stream: 1, isOn: true)])
+  }
+
+  func testAnUnmuteThatTheHubNeverAnswersIsSaidAfterASecond() {
+    var bench = Bench(sound: false)
+    bench.open()
+    _ = bench.line.setSound(true, now: 100)
+    let said = events(bench.line.tick(now: 1100))
+    XCTAssertEqual(said, [.heard(SoundReport(word: .noFrames, afterMs: 1000, frames: 0, late: 0, lateByMs: 0))])
   }
 
   func testQualityIsAskedOfTheOpenStream() {

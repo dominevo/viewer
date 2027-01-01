@@ -9,6 +9,7 @@ import type {
   LivePictureIntent,
   LivePicturePresented,
   LivePictureServed,
+  LivePictureHeard,
   LivePictureSound,
   LivePictureState,
   LivePictureViewRef,
@@ -92,6 +93,8 @@ export interface NativePictureController {
   heardAspect(said: OfCamera<LivePictureAspect>): void
   heardServed(said: OfCamera<LivePictureServed>): void
   heardSound(said: OfCamera<LivePictureSound>): void
+  /** When the camera was first heard after an unmute, or why it is not. */
+  heardHeard(said: OfCamera<LivePictureHeard>): void
   heardPresented(said: OfCamera<LivePicturePresented>): void
   /** The view is to be heard, with the audio session that was asked for it. The returned call: no more. */
   sounds(hold: Pick<LiveSoundHold, 'ready'>): () => void
@@ -359,6 +362,9 @@ export function createNativePicture(start: NativePictureStart, now: () => number
       if (isOfAnother(said)) return
       soundLine?.hub(said.on, said.reason)
       tell({ type: 'picture.sound', deviceId: camera, on: said.on, reason: said.reason })
+    },
+    heardHeard: (said) => {
+      if (!isOfAnother(said)) soundLine?.view(said)
     },
     sounds: (hold) => {
       soundLine?.close()

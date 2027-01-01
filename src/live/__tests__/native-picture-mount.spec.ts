@@ -21,6 +21,7 @@ import {
   injectedWebViewScripts,
   webViewBootProps,
 } from '../../testing/webview-control.js'
+import { log } from '../../lib/logger.js'
 import { FAST_FIRST_DELAY_MS } from '../host-retry-schedule.js'
 import { PAGE_WANT_MS } from '../native-picture-controller.js'
 import { readyView } from '../ready-view/ready-view.js'
@@ -37,6 +38,7 @@ interface FakeProps {
   readonly quality: string
   readonly onPictureState: (event: { nativeEvent: object }) => void
   readonly onPictureQuality: (event: { nativeEvent: object }) => void
+  readonly onPictureHeard: (event: { nativeEvent: object }) => void
   readonly onTicketNeeded: (event: { nativeEvent: { id: number } }) => void
   readonly onChannelOfferNeeded: (event: { nativeEvent: { id: number; offer: string } }) => void
 }
@@ -272,6 +274,16 @@ describe('the sound', () => {
     expect(config()).not.toContain('pictureSound')
     expect(view().muted).toBe(true)
     expect(native.session).toEqual(['muted'])
+  })
+
+  it('is written to the log when the view says that the camera is heard', async () => {
+    const info = vi.spyOn(log, 'info')
+    await mount({ muted: false })
+    opened()
+    await waitFor(() => expect(view().muted).toBe(false))
+    act(() => view().onPictureHeard({ nativeEvent: { camera: 101, word: 'heard', afterMs: 480, frames: 9, late: 0, lateByMs: 0 } }))
+    expect(info).toHaveBeenCalledWith('live:sound', expect.any(String), expect.objectContaining({ tags: { deviceId: 101 }, afterMs: 480 }))
+    info.mockRestore()
   })
 
   it('is told to the page where the binary plays it', async () => {

@@ -58,6 +58,23 @@ export interface LivePictureSound {
   readonly reason: string | null
 }
 
+/**
+ * What came of a wish to hear the camera: once for the first sound that is heard, and before it once when none was for a
+ * second. Later again, with `afterMs` 0, when the phone takes the sound away.
+ */
+export interface LivePictureHeard {
+  readonly word: 'heard' | 'no-frames' | 'late' | 'renderer-failed' | 'timeline-stopped'
+  /** Since sound was wanted. */
+  readonly afterMs: number
+  readonly frames: number
+  /** Of them, those that came too shortly before their moment to be played. */
+  readonly late: number
+  /** The most one of them was late. */
+  readonly lateByMs: number
+  /** Of `renderer-failed`: the system's number. */
+  readonly code?: number
+}
+
 /** Which picture is on the screen, told on every change, and every 100 ms while the same one stays. */
 export interface LivePicturePresented {
   /** When the camera took it, epoch ms; `null` while the hub has not said. */
@@ -107,6 +124,7 @@ export interface LivePictureViewProps extends ViewProps {
   readonly onPictureAspect?: Heard<LivePictureAspect & LivePictureOf>
   readonly onPictureQuality?: Heard<LivePictureServed & LivePictureOf>
   readonly onPictureSound?: Heard<LivePictureSound & LivePictureOf>
+  readonly onPictureHeard?: Heard<LivePictureHeard & LivePictureOf>
   readonly onPicturePresented?: Heard<LivePicturePresented & LivePictureOf>
   readonly onPictureInPicture?: Heard<LivePictureInPicture>
   /** One for each dial: the first, and each one after a lost connection. Not answered within 5 s, it is none. */

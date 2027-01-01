@@ -169,7 +169,7 @@ final class ClockTests: XCTestCase {
     var clock = PictureClock()
     XCTAssertEqual(clock.place(unit(1, 5000), now: 1000).placement, .show(atMs: 1000 + PictureClock.targetMs))
     XCTAssertEqual(clock.place(unit(2, 5040), now: 1090).placement, .show(atMs: 1040 + PictureClock.targetMs), "by its own time, not its arrival")
-    XCTAssertEqual(clock.soundAt(timeMs: 5020), 1020 + PictureClock.targetMs, "the sound has the same offset")
+    XCTAssertEqual(clock.soundAt(timeMs: 5020, now: 1090), 1020 + PictureClock.targetMs, "the sound has the same offset")
   }
 
   func testALatePictureIsDecodedAndNotShownAndALongerWayMovesTheTimeline() {
@@ -179,7 +179,7 @@ final class ClockTests: XCTestCase {
     XCTAssertEqual(clock.place(unit(3, 80), now: 1500).placement, .decodeOnly)
     let moved = clock.place(unit(4, 120), now: 1600)
     XCTAssertEqual(moved.placement, .show(atMs: 1600 + PictureClock.targetMs))
-    XCTAssertTrue(moved.moved)
+    XCTAssertEqual(moved.moved, .later)
     XCTAssertEqual(clock.moves, 1)
     XCTAssertEqual(clock.place(unit(5, 160), now: 1640).placement, .show(atMs: 1640 + PictureClock.targetMs))
   }
@@ -198,13 +198,13 @@ final class ClockTests: XCTestCase {
     _ = clock.place(unit(1, 0), now: 1000)
     let moved = clock.place(unit(2, 2000), now: 1040)
     XCTAssertEqual(moved.placement, .show(atMs: 1040 + PictureClock.targetMs))
-    XCTAssertTrue(moved.moved)
+    XCTAssertEqual(moved.moved, .earlier)
   }
 
   func testABurstIsOnlyDecodedAndSetsNoTimeline() {
     var clock = PictureClock()
     XCTAssertEqual(clock.place(unit(1, 0, key: true, burst: true), now: 1000).placement, .decodeOnly)
-    XCTAssertNil(clock.soundAt(timeMs: 0))
+    XCTAssertNil(clock.soundAt(timeMs: 0, now: 1000))
     XCTAssertEqual(clock.place(unit(2, 900), now: 1001).placement, .show(atMs: 1001 + PictureClock.targetMs))
   }
 

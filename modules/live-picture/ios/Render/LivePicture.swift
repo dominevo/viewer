@@ -74,6 +74,7 @@ public final class LivePicture {
   private var attempt = 0
   private var isStopped = true
   private var tickAtMs: Int?
+  private var saidTrouble: SoundReport.Word?
 
   public init(queue: DispatchQueue, surface: PictureSurface, carriers: PictureCarriers = .system(), news: @escaping (LivePictureNews) -> Void) {
     self.queue = queue
@@ -104,7 +105,7 @@ public final class LivePicture {
 
   public func setSound(_ isOn: Bool) {
     ask?.wantsSound = isOn
-    apply(line?.setSound(isOn) ?? [])
+    apply(line?.setSound(isOn, now: surface.nowMs) ?? [])
   }
 
   /// The camera that was started last, over the same way, once more: after an end, when a person asks again (`play`)
@@ -192,6 +193,7 @@ public final class LivePicture {
       case .soundConfig(let config): surface.soundConfig(config)
       case .sound(let frame, let atMs): surface.sound(frame, atMs: atMs)
       case .flushSound: surface.flushSound()
+      case .replaceSound: surface.replaceSound()
       case .rate(let rate): surface.setRate(rate)
       case .close(let code):
         carrier?.close(code: code)
@@ -200,6 +202,12 @@ public final class LivePicture {
       }
     }
     surface.drain()
+    surface.mend()
+    // Also long after the unmute: what takes the sound away is said when it does.
+    if surface.trouble != saidTrouble {
+      saidTrouble = surface.trouble
+      if let trouble = surface.trouble { news(.picture(.heard(SoundReport(word: trouble, afterMs: 0, frames: 0, late: 0, lateByMs: 0)))) }
+    }
     schedule()
   }
 
@@ -209,6 +217,10 @@ public final class LivePicture {
       attempt = 0
       news(.picture(event))
     case .state(.ended(.connectionLost)): lost()
+    case .heard(var report):
+      // The line knows the frames; what stands or failed below them, only the surface does.
+      if let trouble = surface.trouble { report.word = trouble }
+      news(.picture(.heard(report)))
     default: news(.picture(event))
     }
   }

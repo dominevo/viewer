@@ -36,6 +36,8 @@ public struct TrialResult: Sendable {
   public var clockRate = 1.0
   public var timelineSpeed = 1.0
   public var isLayerLost = false
+  public var sentSounds = 0
+  public var enqueuedSounds = 0
   public var aspect = ""
   /// Every event of the view by its kind, in order; the `presented` ones only once in a row.
   public var states: [String] = [] { didSet { if states.count > 1, states.last == "presented", states[states.count - 2] == "presented" { states.removeLast() } } }
@@ -47,7 +49,7 @@ public struct TrialResult: Sendable {
     let ready = layerReadyMs.map(String.init) ?? "not-said"
     return "live-picture trial codec=\(codec) aspect=\(aspect) firstPictureMs=\(first) layerReadyMs=\(ready) sent=\(sentPictures) "
       + "enqueued=\(enqueued) presentedPictures=\(presentedPictures) presentedEvents=\(presentedEvents) longestGapMs=\(longestGapMs) "
-      + "acks=\(acks) keyframeAsks=\(keyframeAsks) clockMoves=\(clockMoves) clockRate=\(String(format: "%.4f", clockRate)) timelineSpeed=\(String(format: "%.4f", timelineSpeed)) layerLost=\(isLayerLost) "
+      + "acks=\(acks) keyframeAsks=\(keyframeAsks) clockMoves=\(clockMoves) clockRate=\(String(format: "%.4f", clockRate)) timelineSpeed=\(String(format: "%.4f", timelineSpeed)) layerLost=\(isLayerLost) sentSounds=\(sentSounds) enqueuedSounds=\(enqueuedSounds) "
       + String(format: "memoryBeforeMb=%.1f memoryPeakMb=%.1f", memoryBeforeMb, memoryPeakMb)
   }
 }
@@ -67,13 +69,13 @@ public final class TrialRun {
   public init() {}
 
   public func run(
-    codec: PictureCodec, seconds: Double, way: TrialHub.Way = TrialHub.Way(), overChannel: Bool = false, done: @escaping (TrialResult?) -> Void
+    codec: PictureCodec, seconds: Double, way: TrialHub.Way = TrialHub.Way(), overChannel: Bool = false, soundAfter: Double? = nil, done: @escaping (TrialResult?) -> Void
   ) {
     queue.async {
       guard let footage = TrialFootage.make(codec: codec) else { return done(nil) }
       self.result.codec = footage.config.codecString
       self.result.memoryBeforeMb = PictureMemory.footprintMb
-      let hub = TrialHub(queue: self.queue, footage: footage, way: way)
+      let hub = TrialHub(queue: self.queue, footage: footage, sound: soundAfter == nil ? nil : TrialSound.make(), way: way)
       self.hub = hub
       let carriers = PictureCarriers(socket: { _, _, _ in hub }, channel: { ask, queue in ChannelCarrier(peer: TrialPeer(hub: hub), queue: queue, ask: ask) })
       let picture = LivePicture(queue: self.queue, surface: self.surface, carriers: carriers) { [weak self] news in self?.heard(news) }
@@ -83,7 +85,8 @@ public final class TrialRun {
       // The address is never dialled: the carrier is the hub above, behind a socket or behind a data channel.
       let address = URL(string: overChannel ? "http://trial.invalid" : "https://trial.invalid")!
       let access = PictureAccess(address: address, ticket: { $0(Secret("trial")) }, channel: { _, answered in answered(TrialPeer.description) })
-      picture.start(access: access, ask: PictureAsk(camera: 1, quality: .high, wantsSound: false, rule: CodecRule(decodesH265: true), intent: .play))
+      picture.start(access: access, ask: PictureAsk(camera: 1, quality: .high, wantsSound: soundAfter == 0, rule: CodecRule(decodesH265: true), intent: .play))
+      if let soundAfter, soundAfter > 0 { self.queue.asyncAfter(deadline: .now() + soundAfter) { [weak self] in self?.picture?.setSound(true) } }
       self.sample(until: .now() + seconds, done: done)
     }
   }
@@ -96,6 +99,8 @@ public final class TrialRun {
       result.acks = hub?.acks ?? 0
       result.keyframeAsks = hub?.keyframeAsks ?? 0
       result.enqueued = surface.enqueued
+      result.sentSounds = hub?.sentSounds ?? 0
+      result.enqueuedSounds = surface.enqueuedSounds
       result.clockMoves = picture?.clockMoves ?? 0
       result.clockRate = surface.rate
       result.timelineSpeed = Double(surface.nowMs - timelineStartedMs) / Double(max(1, since(.now())))
@@ -120,6 +125,7 @@ public final class TrialRun {
       let now = DispatchTime.now()
       if let lastPresentedAt { result.longestGapMs = max(result.longestGapMs, Int((now.uptimeNanoseconds - lastPresentedAt.uptimeNanoseconds) / 1_000_000)) }
       lastPresentedAt = now
+    case .heard(let report): print("sound \(report)")
     default: break
     }
   }
@@ -131,6 +137,7 @@ public final class TrialRun {
     case .aspect: return "aspect"
     case .quality: return "quality"
     case .sound: return "sound"
+    case .heard(let report): return "heard \(report)"
     case .presented: return "presented"
     case .dropped: return "dropped"
     }

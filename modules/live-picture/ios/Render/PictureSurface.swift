@@ -18,12 +18,30 @@ import Foundation
 /// Everything but `layer` is called on the owner's queue. The layer takes sample buffers from any thread.
 public final class PictureSurface {
   public let layer = AVSampleBufferDisplayLayer()
-  private let synchronizer = AVSampleBufferRenderSynchronizer()
-  private var sound: AVSampleBufferAudioRenderer?
+  let synchronizer = AVSampleBufferRenderSynchronizer()
+  private(set) var sound: AVSampleBufferAudioRenderer?
   private var format: CMVideoFormatDescription?
   private var soundFormat: CMAudioFormatDescription?
   private var waiting = PictureBacklog<CMSampleBuffer>()
   public private(set) var enqueued = 0
+  public private(set) var enqueuedSounds = 0
+  /// Why no sound is heard although frames are placed. `nil`: nothing known speaks against it.
+  public private(set) var trouble: SoundReport.Word?
+  private var stoodSince: DispatchTime?
+  private var soundAgainAt: DispatchTime?
+  private var soundWaitMs = PictureSurface.soundWaitMinMs
+  private var soundMadeAt: DispatchTime?
+
+  /// The system stops the timeline for a moment at each change of speed.
+  static let standsMaxMs = 700
+  /// A new renderer stops it too, until the sound goes: 600 ms on a simulator, and a headset may take longer. Given up
+  /// too early it would never be heard.
+  static let startsMaxMs = 2000
+  /// A renderer that failed or stopped the timeline is not made again at once: in a phone call each one would.
+  static let soundWaitMinMs = 1000
+  static let soundWaitMaxMs = 8000
+  /// A new renderer that goes on for so long is well.
+  static let soundWellMs = 3000
 
   public init() {
     layer.videoGravity = .resizeAspect
@@ -83,13 +101,57 @@ public final class PictureSurface {
 
   public func sound(_ frame: Data, atMs: Int) {
     guard let soundFormat, let sample = PictureBuffers.sound(frame, format: soundFormat, atMs: atMs) else { return }
+    if sound == nil, let soundAgainAt, .now() < soundAgainAt { return }
     let renderer = sound ?? makeSound()
     guard renderer.isReadyForMoreMediaData else { return }
     renderer.enqueue(sample)
+    enqueuedSounds += 1
   }
 
   /// Also takes the sound off the timeline, which then runs on the host clock.
   public func flushSound() {
+    removeSound()
+    trouble = nil
+    soundAgainAt = nil
+    soundWaitMs = Self.soundWaitMinMs
+  }
+
+  /// What is placed is no longer true; the next frames are. The renderer stays on the timeline.
+  public func replaceSound() { sound?.flush() }
+
+  /// Brings back what the system took: a sound renderer that failed is taken off and made again with a later frame,
+  /// and a timeline that the system stopped (a phone call, an app that wants the sound alone) goes on without sound,
+  /// because the picture stands with it. Called on every tick and with everything that comes.
+  public func mend(now: DispatchTime = .now()) {
+    if let sound, sound.status == .failed {
+      removeSound()
+      later(.rendererFailed((sound.error as NSError?)?.code ?? 0), now)
+    }
+    guard rate != 0, synchronizer.rate == 0 else {
+      stoodSince = nil
+      if trouble != nil, sound != nil, let soundMadeAt, now >= soundMadeAt + .milliseconds(Self.soundWellMs) {
+        trouble = nil
+        soundWaitMs = Self.soundWaitMinMs
+      }
+      return
+    }
+    let since = stoodSince ?? now
+    stoodSince = since
+    let isNew = sound != nil && soundMadeAt.map { now < $0 + .milliseconds(Self.soundWellMs) } ?? false
+    guard now >= since + .milliseconds(isNew ? Self.startsMaxMs : Self.standsMaxMs) else { return }
+    stoodSince = nil
+    removeSound()
+    later(.timelineStopped, now)
+    synchronizer.rate = Float(rate)
+  }
+
+  private func later(_ why: SoundReport.Word, _ now: DispatchTime) {
+    trouble = why
+    soundAgainAt = now + .milliseconds(soundWaitMs)
+    soundWaitMs = min(Self.soundWaitMaxMs, soundWaitMs * 2)
+  }
+
+  private func removeSound() {
     guard let sound else { return }
     sound.flush()
     synchronizer.removeRenderer(sound, at: .invalid, completionHandler: nil)
@@ -99,6 +161,7 @@ public final class PictureSurface {
   public func stop() {
     flushSound()
     flushPictures()
+    rate = 0
     synchronizer.setRate(0, time: .invalid)
   }
 
@@ -106,6 +169,7 @@ public final class PictureSurface {
     let renderer = AVSampleBufferAudioRenderer()
     synchronizer.addRenderer(renderer)
     sound = renderer
+    soundMadeAt = .now()
     return renderer
   }
 }

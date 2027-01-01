@@ -12,6 +12,7 @@ final class LivePictureView: ExpoView {
   let onPictureAspect = EventDispatcher()
   let onPictureQuality = EventDispatcher()
   let onPictureSound = EventDispatcher()
+  let onPictureHeard = EventDispatcher()
   let onPicturePresented = EventDispatcher()
   let onPictureInPicture = EventDispatcher()
   let onTicketNeeded = EventDispatcher()
@@ -151,6 +152,7 @@ final class LivePictureView: ExpoView {
             "autoStep": served.autoStep as Any,
           ])
       case .picture(.sound(let isOn, let reason)): (event, payload) = (self.onPictureSound, ["on": isOn, "reason": reason as Any])
+      case .picture(.heard(let report)): (event, payload) = (self.onPictureHeard, Self.words(report))
       case .picture(.presented(let presented)):
         (event, payload) = (
           self.onPicturePresented, ["momentMs": presented.momentMs as Any, "streamMs": presented.streamMs, "sentAtMs": wallMs])
@@ -159,6 +161,20 @@ final class LivePictureView: ExpoView {
       payload["camera"] = camera
       event(payload)
     }
+  }
+
+  private static func words(_ report: SoundReport) -> [String: Any] {
+    var said: [String: Any] = ["afterMs": report.afterMs, "frames": report.frames, "late": report.late, "lateByMs": report.lateByMs]
+    switch report.word {
+    case .heard: said["word"] = "heard"
+    case .noFrames: said["word"] = "no-frames"
+    case .late: said["word"] = "late"
+    case .timelineStopped: said["word"] = "timeline-stopped"
+    case .rendererFailed(let code):
+      said["word"] = "renderer-failed"
+      said["code"] = code
+    }
+    return said
   }
 
   private static func words(_ state: PictureState) -> [String: Any] {

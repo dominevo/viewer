@@ -89,15 +89,15 @@ final class DriftTests: XCTestCase {
 }
 
 final class DriftLineTests: XCTestCase {
-  func testTheLineTellsTheSpeedOfTheTimelineAndDoesNotFlushTheSoundForADrift() {
-    var bench = Bench(sound: true)
+  /// A camera whose clock is 0.4 % fast: it counts 50 ms while 49.8 pass here.
+  private func speeds(sound: Bool, seconds: Int) -> (rates: [Double], flushes: Int, moves: Int) {
+    var bench = Bench(sound: sound)
     bench.open()
     var rates: [Double] = []
     var flushes = 0
     var timeline = 0.0
     var rate = 1.0
-    for index in 0..<(90 * 20) {
-      // 0.4 % fast: the camera counts 50 ms while 49.8 pass here.
+    for index in 0..<(seconds * 20) {
       timeline += 50 / 1.004 * rate
       let effects = bench.picture(index * 50, flags: index % 40 == 0 ? TrialWire.keyframe : 0, now: Int(timeline.rounded()))
       for effect in effects {
@@ -105,13 +105,26 @@ final class DriftLineTests: XCTestCase {
           rates.append(next)
           rate = next
         }
-        if effect == .flushSound { flushes += 1 }
+        if effect == .flushSound || effect == .replaceSound { flushes += 1 }
       }
     }
-    XCTAssertEqual(bench.line.clockMoves, 0)
-    XCTAssertEqual(flushes, 0)
-    XCTAssertEqual(rates.last ?? 0, 1.004, accuracy: 0.0005)
-    XCTAssertEqual(rates, rates.filter { abs($0 - 1) <= PictureClock.trimMax + 1e-9 })
-    XCTAssertGreaterThan(rates.count, 2, "it got there in steps")
+    return (rates, flushes, bench.line.clockMoves)
+  }
+
+  func testTheLineTellsTheSpeedOfTheTimelineInSteps() {
+    let seen = speeds(sound: false, seconds: 90)
+    XCTAssertEqual(seen.moves, 0)
+    XCTAssertEqual(seen.rates.last ?? 0, 1.004, accuracy: 0.0005)
+    XCTAssertEqual(seen.rates, seen.rates.filter { abs($0 - 1) <= PictureClock.trimMax + 1e-9 })
+    XCTAssertGreaterThan(seen.rates.count, 2, "it got there in steps")
+  }
+
+  /// Each change of speed is a hole in the sound: the drift is learned with one change, and followed after a second.
+  func testWithSoundTheSameDriftIsFollowedWithTwoChangesOfSpeedAndNoFlush() {
+    let seen = speeds(sound: true, seconds: 900)
+    XCTAssertEqual(seen.moves, 0)
+    XCTAssertEqual(seen.flushes, 0)
+    XCTAssertEqual(seen.rates.count, 2)
+    XCTAssertEqual(seen.rates.last ?? 0, 1.004, accuracy: 0.0005)
   }
 }

@@ -70,6 +70,7 @@ public enum PictureEvent: Equatable, Sendable {
   case aspect(width: Int, height: Int)
   case quality(ServedPicture)
   case sound(isOn: Bool, reason: String?)
+  case heard(SoundReport)
   case presented(PresentedPicture)
   /// Pictures the hub left out because this side fell behind.
   case dropped(pictures: Int)
@@ -82,8 +83,11 @@ public enum PictureEffect: Equatable, Sendable {
   case picture(PictureUnit, showAtMs: Int?)
   case soundConfig(SoundConfig)
   case sound(Data, atMs: Int)
-  /// What was placed is no longer true: the timeline moved, the sound was turned off, or the source starts again.
+  /// Nobody listens any more, or the source starts again: the sound leaves the timeline.
   case flushSound
+  /// What was placed is no longer true, and the next frame follows at once: the renderer stays, because adding one
+  /// stops the timeline for a moment.
+  case replaceSound
   /// How fast the timeline runs from now on, 1 being its own clock: a camera whose clock drifts is followed by it.
   case rate(Double)
   case event(PictureEvent)
@@ -121,6 +125,9 @@ public struct PictureLine: Sendable {
   private var presentedAtMs: Int?
   private var askedKeyframeAtMs: Int?
   private var hasSoundConfig = false
+  /// What the hub was told last of the sound, by the opening or since.
+  private var saidSound = false
+  private var tally: SoundTally?
   /// The speed the timeline was told last.
   private var rate = 1.0
 
@@ -135,7 +142,7 @@ public struct PictureLine: Sendable {
   public var nextMs: Int? {
     guard !isOver else { return nil }
     let presented = isOpen ? (presentedAtMs.map { $0 + Self.presentedEveryMs } ?? track.nextAtMs) : nil
-    return [deadlineMs, reopenAtMs, presented, track.nextAtMs].compactMap { $0 }.min()
+    return [deadlineMs, reopenAtMs, presented, track.nextAtMs, isOpen ? tally?.nextMs : nil].compactMap { $0 }.min()
   }
 
   public mutating func carrierOpened(now: Int) -> [PictureEffect] {
@@ -158,10 +165,19 @@ public struct PictureLine: Sendable {
     return isOpen ? [.send(.setProfile(stream: stream, profile: quality))] : []
   }
 
-  public mutating func setSound(_ isOn: Bool) -> [PictureEffect] {
+  public mutating func setSound(_ isOn: Bool, now: Int) -> [PictureEffect] {
     guard isOn != ask.wantsSound else { return [] }
     ask.wantsSound = isOn
-    return (isOpen ? [.send(.setAudio(stream: stream, isOn: isOn))] : []) + (isOn ? [] : [.flushSound])
+    clock.listens(isOn)
+    tally = isOn ? SoundTally(askedAtMs: now) : nil
+    return tellSound() + (isOn ? [] : [.flushSound])
+  }
+
+  /// Between an opening and its answer nothing can be said: then it is said with the answer.
+  private mutating func tellSound() -> [PictureEffect] {
+    guard isOpen, saidSound != ask.wantsSound else { return [] }
+    saidSound = ask.wantsSound
+    return [.send(.setAudio(stream: stream, isOn: saidSound))]
   }
 
   /// The layer says it cannot go on: nothing is given to it before the next keyframe, which is asked for.
@@ -179,6 +195,7 @@ public struct PictureLine: Sendable {
       self.reopenAtMs = nil
       effects += open(now: now, intent: .glance)
     }
+    if isOpen, let report = tally?.tick(now: now) { effects.append(.event(.heard(report))) }
     let changed = track.advance(now: now)
     if changed, state != .playing {
       state = .playing
@@ -208,8 +225,9 @@ public struct PictureLine: Sendable {
     case .opened(let number, let served, let hasSound, let unasked):
       guard number == stream else { return [] }
       isOpen = true
+      if ask.wantsSound { tally = SoundTally(askedAtMs: now) }
       let said: [PictureEffect] = [.event(.quality(served))] + (hasSound ? [] : [.event(.sound(isOn: false, reason: "no-track"))])
-      return said + move(to: .loading) + answer(unasked)
+      return said + move(to: .loading) + answer(unasked) + tellSound()
     case .profile(let number, let served, let unasked):
       guard number == stream else { return [] }
       return [.event(.quality(served))] + answer(unasked)
@@ -266,8 +284,9 @@ public struct PictureLine: Sendable {
       hasSoundConfig = true
       return [.soundConfig(config)]
     case .audioFrame:
-      guard ask.wantsSound, hasSoundConfig, let atMs = clock.soundAt(timeMs: Int(header.timeMs)), atMs >= now else { return [] }
-      return [.sound(read.payload, atMs: atMs)]
+      guard ask.wantsSound, hasSoundConfig, let atMs = clock.soundAt(timeMs: Int(header.timeMs), now: now) else { return [] }
+      tally?.came(leadMs: atMs - now, now: now)
+      return atMs >= now ? [.sound(read.payload, atMs: atMs)] : []
     case .still, .voice: return []
     }
   }
@@ -291,7 +310,10 @@ public struct PictureLine: Sendable {
         effects += [.configure(config), .event(.aspect(width: config.width, height: config.height))]
       case .decode(let unit):
         let (placement, moved) = clock.place(unit, now: now)
-        if moved { effects.append(.flushSound) }
+        if moved == .earlier {
+          tally?.flushed(now: now)
+          effects.append(.replaceSound)
+        }
         if clock.rate != rate {
           rate = clock.rate
           effects.append(.rate(rate))
@@ -314,6 +336,9 @@ public struct PictureLine: Sendable {
     gate = PictureGate()
     assembly.clear()
     clock.clear()
+    clock.listens(ask.wantsSound)
+    saidSound = ask.wantsSound
+    tally = nil
     deadlineMs = now + Self.pictureMaxMs
     let ask = WatchAsk(
       stream: stream, camera: ask.camera, intent: intent, profile: ask.quality, answers: answers, wantsSound: ask.wantsSound)
