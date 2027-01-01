@@ -95,9 +95,12 @@ what evens out an uneven way.
 
 - A picture whose moment has passed is still given to the decoder, marked "do not display": the ones after it need it.
 - Nothing but late pictures for 200 ms means the way became longer: the timeline moves so that the newest picture is
-  120 ms ahead again. Pictures more than 400 ms ahead (1800 ms with sound) pull it back. Each move is counted
-  (`clockMoves`). A move to later leaves the sound that is placed, which stays true, and a pause follows it; only a move
-  to earlier throws it away. The renderer stays on the timeline in both.
+  120 ms ahead again. Each move is counted (`clockMoves`). A move to later leaves the sound that is placed, which stays
+  true, and a pause follows it.
+- The offset never moves earlier: the layer already holds pictures for the moments between, and one placed before
+  them would be shown among them. Pictures more than 400 ms ahead (1500 ms with sound) make the timeline itself skip
+  forward instead, with all that is on it: what is held stays in its order and the newest of what is over is shown.
+  **1500 ms is the bound: no picture is ever placed further ahead than that.**
 - A burst (the pictures from the last keyframe, sent at once on attach) is decoded and not shown, and does not set the
   timeline.
 
@@ -107,16 +110,27 @@ Sound reaches the phone later than the picture of its moment, and the system's r
 given in the last moment before it is due: it takes the frame and is silent. Measured in the simulator: under 100 ms
 some is not played, under 50 ms nothing. So while there is sound the pictures wait for it (`Core/SoundLead.swift`):
 
-- The pictures wait the worst lag of the sound in the last 10 s plus 180 ms, 120 ms at least and 1200 ms at most. Both
-  move by the one offset, so they stay together.
-- Sound that keeps coming less than 150 ms ahead for 250 ms moves the timeline later, by what is missing.
-- After nothing for 300 ms (a packet lost twice holds everything behind it for 400 to 850 ms) the timeline moves at once
-  by what the oldest frame needs: what waited is played, and the next such stand is covered by the wait.
-- Past 1200 ms the sound is left out rather than the picture grown old.
-- The hub begins with sound it has kept, seconds of it at once. Those frames are over and are left out, and for 250 ms
-  nothing is read from them.
-- A wait that is no longer needed is worn off by the speed of the timeline, never by a jump. Muted, the pictures go back
-  to their own wait the same way.
+- The pictures wait the worst lag of the sound in the last 10 s plus 200 ms (150 the renderer needs, 50 so that a way a
+  little more uneven moves nothing again), 120 ms at least. Both move by the one offset, so they stay together.
+- A live frame that comes less than 150 ms ahead moves the timeline later at once, by what it lacks: after a line
+  that stood (a packet lost twice holds everything behind it for 400 to 850 ms) what waited is played, and the next
+  such stand is covered by the wait.
+- A frame that would need more than 1200 ms of wait is left out rather than the picture grown old: it is not
+  remembered and moves nothing. Of a longer stand only what fits in 1200 ms is played.
+- The hub begins, at the start and after each unmute, with sound it has kept: seconds of it, at once or spread over
+  some hundred ms. Those frames say nothing of lag, and are told by what they are, not by a time: a kept frame is at
+  least 100 ms less behind the newest picture (on the stream's own time) than the frame 8 before it was, because a
+  row of them is sent while hardly a picture is. A live frame is as far behind as that one, however late both came.
+  The first 8 frames of a row cannot be told and count for nothing.
+- A wait that is no longer needed is worn off by the speed of the timeline, never by a jump: once the pictures wait
+  120 ms longer than they need, the sound's lag is known, and no frame came so short in the last 10 s that it used
+  that excess (a line that stands again and again keeps the wait that covers it), the timeline runs faster by the excess over 12 s, 1 % at least and 6 % at most, at one speed chosen once, and goes
+  back once. The renderer keeps the pitch (`audioTimePitchAlgorithm` time domain). The cost: two changes of speed, each
+  a hole of about 116 ms, and speech up to 6 % faster meanwhile. With the 10 s a lag is remembered, a wait of 850 ms too
+  much is gone about 30 s after the line became steady, the worst (1380 ms) after about 38 s. Less than 120 ms too
+  much stays: taking it back would cost more silence than it is.
+- Muted, or the sound taken by the system, the pictures go back to their own 120 ms: by the speed where they wait up to
+  400 ms (nobody sees it), by one skip of the timeline above that.
 
 The trial, with 3.5 s of older sound at once and then a frame each 32 ms, silence in what really came out:
 
@@ -127,6 +141,10 @@ The trial, with 3.5 s of older sound at once and then a frame each 32 ms, silenc
 | 100 ms, camera 0.2 % slow, 40 s | | none, no move |
 | 80 ms, the line stands 400 ms every 4 s | a hole of 280-420 ms at each stand | a hole of 170 ms at the first stand, none after |
 | 80 ms, the line stands 850 ms every 4 s | 402 of 734 frames taken, silence of whole seconds | a hole of 400 ms at the first stand, then 60 ms at most |
+
+The same trial runs on a Mac without a window, with what really left the renderer read by the same tap:
+`node modules/live-picture/scripts/run-trial-mac.mjs --out <dir>` (the environment names of the trial app, plus
+`TRIAL_SOUND_BURST_OVER_MS`, `TRIAL_STALLS`, `TRIAL_MUTE_AT`, `TRIAL_UNMUTE_AT`, `TRIAL_TONE_LEVEL`).
 
 ## A camera whose clock drifts
 
@@ -139,9 +157,10 @@ shorter. That is followed by the speed of the timeline, not by a move:
 - The speed stays within half a percent of the clock's own (`PictureClock.trimMax`), is told in steps of 0.05 % and
   changed at most once in 2 s. Picture and sound are on the one timeline, so they stay together at any speed.
 - Each change of speed is a hole of about 116 ms in the sound: the system throws away what its renderer holds. So with
-  sound the speed is changed only when the pictures wait 300 ms longer than they need, and goes back once when they do
-  not. A drift is then learned from how long that took.
-- A step remains for what a speed cannot follow, at the limits above: pictures more than 400 ms ahead, or nothing but
+  sound the speed is changed only when the pictures wait 120 ms longer than they need (see "Late sound"), and goes back
+  once when they do not. A drift is learned there from what the wait grew by while neither the timeline nor the needed
+  wait changed for 10 s or more.
+- A step remains for what a speed cannot follow, at the limits above: pictures more than 400 ms ahead (a skip), or nothing but
   late pictures for 200 ms. A drift past half a percent is therefore still stepped, but seldomer (a clock 3 % fast:
   at most every 11 s, where it was every 9 s).
 - A new run keeps what was learned of the camera's clock; a new dial starts at the clock's own speed.
@@ -292,14 +311,20 @@ of its sources names it.
 - The app unmutes the view only while the hub has the stream open (`onPictureQuality` came after the last
   `connecting` or `reconnecting`). The line itself also asks again for a wish
   that changed between its own ask and the hub's answer.
-- The system takes the sound without asking: a phone call or an app that wants it alone stops the timeline, and a
-  renderer can fail. The player learns both from the renderer and the timeline, so it needs no notification of the
-  session and names none. A timeline that stands for 700 ms (2 s while a renderer is new) goes on without sound, and a
-  failed renderer is taken off; a new one is made with a later frame, after 1, 2, 4 and then 8 s. In a call the picture
-  therefore goes on and the sound comes back after it. A change of route is the renderer's own matter.
+- The system takes the sound without asking: a phone call, an alarm or an assistant stops the timeline, and a renderer
+  can fail (`Core/SoundCare.swift`). The player hears the system's interruption notification, and only hears it: it
+  reaches for no session and changes none (`Render/SoundHold.swift`). At its beginning the renderer is taken off at
+  once, so the picture does not stand; without that word a timeline that stands for 700 ms (2 s for the first renderer
+  of an unmute) goes on without sound, and a failed renderer is taken off. After any of these the pictures go back to
+  their short wait, and the next renderer is tried aside, on a timeline of its own that nothing waits for: after 1, 2, 4
+  and then 8 s, and at once when the system says the interruption is over. A try that comes to nothing stops no
+  picture. One that runs there for 300 ms is followed by a renderer on the pictures' timeline again, which is the one
+  short stop of the sound's return; the first sound heard then is one more `heard` line. A renderer that is well for
+  3 s makes the next trouble a first one. A change of route is the renderer's own matter.
 - The log: one `live:sound` line per unmute, with how the session answered, when the hub said it sends the sound and
   the view's own word (`onPictureHeard`): `heard` with the ms from the unmute, or after a second the reason: `no-frames`,
-  `late` (how many frames, and by how much), `renderer-failed` with the system's code, `timeline-stopped`. Without a word
+  `late` (how many frames, and by how much), `renderer-failed` with the system's code, `timeline-stopped`. The view's
+  word also carries `refused`: frames the renderer did not take because it was not ready for more. Without a word
   of the view: `hub-silent`, `hub-off`, `session-failed`, `view-silent`. The first sound after a reason is one more line.
   `heard` is when the frame is due on the sound hardware; that the silent switch lets it through is the session's word.
 
@@ -395,7 +420,10 @@ read. Read it in Xcode's memory report, or on a simulator from the host; add it 
 - A view over a data channel to a hub with an http address.
 
 - The hardware decoders, their limits and what a lost decoder looks like (background, another app's video).
-- Sound: that the silent switch lets it through; how long before its moment a real renderer and a headset need a frame
+- Sound: a call, an alarm and an assistant during a view (that the picture goes on at once, that a try aside does
+  not run while the system has the sound and does once it is over, and how long the return stops the picture); that a
+  timeline 1 to 6 % fast keeps its pitch and how its two changes of speed sound; that a skip of the timeline with sound
+  on it is one short hole; that the silent switch lets it through; how long before its moment a real renderer and a headset need a frame
   (150 ms is from the simulator); lip sync; a change of route; a phone call and the sound after it; another app's music.
 - Picture in picture: start on a person's press (the controller is made with the view), restore, the window's size,
   with and without sound.

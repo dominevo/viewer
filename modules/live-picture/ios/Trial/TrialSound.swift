@@ -11,8 +11,8 @@ public struct TrialSound: Sendable {
   /// Of a frame, on the stream's own time.
   public func timeMs(_ index: Int) -> Int { index * Self.samplesPerFrame * 1000 / sampleRate }
 
-  /// `nil`: this machine has no encoder for it.
-  public static func make(sampleRate: Int = 32_000, seconds: Int = 4) -> TrialSound? {
+  /// `nil`: this machine has no encoder for it. `level`: of the tone, 1 being the loudest; a quiet one is measured as well.
+  public static func make(sampleRate: Int = 32_000, seconds: Int = 4, level: Float = 0.3) -> TrialSound? {
     guard
       let plain = AVAudioFormat(standardFormatWithSampleRate: Double(sampleRate), channels: 1),
       let coded = AVAudioFormat(settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1]),
@@ -31,7 +31,7 @@ public struct TrialSound: Sendable {
           return nil
         }
         pcm.frameLength = count
-        for index in 0..<Int(count) { samples[0][index] = 0.3 * sinf(2 * .pi * 440 * Float(at + index) / Float(sampleRate)) }
+        for index in 0..<Int(count) { samples[0][index] = level * sinf(2 * .pi * 440 * Float(at + index) / Float(sampleRate)) }
         at += Int(count)
         word.pointee = .haveData
         return pcm

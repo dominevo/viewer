@@ -28,8 +28,12 @@ public final class TrialHub: Carrier {
     /// Nothing at all comes for so long, every `stallEveryMs`; then all that waited comes at once.
     public var stallMs = 0
     public var stallEveryMs = 4000
+    /// After so many stands the line is steady. 0: it stands for ever.
+    public var stalls = 0
     /// With the first frame of sound comes at once what was before it for so long, as a hub gives what it has kept.
     public var soundBurstMs = 0
+    /// That older sound comes spread over so long, and not at once.
+    public var soundBurstOverMs = 0
 
     public init() {}
   }
@@ -40,6 +44,9 @@ public final class TrialHub: Carrier {
   private let sound: TrialSound?
   private var soundIndex = 0
   private var isSounding = false
+  /// While the older sound is still on its way, what is made meanwhile waits behind it: a hub sends in the order of time.
+  private var isKeptOnItsWay = false
+  private var madeMeanwhile: [Int] = []
   private var events: ((CarrierEvent) -> Void)?
   private var stream = 0
   private var seq = 0
@@ -130,10 +137,7 @@ public final class TrialHub: Carrier {
     let atMs = Double(sound.timeMs(index) + way.soundLagMs) / (1 + way.drift) + 50
     queue.asyncAfter(deadline: startedAt + .microseconds(Int(atMs * 1000))) { [weak self] in
       guard let self, !self.isOver else { return }
-      if self.isSounding {
-        self.sentSounds += 1
-        self.give(TrialWire.Head(kind: .audioFrame, seq: self.next(), timeMs: firstMs + sound.timeMs(index), stream: self.stream), sound.frames[index % sound.frames.count])
-      }
+      if self.isSounding { if self.isKeptOnItsWay { self.madeMeanwhile.append(index) } else { self.sound(index, firstMs) } }
       self.paceSound()
     }
   }
@@ -141,11 +145,26 @@ public final class TrialHub: Carrier {
   private func burstSound() {
     guard let sound, way.soundBurstMs > 0 else { return }
     let firstMs = way.burstPictures * 1000 / footage.framesPerSecond
-    for index in (soundIndex - way.soundBurstMs / max(1, sound.timeMs(1)))..<soundIndex where firstMs + sound.timeMs(index) >= 0 {
-      sentSounds += 1
-      let frame = sound.frames[(index % sound.frames.count + sound.frames.count) % sound.frames.count]
-      give(TrialWire.Head(kind: .audioFrame, seq: next(), timeMs: firstMs + sound.timeMs(index), stream: stream), frame)
+    let kept = Array((soundIndex - way.soundBurstMs / max(1, sound.timeMs(1)))..<soundIndex).filter { firstMs + sound.timeMs($0) >= 0 }
+    guard way.soundBurstOverMs > 0 else { return kept.forEach { self.sound($0, firstMs) } }
+    isKeptOnItsWay = true
+    for (at, index) in kept.enumerated() {
+      queue.asyncAfter(deadline: .now() + .milliseconds(way.soundBurstOverMs * (at + 1) / kept.count)) { [weak self] in
+        guard let self else { return }
+        self.sound(index, firstMs)
+        guard at == kept.count - 1 else { return }
+        self.isKeptOnItsWay = false
+        self.madeMeanwhile.forEach { self.sound($0, firstMs) }
+        self.madeMeanwhile = []
+      }
     }
+  }
+
+  private func sound(_ index: Int, _ firstMs: Int) {
+    guard let sound, !isOver, isSounding else { return }
+    sentSounds += 1
+    let frame = sound.frames[(index % sound.frames.count + sound.frames.count) % sound.frames.count]
+    give(TrialWire.Head(kind: .audioFrame, seq: next(), timeMs: firstMs + sound.timeMs(index), stream: stream), frame)
   }
 
   private func picture(isBurst: Bool) {
@@ -175,8 +194,9 @@ public final class TrialHub: Carrier {
   /// How long the line still stands.
   private var stillMs: Int {
     guard way.stallMs > 0, let paceStartedAt else { return 0 }
-    let inRoundMs = Int((DispatchTime.now().uptimeNanoseconds - paceStartedAt.uptimeNanoseconds) / 1_000_000) % way.stallEveryMs
-    return max(0, way.stallMs - inRoundMs)
+    let sinceMs = Int((DispatchTime.now().uptimeNanoseconds - paceStartedAt.uptimeNanoseconds) / 1_000_000)
+    guard way.stalls == 0 || sinceMs / way.stallEveryMs < way.stalls else { return 0 }
+    return max(0, way.stallMs - sinceMs % way.stallEveryMs)
   }
 
   private func say(_ text: String) { queue.async { [weak self] in self?.events?(.text(text)) } }

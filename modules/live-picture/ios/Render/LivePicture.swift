@@ -75,18 +75,28 @@ public final class LivePicture {
   private var isStopped = true
   private var tickAtMs: Int?
   private var saidTrouble: SoundReport.Word?
+  private var saidRefused = 0
+  private var hold: SoundHold?
 
   public init(queue: DispatchQueue, surface: PictureSurface, carriers: PictureCarriers = .system(), news: @escaping (LivePictureNews) -> Void) {
     self.queue = queue
     self.surface = surface
     self.carriers = carriers
     self.news = news
+    hold = SoundHold { [weak self] isOn in
+      queue.async {
+        guard let self else { return }
+        self.surface.held(isOn)
+        self.apply([])
+      }
+    }
   }
 
   deinit { carrier?.close(code: LiveProtocol.CloseCode.normal) }
 
   public var clockMoves: Int { line?.clockMoves ?? 0 }
   public var clockRate: Double { line?.clockRate ?? 1 }
+  public var waitedMs: Int { line?.waitedMs ?? 0 }
 
   public func start(access: PictureAccess, ask: PictureAsk) {
     halt()
@@ -193,7 +203,7 @@ public final class LivePicture {
       case .soundConfig(let config): surface.soundConfig(config)
       case .sound(let frame, let atMs): surface.sound(frame, atMs: atMs)
       case .flushSound: surface.flushSound()
-      case .replaceSound: surface.replaceSound()
+      case .skip(let ms): surface.skip(ms: ms)
       case .rate(let rate): surface.setRate(rate)
       case .close(let code):
         carrier?.close(code: code)
@@ -203,10 +213,12 @@ public final class LivePicture {
     }
     surface.drain()
     surface.mend()
-    // Also long after the unmute: what takes the sound away is said when it does.
+    // Also long after the unmute: what takes the sound away is said when it does, and the line is told, so that the
+    // pictures do not wait for a sound that is gone. Back on the timeline, the line says the first frame that is heard.
     if surface.trouble != saidTrouble {
       saidTrouble = surface.trouble
-      if let trouble = surface.trouble { news(.picture(.heard(SoundReport(word: trouble, afterMs: 0, frames: 0, late: 0, lateByMs: 0)))) }
+      line?.soundTaken(surface.trouble != nil, now: surface.nowMs)
+      if let trouble = surface.trouble { tell(.heard(SoundReport(word: trouble, afterMs: 0, frames: 0, late: 0, lateByMs: 0))) }
     }
     schedule()
   }
@@ -220,6 +232,8 @@ public final class LivePicture {
     case .heard(var report):
       // The line knows the frames; what stands or failed below them, only the surface does.
       if let trouble = surface.trouble { report.word = trouble }
+      report.refused = surface.refusedSounds - saidRefused
+      saidRefused = surface.refusedSounds
       news(.picture(.heard(report)))
     default: news(.picture(event))
     }

@@ -164,7 +164,7 @@ final class LivePictureView: ExpoView {
   }
 
   private static func words(_ report: SoundReport) -> [String: Any] {
-    var said: [String: Any] = ["afterMs": report.afterMs, "frames": report.frames, "late": report.late, "lateByMs": report.lateByMs]
+    var said: [String: Any] = ["afterMs": report.afterMs, "frames": report.frames, "late": report.late, "lateByMs": report.lateByMs, "refused": report.refused]
     switch report.word {
     case .heard: said["word"] = "heard"
     case .noFrames: said["word"] = "no-frames"

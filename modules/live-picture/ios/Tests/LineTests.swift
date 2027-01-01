@@ -232,6 +232,28 @@ final class LineTests: XCTestCase {
     XCTAssertEqual(heard(1080), [.sound(Data([1]), atMs: 5210 + PictureClock.targetMs)])
   }
 
+  /// A call has the sound, or its renderer failed: the pictures do not wait for it, and every frame is still given,
+  /// because the owner tries with them whether the sound is back.
+  func testWhileTheSoundIsTakenThePicturesDoNotWaitForItAndItsFramesAreStillGiven() {
+    func late(isTaken: Bool) -> (moves: Int, given: Int) {
+      var bench = Bench(sound: true)
+      bench.open()
+      let soundConfig = Data([1, 1, 9, 2, 0, 0, 0x3e, 0x80]) + Data("mp4a.40.2".utf8) + Data([0x14, 0x08])
+      _ = bench.line.bytes(TrialWire.messages(.init(kind: .audioConfig, seq: 90, timeMs: 0), soundConfig)[0], now: 50)
+      bench.line.soundTaken(isTaken, now: 60)
+      var given = 0
+      for index in 0..<40 {
+        _ = bench.picture(1000 + index * 40, flags: index == 0 ? TrialWire.keyframe : 0, now: 100 + index * 40)
+        // Each frame 400 ms after the picture of its moment: over, when the pictures wait their own 120 ms.
+        given += bench.line.bytes(TrialWire.messages(.init(kind: .audioFrame, seq: 91, timeMs: 600 + index * 40), Data([1]))[0], now: 100 + index * 40).count
+      }
+      return (bench.line.clockMoves, given)
+    }
+    XCTAssertGreaterThan(late(isTaken: false).moves, 0, "heard, the timeline moves for it")
+    XCTAssertEqual(late(isTaken: true).moves, 0)
+    XCTAssertEqual(late(isTaken: true).given, 40)
+  }
+
   func testMutedAndUnmutedItStaysOnTheSameStreamAndKeyframe() {
     var bench = Bench(sound: true)
     bench.open()

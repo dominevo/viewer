@@ -85,9 +85,9 @@ public enum PictureEffect: Equatable, Sendable {
   case sound(Data, atMs: Int)
   /// Nobody listens any more, or the source starts again: the sound leaves the timeline.
   case flushSound
-  /// What was placed is no longer true, and the next frame follows at once: the renderer stays, because adding one
-  /// stops the timeline for a moment.
-  case replaceSound
+  /// The timeline goes forward by so much at once, with all that is on it: delay nobody needs any more. What the layer
+  /// holds stays in its order, and the newest of what is over is shown.
+  case skip(ms: Int)
   /// How fast the timeline runs from now on, 1 being its own clock: a camera whose clock drifts is followed by it.
   case rate(Double)
   case event(PictureEvent)
@@ -128,6 +128,8 @@ public struct PictureLine: Sendable {
   /// What the hub was told last of the sound, by the opening or since.
   private var saidSound = false
   private var tally: SoundTally?
+  /// The system has the sound, or its renderer failed: the owner's word.
+  private var isSoundTaken = false
   /// The speed the timeline was told last.
   private var rate = 1.0
 
@@ -138,6 +140,8 @@ public struct PictureLine: Sendable {
   public var clockMoves: Int { clock.moves }
   /// The speed of the timeline this line asked for last.
   public var clockRate: Double { rate }
+  /// How long the pictures wait now, evened out: the delay of the view behind what reaches it.
+  public var waitedMs: Int { clock.waitedMs }
 
   public var nextMs: Int? {
     guard !isOver else { return nil }
@@ -168,9 +172,18 @@ public struct PictureLine: Sendable {
   public mutating func setSound(_ isOn: Bool, now: Int) -> [PictureEffect] {
     guard isOn != ask.wantsSound else { return [] }
     ask.wantsSound = isOn
-    clock.listens(isOn)
+    clock.listens(isOn && !isSoundTaken)
     tally = isOn ? SoundTally(askedAtMs: now) : nil
     return tellSound() + (isOn ? [] : [.flushSound])
+  }
+
+  /// The sound was taken from the view (a call, a renderer that failed), or is back. Without it the pictures do not
+  /// wait for it; back, the first frame that is heard is said as after an unmute.
+  public mutating func soundTaken(_ isTaken: Bool, now: Int) {
+    guard isTaken != isSoundTaken else { return }
+    isSoundTaken = isTaken
+    clock.listens(ask.wantsSound && !isTaken)
+    if ask.wantsSound, !isTaken, !isOver { tally = SoundTally(askedAtMs: now) }
   }
 
   /// Between an opening and its answer nothing can be said: then it is said with the answer.
@@ -286,7 +299,8 @@ public struct PictureLine: Sendable {
     case .audioFrame:
       guard ask.wantsSound, hasSoundConfig, let atMs = clock.soundAt(timeMs: Int(header.timeMs), now: now) else { return [] }
       tally?.came(leadMs: atMs - now, now: now)
-      return atMs >= now ? [.sound(read.payload, atMs: atMs)] : []
+      // Taken, every frame is given: the owner tries with them whether the sound is back.
+      return atMs >= now || isSoundTaken ? [.sound(read.payload, atMs: atMs)] : []
     case .still, .voice: return []
     }
   }
@@ -295,13 +309,15 @@ public struct PictureLine: Sendable {
     guard case .whole(let unit) = assembly.take(header, payload) else { return [] }
     lastPictureMs = now
     let isDue = ackPace.isDue(now: now, size: unit.payload.count)
-    let effects = decode(unit, now: now)
+    var now = now
+    let effects = decode(unit, now: &now)
     // After the picture is placed: what waits here includes it.
     let waitingMs = max(0, (track.newestAtMs ?? now) - now)
     return effects + (isDue ? [.send(.ack(stream: stream, seq: unit.seq, bufferMs: waitingMs))] : [])
   }
 
-  private mutating func decode(_ unit: PictureUnit, now: Int) -> [PictureEffect] {
+  /// `now` goes forward with the timeline where that skips.
+  private mutating func decode(_ unit: PictureUnit, now: inout Int) -> [PictureEffect] {
     guard case .success(let steps) = gate.unit(unit) else { return gate.needsKeyframe ? askKeyframe(now: now) : [] }
     var effects: [PictureEffect] = []
     for step in steps {
@@ -309,10 +325,11 @@ public struct PictureLine: Sendable {
       case .configure(let config):
         effects += [.configure(config), .event(.aspect(width: config.width, height: config.height))]
       case .decode(let unit):
-        let (placement, moved) = clock.place(unit, now: now)
-        if moved == .earlier {
+        let (placement, skipMs) = clock.place(unit, now: now)
+        if skipMs > 0 {
           tally?.flushed(now: now)
-          effects.append(.replaceSound)
+          effects.append(.skip(ms: skipMs))
+          now += skipMs
         }
         if clock.rate != rate {
           rate = clock.rate
@@ -336,7 +353,7 @@ public struct PictureLine: Sendable {
     gate = PictureGate()
     assembly.clear()
     clock.clear()
-    clock.listens(ask.wantsSound)
+    clock.listens(ask.wantsSound && !isSoundTaken)
     saidSound = ask.wantsSound
     tally = nil
     deadlineMs = now + Self.pictureMaxMs

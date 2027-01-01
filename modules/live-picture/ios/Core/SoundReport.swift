@@ -22,6 +22,8 @@ public struct SoundReport: Equatable, Sendable {
   public var late: Int
   /// The most a frame was late, against the moment by which the renderer needs it.
   public var lateByMs: Int
+  /// Frames the renderer did not take because it was not ready for more: the owner's count, since its last report.
+  public var refused = 0
 
   public init(word: Word, afterMs: Int, frames: Int, late: Int, lateByMs: Int) {
     self.word = word

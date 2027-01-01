@@ -68,14 +68,17 @@ public final class TrialRun {
 
   public init() {}
 
+  /// How long the pictures of the view wait now.
+  public var waitedMs: Int { queue.sync { picture?.waitedMs ?? 0 } }
+
   public func run(
-    codec: PictureCodec, seconds: Double, way: TrialHub.Way = TrialHub.Way(), overChannel: Bool = false, soundAfter: Double? = nil, done: @escaping (TrialResult?) -> Void
+    codec: PictureCodec, seconds: Double, way: TrialHub.Way = TrialHub.Way(), overChannel: Bool = false, soundAfter: Double? = nil, muteAt: Double? = nil, unmuteAt: Double? = nil, toneLevel: Float = 0.3, done: @escaping (TrialResult?) -> Void
   ) {
     queue.async {
       guard let footage = TrialFootage.make(codec: codec) else { return done(nil) }
       self.result.codec = footage.config.codecString
       self.result.memoryBeforeMb = PictureMemory.footprintMb
-      let hub = TrialHub(queue: self.queue, footage: footage, sound: soundAfter == nil ? nil : TrialSound.make(), way: way)
+      let hub = TrialHub(queue: self.queue, footage: footage, sound: soundAfter == nil ? nil : TrialSound.make(level: toneLevel), way: way)
       self.hub = hub
       let carriers = PictureCarriers(socket: { _, _, _ in hub }, channel: { ask, queue in ChannelCarrier(peer: TrialPeer(hub: hub), queue: queue, ask: ask) })
       let picture = LivePicture(queue: self.queue, surface: self.surface, carriers: carriers) { [weak self] news in self?.heard(news) }
@@ -87,6 +90,8 @@ public final class TrialRun {
       let access = PictureAccess(address: address, ticket: { $0(Secret("trial")) }, channel: { _, answered in answered(TrialPeer.description) })
       picture.start(access: access, ask: PictureAsk(camera: 1, quality: .high, wantsSound: soundAfter == 0, rule: CodecRule(decodesH265: true), intent: .play))
       if let soundAfter, soundAfter > 0 { self.queue.asyncAfter(deadline: .now() + soundAfter) { [weak self] in self?.picture?.setSound(true) } }
+      if let muteAt { self.queue.asyncAfter(deadline: .now() + muteAt) { [weak self] in self?.picture?.setSound(false) } }
+      if let unmuteAt { self.queue.asyncAfter(deadline: .now() + unmuteAt) { [weak self] in self?.picture?.setSound(true) } }
       self.sample(until: .now() + seconds, done: done)
     }
   }

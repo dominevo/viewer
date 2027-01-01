@@ -29,7 +29,8 @@ private struct DriftingCamera {
       host = max(host, arrives)
       let now = Int(timeline.rounded())
       let placed = clock.place(PictureUnit(seq: index, timeMs: cameraMs, run: 1, epoch: 1, isKeyframe: index % 40 == 0, isAfterJump: false, isBurst: false, payload: Data()), now: now)
-      if case .show(let atMs) = placed.placement { seen.leads.append(atMs - now) } else { seen.hidden += 1 }
+      if case .show(let atMs) = placed.placement { seen.leads.append(atMs - now - placed.skipMs) } else { seen.hidden += 1 }
+      timeline += Double(placed.skipMs)
       if clock.rate != rate { seen.rateChanges += 1 }
       rate = clock.rate
       seen.rates.append(rate)
@@ -93,6 +94,8 @@ final class DriftLineTests: XCTestCase {
   private func speeds(sound: Bool, seconds: Int) -> (rates: [Double], flushes: Int, moves: Int) {
     var bench = Bench(sound: sound)
     bench.open()
+    let soundConfig = Data([1, 1, 9, 2, 0, 0, 0x3e, 0x80]) + Data("mp4a.40.2".utf8) + Data([0x14, 0x08])
+    _ = bench.line.bytes(TrialWire.messages(.init(kind: .audioConfig, seq: 90, timeMs: 0), soundConfig)[0], now: 0)
     var rates: [Double] = []
     var flushes = 0
     var timeline = 0.0
@@ -100,12 +103,18 @@ final class DriftLineTests: XCTestCase {
     for index in 0..<(seconds * 20) {
       timeline += 50 / 1.004 * rate
       let effects = bench.picture(index * 50, flags: index % 40 == 0 ? TrialWire.keyframe : 0, now: Int(timeline.rounded()))
+      // The frame of sound of the moment 100 ms before: without one nobody knows how long the pictures must wait.
+      if sound, index > 1 { _ = bench.line.bytes(TrialWire.messages(.init(kind: .audioFrame, seq: 91, timeMs: index * 50 - 100), Data([1]))[0], now: Int(timeline.rounded())) }
       for effect in effects {
         if case .rate(let next) = effect {
           rates.append(next)
           rate = next
         }
-        if effect == .flushSound || effect == .replaceSound { flushes += 1 }
+        if effect == .flushSound { flushes += 1 }
+        if case .skip(let ms) = effect {
+          flushes += 1
+          timeline += Double(ms)
+        }
       }
     }
     return (rates, flushes, bench.line.clockMoves)
@@ -122,7 +131,7 @@ final class DriftLineTests: XCTestCase {
   /// Each change of speed is a hole in the sound: the drift is learned with one change, and followed after a second.
   func testWithSoundTheSameDriftIsFollowedWithTwoChangesOfSpeedAndNoFlush() {
     let seen = speeds(sound: true, seconds: 900)
-    XCTAssertEqual(seen.moves, 0)
+    XCTAssertLessThanOrEqual(seen.moves, 1, "once, later, for the lag of the sound")
     XCTAssertEqual(seen.flushes, 0)
     XCTAssertEqual(seen.rates.count, 2)
     XCTAssertEqual(seen.rates.last ?? 0, 1.004, accuracy: 0.0005)

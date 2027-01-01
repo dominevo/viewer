@@ -179,7 +179,7 @@ final class ClockTests: XCTestCase {
     XCTAssertEqual(clock.place(unit(3, 80), now: 1500).placement, .decodeOnly)
     let moved = clock.place(unit(4, 120), now: 1600)
     XCTAssertEqual(moved.placement, .show(atMs: 1600 + PictureClock.targetMs))
-    XCTAssertEqual(moved.moved, .later)
+    XCTAssertEqual(moved.skipMs, 0)
     XCTAssertEqual(clock.moves, 1)
     XCTAssertEqual(clock.place(unit(5, 160), now: 1640).placement, .show(atMs: 1640 + PictureClock.targetMs))
   }
@@ -193,12 +193,18 @@ final class ClockTests: XCTestCase {
     XCTAssertEqual(clock.moves, 0)
   }
 
-  func testPicturesFarAheadPullTheTimelineBack() {
+  /// The layer already holds pictures for the moments between: a picture placed before them would be shown among them.
+  func testPicturesFarAheadSkipTheTimelineForwardAndAreNeverPlacedEarlier() {
     var clock = PictureClock()
-    _ = clock.place(unit(1, 0), now: 1000)
-    let moved = clock.place(unit(2, 2000), now: 1040)
-    XCTAssertEqual(moved.placement, .show(atMs: 1040 + PictureClock.targetMs))
-    XCTAssertEqual(moved.moved, .earlier)
+    let first = clock.place(unit(1, 0), now: 1000)
+    XCTAssertEqual(clock.place(unit(2, 300), now: 1040).placement, .show(atMs: 1420))
+    let far = clock.place(unit(3, 2000), now: 1040)
+    XCTAssertEqual(far.placement, .show(atMs: 3120), "where it always belonged")
+    XCTAssertEqual(far.skipMs, 2080 - PictureClock.targetMs, "and the timeline goes there")
+    let next = clock.place(unit(4, 2040), now: 1080 + far.skipMs)
+    XCTAssertEqual(next.placement, .show(atMs: 3160))
+    XCTAssertEqual(next.skipMs, 0, "no second skip")
+    XCTAssertEqual(first.skipMs, 0)
   }
 
   func testABurstIsOnlyDecodedAndSetsNoTimeline() {
