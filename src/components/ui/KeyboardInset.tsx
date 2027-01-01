@@ -283,6 +283,12 @@ export function useKeyboardReveal(scroller: () => RevealScroller | null, covered
 
 export interface KeyboardAwareScrollViewProps extends ScrollViewProps {
   readonly ref?: React.Ref<ScrollViewInstance>
+  /**
+   * A child fills the frame and scrolls itself: the content is exactly as tall as the frame and this view stands still.
+   * Two scrollers one in the other, the inner one taller than the outer, hide the last rows behind two drags. The
+   * children stay mounted when it flips.
+   */
+  readonly filled?: boolean
 }
 
 /**
@@ -299,6 +305,8 @@ export function KeyboardAwareScrollView({
   scrollEventThrottle = 16,
   keyboardShouldPersistTaps = 'handled',
   children,
+  filled = false,
+  scrollEnabled = true,
   ...rest
 }: KeyboardAwareScrollViewProps): React.JSX.Element {
   const scrollRef = useRef<ScrollViewInstance>(null)
@@ -312,13 +320,18 @@ export function KeyboardAwareScrollView({
     },
     [ref],
   )
+  // What was scrolled away before would stay away: nothing can be scrolled back while it stands still.
+  useEffect(() => {
+    if (filled) scrollRef.current?.scrollTo({ y: 0, animated: false })
+  }, [filled])
   return (
     <ScrollView
       {...rest}
+      scrollEnabled={scrollEnabled && !filled}
       ref={setRef}
       keyboardShouldPersistTaps={keyboardShouldPersistTaps}
       scrollEventThrottle={scrollEventThrottle}
-      contentContainerStyle={[contentContainerStyle, keyboardPaddingStyle(contentContainerStyle, reveal.overlap)]}
+      contentContainerStyle={[contentContainerStyle, filled ? styles.filled : null, keyboardPaddingStyle(contentContainerStyle, reveal.overlap)]}
       onLayout={(event) => {
         reveal.onLayout(event)
         onLayout?.(event)
@@ -332,3 +345,8 @@ export function KeyboardAwareScrollView({
     </ScrollView>
   )
 }
+
+const styles = StyleSheet.create({
+  // The frame, and no more: a content that grows with its child would be taller than it.
+  filled: { flex: 1 },
+})

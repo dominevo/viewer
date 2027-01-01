@@ -51,8 +51,6 @@ export interface DeviceDetailBodyProps {
   readonly onClose?: () => void
   /** Present ⇒ a back button before the header (the host's own navigation). */
   readonly leading?: React.ReactNode
-  /** A fixed card height. Absent ⇒ the card fills the space left by its host. */
-  readonly cardHeight?: number
   /** False while the sheet is parked: the card is not on screen. */
   readonly active?: boolean
   /** Opens the person's own value and controls for this device's row; absent where the opener has no row. */
@@ -133,7 +131,7 @@ interface DetailBodyProps extends DeviceDetailBodyProps {
   readonly onOpenDevice: (deviceId: number, name: string) => void
 }
 
-function DetailBody({ deviceId, deviceName, onClose, leading, cardHeight, active, onOwnChoice, onOpenDevice }: DetailBodyProps): React.JSX.Element {
+function DetailBody({ deviceId, deviceName, onClose, leading, active, onOwnChoice, onOpenDevice }: DetailBodyProps): React.JSX.Element {
   const { t } = useTranslation()
   const device = useDeviceIdentity(deviceId, active).data
   const name = device?.name ?? (deviceName === '' ? `#${deviceId}` : deviceName)
@@ -177,7 +175,6 @@ function DetailBody({ deviceId, deviceName, onClose, leading, cardHeight, active
   const [decided, setDecided] = useState<'web' | 'native' | null>(null)
   if (detail.kind !== 'pending' && decided !== detail.kind) setDecided(detail.kind)
   const back = tile !== null ? () => setTileOpen(false) : open !== null ? () => setOpened(null) : null
-  const place = cardHeight === undefined ? styles.cardFill : { height: cardHeight, marginTop: SPACING.md }
   return (
     <>
       <View style={styles.headerRow}>
@@ -205,12 +202,12 @@ function DetailBody({ deviceId, deviceName, onClose, leading, cardHeight, active
         </View>
       </View>
       {tile === null ? null : (
-        <View style={place}>
+        <View style={styles.cardFill}>
           <DeviceTileSection deviceId={deviceId} deviceName={name} options={tile} />
         </View>
       )}
       {detail.kind === 'web' || !onScreen ? null : (
-        <View style={tile !== null ? styles.hidden : place}>
+        <View style={tile !== null ? styles.hidden : styles.cardFill}>
           {model === null ? <PagePlaceholder /> : null}
           {model !== null && open === null ? (
             <DevicePage key={deviceId} deviceId={deviceId} deviceName={name} model={model} active={active && tile === null} onOpen={(page) => setOpened({ deviceId, page })} onOpenDevice={onOpenDevice} onOwnChoice={onOwnChoice} />
@@ -221,7 +218,7 @@ function DetailBody({ deviceId, deviceName, onClose, leading, cardHeight, active
         </View>
       )}
       {detail.kind === 'web' || (detail.kind === 'pending' && decided === 'web') ? (
-        <View style={tile !== null || detail.kind === 'pending' ? styles.hidden : place}>
+        <View style={tile !== null || detail.kind === 'pending' ? styles.hidden : styles.cardFill}>
           <DeviceCardEmbed deviceId={deviceId} bottomInset={0} active={active && tile === null && detail.kind === 'web'} />
         </View>
       ) : null}

@@ -128,7 +128,7 @@ export const CameraControlsOverlay = memo(function CameraControlsOverlay({
       <KeyboardAwareScrollView
         style={detailOpen ? styles.fill : undefined}
         contentContainerStyle={
-          detailOpen ? styles.detailScroll : [styles.scroll, { paddingBottom: insets.bottom + SPACING.lg }]
+          detailOpen ? undefined : [styles.scroll, { paddingBottom: insets.bottom + SPACING.lg }]
         }
         // This panel may hold a text field (the accessory panel's inline
         // rename). The keyboard-aware scroll pads the content by the keyboard
@@ -137,6 +137,7 @@ export const CameraControlsOverlay = memo(function CameraControlsOverlay({
         keyboardDismissMode="interactive"
         // A dial or slider in a device card owns the drag, never the scroll.
         scrollEnabled={!controlDragging}
+        filled={detailOpen}
       >
         {/* The camera's own controls. Kept MOUNTED while a linked device's
             detail is open (display none) so Back finds the pad as it was. */}
@@ -174,7 +175,6 @@ export const CameraControlsOverlay = memo(function CameraControlsOverlay({
               <CameraAccessoryPanel
                 deviceId={camera.id}
                 cameraName={camera.name}
-                fillDetail
                 onLeave={onClose}
                 onDetailOpenChange={setDetailOpen}
               />
@@ -201,7 +201,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.xl,
   },
   fill: { flex: 1 },
-  detailScroll: { flexGrow: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

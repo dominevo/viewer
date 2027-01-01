@@ -8,7 +8,7 @@
  * because every routed panel wears the shared host itself, which is what
  * keeps a panel from quietly becoming a window.
  */
-import React from 'react'
+import React, { useState } from 'react'
 import { TimelinePanelHost } from './TimelinePanelHost.js'
 import { CameraAccessoryPanel } from '../accessory-panel/CameraAccessoryPanel.js'
 
@@ -23,9 +23,10 @@ export function TimelineLinkedDevicesPanel({
   cameraName,
   onClose,
 }: TimelineLinkedDevicesPanelProps): React.JSX.Element {
+  const [detailOpen, setDetailOpen] = useState(false)
   return (
-    <TimelinePanelHost title={cameraName} onClose={onClose}>
-      <CameraAccessoryPanel deviceId={deviceId} cameraName={cameraName} onLeave={onClose} />
+    <TimelinePanelHost title={cameraName} onClose={onClose} filled={detailOpen}>
+      <CameraAccessoryPanel deviceId={deviceId} cameraName={cameraName} onLeave={onClose} onDetailOpenChange={setDetailOpen} />
     </TimelinePanelHost>
   )
 }
