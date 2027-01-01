@@ -11,6 +11,7 @@ import { KeyValueCard } from '../../components/ui/KeyValueCard.js'
 import { LibraryTile } from '../../components/ui/LibraryTile.js'
 import { Badge } from '../../components/ui/Badge.js'
 import { ReorderList } from '../../components/ui/ReorderList.js'
+import { EditGrid } from '../../components/ui/EditGrid.js'
 import { Row } from '../../components/ui/Row.js'
 import { Section } from '../../components/ui/Section.js'
 import { SectionLabel } from '../../components/ui/SectionLabel.js'
@@ -48,6 +49,19 @@ const settings: readonly GalleryEntry[] = [
   { file: `${F}Row.tsx`, component: 'Row', variant: 'icon-description', state: 'default', render: () => <Section><Row label="Wi-Fi only" description="Download clips on Wi-Fi" icon={Wifi} last /></Section> },
   { file: `${F}Row.tsx`, component: 'Row', variant: 'default', state: 'selected', render: () => <Section><Row label="Front door" icon={Camera} selected onPress={noop} last /></Section> },
   { file: `${F}Row.tsx`, component: 'Row', variant: 'danger', state: 'default', render: () => <Section><Row label="Remove server" icon={Trash2} danger onPress={noop} last /></Section> },
+  { file: `${F}EditGrid.tsx`, component: 'EditGrid', variant: 'two-tiles', state: 'selected', render: () => (
+    <EditGrid
+      height={170}
+      items={[{ id: 'a', label: 'First tile', left: 0, top: 0, width: 160, height: 160 }, { id: 'b', label: 'Second tile', left: 170, top: 0, width: 160, height: 75, resizable: false }]}
+      selectedId="a"
+      onSelect={noop}
+      onDrop={noop}
+      onResize={noop}
+      onStep={noop}
+      ghost={{ left: 170, top: 85, width: 160, height: 75 }}
+      renderItem={(id) => <Section><Row label={id === 'a' ? 'First tile' : 'Second tile'} last /></Section>}
+    />
+  ) },
   { file: `${F}ReorderList.tsx`, component: 'ReorderList', variant: 'precedence', state: 'default', render: () => (
     <Section><ReorderList rows={[{ id: 'local', label: 'Local files', value: 'On', onPress: noop }, { id: 'first', label: 'First source', value: 'On', onPress: noop }, { id: 'other', label: 'Second source', value: 'Off', onPress: noop }]} onReorder={noop} /></Section>
   ) },

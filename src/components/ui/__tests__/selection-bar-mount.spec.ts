@@ -59,6 +59,20 @@ describe('SelectionBar', () => {
     expect(screen.getAllByRole('progressbar')).toHaveLength(1)
   })
 
+  it('the soft look draws an icon over each word with the same presses, states and room, a single action included', () => {
+    const view = render(tree({ look: 'soft', actions: [act('a'), act('b', { disabled: true }), act('c', { busy: true }), act('d', { destructive: true })] }, 72))
+    expect(screen.getAllByRole('button')).toHaveLength(4)
+    for (const id of ['a', 'b', 'c', 'd']) fireEvent.click(screen.getByTestId(`bar-${id}`))
+    expect(press.mock.calls).toEqual([['a'], ['d']])
+    expect(screen.getByTestId('bar-b').getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getByTestId('bar-c').getAttribute('aria-busy')).toBe('true')
+    expect(screen.getByText('D')).toBeTruthy()
+    expect(inset()).toBeGreaterThanOrEqual(72 + SELECTION_BAR_MIN_HEIGHT)
+    view.rerender(tree({ look: 'soft', actions: [act('a')] }, 72))
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    expect(screen.getByText('A')).toBeTruthy()
+  })
+
   it('refuses a fifth action in development', () => {
     expect(() => render(tree({ actions: ['a', 'b', 'c', 'd', 'e'].map((id) => act(id)) }, 72))).toThrow(/at most 4/)
   })
