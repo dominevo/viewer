@@ -8,7 +8,14 @@
  */
 import React from 'react'
 import { View } from 'react-native'
-import { recordBootConfig, recordInjectedScript, registerTestWebView, registerTestWebViewLoadStart } from '../webview-control.js'
+import {
+  recordBootConfig,
+  recordBootProp,
+  recordInjectedScript,
+  registerTestWebView,
+  registerTestWebViewLoadStart,
+  registerTestWebViewTermination,
+} from '../webview-control.js'
 import type { StubViewProps } from './passthrough.js'
 
 export interface WebViewMessageEvent {
@@ -25,10 +32,11 @@ export interface WebViewHandle {
 }
 
 export const WebView = React.forwardRef<WebViewHandle, StubViewProps>((props, ref) => {
-  const { children, style, onMessage, onLoadStart, injectedJavaScriptBeforeContentLoaded: boot } =
+  const { children, style, onMessage, onLoadStart, onContentProcessDidTerminate: onTerminate, injectedJavaScriptBeforeContentLoaded: boot } =
     props as StubViewProps & {
       onMessage?: (event: WebViewMessageEvent) => void
       onLoadStart?: () => void
+      onContentProcessDidTerminate?: () => void
       injectedJavaScriptBeforeContentLoaded?: string
     }
 
@@ -52,6 +60,15 @@ export const WebView = React.forwardRef<WebViewHandle, StubViewProps>((props, re
     bootRecorded.current = true
     recordBootConfig(boot)
   }, [boot])
+
+  React.useEffect(() => {
+    if (typeof boot === 'string') recordBootProp(boot)
+  }, [boot])
+
+  React.useEffect(() => {
+    if (typeof onTerminate !== 'function') return
+    return registerTestWebViewTermination(onTerminate)
+  }, [onTerminate])
 
   React.useImperativeHandle(
     ref,

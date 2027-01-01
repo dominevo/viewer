@@ -254,6 +254,11 @@ export function pageReported(opening: LiveOpening, report: LiveOpenReport, nowMs
   }
 }
 
+/** The app drew the first picture itself (planning#1794): over the hub's protocol, whether the page is there or not. */
+export function hostDrawn(opening: LiveOpening, served: LiveProfile | null, nowMs: number): LiveOpening {
+  return { ...opening, transport: 'media', served, drawnMs: nowMs - opening.startMs, drawnBy: 'playing' }
+}
+
 /** The player said `playing`. Proof of a picture only from a page that has no better one to give. */
 export function playingWithoutReport(opening: LiveOpening): LiveOpening {
   return opening.pageReports ? opening : { ...opening, drawnBy: 'state' }

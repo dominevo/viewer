@@ -272,3 +272,65 @@ describe('useHostAutoRetry with a page that tries again by itself', () => {
     expect(rebuild).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('a surface that dials and ends by itself (the app’s own picture)', () => {
+  function mountOwn(state: PlayerConnectionState, retry?: PlayerRetrier, connection: HostRetryConnection = UP) {
+    const rebuild = vi.fn<(byPerson: boolean) => void>()
+    const askPage = vi.fn<() => void>()
+    const hook = renderHook(
+      ({ status, link }: { readonly status: PlayerStatus; readonly link: HostRetryConnection }) =>
+        useHostAutoRetry({ deviceId: 7, status, connection: link, rebuild, askPage, dialsItself: true }),
+      { initialProps: { status: statusOf({ state, retry }), link: connection } },
+    )
+    const set = (next: PlayerConnectionState, by?: PlayerRetrier, link: HostRetryConnection = UP): void =>
+      hook.rerender({ status: statusOf({ state: next, retry: by }), link })
+    const retryNow = (): void => act(() => hook.result.current.retryNow())
+    return { rebuild, askPage, set, retryNow }
+  }
+
+  it('is asked again after an end that can pass', () => {
+    const { rebuild, askPage } = mountOwn('error', 'page')
+    wait(FAST_FIRST_DELAY_MS)
+    expect(rebuild.mock.calls).toEqual([[false]])
+    expect(askPage).not.toHaveBeenCalled()
+  })
+
+  it('is left alone while it dials: no watchdog and no silent page', () => {
+    const { rebuild } = mountOwn('connecting', 'page')
+    wait(TEN_MINUTES_MS)
+    expect(rebuild).not.toHaveBeenCalled()
+  })
+
+  it('backs off: its own dial between two ends gives no budget back', () => {
+    const { rebuild, set } = mountOwn('error', 'page')
+    wait(FAST_FIRST_DELAY_MS)
+    set('connecting', 'page')
+    set('error', 'page')
+    wait(FAST_FIRST_DELAY_MS)
+    expect(rebuild).toHaveBeenCalledTimes(1)
+    wait(HOST_RETRY_POLICY.baseDelayMs * 1.2)
+    expect(rebuild).toHaveBeenCalledTimes(2)
+  })
+
+  it('is not asked again where nothing tries by itself', () => {
+    const { rebuild } = mountOwn('error', 'never')
+    wait(TEN_MINUTES_MS)
+    expect(rebuild).not.toHaveBeenCalled()
+  })
+
+  it('is held while the hub is away, and asked when it is back', () => {
+    const { rebuild, set } = mountOwn('error', 'page', OFFLINE)
+    wait(TEN_MINUTES_MS)
+    expect(rebuild).not.toHaveBeenCalled()
+    set('error', 'page', UP)
+    wait(FAST_FIRST_DELAY_MS)
+    expect(rebuild).toHaveBeenCalledTimes(1)
+  })
+
+  it('is asked at once by a person, and the page is not', () => {
+    const { rebuild, askPage, retryNow } = mountOwn('error', 'page')
+    retryNow()
+    expect(rebuild.mock.calls).toEqual([[true]])
+    expect(askPage).not.toHaveBeenCalled()
+  })
+})

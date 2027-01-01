@@ -27,7 +27,7 @@ import type { MediaTalkPlane } from './use-page-talk'
 
 const SAMPLE_EVERY_MS = 1_000
 
-interface MediaPictureProps {
+export interface MediaPictureProps {
   readonly link: HubLink
   readonly hubUrl: string
   readonly media: PageMedia

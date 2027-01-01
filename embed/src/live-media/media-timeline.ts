@@ -30,12 +30,20 @@ export interface MediaTimelineHears {
   readonly notDone: (what: string, reason: string, data?: Readonly<Record<string, unknown>>) => void
 }
 
+/** A player that is being made, for a view that had none: what is asked of it meanwhile is kept for it. */
+export interface ComingPlayer {
+  /** The moment of the picture that is there now. `null`: not known. */
+  readonly momentMs: number | null
+}
+
 export interface MediaTimelineInput {
   /** `null`: the view opens live. */
   readonly startMs: number | null
   readonly hears: MediaTimelineHears
   /** What measures a gesture of the host, where one does. */
   readonly gestures?: Pick<TimelineGestureWatch, 'wire' | 'state' | 'position' | 'failed'>
+  /** `null`, or absent: without a player there is none coming. */
+  readonly coming?: () => ComingPlayer | null
 }
 
 /** Where a recording stands, for a player that takes over from this one. */
@@ -66,7 +74,7 @@ export interface MediaTimeline {
 /** Refused, these leave a person without the recording that was asked for. */
 const ASKS_FOR_A_RECORDING: ReadonlySet<string> = new Set(['open', 'seek', 'scrubStart', 'scrubTo', 'scrubCommit', 'resume'])
 
-export function createMediaTimeline({ startMs, hears, gestures }: MediaTimelineInput): MediaTimeline {
+export function createMediaTimeline({ startMs, hears, gestures, coming }: MediaTimelineInput): MediaTimeline {
   const opensRecorded = startMs !== null
   let commands: LiveSession['timeline'] | null = null
   let view: TimelineState = opensRecorded ? 'loading' : 'live'
@@ -78,7 +86,12 @@ export function createMediaTimeline({ startMs, hears, gestures }: MediaTimelineI
   let standsAfter: 'gap' | 'error' | null = null
   /** The host was told of a recording, or opened on one, since the view was live last. */
   let isHostElsewhere = opensRecorded
-  let drag: { isRefused: boolean } | null = null
+  /** `held`: it began before there was a player to tell. */
+  let drag: { isRefused: boolean; held?: { readonly dragId: string | undefined; readonly hint?: ScrubHint } } | null = null
+  /** A step asked of a player that has not shown its picture yet. */
+  let heldStep: { readonly dir: 1 | -1; readonly stepId: string | undefined } | null = null
+  /** Where the player that is coming was told to begin. */
+  let toldToStartAtMs: number | null = null
   /** A position was asked for, and the gesture has not seen its picture. */
   let isLanding = opensRecorded
 
@@ -99,6 +112,17 @@ export function createMediaTimeline({ startMs, hears, gestures }: MediaTimelineI
     if (view === 'live') hears.shows('live')
   }
 
+  /** @returns the player that is coming, where this view is without one for now. */
+  const awaited = (): ComingPlayer | null => (commands === null ? (coming?.() ?? null) : null)
+
+  /** A position for a player that is coming: it begins there. */
+  const beginsAt = (to: number): void => {
+    standsAfter = null
+    isRecorded = true
+    isLanding = true
+    atMs = to
+  }
+
   /** @returns the player's commands; without a player the host is told. */
   const player = (what: string): LiveSession['timeline'] | null => {
     if (commands === null) {
@@ -110,6 +134,12 @@ export function createMediaTimeline({ startMs, hears, gestures }: MediaTimelineI
   }
 
   const goesTo = (what: 'seek' | 'scrubCommit', to: number, go: (timeline: LiveSession['timeline']) => void): void => {
+    if (awaited() !== null) {
+      gestures?.wire(what)
+      gestures?.state('loading')
+      drag = null
+      return beginsAt(to)
+    }
     const timeline = player(what)
     if (timeline === null) return
     gestures?.wire(what)
@@ -145,6 +175,9 @@ export function createMediaTimeline({ startMs, hears, gestures }: MediaTimelineI
       gestures?.position(null, false)
     }
     hears.position(moment)
+    if (heldStep === null) return
+    commands?.step(heldStep.dir, heldStep.stepId)
+    heldStep = null
   }
 
   const isIn = (state: TimelineState): void => {
@@ -161,11 +194,42 @@ export function createMediaTimeline({ startMs, hears, gestures }: MediaTimelineI
     tell(state)
   }
 
+  /** What was asked of the player while it was being made. */
+  const catchesUp = (player: LiveSession['timeline']): void => {
+    if (drag?.held !== undefined) {
+      const { dragId, hint } = drag.held
+      drag.held = undefined
+      player.scrubStart(dragId)
+      player.scrubTo(atMs, hint)
+      return
+    }
+    if (toldToStartAtMs !== null && toldToStartAtMs !== atMs) player.seek(atMs)
+  }
+
+  /** A view whose player went for good, for another picture than this one's: it is live to the host. */
+  const isLeft = (): void => {
+    if (isRecorded || coming?.() == null) return
+    heldStep = null
+    drag = null
+    view = 'live'
+    if (isHostElsewhere) tell('live')
+  }
+
   return {
-    start: () => (isRecorded ? { kind: 'recorded', atMs } : { kind: 'live' }),
+    start: () => {
+      if (!isRecorded) return { kind: 'live' }
+      if (awaited() !== null) toldToStartAtMs ??= atMs
+      return { kind: 'recorded', atMs }
+    },
     hold: (session) => {
       commands = session?.timeline ?? null
-      if (commands === null || !isRecorded) return
+      if (commands === null) {
+        toldToStartAtMs = null
+        return isLeft()
+      }
+      if (!isRecorded) return
+      catchesUp(commands)
+      toldToStartAtMs = null
       // It begins at the moment, and knows neither the speed nor the pause.
       commands.setRate(rate)
       if (isPaused) commands.pause()
@@ -196,6 +260,13 @@ export function createMediaTimeline({ startMs, hears, gestures }: MediaTimelineI
 
     seek: (to) => goesTo('seek', to, (timeline) => timeline.seek(to)),
     scrubStart: (dragId) => {
+      if (awaited() !== null) {
+        if (drag !== null) return
+        gestures?.wire('scrubStart')
+        // The view stays live until the drag names a moment.
+        drag = { isRefused: false, held: { dragId } }
+        return
+      }
       const timeline = player('scrubStart')
       // The host repeats it within one drag.
       if (timeline === null || drag !== null) return
@@ -210,6 +281,10 @@ export function createMediaTimeline({ startMs, hears, gestures }: MediaTimelineI
       if (drag === null || drag.isRefused) return
       gestures?.wire('scrubTo')
       atMs = to
+      if (drag.held !== undefined) {
+        isRecorded = true
+        drag.held = { dragId: drag.held.dragId, ...(hint === undefined ? {} : { hint }) }
+      }
       commands?.scrubTo(to, hint)
     },
     scrubCommit: (to, dragId) => goesTo('scrubCommit', to, (timeline) => timeline.scrubCommit(to, dragId)),
@@ -225,6 +300,15 @@ export function createMediaTimeline({ startMs, hears, gestures }: MediaTimelineI
       if (wasPaused) commands?.resume()
     },
     step: (dir, stepId) => {
+      const next = awaited()
+      if (next !== null) {
+        const from = isRecorded ? atMs : next.momentMs
+        if (from === null) return hears.stepRefused()
+        gestures?.wire('stepFrame')
+        isPaused = true
+        heldStep = { dir, stepId }
+        return beginsAt(from)
+      }
       const timeline = player('stepFrame')
       if (timeline === null) return hears.stepRefused()
       gestures?.wire('stepFrame')
@@ -236,6 +320,7 @@ export function createMediaTimeline({ startMs, hears, gestures }: MediaTimelineI
       hears.note(null)
       standsAfter = null
       drag = null
+      heldStep = null
       isLanding = false
       isRecorded = false
       isPaused = false

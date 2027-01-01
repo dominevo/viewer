@@ -96,6 +96,8 @@ const NEVER_SHIP_SCOPES: ReadonlySet<string> = new Set([SHIP_SCOPE, LOG_FILE_SCO
  * from. Anything noisier belongs at `debug`, behind the debug-mode switch.
  */
 const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
+  // One line per opening of the app's own live picture (planning#1794).
+  'live:picture',
   // Native notification code (extensions, delegate) has no JS of its own; its redacted lines are fed here.
   'push-kit',
   'boot',

@@ -71,6 +71,30 @@ export function recordBootConfig(script: string): void {
   booted = [...booted, script]
 }
 
+const terminations = new Set<() => void>()
+let bootProps: string[] = []
+
+/** Every boot script the host has given a mounted WebView, as it changed: a new one resets the page's bridge. */
+export function webViewBootProps(): readonly string[] {
+  return bootProps
+}
+
+export function recordBootProp(script: string): void {
+  bootProps = [...bootProps, script]
+}
+
+export function registerTestWebViewTermination(handler: () => void): () => void {
+  terminations.add(handler)
+  return () => {
+    terminations.delete(handler)
+  }
+}
+
+/** The web content process of every mounted WebView ended. Wrap the call in `act()`. */
+export function emitWebViewTermination(): void {
+  for (const handler of [...terminations]) handler()
+}
+
 /**
  * Deliver a page→host message the way `RCTWebView` does — JSON on
  * `event.nativeEvent.data`. Wrap the call in `act()`.
@@ -81,6 +105,8 @@ export function emitWebViewMessage(payload: unknown): void {
 }
 
 export function resetWebViewStub(): void {
+  bootProps = []
+  terminations.clear()
   booted = []
   injected = []
 }

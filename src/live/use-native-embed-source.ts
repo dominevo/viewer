@@ -17,6 +17,8 @@ interface NativeEmbedSource {
    * bundled file. Null for the hub copy, which is not a file at all.
    */
   readonly readAccessUri: string | null
+  /** The source is the hub's copy of the page, which may be of another version than this app. */
+  readonly isHubCopy: boolean
   /**
    * Call when the WebView reports it could not load. The next render serves the
    * hub's copy instead — see `embed-source-uri.ts` for why that is a fallback
@@ -104,12 +106,13 @@ export function useNativeEmbedSource(
   }, [mode, serverUrl, localFailed])
 
   if (serverUrl === null) {
-    return { source: null, readAccessUri: null, reportLoadFailure, reportEmbedAlive }
+    return { source: null, readAccessUri: null, isHubCopy: false, reportLoadFailure, reportEmbedAlive }
   }
   if (localFailed || localUri === null) {
     return {
       source: { uri: buildRemoteEmbedUri(serverUrl, mode) },
       readAccessUri: null,
+      isHubCopy: true,
       reportLoadFailure,
       reportEmbedAlive,
     }
@@ -117,6 +120,7 @@ export function useNativeEmbedSource(
   return {
     source: { uri: buildLocalEmbedUri(localUri, mode) },
     readAccessUri: embedReadAccessUri(localUri),
+    isHubCopy: false,
     reportLoadFailure,
     reportEmbedAlive,
   }

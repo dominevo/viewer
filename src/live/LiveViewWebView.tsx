@@ -117,6 +117,9 @@ import { parseLiveOpenReport } from './live-open-report.js'
 import { parseTimelineGestureReport } from './timeline-gesture-report.js'
 import { useLiveOpen } from './use-live-open.js'
 import { takeOf } from './ready-view/ready-view.js'
+import { HOST_PICTURE, parsePictureMessage } from './host-picture.js'
+import { useNativePicture } from './use-native-picture.js'
+import { useHeldBootScript } from './use-held-boot-script.js'
 import { useReadyView, type PlayerSurface } from './ready-view/use-ready-view.js'
 import { useMediaCaptureGrant, useStayOnPage } from './web-view-page.js'
 
@@ -304,6 +307,53 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
     power,
     getRoute: () => connection.controller.getRoute(),
   })
+  /** A state of the picture, as the page or the app's own picture says it. */
+  const tellState = useCallback(
+    (msg: PlayerStateMessage): void => {
+      openingPass.pageSaid(msg)
+      const next = playerStatusOf(msg, t)
+      setStatus(next)
+      heard(next)
+      if (msg.state !== 'playing') return
+      // The end of the thing the operator is complaining about. Recorded once per launch (the timeline ignores
+      // repeats), and it emits the whole chain on one line so a launch is readable without stitching.
+      markBoot('firstFrame', { deviceId })
+      setHasPlayed(true)
+    },
+    [openingPass, t, heard, deviceId],
+  )
+  // Raced origin (LAN HTTP at home), not the configured tunnel.
+  // Single-camera player = the local stream-broker embed in `?mode=player`.
+  // Auth always rides in the injected body config, never in the local asset URI.
+  const { source, readAccessUri, isHubCopy, reportLoadFailure, reportEmbedAlive } = useNativeEmbedSource(serverUrl, 'player')
+  /** What the page last said of its picture while the app's was the player's: read where the app's is given up. */
+  const pageSaidRef = useRef<PlayerStateMessage | null>(null)
+  // The live picture the app draws itself under the page, on iPhone with the hub's protocol (planning#1794).
+  const native = useNativePicture({
+    isWanted: offersMedia && !isTile,
+    deviceId,
+    opensInPage: initialSeekMs !== undefined || initialClip !== undefined,
+    address: serverUrl,
+    muted,
+    target,
+    isWakeUsed: openingPass.isUsed,
+    getSystem: () => connection.controller.getSystem(),
+    inject: (script) => webViewRef.current?.injectJavaScript(script),
+    onState: (report) => tellState({ type: 'state', deviceId, ...report }),
+    onDrawn: (served) => liveOpen.hostDrawn(served),
+    onHidden: () => {
+      setHasPlayed(false)
+      setStatus((now) => (now.state === 'playing' ? { state: 'connecting', retry: 'page' } : now))
+    },
+    onGaveUp: () => {
+      setHasPlayed(false)
+      setStatus({ state: 'connecting' })
+      if (pageSaidRef.current !== null) tellState(pageSaidRef.current)
+    },
+    isHubCopy,
+    style: videoStyle,
+  })
+  const picture = native.controller
   const mountTsRef = useRef(Date.now())
   // The player's death certificate — the one thing the log did NOT say.
   //
@@ -550,10 +600,6 @@ go();})(); true;`
         })
       : null
 
-  // Raced origin (LAN HTTP at home), not the configured tunnel.
-  // Single-camera player = the local stream-broker embed in `?mode=player`.
-  // Auth always rides in the injected body config, never in the local asset URI.
-  const { source, readAccessUri, reportLoadFailure, reportEmbedAlive } = useNativeEmbedSource(serverUrl, 'player')
   const captureGrant = useMediaCaptureGrant(isTile ? null : deviceId)
   const confinement = useStayOnPage(source?.uri ?? null, deviceId)
 
@@ -579,11 +625,14 @@ go();})(); true;`
         // live. Read at load only, like the rest of this payload.
         ...clipConfigOf(initialClip),
         ...(offersMedia ? { media: true, ...knownHubFeatures() } : {}),
+        ...(picture === null || isHubCopy ? {} : { picture: HOST_PICTURE }),
         ...(ownPage.isUnasked ? { unasked: true } : {}),
       })
     : undefined
   const injectedBefore = bootConfig === undefined ? undefined : buildBeforeContentScript(bootConfig)
 
+  // Under the app's picture the page asks for things at any moment, so its bridge is not reset while it lives.
+  const bootScript = useHeldBootScript(injectedBefore, picture !== null, `${ownPage.reloads} ${source?.uri ?? ''}`)
   // The app's ready page, when the camera page offers it and it is free (`ready-view/ready-view.ts`). Everything below
   // speaks to `webViewRef` and hears through `handleRaw`, whichever page it is.
   const [readyAnswers, setReadyAnswers] = useState(0)
@@ -605,7 +654,8 @@ go();})(); true;`
   const takeNow = (): ReturnType<typeof takeOf> | null =>
     bootConfig === undefined || bootConfig.token.length === 0 ? null : takeOf(bootConfig, frameRef.current)
   const ready = useReadyView({
-    port: readyView,
+    // The ready page is not used while the picture is the app's own.
+    port: picture === null ? readyView : undefined,
     deviceId,
     takeNow,
     surface: webViewRef,
@@ -694,6 +744,9 @@ go();})(); true;`
     const from = shownDeviceRef.current
     shownDeviceRef.current = deviceId
     openingPass.asked()
+    pageSaidRef.current = null
+    // The app's own picture of the camera before is gone with its source: the poster of this one stands meanwhile.
+    if (picture !== null) setHasPlayed(false)
     if (readyLeaseRef.current !== null) {
       endPendingRef.current()
       const take = takeNowRef.current()
@@ -741,7 +794,7 @@ go();})(); true;`
     // of the stream starts over too.
     setPlaybackMode(null)
     setStatus({ state: 'connecting' })
-  }, [deviceId, initialSeekMs, muted, target, inject, rebuildSurface, offersMedia, openingPass])
+  }, [deviceId, initialSeekMs, muted, target, inject, rebuildSurface, offersMedia, openingPass, picture])
 
   // Fast reconnect WITHOUT reloading the WebView: the embed bumps the player's
   // reconnectSignal, so it tears down + reconnects while KEEPING its last
@@ -752,10 +805,11 @@ go();})(); true;`
   const askPage = useCallback((byItself: boolean): void => {
     log.debug('live:reconnect', 'inject reconnect()', { byItself })
     setPlaybackMode(null)
+    picture?.reconnect()
     webViewRef.current?.injectJavaScript(
       `window.__dominevoEmbed && window.__dominevoEmbed.reconnect && window.__dominevoEmbed.reconnect(${byItself ? 'true' : ''}); true;`,
     )
-  }, [])
+  }, [picture])
   const reconnect = useCallback((): void => askPage(true), [askPage])
 
   // Auto-retry in EVERY case, backing off. The manual affordance (now on the
@@ -764,7 +818,14 @@ go();})(); true;`
     deviceId,
     status,
     connection,
+    dialsItself: native.isDrawing,
     rebuild: (byPerson) => {
+      // The app's own picture is asked for again; the page that only draws over it stays.
+      if (picture?.snapshot().isDrawing === true) {
+        if (byPerson) picture.retry()
+        else picture.reconnect()
+        return
+      }
       liveOpen.pageRetried()
       rebuildSurface(byPerson)
     },
@@ -782,7 +843,11 @@ go();})(); true;`
   useEffect(() => {
     onPlayerState?.(shownStatus)
   }, [shownStatus, onPlayerState])
-  const handleRetry = autoRetry.retryNow
+  const { retryNow } = autoRetry
+  const handleRetry = useCallback((): void => {
+    if (picture?.snapshot().isDrawing === true) openingPass.asked()
+    retryNow()
+  }, [picture, retryNow, openingPass])
 
   useImperativeHandle(
     ref,
@@ -796,6 +861,7 @@ go();})(); true;`
         // this player. No surface to inject into is a definitive no — answered
         // here rather than waited out, or a swipe on an unmounted player would
         // hang for the whole bound and then do nothing.
+        if (picture !== null && picture.snapshot().isDrawing) return picture.startPip()
         const surface = webViewRef.current
         if (!surface) return Promise.resolve('unavailable')
         // Arm the PERSISTENT presentation-mode reporter before asking. The
@@ -816,6 +882,11 @@ go();})(); true;`
         })
       },
       getStats(): Promise<StreamStats | null> {
+        if (picture !== null && picture.snapshot().isDrawing) {
+          // The app's own picture measures its size and nothing else.
+          const size = picture.aspect()
+          return Promise.resolve(size === null ? null : { source: 'playback', resolution: `${size.width}x${size.height}` })
+        }
         // The embed measures its own RTCPeerConnection once a second and ships
         // the sample (the status card reads it from `useStreamDebugStore`).
         // A fresh one is the FULL webrtc set — the read-out the operator placed.
@@ -894,7 +965,7 @@ go();})(); true;`
       retry: handleRetry,
       unmuteAgain: () => webViewRef.current?.injectJavaScript(muteInjectScript(false)),
     }),
-    [inject, deviceId, handleRetry],
+    [inject, deviceId, handleRetry, picture],
   )
 
   // Self-heal after backgrounding: iOS suspends the WKWebView (and kills its
@@ -1076,6 +1147,11 @@ go();})(); true;`
     // Any message is proof the page's own script is running — the only
     // evidence there is when a WebView declines a load without reporting it.
     reportEmbedAlive()
+    const wanted = picture === null ? null : parsePictureMessage(raw)
+    if (wanted !== null) {
+      picture?.page(wanted)
+      return
+    }
     // Stats reply (from getStats's injected probe) → resolve the pending promise.
     //
     // Matched on the TYPE, not on the word. The sniff used to be
@@ -1208,6 +1284,7 @@ go();})(); true;`
     const opened = parseLiveOpenReport(raw)
     if (opened !== null) {
       liveOpen.pageReported(opened)
+      if (opened.step === 'ready') picture?.pageReady()
       openingPass.pageReported(opened)
       timelineMeasure?.openReported(opened)
       return
@@ -1228,17 +1305,9 @@ go();})(); true;`
       // Tagged with the camera: a state timeline that cannot be grouped per
       // camera cannot answer the only question ever asked of it.
       log.debug('live:state', msg.state, { deviceId, reason: msg.message })
-      openingPass.pageSaid(msg)
-      const next = playerStatusOf(msg, t)
-      setStatus(next)
-      heard(next)
-      if (msg.state === 'playing') {
-        // The end of the thing the operator is complaining about. Recorded
-        // once per launch (the timeline ignores repeats), and it emits the
-        // whole chain on one line so a launch is readable without stitching.
-        markBoot('firstFrame', { deviceId })
-        setHasPlayed(true)
-      }
+      // The app's own picture says its state itself: the page's word of it is a second one.
+      if (picture?.snapshot().isDrawing !== true) tellState(msg)
+      else pageSaidRef.current = msg
       return
     }
     // Recorded-playback page→host messages (distinct from the live `{type:'state'}`
@@ -1314,7 +1383,7 @@ go();})(); true;`
         onPlaybackState?.(mode)
       }
     }
-  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onClipAllows, onClipRate, onLiveCaptureError, onLiveCaptureEnded, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, t, openingPass, heard, onLiveNotes, heardMic])
+  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onClipAllows, onClipRate, onLiveCaptureError, onLiveCaptureEnded, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, openingPass, onLiveNotes, heardMic, picture, tellState])
   const handleMessage = useCallback((event: WebViewMessageEvent): void => handleRaw(event.nativeEvent.data), [handleRaw])
 
   useLayoutEffect(() => {
@@ -1334,8 +1403,10 @@ go();})(); true;`
     // hub's copy instead. No-op after the first call and on every platform
     // where the local asset loads.
     reportLoadFailure()
+    // The app's own picture goes on without its page; only what is drawn over it is missing.
+    if (picture?.snapshot().isDrawing === true) return
     setStatus({ state: 'error', reason: t('v2.live.errorPageLoad') })
-  }, [deviceId, t, reportLoadFailure, pipForeground, liveOpen])
+  }, [deviceId, t, reportLoadFailure, pipForeground, liveOpen, picture])
 
 
   // Cover lifecycle. `coverActive` is the OLD overlay condition verbatim (so the
@@ -1372,6 +1443,9 @@ go();})(); true;`
     liveOpen.covered(coverActive || !placed)
   }, [ready.borrowed, coverActive, readyView, liveOpen])
 
+  // See-through only where the app's picture lies under the page.
+  const pageBackground = picture === null ? colors.mediaBlack : 'transparent'
+
   if (!source) {
     // No active server configured — show the error surface with retry disabled
     // semantics (retry just re-evaluates once a server exists).
@@ -1403,6 +1477,8 @@ go();})(); true;`
         return false
       }}
     >
+      {native.layer}
+
       {ready.borrowed ? null : (<WebView
         ref={holdWebView}
         source={source}
@@ -1411,9 +1487,11 @@ go();})(); true;`
         {...(readAccessUri === null ? {} : { allowingReadAccessToURL: readAccessUri })}
         originWhitelist={['*']}
         {...confinement}
-        injectedJavaScriptBeforeContentLoaded={injectedBefore}
+        injectedJavaScriptBeforeContentLoaded={bootScript}
         onMessage={handleMessage}
         onLoadStart={() => {
+          pageSaidRef.current = null
+          picture?.pageLoading()
           liveOpen.pageStarted()
           timelineMeasure?.pageIs('own')
           pipForeground.resetMode()
@@ -1435,8 +1513,15 @@ go();})(); true;`
         {...captureGrant}
         // Transparent style background so the black container shows through
         // before first paint (WKWebView inherits the view's bg color).
-        style={[styles.web, { backgroundColor: colors.mediaBlack }, videoStyle]}
-        containerStyle={[styles.web, { backgroundColor: colors.mediaBlack }]}
+        style={[styles.web, { backgroundColor: pageBackground }, videoStyle]}
+        containerStyle={[styles.web, { backgroundColor: pageBackground }]}
+        {...(picture === null ? {} : { onContentProcessDidTerminate: () => {
+          // The picture stays; the page is loaded again and asks for its words.
+          log.warn('live', 'the page ended under the native picture', { deviceId })
+          picture.pageGone()
+          // Counted as a reload, so that it boots with what the screen says now.
+          setOwnPage(({ reloads }) => ({ isUnasked: openingPass.isUsed(), reloads: reloads + 1 }))
+        } })}
       />)}
 
       {(coverMounted || ready.borrowed) && (

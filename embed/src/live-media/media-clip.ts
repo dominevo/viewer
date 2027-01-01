@@ -45,6 +45,8 @@ export interface MediaClipInput {
   /** The clip the page was opened on. */
   readonly startsWith: ClipAsked | null
   readonly hears: MediaClipHears
+  /** A player is being made for this view: a clip asked for meanwhile is what it starts with. */
+  readonly comes?: () => boolean
 }
 
 type ClipSession = Pick<LiveSession, 'clip' | 'hasAskedForClip'>
@@ -118,7 +120,7 @@ const shownNow = (asked: ClipAsked, isAsked: boolean): Shown => ({
   offsetMs: asked.offsetMs ?? 0,
 })
 
-export function createMediaClip({ startsWith, hears }: MediaClipInput): MediaClip {
+export function createMediaClip({ startsWith, hears, comes }: MediaClipInput): MediaClip {
   let shown: Shown | null = startsWith === null ? null : shownNow(startsWith, false)
   let session: ClipSession | null = null
   /** What the person chose: this clip may be slower. */
@@ -126,6 +128,8 @@ export function createMediaClip({ startsWith, hears }: MediaClipInput): MediaCli
   let isDragging = false
   /** Play was pressed at the end: when the clip cannot go back, that press opens it again. */
   let isPlayAtEnd = false
+  /** The clip waits for a player that has not been made. */
+  let isAwaiting = false
 
   const holdsUp = (at: Shown, is: boolean): void => {
     if (at.isHeldUp === is) return
@@ -135,6 +139,13 @@ export function createMediaClip({ startsWith, hears }: MediaClipInput): MediaCli
 
   const open = (asked: ClipAsked): void => {
     if (shown !== null) holdsUp(shown, false)
+    if (session === null && comes?.() === true) {
+      shown = shownNow(asked, false)
+      isAwaiting = true
+      isDragging = false
+      isPlayAtEnd = false
+      return
+    }
     shown = shownNow(asked, true)
     isDragging = false
     isPlayAtEnd = false
@@ -222,6 +233,11 @@ export function createMediaClip({ startsWith, hears }: MediaClipInput): MediaCli
       // The player remembers what it asked for, but not beyond its own life.
       if (next === null && session?.hasAskedForClip === true && shown !== null) shown.isAsked = true
       session = next
+      if (next === null || !isAwaiting) return
+      isAwaiting = false
+      // It starts with the clip, and knows neither the speed nor the pause.
+      if (rate !== 1) next.clip.setRate(rate)
+      if (shown?.isPaused === true) next.clip.pause()
     },
     news: (news) => {
       if (news.kind === 'over') return isOver(news)
@@ -265,6 +281,7 @@ export function createMediaClip({ startsWith, hears }: MediaClipInput): MediaCli
         holdsUp(shown, false)
       }
       shown = null
+      isAwaiting = false
       isDragging = false
       isPlayAtEnd = false
       return goesOnWith

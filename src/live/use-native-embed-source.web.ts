@@ -6,12 +6,14 @@ export function useNativeEmbedSource(
 ): {
   readonly source: null
   readonly readAccessUri: null
+  readonly isHubCopy: false
   readonly reportLoadFailure: () => void
   readonly reportEmbedAlive: () => void
 } {
   return {
     source: null,
     readAccessUri: null,
+    isHubCopy: false,
     reportLoadFailure: () => undefined,
     reportEmbedAlive: () => undefined,
   }
