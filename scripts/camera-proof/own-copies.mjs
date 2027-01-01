@@ -14,6 +14,8 @@ export const OWN_COPIES = new Map([
   ['src/components/camera/theater/TimelineOverlayPanel.tsx', CONSTANT],
   ['src/components/notifications/rule-editor.ts', CONSTANT],
   ['src/components/ui/GlassSurface.tsx', 'the native view classes come from the shared packages'],
+  ['modules/live-picture/src/index.ts', 'the native view class comes from the shared packages'],
+  ['src/live/native-live-picture.ts', CACHE],
   ['src/data/nc-alarm.ts', CONSTANT],
   ['src/data/nc-target-instances.ts', CONSTANT],
   ['src/data/notification-center.ts', CONSTANT],

@@ -180,7 +180,7 @@ describe('the live protocol choice', () => {
     setTestPlatform(platform)
     mountScreen(React.createElement(ViewingSegment), { hub: {} })
     const row = screen.getByText('Live protocol')
-    expect(within(row.parentElement!).getByText('WebRTC')).toBeTruthy()
+    expect(within(row.parentElement!.parentElement!).getByText('WebRTC')).toBeTruthy()
     // What Dominevo does not have is said next to the choice.
     expect(screen.getByText(/reaches you, live or recorded\. An answered doorbell call follows this choice too/)).toBeTruthy()
     fireEvent.click(row)

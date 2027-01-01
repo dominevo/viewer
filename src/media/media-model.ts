@@ -228,6 +228,8 @@ function parseFile(raw: unknown): MediaItemDetail['file'] {
           height: int(s.height),
           isDefault: s.isDefault === true,
           isForced: s.isForced === true,
+          title: str(s.title),
+          isHearingImpaired: s.isHearingImpaired === true,
         },
       ]
     }),
