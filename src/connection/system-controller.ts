@@ -30,6 +30,8 @@ import {
 } from './lifecycle-trace.js'
 import {
   NETWORK_CHANGE_MS,
+  REBUILD_AFTER_CONNECTING_MS,
+  mayAskUnprompted,
   stallDelayMs,
   type ReconnectOutcome,
   type ReconnectTrigger,
@@ -84,8 +86,11 @@ const RACE_TIMEOUT_MS = 1500
  */
 const DISCOVERY_DEADLINE_MS = 8_000
 
-/** The reasons a route pass runs. `stalled` = the socket stayed down (`reconnect-stall.ts`). */
-type RoutePassReason = 'connect' | 'recovery' | 'reprobe' | 'pin' | 'stalled'
+/**
+ * The reasons a route pass runs. The socket stayed down (`reconnect-stall.ts`):
+ * `stalled` = the app asks on its own, `retry` = the person asked.
+ */
+type RoutePassReason = 'connect' | 'recovery' | 'reprobe' | 'pin' | 'stalled' | 'retry'
 
 /** A timer of the stall watch. */
 type StallTimer = ReturnType<typeof setTimeout>
@@ -259,8 +264,14 @@ export class SystemController {
   private stallAttempt = 0
   /** What started the current wait: the `trigger` of the first pass after it. */
   private stallTrigger: ReconnectTrigger = 'drop'
-  /** True while such a pass runs: nothing says "offline" meanwhile. */
+  /** True while such a pass runs. */
   private stallPassRunning = false
+  /** True while the running pass hides "offline": the first after a drop, or a Retry's. */
+  private stallHidesOffline = false
+  /** A pass has already ended since the socket went down: "offline" stays put from then on. */
+  private stallPassEnded = false
+  /** Did the last race of the running pass get an answer? */
+  private stallRaceAnswered = false
 
   /** Optional observer of connection-state changes (e.g. to mirror into React
    *  state). Part of the public contract — set it before `connect()`. */
@@ -453,7 +464,7 @@ export class SystemController {
     if (next === 'connected') this.stopStallWatch()
     else this.watchStall('drop', false)
     // A pass is asking the other addresses: "offline" is not known yet.
-    this.onStateChange?.(this.stallPassRunning && next === 'disconnected' ? 'connecting' : next)
+    this.onStateChange?.(this.stallHidesOffline && next === 'disconnected' ? 'connecting' : next)
     if (rerace) await this.optimiseRoute('recovery')
   }
 
@@ -474,14 +485,15 @@ export class SystemController {
     // A socket that is down cannot carry the endpoint query: that pass asks the
     // addresses already known, and the recovery pass of the next connection
     // refreshes them.
-    const discover = reason !== 'stalled'
+    const discover = reason !== 'stalled' && reason !== 'retry'
     const pass = (async () => {
       try {
         let why: RoutePassReason = reason
+        const unprompted = reason === 'stalled'
         let seq: number
         do {
           seq = this.preferenceSeq
-          await this.race(why)
+          await this.race(why, unprompted)
           if (discover) await this.discoverAndApply(seq)
           why = 'pin'
           // The preference changed while this ran: the new choice gets its own.
@@ -500,14 +512,17 @@ export class SystemController {
     await this.routePass
   }
 
-  private async race(reason: string): Promise<void> {
-    const preferred = this.pinnedRouteUrl
+  private async race(reason: string, unprompted = false): Promise<void> {
+    const chosen = this.pinnedRouteUrl
     const preference = this.preferenceSeq
-    const others =
-      preferred === null
-        ? [...this.candidates]
-        : this.candidates.filter((u) => normaliseBaseUrl(u) !== preferred)
-    if (!this.system || (preferred === null && others.length === 0)) return
+    if (!this.system) return
+    // A pass nobody asked for offers the session only to an https address or
+    // to the one already in use (`mayAskUnprompted`) — the preferred one too.
+    const inUse = normaliseBaseUrl(this.system.serverUrl)
+    const allowed = (url: string): boolean => !unprompted || mayAskUnprompted(normaliseBaseUrl(url), inUse)
+    const preferred = chosen !== null && allowed(chosen) ? chosen : null
+    const others = this.candidates.filter((u) => normaliseBaseUrl(u) !== chosen && allowed(u))
+    if (preferred === null && others.length === 0) return
     // A race that starts and never ends is one of the shapes behind "stuck on
     // loading" — so both ends are logged, and a `start` with no matching line
     // IS the finding.
@@ -551,6 +566,7 @@ export class SystemController {
           })
     const outcome = await running
     const winner = outcome.winner
+    this.stallRaceAnswered = winner !== null
     // Every probe, including the winner. Skipping the winner hid the TestFlight
     // shape "health 200 then the WebSocket dies" — Settings then reads as
     // "IPv6 doesn't work" with no line saying /health actually answered.
@@ -574,7 +590,7 @@ export class SystemController {
     // Re-check `this.system`: dispose() may have nulled it during the await.
     if (winner && this.system) {
       markBoot('routeDecided', { reason })
-      const moved = this.moveTo(this.system, winner)
+      const moved = this.moveTo(this.system, winner, reason === 'stalled' || reason === 'retry')
       // Held back: the route in use and its label stay as they are.
       if (moved === null) {
         traceRace('failed', { reason, suspended: true, winner, ...step })
@@ -589,7 +605,7 @@ export class SystemController {
         ms: outcome.results.find((r) => r.url === winner)?.ms ?? null,
         ...step,
       })
-      this.adoptRoute(winner, preferred === null ? 'race-won' : tookPreferred ? 'pinned' : 'preferred-fallback')
+      this.adoptRoute(winner, chosen === null ? 'race-won' : tookPreferred ? 'pinned' : 'preferred-fallback')
     } else {
       traceRace('failed', { hadWinner: winner !== null, disposed: this.system === null, reason, ...step })
       const system = this.system
@@ -610,10 +626,19 @@ export class SystemController {
    * addressed to it. `null` while the app is suspended: we closed the socket, and
    * a switch would open one nobody reads. The return runs its own pass.
    */
-  private moveTo(system: System, winner: string): { readonly changed: boolean; readonly rebuilt: boolean } | null {
+  private moveTo(
+    system: System,
+    winner: string,
+    socketDown = false,
+  ): { readonly changed: boolean; readonly rebuilt: boolean } | null {
     if (this.suspended) return null
     const changed = winner.replace(/\/+$/, '') !== system.serverUrl.replace(/\/+$/, '')
-    const rebuilt = !changed && this.prevState !== 'connected'
+    // The address in use answered while its socket is down. All the transport
+    // tells us is its last state and since when: `connecting` is an attempt in
+    // progress, and a young one is left to finish (`REBUILD_AFTER_CONNECTING_MS`).
+    const attemptRunning =
+      socketDown && this.prevState === 'connecting' && this.tracker.heldMs() < REBUILD_AFTER_CONNECTING_MS
+    const rebuilt = !changed && this.prevState !== 'connected' && !attemptRunning
     if (changed) {
       // Arm BEFORE the call: `switchServerUrl` emits 'connecting'
       // synchronously from inside it.
@@ -1041,12 +1066,14 @@ export class SystemController {
     if (this.stallTimer !== null) clearTimeout(this.stallTimer)
     this.stallTimer = null
     this.stallAttempt = 0
+    this.stallPassEnded = false
   }
 
   /**
-   * The socket stayed down for the whole wait: one ordinary pass over the known
-   * addresses, through `optimiseRoute` like every other — the same candidates,
-   * the same preferred address first, the same `preferenceSeq` and `moveTo`.
+   * The socket stayed down for the whole wait: one pass over the known
+   * addresses, through `optimiseRoute` like every other — the preferred address
+   * first, the same `preferenceSeq` and `moveTo`. A Retry's pass asks every
+   * known address; one the app starts on its own asks fewer (`mayAskUnprompted`).
    * Then the next wait, longer, while the app is in front and not connected.
    */
   private async runStallPass(): Promise<void> {
@@ -1060,19 +1087,27 @@ export class SystemController {
     const attempt = this.stallAttempt
     const from = normaliseBaseUrl(system.serverUrl)
     const startedAt = Date.now()
+    // "offline" is hidden by the first pass after a drop and by a Retry's. A
+    // later pass of the app's own leaves it on the screen: it would blink at
+    // every pause otherwise.
+    const hides = trigger === 'retry' || !this.stallPassEnded
     this.stallPassRunning = true
+    this.stallHidesOffline = hides
+    this.stallRaceAnswered = false
     // Withdraws an "offline" that is pending or shown: the answer is being looked for.
-    this.onStateChange?.('connecting')
+    if (hides) this.onStateChange?.('connecting')
     try {
-      await this.optimiseRoute('stalled')
+      await this.optimiseRoute(trigger === 'retry' ? 'retry' : 'stalled')
     } finally {
       this.stallPassRunning = false
+      this.stallHidesOffline = false
+      this.stallPassEnded = true
     }
     const outcome = this.stallOutcome(system, from)
     traceReconnectPass({ trigger, outcome, ms: Date.now() - startedAt, attempt })
     if (this.system !== system || this.socketIsUp()) return
     // Found nothing: say what the socket says, and let the banner's own grace run.
-    if (this.prevState === 'disconnected' && this.inFront) this.onStateChange?.('disconnected')
+    if (hides && this.prevState === 'disconnected' && this.inFront) this.onStateChange?.('disconnected')
     if (this.stallTimer === null) this.watchStall('backoff', false)
   }
 
@@ -1080,7 +1115,7 @@ export class SystemController {
     if (this.system !== system) return 'disposed'
     if (!this.inFront || this.suspended) return 'held'
     if (normaliseBaseUrl(system.serverUrl) !== from) return 'moved'
-    return this.route.reason === 'no-winner' ? 'no-answer' : 'same-address'
+    return this.stallRaceAnswered ? 'same-address' : 'no-answer'
   }
 
   /** Manual re-probe (the Settings "re-probe" action): re-fetch the hub's

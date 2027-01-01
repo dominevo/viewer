@@ -8,7 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CandidateRaceOutcome } from '../candidate-probe.js'
 import { log } from '../../lib/logger.js'
-import { STALL_FIRST_MS, STALL_MAX_MS, NETWORK_CHANGE_MS, stallDelayMs } from '../reconnect-stall.js'
+import {
+  NETWORK_CHANGE_MS,
+  REBUILD_AFTER_CONNECTING_MS,
+  STALL_FIRST_MS,
+  STALL_MAX_MS,
+  stallDelayMs,
+} from '../reconnect-stall.js'
 import { SystemController } from '../system-controller.js'
 
 type FakeState = 'connecting' | 'connected' | 'disconnected'
@@ -28,6 +34,8 @@ interface FakeWorld {
   /** Held races settle when this is released; `null` = a race answers at once. */
   gate: Promise<void> | null
   races: number
+  /** Every address a race was asked about. */
+  asked: string[]
   /** The hub's endpoint list; `null` = the fake has no such procedure. */
   endpoints: (() => Promise<unknown>) | null
 }
@@ -39,6 +47,7 @@ const world = vi.hoisted<FakeWorld>(() => ({
   emit: () => undefined,
   gate: null,
   races: 0,
+  asked: [],
   endpoints: null,
 }))
 
@@ -85,6 +94,7 @@ const OTHER = 'http://192.0.2.20:4480'
 /** The unauthenticated health race: the first offered address that answers wins. */
 async function race(urls: readonly string[]): Promise<CandidateRaceOutcome> {
   world.races += 1
+  world.asked.push(...urls)
   // What answered when the race was asked: a held race ends with an old answer.
   const live = new Set(world.live)
   if (world.gate !== null) await world.gate
@@ -143,6 +153,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   world.gate = null
   world.races = 0
+  world.asked = []
   world.dialled = []
   world.endpoints = null
 })
@@ -363,6 +374,7 @@ describe('bounds of the pass', () => {
     offered.length = 0
     world.live = new Set([LAN])
     world.emit('disconnected')
+    spied.retryNow()
     await vi.advanceTimersByTimeAsync(STALL_FIRST_MS + 1_000)
     await spied.routeSettled()
     expect(offered[0]).toEqual([TUNNEL])
@@ -387,7 +399,135 @@ describe('bounds of the pass', () => {
   })
 })
 
+/** Away from home on the public address, which stops answering while a local http address of this network does. */
+async function onPublicAddress(): Promise<Started> {
+  world.live = new Set([TUNNEL])
+  const ctrl = new SystemController({ serverUrl: TUNNEL, token: 'jwt', candidates: [LAN, TUNNEL], raceCandidatesImpl: race })
+  const seen: FakeState[] = []
+  ctrl.subscribe({ onStateChange: (s) => seen.push(s), onUnauthorized: () => undefined })
+  await ctrl.connect()
+  await ctrl.routeSettled()
+  world.emit('connected')
+  await ctrl.routeSettled()
+  await vi.advanceTimersByTimeAsync(3_000)
+  world.races = 0
+  world.asked = []
+  world.dialled = []
+  world.live = new Set([LAN])
+  world.emit('disconnected')
+  return { ctrl, seen }
+}
+
+describe('which addresses a pass may offer the session to', () => {
+  it('no pass the app starts on its own asks a plain-http address it is not on, or opens a socket to it', async () => {
+    const { ctrl } = await onPublicAddress()
+    // The timer, with its growing pauses.
+    await vi.advanceTimersByTimeAsync(60_000)
+    // Another network.
+    ctrl.handleNetworkChange()
+    await vi.advanceTimersByTimeAsync(NETWORK_CHANGE_MS + 2_000)
+    // Away and back.
+    ctrl.suspendForBackground()
+    await ctrl.handleForeground(1_000)
+    await vi.advanceTimersByTimeAsync(STALL_FIRST_MS + 2_000)
+    expect(world.asked).not.toContain(LAN)
+    expect(world.dialled).not.toContain(LAN)
+    expect(world.races).toBeGreaterThan(3)
+    expect(world.serverUrl).toBe(TUNNEL)
+    ctrl.dispose()
+  })
+
+  it('the pass of a Retry asks every known address, as the ordinary race does', async () => {
+    const { ctrl } = await onPublicAddress()
+    await vi.advanceTimersByTimeAsync(20_000)
+    ctrl.retryNow()
+    await vi.advanceTimersByTimeAsync(STALL_FIRST_MS)
+    await ctrl.routeSettled()
+    expect(world.serverUrl).toBe(LAN)
+    ctrl.dispose()
+  })
+
+  it('a plain-http address the app is already on stays askable', async () => {
+    const { ctrl } = await atHome()
+    world.emit('disconnected')
+    await vi.advanceTimersByTimeAsync(STALL_FIRST_MS)
+    await ctrl.routeSettled()
+    expect(world.asked).toContain(LAN)
+    expect(world.serverUrl).toBe(LAN)
+    ctrl.dispose()
+  })
+})
+
+describe('the address in use answers while its socket is down', () => {
+  it('rebuilds the socket when no attempt is running', async () => {
+    const { ctrl, seen } = await atHome()
+    world.emit('disconnected')
+    await vi.advanceTimersByTimeAsync(STALL_FIRST_MS)
+    await ctrl.routeSettled()
+    expect(world.dialled).toEqual([LAN])
+    expect(seen.at(-1)).toBe('connected')
+    ctrl.dispose()
+  })
+
+  it('leaves an attempt in progress alone, until it is older than the bound', async () => {
+    const { ctrl } = await atHome()
+    world.emit('disconnected')
+    await vi.advanceTimersByTimeAsync(STALL_FIRST_MS - 1_000)
+    // The transport's own attempt, a second old when the pass runs.
+    world.emit('connecting')
+    await vi.advanceTimersByTimeAsync(1_000)
+    await ctrl.routeSettled()
+    expect(world.races).toBe(1)
+    expect(world.dialled).toEqual([])
+    // The next pass: the same attempt, still short of the bound.
+    await vi.advanceTimersByTimeAsync(stallDelayMs(1))
+    expect(REBUILD_AFTER_CONNECTING_MS).toBeGreaterThan(1_000 + stallDelayMs(1))
+    expect(world.races).toBe(2)
+    expect(world.dialled).toEqual([])
+    // And the one after: that attempt is not going to finish.
+    await vi.advanceTimersByTimeAsync(stallDelayMs(2))
+    expect(world.dialled).toEqual([LAN])
+    ctrl.dispose()
+  })
+})
+
 describe('what the person is told', () => {
+  it('"offline" stays on the screen through the later passes, and a Retry hides it while its pass runs', async () => {
+    const { ctrl, seen } = await atHome()
+    world.live = new Set()
+    world.emit('disconnected')
+    // The first pass hid it, found nothing, and said so.
+    await vi.advanceTimersByTimeAsync(STALL_FIRST_MS)
+    await ctrl.routeSettled()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(seen.at(-1)).toBe('disconnected')
+    const afterFirst = seen.length
+    // Three more on the timer, and one for another network: not a word.
+    await vi.advanceTimersByTimeAsync(stallDelayMs(1) + stallDelayMs(2) + stallDelayMs(3))
+    ctrl.handleNetworkChange()
+    await vi.advanceTimersByTimeAsync(NETWORK_CHANGE_MS)
+    await ctrl.routeSettled()
+    expect(world.races).toBe(5)
+    expect(seen.slice(afterFirst)).toEqual([])
+    // Retry: its pass hides "offline" again, also from a drop reported meanwhile.
+    let release: () => void = () => undefined
+    world.gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    ctrl.retryNow()
+    world.emit('disconnected')
+    await vi.advanceTimersByTimeAsync(STALL_FIRST_MS)
+    expect(seen.at(-1)).toBe('connecting')
+    const during = seen.length
+    world.emit('disconnected')
+    expect(seen.slice(during)).not.toContain('disconnected')
+    release()
+    await ctrl.routeSettled()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(seen.at(-1)).toBe('disconnected')
+    ctrl.dispose()
+  })
+
   it('never "offline" while a pass runs, and the truth again once it found nothing', async () => {
     const { ctrl, seen } = await atHome()
     let release: () => void = () => undefined

@@ -65,3 +65,30 @@ export type ReconnectTrigger = 'drop' | 'foreground' | 'retry' | 'network' | 'ba
  * `held` (the app left meanwhile) or `disposed`.
  */
 export type ReconnectOutcome = 'moved' | 'same-address' | 'no-answer' | 'held' | 'disposed'
+
+/**
+ * May a pass the app started on its own ask `url`? Only an https address, or
+ * the address the transport is already on.
+ *
+ * The health question carries no proof of who answers, and the address that
+ * wins it is handed the session. A plain-http address of the home network
+ * means somebody else's device on another network, and these passes run every
+ * few seconds wherever the phone is. The person's own Retry asks every known
+ * address, as the ordinary race does. Both arguments are normalised base URLs.
+ */
+export function mayAskUnprompted(url: string, inUse: string): boolean {
+  return url === inUse || /^https:\/\//i.test(url)
+}
+
+/**
+ * How old an attempt of the transport must be before a pass replaces it.
+ *
+ * When the address in use answers the health question while its socket is
+ * down, the pass rebuilds the socket — but not over an attempt that is still
+ * running, which is what a slow link looks like. The address answered within
+ * the 1.5 s of the race, so an attempt to the same address that is still open
+ * after ten times that is not slow, it is stuck. The passes run at 4, 12 and
+ * 28 s after a drop: the first two wait for a running attempt, the third does
+ * not.
+ */
+export const REBUILD_AFTER_CONNECTING_MS = 15_000
