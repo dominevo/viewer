@@ -9,6 +9,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import React, { useState } from 'react'
 import { Pressable, Text } from 'react-native'
 
+import { useServer } from '../../app/ServerProvider.js'
 import { hubCalls, type HubResponses } from '../../testing/hub-stub.js'
 import { resetStubConnection } from '../../testing/connection-stub.js'
 import { mountScreen } from '../../testing/mount.js'
@@ -88,6 +89,42 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   Reflect.deleteProperty(HTMLElement.prototype, 'scroll')
+})
+
+describe('whose draft it is', () => {
+  const tokenOf = (userId: string, sid: string): string => `h.${btoa(JSON.stringify({ userId, sid }))}.s`
+  const SIGN_INS = { first: tokenOf('u1', 'one'), 'again, same person': tokenOf('u1', 'two'), 'somebody else': tokenOf('u2', 'three') }
+
+  function SignsIn(): React.JSX.Element {
+    const { save, sessionToken } = useServer()
+    return React.createElement(
+      React.Fragment,
+      null,
+      ...Object.entries(SIGN_INS).map(([name, token]) =>
+        React.createElement(Pressable, { key: name, accessibilityRole: 'button', onPress: () => void save({ id: 'hub', label: 'Hub', serverUrl: 'http://hub.test' }, { token, refreshToken: null }) }, React.createElement(Text, null, name)),
+      ),
+      React.createElement(Text, null, `signed in: ${Object.entries(SIGN_INS).find(([, token]) => token === sessionToken)?.[0] ?? 'nobody'}`),
+      React.createElement(SettingsSchemaForm, { addonId: 'demo', cap: 'demo', fieldKeys: ['name'] }),
+    )
+  }
+
+  async function signIn(name: keyof typeof SIGN_INS): Promise<void> {
+    await act(async () => press(name))
+    await screen.findByText(`signed in: ${name}`)
+    await screen.findByLabelText('Name')
+  }
+
+  it.each([
+    ['again, same person', 'beta'],
+    ['somebody else', 'alpha'],
+  ] as const)('after a sign-in %s the field reads %s', async (who, reads) => {
+    mountScreen(React.createElement(SignsIn), { hub: { 'addonSettings.getScopedSettings': SCHEMA }, abovePersonScope: true })
+    await screen.findByLabelText('Name')
+    await signIn('first')
+    type('Name', 'beta')
+    await signIn(who)
+    await waitFor(() => expect(input('Name').value).toBe(reads))
+  })
 })
 
 describe('Save and Discard after the drawn fields changed', () => {

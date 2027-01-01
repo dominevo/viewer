@@ -92,3 +92,52 @@ describe('ReorderList', () => {
     expect(view.container.textContent).toBe('')
   })
 })
+
+const lift = (node: Element, from: number, to: number): void => {
+  fireEvent.mouseDown(node, at(from))
+  fireEvent.mouseMove(node, at((from + to) / 2))
+  fireEvent.mouseMove(node, at(to))
+}
+const rowOf = (id: string): HTMLElement => screen.getByTestId(`order-${id}`)
+/** How far each row stands from its own place. */
+const offsets = (...ids: string[]): string[] => ids.map((id) => /translateY\((-?[\d.]+)px\)/.exec(rowOf(id).style.transform)?.[1] ?? '0')
+
+describe('a list that changes under a drag', () => {
+  const withRows = (view: ReturnType<typeof mount>['view'], onReorder: () => void, ids: readonly string[]): void => {
+    const rows = ids.map((id) => ROWS.find((row) => row.id === id)!)
+    view.rerender(React.createElement(ThemeProvider, null, React.createElement(ReorderList, { rows, onReorder, testID: 'order' })))
+  }
+
+  it('leaves nothing shifted when the held row is removed, also when it comes back', () => {
+    const { onReorder, view } = mount()
+    lift(handle('Alpha'), 20, 20 + 2 * ROW)
+    expect(offsets('b', 'c')).toEqual([`-${ROW}`, `-${ROW}`])
+    withRows(view, onReorder, ['b', 'c'])
+    expect(offsets('b', 'c')).toEqual(['0', '0'])
+    expect(isControlDragActive()).toBe(false)
+    withRows(view, onReorder, ['a', 'b', 'c'])
+    expect(offsets('a', 'b', 'c')).toEqual(['0', '0', '0'])
+    expect(onReorder).not.toHaveBeenCalled()
+  })
+
+  it('leaves nothing lifted when one row is left, also when the others come back', () => {
+    const { onReorder, view } = mount()
+    lift(handle('Alpha'), 20, 20 + ROW)
+    withRows(view, onReorder, ['a'])
+    expect(offsets('a')).toEqual(['0'])
+    expect(isControlDragActive()).toBe(false)
+    withRows(view, onReorder, ['a', 'b', 'c'])
+    expect(offsets('a', 'b', 'c')).toEqual(['0', '0', '0'])
+  })
+
+  it('keeps the held row in hand when the rows are reordered under a still finger', () => {
+    const { onReorder, view } = mount()
+    const node = handle('Alpha')
+    lift(node, 20, 20 + ROW)
+    withRows(view, onReorder, ['b', 'a', 'c'])
+    expect(offsets('a', 'b', 'c')).toEqual([`${ROW}`, '0', `-${ROW}`])
+    fireEvent.mouseUp(node, at(20 + ROW))
+    expect(onReorder.mock.calls).toEqual([[['b', 'c', 'a']]])
+    expect(offsets('a', 'b', 'c')).toEqual(['0', '0', '0'])
+  })
+})

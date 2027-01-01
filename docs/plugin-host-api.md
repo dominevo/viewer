@@ -239,11 +239,15 @@ the Save bar appears with the number of changes and sends ONE `updateScopedSetti
 that differ (Discard restores the served values; Save is blocked while a typed number is invalid). A
 `password` field arrives as a view (`{ $secret, v, set }`) or `null`, never a value: the form shows one box
 with "Set" / "Not set"; typing replaces, and for a stored secret with a reference an administrator has an
-eye (planning#1785): the press asks `keychainAdmin.reveal`, the value is shown in that box only and is
-never in the draft, a cache or a log, and it is masked again on a second press, when the sheet or the page
-is left, when the app leaves the front and when the person or hub changes. Saving without a change sends
-nothing; emptying a box that showed a value removes it (`{ $secretClear: true }`), and a stored value that
-cannot be shown has a "Clear" button instead. The eye needs nothing from the app and an older viewer simply
+eye (planning#1785): the press asks `keychainAdmin.reveal` and the value is shown in that box only. While it is
+left alone it is not in the draft, a cache or a log, and a Save does not send it. Once a person edits it, what is
+in the box is what they typed and is a draft like any other. It is masked again on a second press, when the sheet
+or the page is left, when the app leaves the front, when the session or hub changes, and after a Save, which reads
+the stored view again (the view's `v` is the number of its format: nothing in it says that a value was replaced
+under the same reference). Saving without a change sends nothing; emptying a box that showed a value removes it
+(`{ $secretClear: true }`), and a stored value that cannot be shown has a "Clear" button instead. The form asks
+for the value itself: an app cannot call `keychainAdmin.reveal` through the kit, which refuses it. The draft is
+one per addon, capability, scope, node, hub and person: a new session of the same person keeps it. The eye needs nothing from the app and an older viewer simply
 has none. The hub refuses the write to a non-admin whatever the app draws:
 `useKitIsAdmin()` only decides whether the section is shown. Added to host API 2 without a bump; a plugin
 guards both like `DeviceControls` (`typeof kit.SettingsSchemaForm === 'function' && typeof

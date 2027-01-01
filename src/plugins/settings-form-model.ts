@@ -455,11 +455,14 @@ export function isSecretClear(value: unknown): boolean {
   return isRecord(value) && value['$secretClear'] === true
 }
 
-/** What a stored value can be asked for by, from its view; `null` for none or a value from before the keychain. */
-export function secretRef(view: unknown): { readonly ref: string; readonly version: string } | null {
+/**
+ * What a stored value can be asked for by, from its view; `null` for none or a value from before the keychain. The view's
+ * `v` is the number of its own format: nothing in a view tells one stored value from the next under the same reference.
+ */
+export function secretRef(view: unknown): string | null {
   if (!isRecord(view) || view['set'] !== true) return null
   const ref = view['$secret']
-  return typeof ref === 'string' && ref !== '' ? { ref, version: String(view['v']) } : null
+  return typeof ref === 'string' && ref !== '' ? ref : null
 }
 
 export type SecretState = 'set' | 'not-set' | 'will-change' | 'will-clear'

@@ -1,7 +1,8 @@
 /**
  * A stored secret of `SettingsSchemaForm` (D789): one box with an eye. The draft holds only what the person typed or the
- * instruction to remove; a shown value lives in `useSecretReveal` and is never written to the draft, so a field looked at
- * and left alone sends nothing. Typing replaces; emptying a box that showed a value removes it.
+ * instruction to remove. A revealed value lives in `useSecretReveal` while it is left alone, so a field only looked at
+ * sends nothing. Once a person edits it, what is in the box is what they typed and is a draft like any other. Emptying a
+ * box that showed a value removes it.
  */
 import React from 'react'
 import { Platform } from 'react-native'

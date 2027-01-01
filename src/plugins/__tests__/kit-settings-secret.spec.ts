@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React, { useState } from 'react'
 import { Pressable, Text } from 'react-native'
+import { useQueryClient } from '@tanstack/react-query'
 
 import { useServer } from '../../app/ServerProvider.js'
 import { SheetModal } from '../../components/ui/SheetModal.js'
@@ -15,7 +16,7 @@ import { log } from '../../lib/logger.js'
 import { emitAppState } from '../../testing/app-state-control.js'
 import { resetStubConnection } from '../../testing/connection-stub.js'
 import { setTestFocused } from '../../testing/focus-control.js'
-import { hubCalls, type HubResponses } from '../../testing/hub-stub.js'
+import { hubCalls, setHubResponses, type HubResponses } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
 import { SettingsSchemaForm } from '../kit-settings-form.js'
 
@@ -44,16 +45,19 @@ interface Options {
   readonly element?: React.ReactElement
   readonly abovePersonScope?: true
 }
+/** The answers the mounted hub gives, for a spec that changes one of them. */
+let served: HubResponses = {}
+const serve = (changed: HubResponses): void => setHubResponses({ ...served, ...changed })
 const FORM = React.createElement(SettingsSchemaForm, { addonId: 'media-library', cap: 'media-library' })
 
 async function mount({ token = VIEW, me = ADMIN, reveal = { value: PLAIN, version: 1 }, element = FORM, abovePersonScope }: Options = {}): Promise<void> {
-  const hub: HubResponses = {
+  served = {
     'addonSettings.getScopedSettings': schema(token),
     'addonSettings.updateScopedSettings': { success: true },
     'auth.me': me,
     'keychainAdmin.reveal': reveal,
   }
-  mountScreen(element, { hub, ...(abovePersonScope === true ? { abovePersonScope } : {}) })
+  mountScreen(element, { hub: served, ...(abovePersonScope === true ? { abovePersonScope } : {}) })
   await screen.findByLabelText('Token')
   await waitFor(() => expect(hubCalls().some((call) => call.path === 'auth.me')).toBe(true))
   await act(async () => undefined)
@@ -229,6 +233,63 @@ describe('the eye on a stored secret', () => {
     await press('switch')
     await wait.give()
     await waitFor(() => expect(document.body.innerHTML).not.toContain(PLAIN))
+  })
+
+  /** The form, and a button that makes it read its stored view again. */
+  function Refetches(): React.JSX.Element {
+    const client = useQueryClient()
+    return React.createElement(
+      React.Fragment,
+      null,
+      React.createElement(Pressable, { accessibilityRole: 'button', onPress: () => void client.invalidateQueries({ queryKey: ['plugin', 'kit-settings-form'] }) }, React.createElement(Text, null, 'read again')),
+      FORM,
+    )
+  }
+  const OTHER = { ...VIEW, $secret: 'secret://media/cluster/other' }
+  const forbidden = (): never => {
+    throw Object.assign(new Error('nope'), { data: { code: 'FORBIDDEN' } })
+  }
+
+  it.each(['shown', 'refused', 'asked for'])('forgets a value that was %s when the reference changes, also when it comes back', async (state) => {
+    const wait = later()
+    await mount({ reveal: state === 'shown' ? { value: PLAIN, version: 1 } : state === 'refused' ? forbidden : wait.answer, element: React.createElement(Refetches) })
+    const readAgain = async (token: unknown): Promise<void> => {
+      serve({ 'addonSettings.getScopedSettings': schema(token) })
+      const reads = (): number => hubCalls().filter((call) => call.path === 'addonSettings.getScopedSettings').length
+      const before = reads()
+      await press('read again')
+      await waitFor(() => expect(reads()).toBeGreaterThan(before))
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+    }
+    await press('Show')
+    await readAgain(OTHER)
+    masked()
+    await readAgain(VIEW)
+    if (state === 'asked for') await wait.give()
+    masked()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Show' })).toBeTruthy()
+    expect(reveals()).toHaveLength(1)
+  })
+
+  it('is masked after a Save, which reads the stored view again', async () => {
+    await mount()
+    await press('Show')
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'beta' } })
+    await press('Save')
+    expect(sent()).toEqual([{ name: 'beta' }])
+    masked()
+  })
+
+  it('keeps what is typed in the secret box through a Save that did not send it', async () => {
+    await mount()
+    const wait = later()
+    serve({ 'addonSettings.updateScopedSettings': wait.answer })
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'beta' } })
+    await press('Save')
+    type('typed meanwhile')
+    await wait.give()
+    expect(field().value).toBe('typed meanwhile')
   })
 
   it('says a refusal next to the eye, and neither says nor logs the value', async () => {

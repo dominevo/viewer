@@ -2,7 +2,8 @@
  * kit-settings-form — `SettingsSchemaForm` (planning#945): an addon's settings, drawn from the schema
  * the hub serves for them (`addonSettings.getScopedSettings`, the same one the admin UI derives its
  * form from), so one definition has two renderers. Edits stay in a local draft until Save; Discard
- * puts the served values back. A secret is set / not set, replaced or removed; an administrator may ask to see it (`use-secret-reveal`).
+ * puts the served values back. A secret is set / not set, replaced or removed; an administrator may ask to see it (`use-secret-reveal`),
+ * and every eye shuts after a Save, when the stored view is read again.
  *
  * The hub refuses `updateScopedSettings` to a non-admin, so a caller shows this only behind
  * `useKitIsAdmin()`; the refusal is still surfaced, never swallowed.
@@ -16,6 +17,7 @@ import { SaveDiscardBar } from '../components/ui/SaveDiscardBar.js'
 import { Section } from '../components/ui/Section.js'
 import { SkeletonBox } from '../components/ui/SkeletonBox.js'
 import { useNotice } from '../components/ui/confirm.js'
+import { useServer } from '../app/ServerProvider.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capMutateOrThrow, capQuery, isCapClient } from '../data/cap-query.js'
 import { log } from '../lib/logger.js'
@@ -23,7 +25,6 @@ import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { useSettingsActions } from './kit-settings-action-cell.js'
 import { FieldCell } from './kit-settings-fields.js'
-import { useKitSessionKey } from './kit-session-key.js'
 import { buildPatch, fieldVisible, initialValues, parseSettingsSchema, sameValue, type SettingsSchema, type SettingsSection, type SettingsValues } from './settings-form-model.js'
 import { commandErrorText, commandErrorTitle } from '../lib/command-error-text.js'
 
@@ -65,10 +66,13 @@ function Note({ text, tone }: { readonly text: string; readonly tone?: 'danger' 
   return <Text style={[styles.note, { color: tone === 'danger' ? colors.danger : colors.foregroundSubtle }]}>{text}</Text>
 }
 
-/** One draft per addon, node, person and hub: what was typed for one is never shown, or saved, for another. */
+/**
+ * One draft per addon, node, hub and person: what was typed for one is never shown, or saved, for another. A new session
+ * of the same person keeps it.
+ */
 export function SettingsSchemaForm(props: SettingsSchemaFormProps): React.JSX.Element {
-  const session = useKitSessionKey()
-  return <SettingsForm key={JSON.stringify([props.addonId, props.cap, props.scope ?? 'cluster', props.nodeId ?? null, session])} {...props} />
+  const { server, personEpoch } = useServer()
+  return <SettingsForm key={JSON.stringify([props.addonId, props.cap, props.scope ?? 'cluster', props.nodeId ?? null, server?.id ?? null, personEpoch])} {...props} />
 }
 
 function SettingsForm({ addonId, cap, scope = 'cluster', nodeId, sectionIds, fieldKeys }: SettingsSchemaFormProps): React.JSX.Element {
@@ -126,8 +130,11 @@ function SettingsForm({ addonId, cap, scope = 'cluster', nodeId, sectionIds, fie
   /** The cells of these keys give up their draft and the text typed in them. What is not named here keeps both. */
   const clear = (keys: readonly string[]): void => {
     drop(keys)
-    setRemounts((current) => ({ ...current, ...Object.fromEntries(keys.map((key) => [key, (current[key] ?? 0) + 1])) }))
+    remount(keys)
   }
+  const remount = (keys: readonly string[]): void => setRemounts((current) => ({ ...current, ...Object.fromEntries(keys.map((key) => [key, (current[key] ?? 0) + 1])) }))
+  /** A secret cell drawn again has its eye shut; what is typed in it is the draft's and stays. */
+  const shutEyes = (): void => remount((schema?.sections ?? []).flatMap((section) => section.fields.filter((field) => field.kind === 'secret').map((field) => field.key)))
 
   const save = useMutation({
     mutationFn: async ({ patch: sent }: SentPatch): Promise<void> => {
@@ -137,6 +144,7 @@ function SettingsForm({ addonId, cap, scope = 'cluster', nodeId, sectionIds, fie
     },
     onSuccess: async (_answer, sent) => {
       clear(Object.keys(sent.patch).filter((key) => edits.current.get(key) === sent.edits.get(key)))
+      shutEyes()
       await queryClient.invalidateQueries({ queryKey })
     },
     onError: (error: Error) => {

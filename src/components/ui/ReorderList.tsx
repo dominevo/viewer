@@ -30,12 +30,29 @@ export interface ReorderListProps {
   readonly testID?: string
 }
 
-/** The row in the air: where it was, where it would fall, how far the finger went. */
+/** The row in the air: which one, and how far the finger went. Where it is and where it would fall are read at render. */
 interface Held {
+  readonly id: string
+  readonly dy: number
+  readonly height: number
+}
+
+/** The held row in the list as it is now. */
+interface Carried {
   readonly from: number
   readonly to: number
   readonly dy: number
   readonly height: number
+}
+
+/** `null` when the held row is not there any more, or is the only one: then nothing is shifted or lifted. */
+function carriedIn(rows: readonly ReorderRow[], held: Held | null): Carried | null {
+  if (held === null || rows.length <= 1) return null
+  const from = rows.findIndex((row) => row.id === held.id)
+  if (from < 0) return null
+  const { height } = held
+  const dy = Math.max(-from * height, Math.min((rows.length - 1 - from) * height, held.dy))
+  return { from, to: dropIndex(from, dy, height, rows.length), dy, height }
 }
 
 /** Points a finger moves before it is a drag or a scroll. */
@@ -49,6 +66,9 @@ type KeyDownEvent = Parameters<NonNullable<ViewProps['onKeyDown']>>[0]
 
 export function ReorderList({ rows, onReorder, testID }: ReorderListProps): React.JSX.Element | null {
   const [held, setHeld] = useState<Held | null>(null)
+  const carried = carriedIn(rows, held)
+  // A gesture whose row left ends without a word on a phone: forgotten here, or it is lifted again if the row returns.
+  if (held !== null && carried === null) setHeld(null)
   if (rows.length === 0) return null
   const reorder = (from: number, to: number): void => {
     if (to === from || to < 0 || to >= rows.length) return
@@ -62,7 +82,7 @@ export function ReorderList({ rows, onReorder, testID }: ReorderListProps): Reac
           row={row}
           index={index}
           count={rows.length}
-          held={held}
+          carried={carried}
           onHeld={setHeld}
           onMove={reorder}
           {...(testID !== undefined ? { testID: `${testID}-${row.id}` } : {})}
@@ -76,17 +96,17 @@ interface LineProps {
   readonly row: ReorderRow
   readonly index: number
   readonly count: number
-  readonly held: Held | null
+  readonly carried: Carried | null
   readonly onHeld: (held: Held | null) => void
   readonly onMove: (from: number, to: number) => void
   readonly testID?: string
 }
 
-function Line({ row, index, count, held, onHeld, onMove, testID }: LineProps): React.JSX.Element {
+function Line({ row, index, count, carried, onHeld, onMove, testID }: LineProps): React.JSX.Element {
   const { colors } = useTheme()
   const [height, setHeight] = useState(0)
-  const lifted = held !== null && held.from === index
-  const offset = held === null ? 0 : lifted ? held.dy : shiftOf(index, held.from, held.to, held.height)
+  const lifted = carried !== null && carried.from === index
+  const offset = carried === null ? 0 : lifted ? carried.dy : shiftOf(index, carried.from, carried.to, carried.height)
   const last = index === count - 1
   const name = row.value === undefined ? row.label : `${row.label}, ${row.value}`
   const words = (
@@ -112,7 +132,7 @@ function Line({ row, index, count, held, onHeld, onMove, testID }: LineProps): R
       ) : (
         <View style={styles.words}>{words}</View>
       )}
-      {count > 1 ? <Handle label={row.label} index={index} count={count} height={height} onHeld={onHeld} onMove={onMove} /> : null}
+      {count > 1 ? <Handle id={row.id} label={row.label} index={index} count={count} height={height} onHeld={onHeld} onMove={onMove} /> : null}
       {row.onPress !== undefined ? (
         // A second place to press for a finger and a pointer; the words above are the control a reader and Tab get.
         <Pressable accessible={false} tabIndex={-1} aria-hidden importantForAccessibility="no-hide-descendants" accessibilityElementsHidden onPress={row.onPress} style={styles.chevron}>
@@ -124,6 +144,7 @@ function Line({ row, index, count, held, onHeld, onMove, testID }: LineProps): R
 }
 
 interface HandleProps {
+  readonly id: string
   readonly label: string
   readonly index: number
   readonly count: number
@@ -132,7 +153,7 @@ interface HandleProps {
   readonly onMove: (from: number, to: number) => void
 }
 
-function Handle({ label, index, count, height, onHeld, onMove }: HandleProps): React.JSX.Element {
+function Handle({ id, label, index, count, height, onHeld, onMove }: HandleProps): React.JSX.Element {
   const { colors } = useTheme()
   const { t } = useTranslation()
   const drag = useControlDrag<number, number>({
@@ -141,7 +162,7 @@ function Handle({ label, index, count, height, onHeld, onMove }: HandleProps): R
     meaning: (dx, dy) => (Math.max(Math.abs(dx), Math.abs(dy)) <= SLOP ? null : Math.abs(dy) >= Math.abs(dx) ? 'slide' : 'scroll'),
     under: (_from, _dx, dy) => Math.max(-index * height, Math.min((count - 1 - index) * height, dy)),
     same: (a, b) => a === b,
-    onPreview: (dy) => onHeld(dy === null ? null : { from: index, to: dropIndex(index, dy, height, count), dy, height }),
+    onPreview: (dy) => onHeld(dy === null ? null : { id, dy, height }),
     onCommit: (dy) => onMove(index, dropIndex(index, dy, height, count)),
     holdsPage: true,
   })

@@ -1,8 +1,12 @@
 /**
  * The eye of one secret field (D789): it asks `keychainAdmin.reveal` on the press, for an administrator only, and holds
- * the answer in this component's state and nowhere else. No query or mutation cache sees it, nothing logs it, and it is
- * forgotten when the field stops being looked at: another page, a closed sheet, the app out of the front, another
- * person or hub, another stored value. An answer that comes after any of those is thrown away.
+ * the answer in this component's state. No query or mutation cache sees it, nothing logs it, and it is forgotten when
+ * the field stops being looked at: another page, a closed sheet, the app out of the front, another session or hub,
+ * another reference. An answer that comes after any of those is thrown away. That holds for the revealed value while it
+ * is left alone: once a person edits it, what is in the box is what they typed, and a draft like any other.
+ *
+ * The stored view says which value it is by its reference only, so a value replaced under the same reference is not
+ * noticed here. The form reads its view again after a Save and shuts every eye then.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
@@ -43,14 +47,14 @@ interface Held {
 
 const SHUT: Held = { key: null, shown: false, value: null, busy: false, refused: null }
 
-/** `stored`: the reference and version of the stored value, `null` when there is nothing that can be asked for. */
-export function useSecretReveal(stored: { readonly ref: string; readonly version: string } | null): SecretReveal {
+/** `ref`: what the stored value is asked for by, `null` when there is nothing that can be asked for. */
+export function useSecretReveal(ref: string | null): SecretReveal {
   const { controller } = useConnection()
   const isAdmin = useIsAdmin()
   const session = useKitSessionKey()
   const pageSeen = usePageSeen()
   const sheetOpen = useSheetOpen()
-  const key = stored === null ? null : `${session}|${stored.version}|${stored.ref}`
+  const key = ref === null ? null : `${session}|${ref}`
   const available = isAdmin && key !== null
   const looked = pageSeen && sheetOpen
   const [held, setHeld] = useState<Held>(SHUT)
@@ -58,18 +62,16 @@ export function useSecretReveal(stored: { readonly ref: string; readonly version
   const turn = useRef(0)
   /** The key a field looked at right now would show; `null` while nothing may be shown. */
   const now = available && looked ? key : null
-  const live = useRef(now)
+  // Nothing is kept for a key that is not the one looked at, so it cannot come back with it.
+  if (held.key !== null && held.key !== now) setHeld(SHUT)
   useLayoutEffect(() => {
-    live.current = now
+    turn.current += 1
   }, [now])
 
   const shut = useCallback(() => {
     turn.current += 1
     setHeld(SHUT)
   }, [])
-  useEffect(() => {
-    if (!looked || !available) shut()
-  }, [looked, available, key, shut])
   useEffect(() => {
     const states = AppState.addEventListener('change', (state) => {
       if (state !== 'active') shut()
@@ -86,7 +88,7 @@ export function useSecretReveal(stored: { readonly ref: string; readonly version
   const ask = async (asked: string, ref: string): Promise<void> => {
     turn.current += 1
     const mineTurn = turn.current
-    const still = (): boolean => turn.current === mineTurn && live.current === asked
+    const still = (): boolean => turn.current === mineTurn
     setHeld({ ...SHUT, key: asked, busy: true })
     try {
       const client = controller.getSystem()?.trpcClient
@@ -108,10 +110,10 @@ export function useSecretReveal(stored: { readonly ref: string; readonly version
     busy: mine.busy,
     refused: mine.refused,
     press: (ownText) => {
-      if (!available || key === null || stored === null) return
+      if (!available || key === null || ref === null) return
       if (mine.shown) return shut()
       if (ownText) return setHeld({ ...SHUT, key, shown: true })
-      if (!mine.busy) void ask(key, stored.ref)
+      if (!mine.busy) void ask(key, ref)
     },
     typed: () => {
       if (!mine.busy && mine.refused === null) return
