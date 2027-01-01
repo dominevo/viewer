@@ -113,6 +113,14 @@ public enum WidgetDeepLink {
       && value.index(after: colon) != value.endIndex
   }
 
+  /// The app itself, where a widget has one address and no page of its own to open.
+  public static func home(scheme: String) -> URL? {
+    var components = URLComponents()
+    components.scheme = scheme.isEmpty ? fallbackScheme : scheme
+    components.host = "home"
+    return components.url
+  }
+
   public static func url(for design: WidgetDesign, scheme: String) -> URL? {
     var components = URLComponents()
     components.scheme = scheme.isEmpty ? fallbackScheme : scheme

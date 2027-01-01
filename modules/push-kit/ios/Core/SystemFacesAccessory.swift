@@ -53,6 +53,7 @@ extension SystemFaces {
   private func glance(_ answer: SystemAnswer, _ context: SystemContext) -> Glance {
     switch answer {
     case .attention(let answer):
+      if context.view == .attention { return together(answer) }
       let kind = context.view.families.first ?? .batteries
       return glance(answer.family(kind), kind, context)
     case .summary(let answer): return context.view == .storage ? storage(answer) : summary(answer)
@@ -77,6 +78,27 @@ extension SystemFaces {
     return Glance(
       icon: kind.view.icon, figure: total, title: "\(title) \(total.text)", facts: facts, missing: missing, aside: missing,
       line: "\(title): \([well ? words.text("allWell") : total.text, missing].compactMap { $0 }.joined(separator: ", "))")
+  }
+
+  /// The three families in one figure: what was counted, and beside it what could not be. Nothing counted is 0 only when
+  /// every family was read whole; otherwise it is a dash.
+  private func together(_ answer: SystemAttention) -> Glance {
+    let title = words.text(SystemView.attention.rawValue)
+    let families = SystemFamilyKind.allCases.map { ($0, answer.family($0).value) }
+    let found = families.compactMap { kind, list in list.flatMap { $0.total > 0 ? words.counted("line.\(kind.rawValue)", $0.total) : nil } }
+    let sum = families.compactMap { $0.1?.total }.reduce(0, +)
+    let unknown = families.filter { $0.1 == nil }.count
+    let missing = families.compactMap { $0.1?.unread }.reduce(0, +)
+    let blind = [unknown > 0 ? words.counted("unknown", unknown) : nil, unread(missing)].compactMap { $0 }.joined(separator: ", ")
+    let told = [found.prefix(2), found.dropFirst(2)].map { $0.joined(separator: ", ") }.filter { !$0.isEmpty }
+    let facts = told.isEmpty && blind.isEmpty ? [words.text("allWell")] : told
+    let figure = SystemRun(
+      sum == 0 && !blind.isEmpty ? SystemWords.dash : String(sum), sum > 0 ? .role(.warning) : blind.isEmpty ? .role(.success) : .muted,
+      strong: true)
+    let said = (found.isEmpty && blind.isEmpty ? [words.text("allWell")] : found) + (blind.isEmpty ? [] : [blind])
+    return Glance(
+      icon: SystemView.attention.icon, figure: figure, title: "\(title) \(figure.text)", facts: facts, missing: blind.isEmpty ? nil : blind,
+      aside: blind.isEmpty ? nil : blind, line: "\(title): \(said.joined(separator: ", "))")
   }
 
   /// The parts that ask for something, the gravest first.

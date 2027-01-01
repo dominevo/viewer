@@ -198,6 +198,21 @@ struct SystemWidgetRenderTests {
       ], "devices-large")
   }
 
+  /// The gallery widget with the three families together, on the sizes that have no room for their rows, and a family not read.
+  @Test func together() throws {
+    let raw = Sample.attention(unread: 2)
+    var blind = raw
+    var families = blind["families"] as? [String: Any] ?? [:]
+    families["consumables"] = ["state": "unread"]
+    blind["families"] = families
+    try write(
+      [
+        (face(.attention, raw, .attention, .small), .small), (face(.attention, blind, .attention, .small), .small),
+        (face(.attention, raw, .attention, .medium), .medium), (face(.attention, blind, .attention, .medium), .medium),
+        (face(.attention, raw, .attention, .large), .large),
+      ], "together")
+  }
+
   @Test func summary() throws {
     let raw = Sample.summary()
     try write(

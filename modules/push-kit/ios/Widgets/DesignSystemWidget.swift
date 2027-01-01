@@ -63,7 +63,8 @@ struct TurnSystemPageIntent: AppIntent {
     if let config = try? PushKitConfig.load(), let store = CalendarOffsetStore(config: config) {
       store.apply(key: configKey, delta: 1, now: Date(), calendar: .current)
     }
-    WidgetCenter.shared.reloadTimelines(ofKind: DominevoDesignWidget.kind)
+    // The arrow belongs to a system design or to the gallery's own widget: the key says which, and only that kind is redrawn.
+    WidgetCenter.shared.reloadTimelines(ofKind: AttentionWidgetChoice.owns(pagingKey: configKey) ? DominevoAttentionWidget.kind : DominevoDesignWidget.kind)
     return .result()
   }
 }

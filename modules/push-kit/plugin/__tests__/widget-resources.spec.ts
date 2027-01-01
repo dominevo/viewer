@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { calendarUsageInfoPlist, calendarWidgetLocalizedStrings, designWidgetLocalizedStrings, devicesWidgetLocalizedStrings, iosWidgetLocalizedStrings, resolveOptions, weatherWidgetLocalizedStrings, widgetLocalizedStrings, widgetSpecs } from '../options'
+import { attentionWidgetLocalizedStrings, calendarUsageInfoPlist, calendarWidgetLocalizedStrings, designWidgetLocalizedStrings, devicesWidgetLocalizedStrings, iosWidgetLocalizedStrings, resolveOptions, weatherWidgetLocalizedStrings, widgetLocalizedStrings, widgetSpecs } from '../options'
 
 const { writeWidgetStrings } = createRequire(import.meta.url)('../index')
 
@@ -109,6 +109,31 @@ describe('the watch widget resources', () => {
     expect(strings.it['Run a device command']).not.toBe('Run a device command')
     expect(strings.it['Run a locked device command']).not.toBe('Run a locked device command')
     expect(() => devicesWidgetLocalizedStrings({ en: {}, it: {} })).toThrow(/native\.widget\.intent/)
+  })
+
+  it('translates every literal of the "To fix" widget, keyed by its English text', () => {
+    const strings = attentionWidgetLocalizedStrings(catalogs)
+    const source = fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets/DominevoAttentionWidget.swift'), 'utf8')
+    const literalSite =
+      /(?:@Parameter\(title: |title: |description: |TypeDisplayRepresentation = |LocalizedStringResource = |IntentDescription\(|configurationDisplayName\(|\.description\(|\.\w+: )"([A-Za-z0-9][^"\\]*)"/g
+    const literals = new Set([...source.matchAll(literalSite)].map((m) => m[1]))
+    // "Server" with its description and "Background" are the devices' and the calendar's, translated by their tables.
+    const shared = [...Object.keys(devicesWidgetLocalizedStrings(catalogs).en), ...Object.keys(calendarWidgetLocalizedStrings(catalogs).en)]
+    expect([...literals].filter((literal) => !shared.includes(literal) || literal in strings.en).sort()).toEqual(Object.keys(strings.en).sort())
+    expect([...literals].filter((literal) => !(literal in strings.en)).sort()).toEqual(
+      ['Background', 'Server', 'Which server the widget reads. Unset: the one the app uses.'].sort(),
+    )
+    for (const word of ['To fix', 'Show', 'Everything to fix', 'Batteries', 'Offline', 'Battery low below', 'As in notifications']) {
+      expect(strings.it[word]).not.toBe(word)
+    }
+    expect(strings.it['To fix']).toBe('Da sistemare')
+    // A case name is what a placed widget has stored: the words `AttentionWidgetChoice` reads.
+    expect(source).toContain('case all, batteries, consumables, offline, summary, cluster, recordings, storage')
+    expect(source).toContain('case automatic, p10, p15, p20, p25, p30, p40, p50')
+    // The whole extension's table carries them, and no English text is translated two ways across the widgets.
+    const all = iosWidgetLocalizedStrings(catalogs)
+    for (const [english, italian] of Object.entries(strings.it)) expect(all.it[english]).toBe(italian)
+    expect(() => attentionWidgetLocalizedStrings({ en: {}, it: {} })).toThrow(/native\.widget\.intent/)
   })
 
   it('translates every literal of the widgets that show the weather, keyed by its English text', () => {
