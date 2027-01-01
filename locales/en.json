@@ -5302,7 +5302,19 @@
         "footer": "Applies to calendar widgets on the lock screen and to Watch complications. Home Screen widgets are not affected.",
         "writeFailed": "The choice could not be saved on this device. Nothing changed.",
         "linesSection": "Text size on the lock screen",
-        "previewNote": "Sample events. The lock screen draws widgets in one colour.",
+        "words": {
+          "now": "now",
+          "today": "today"
+        },
+        "preview": {
+          "own": "Your next events. The lock screen draws widgets in one colour.",
+          "ownHubOnly": "Your next events from the hub. This phone's calendars can't be shown in this preview.",
+          "loading": "Loading your events",
+          "sample": "Sample events. Choose a hub calendar to see your own.",
+          "samplePhone": "Sample events. This phone's calendars can't be shown in this preview.",
+          "sampleEmpty": "Sample events. Your calendars have nothing coming up.",
+          "sampleOffline": "Sample events. The hub can't be reached."
+        },
         "lines": {
           "compact": "Compact",
           "compactHint": "Four rows",
@@ -5310,8 +5322,6 @@
           "largeHint": "Three rows, larger text"
         },
         "sample": {
-          "now": "now",
-          "today": "today",
           "first": "Morning shift",
           "second": "Grocery delivery",
           "third": "Dentist",

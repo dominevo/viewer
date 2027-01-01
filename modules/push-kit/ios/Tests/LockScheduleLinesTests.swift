@@ -156,6 +156,18 @@ struct LockScheduleLinesTests {
     #expect(LockCalendarSelection.decode(unknown) == LockCalendarSelection(hubIds: ["family"], phoneIds: [], lines: .compact))
   }
 
+  @Test("a damaged value of the lines keeps the calendars; a file without its calendars is no choice")
+  func damaged() {
+    for lines in ["3", "null", "true", #"["large"]"#, #"{"size":"large"}"#, #""""#, #""Large""#] {
+      let stored = Data(#"{"hubIds":["family"],"phoneIds":["p1"],"lines":\#(lines)}"#.utf8)
+      #expect(LockCalendarSelection.decode(stored) == LockCalendarSelection(hubIds: ["family"], phoneIds: ["p1"], lines: .compact), "\(lines)")
+    }
+    for file in [#"{"lines":"large"}"#, #"{"hubIds":"family","phoneIds":[],"lines":"large"}"#, #"{"hubIds":["family"],"lines":"large""#, "", "[]"] {
+      #expect(LockCalendarSelection.decode(Data(file.utf8)) == .nothing, "\(file)")
+    }
+    #expect(LockCalendarSelection.decode(nil) == .nothing)
+  }
+
   @Test("an older app or extension still decodes a choice that carries the lines")
   func olderReader() throws {
     let data = try JSONEncoder().encode(LockCalendarSelection(hubIds: ["family"], phoneIds: ["p1"], lines: .large))

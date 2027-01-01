@@ -5302,7 +5302,19 @@
         "footer": "Vale per i widget calendario del blocco schermo e per le complicazioni del Watch. I widget della schermata Home non sono toccati.",
         "writeFailed": "Impossibile salvare la scelta su questo dispositivo. Nulla è cambiato.",
         "linesSection": "Dimensione del testo nella schermata di blocco",
-        "previewNote": "Eventi di esempio. La schermata di blocco disegna i widget in un solo colore.",
+        "words": {
+          "now": "ora",
+          "today": "oggi"
+        },
+        "preview": {
+          "own": "I tuoi prossimi eventi. La schermata di blocco disegna i widget in un solo colore.",
+          "ownHubOnly": "I tuoi prossimi eventi dall'hub. I calendari di questo telefono non possono comparire in questa anteprima.",
+          "loading": "Caricamento dei tuoi eventi",
+          "sample": "Eventi di esempio. Scegli un calendario dell'hub per vedere i tuoi.",
+          "samplePhone": "Eventi di esempio. I calendari di questo telefono non possono comparire in questa anteprima.",
+          "sampleEmpty": "Eventi di esempio. Nei tuoi calendari non c'è nulla in programma.",
+          "sampleOffline": "Eventi di esempio. L'hub non è raggiungibile."
+        },
         "lines": {
           "compact": "Compatto",
           "compactHint": "Quattro righe",
@@ -5310,8 +5322,6 @@
           "largeHint": "Tre righe, testo più grande"
         },
         "sample": {
-          "now": "ora",
-          "today": "oggi",
           "first": "Turno mattina",
           "second": "Consegna della spesa",
           "third": "Dentista",

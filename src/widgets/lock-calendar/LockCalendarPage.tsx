@@ -5,9 +5,9 @@
  * no "all", and nothing ticked shows nothing. An unreachable hub leaves the stored choice alone and says so; the
  * iPhone's calendars still work. The hub section exists only for a session that holds `calendars.view` (planning#1535);
  * hub calendars picked earlier stay in the stored choice. Above them: how the lock-screen widget writes its rows
- * (planning#1729), with a preview that follows the choice at once.
+ * (planning#1729), with a preview of the person's own next events that follows the choice and the ticks at once.
  */
-import React from 'react'
+import React, { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
@@ -20,9 +20,12 @@ import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { LockCalendarPreview } from './LockCalendarPreview.js'
 import { isSelected, LINES_ORDER, toggleCalendar, withLines, type CalendarSource, type LockCalendarLines } from './lock-calendar-model.js'
+import { useLockCalendarEvents, type LockPreviewEvents } from './use-lock-calendar-events.js'
 import { useHubCalendars, useLockCalendarChoice, usePhoneCalendars, type ListedCalendar } from './use-lock-calendars.js'
 
 const SWATCH = 12
+/** Until the stored choice is read the preview draws no event: which calendars are ticked is not known yet. */
+const NOT_READ: LockPreviewEvents = { kind: 'loading' }
 
 interface LinesText {
   readonly label: string
@@ -54,6 +57,9 @@ export function LockCalendarPage({ onBack }: { readonly onBack: () => void }): R
   const hub = useHubCalendars()
   const phone = usePhoneCalendars()
   const { selection } = choice
+  // The moment the page opened: the preview's "now".
+  const [nowMs] = useState(() => Date.now())
+  const events = useLockCalendarEvents(selection.hubIds, hub.access, nowMs)
 
   const pick = (source: CalendarSource, id: string): void => choice.update(toggleCalendar(selection, source, id))
 
@@ -90,7 +96,7 @@ export function LockCalendarPage({ onBack }: { readonly onBack: () => void }): R
           </Text>
         ) : null}
 
-        <LockCalendarPreview lines={selection.lines} />
+        <LockCalendarPreview lines={selection.lines} events={choice.ready ? events : NOT_READ} phonePicked={selection.phoneIds.length > 0} nowMs={nowMs} />
         {/* save-discard: the choice is written as it is made, like the calendars below; the widget has no other place to read it from. */}
         <Section title={t('v2.widgets.lock.linesSection')}>
           {LINES_ORDER.map((lines, index) => (

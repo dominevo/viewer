@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { LINES, lockRows, NOTHING, parseSelection, serializeSelection, withLines, type LockAppointment } from '../lock-calendar-model.js'
+import { LINES, lockRows, timeColumn, timePoints, NOTHING, parseSelection, serializeSelection, withLines, type LockAppointment } from '../lock-calendar-model.js'
 
 const four: readonly LockAppointment[] = [
   { time: 'now', title: 'Morning shift', now: true, later: false },
@@ -43,5 +43,14 @@ describe('lock calendar lines', () => {
     expect(large.map((row) => row.time)).toEqual(['now', '16:15', 'oggi'])
     expect(large[2]?.more).toBe(0)
     expect(lockRows([], ['School holidays', 'Fair'], 'large', 'today')).toEqual([{ time: 'today', title: 'School holidays', now: false, later: false, more: 1 }])
+  })
+
+  it('writes a time wider than its column smaller, never under seven tenths', () => {
+    const rows = lockRows([{ time: '10:30\u202FAM', title: 'Standup', now: false, later: false }], [], 'large', 'today')
+    const width = timeColumn(rows, 16)
+    expect(width).toBe(59)
+    expect(timePoints('10:30\u202FAM', 16, width)).toBeCloseTo((16 * 59) / 72.32, 6)
+    expect(timePoints('now', 16, width)).toBe(16)
+    expect(timePoints('10:30\u202FAM', 16, 20)).toBeCloseTo(11.2, 6)
   })
 })

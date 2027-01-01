@@ -1,0 +1,421 @@
+{
+  "about": "The rows of the lock-screen calendar, one set of answers for DrawSchedule.make(timed:allDay:note:lines:today:) in Swift and lockRows / timeColumn in the app. Neutral events.",
+  "sizes": {
+    "compact": {
+      "rows": 4,
+      "points": 13
+    },
+    "large": {
+      "rows": 3,
+      "points": 16
+    }
+  },
+  "cases": [
+    {
+      "name": "compact gives four appointments when nothing lasts all day",
+      "lines": "compact",
+      "today": "today",
+      "timed": [
+        {
+          "time": "now",
+          "title": "Morning shift",
+          "now": true,
+          "later": false
+        },
+        {
+          "time": "16:15",
+          "title": "Delivery",
+          "now": false,
+          "later": false
+        },
+        {
+          "time": "18:30",
+          "title": "Dentist",
+          "now": false,
+          "later": false
+        },
+        {
+          "time": "06:00",
+          "title": "Wed · Morning shift",
+          "now": false,
+          "later": true
+        }
+      ],
+      "allDay": [],
+      "rows": [
+        {
+          "time": "now",
+          "title": "Morning shift",
+          "now": true,
+          "later": false,
+          "more": 0
+        },
+        {
+          "time": "16:15",
+          "title": "Delivery",
+          "now": false,
+          "later": false,
+          "more": 0
+        },
+        {
+          "time": "18:30",
+          "title": "Dentist",
+          "now": false,
+          "later": false,
+          "more": 0
+        },
+        {
+          "time": "06:00",
+          "title": "Wed · Morning shift",
+          "now": false,
+          "later": true,
+          "more": 0
+        }
+      ],
+      "timeWidth": 35.36
+    },
+    {
+      "name": "large gives three",
+      "lines": "large",
+      "today": "today",
+      "timed": [
+        {
+          "time": "now",
+          "title": "Morning shift",
+          "now": true,
+          "later": false
+        },
+        {
+          "time": "16:15",
+          "title": "Delivery",
+          "now": false,
+          "later": false
+        },
+        {
+          "time": "18:30",
+          "title": "Dentist",
+          "now": false,
+          "later": false
+        },
+        {
+          "time": "06:00",
+          "title": "Wed · Morning shift",
+          "now": false,
+          "later": true
+        }
+      ],
+      "allDay": [],
+      "rows": [
+        {
+          "time": "now",
+          "title": "Morning shift",
+          "now": true,
+          "later": false,
+          "more": 0
+        },
+        {
+          "time": "16:15",
+          "title": "Delivery",
+          "now": false,
+          "later": false,
+          "more": 0
+        },
+        {
+          "time": "18:30",
+          "title": "Dentist",
+          "now": false,
+          "later": false,
+          "more": 0
+        }
+      ],
+      "timeWidth": 43.52
+    },
+    {
+      "name": "compact shares the last row between three all-day events",
+      "lines": "compact",
+      "today": "today",
+      "timed": [
+        {
+          "time": "now",
+          "title": "Morning shift",
+          "now": true,
+          "later": false
+        },
+        {
+          "time": "16:15",
+          "title": "Delivery",
+          "now": false,
+          "later": false
+        },
+        {
+          "time": "18:30",
+          "title": "Dentist",
+          "now": false,
+          "later": false
+        },
+        {
+          "time": "06:00",
+          "title": "Wed · Morning shift",
+          "now": false,
+          "later": true
+        }
+      ],
+      "allDay": [
+        "School holidays",
+        "Fair",
+        "Market"
+      ],
+      "rows": [
+        {
+          "time": "now",
+          "title": "Morning shift",
+          "now": true,
+          "later": false,
+          "more": 0
+        },
+        {
+          "time": "16:15",
+          "title": "Delivery",
+          "now": false,
+          "later": false,
+          "more": 0
+        },
+        {
+          "time": "18:30",
+          "title": "Dentist",
+          "now": false,
+          "later": false,
+          "more": 0
+        },
+        {
+          "time": "today",
+          "title": "School holidays",
+          "now": false,
+          "later": false,
+          "more": 2
+        }
+      ],
+      "timeWidth": 39
+    },
+    {
+      "name": "large names one all-day event without a count",
+      "lines": "large",
+      "today": "oggi",
+      "timed": [
+        {
+          "time": "now",
+          "title": "Morning shift",
+          "now": true,
+          "later": false
+        },
+        {
+          "time": "16:15",
+          "title": "Delivery",
+          "now": false,
+          "later": false
+        },
+        {
+          "time": "18:30",
+          "title": "Dentist",
+          "now": false,
+          "later": false
+        },
+        {
+          "time": "06:00",
+          "title": "Wed · Morning shift",
+          "now": false,
+          "later": true
+        }
+      ],
+      "allDay": [
+        "School holidays"
+      ],
+      "rows": [
+        {
+          "time": "now",
+          "title": "Morning shift",
+          "now": true,
+          "later": false,
+          "more": 0
+        },
+        {
+          "time": "16:15",
+          "title": "Delivery",
+          "now": false,
+          "later": false,
+          "more": 0
+        },
+        {
+          "time": "oggi",
+          "title": "School holidays",
+          "now": false,
+          "later": false,
+          "more": 0
+        }
+      ],
+      "timeWidth": 43.52
+    },
+    {
+      "name": "all-day events alone are one row",
+      "lines": "large",
+      "today": "today",
+      "timed": [],
+      "allDay": [
+        "School holidays",
+        "Fair"
+      ],
+      "rows": [
+        {
+          "time": "today",
+          "title": "School holidays",
+          "now": false,
+          "later": false,
+          "more": 1
+        }
+      ],
+      "timeWidth": 48
+    },
+    {
+      "name": "a twelve hour time widens the compact column",
+      "lines": "compact",
+      "today": "today",
+      "timed": [
+        {
+          "time": "10:30 AM",
+          "title": "Standup",
+          "now": false,
+          "later": false
+        },
+        {
+          "time": "4:15 PM",
+          "title": "Delivery",
+          "now": false,
+          "later": false
+        }
+      ],
+      "allDay": [],
+      "rows": [
+        {
+          "time": "10:30 AM",
+          "title": "Standup",
+          "now": false,
+          "later": false,
+          "more": 0
+        },
+        {
+          "time": "4:15 PM",
+          "title": "Delivery",
+          "now": false,
+          "later": false,
+          "more": 0
+        }
+      ],
+      "timeWidth": 58.76
+    },
+    {
+      "name": "a twelve hour time does not widen the large column past the widest",
+      "lines": "large",
+      "today": "today",
+      "timed": [
+        {
+          "time": "10:30 AM",
+          "title": "Standup",
+          "now": false,
+          "later": false
+        },
+        {
+          "time": "4:15 PM",
+          "title": "Delivery",
+          "now": false,
+          "later": false
+        }
+      ],
+      "allDay": [],
+      "rows": [
+        {
+          "time": "10:30 AM",
+          "title": "Standup",
+          "now": false,
+          "later": false,
+          "more": 0
+        },
+        {
+          "time": "4:15 PM",
+          "title": "Delivery",
+          "now": false,
+          "later": false,
+          "more": 0
+        }
+      ],
+      "timeWidth": 59
+    },
+    {
+      "name": "a long title is cut at thirty letters, the space before the cut dropped",
+      "lines": "compact",
+      "today": "today",
+      "timed": [
+        {
+          "time": "16:15",
+          "title": "Quarterly planning with the whole north team",
+          "now": false,
+          "later": false
+        },
+        {
+          "time": "17:00",
+          "title": "Quarterly planning with them and everyone",
+          "now": false,
+          "later": false
+        },
+        {
+          "time": "18:00",
+          "title": "Exactly thirty letters long ok",
+          "now": false,
+          "later": false
+        }
+      ],
+      "allDay": [
+        "Collection of paper and cardboard in the north district"
+      ],
+      "rows": [
+        {
+          "time": "16:15",
+          "title": "Quarterly planning with the w…",
+          "now": false,
+          "later": false,
+          "more": 0
+        },
+        {
+          "time": "17:00",
+          "title": "Quarterly planning with them…",
+          "now": false,
+          "later": false,
+          "more": 0
+        },
+        {
+          "time": "18:00",
+          "title": "Exactly thirty letters long ok",
+          "now": false,
+          "later": false,
+          "more": 0
+        },
+        {
+          "time": "today",
+          "title": "Collection of paper and cardb…",
+          "now": false,
+          "later": false,
+          "more": 0
+        }
+      ],
+      "timeWidth": 39
+    },
+    {
+      "name": "no event is no row",
+      "lines": "compact",
+      "today": "today",
+      "timed": [],
+      "allDay": [],
+      "rows": [],
+      "timeWidth": 35.36
+    }
+  ]
+}

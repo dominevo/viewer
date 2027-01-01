@@ -101,8 +101,9 @@ const styles = StyleSheet.create({
   face: { borderRadius: RADIUS.xl, paddingVertical: SPACING.lg, paddingHorizontal: SPACING.md },
   looks: { flexDirection: 'row', gap: SPACING.lg },
   look: { flex: 1, minWidth: 0, alignItems: 'center', gap: SPACING.md },
-  // A face that is the whole stage is as tall as what it holds.
-  alone: { flex: 0 },
+  // A face that is the whole stage is as tall as what it holds. Spelled out: on the web `flex: 0` alone is a basis of
+  // nothing, and the face closes over its own padding.
+  alone: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   // The two captions stand on one line even when one look is taller.
   formats: { flexGrow: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: SPACING.md },
   inline: { minHeight: TYPOGRAPHY.size.lg, justifyContent: 'center' },

@@ -112,14 +112,47 @@ export interface LockRow extends LockAppointment {
   readonly more: number
 }
 
+/** `DrawSchedule.maxTitle`: the letters a title keeps. */
+const MAX_TITLE = 30
+
+/** `DrawSchedule.cut`: the title in its thirty letters, cut with an ellipsis and never without one. */
+export function cutTitle(title: string): string {
+  const letters = [...title]
+  if (letters.length <= MAX_TITLE) return title
+  return `${letters.slice(0, MAX_TITLE - 1).join('').trimEnd()}\u2026`
+}
+
 /**
  * The rows of the lock-screen widget, as `DrawSchedule.make(timed:allDay:note:lines:today:)` decides them: appointments
  * first, then today's all-day events in one row that starts with `today`, names the first and counts the others. With no
- * all-day event that row is one more appointment.
+ * all-day event that row is one more appointment. The fixture `lock-schedule-rules.json` holds both to the same answers.
  */
 export function lockRows(timed: readonly LockAppointment[], allDay: readonly string[], lines: LockCalendarLines, today: string): readonly LockRow[] {
   const first = allDay[0]
-  const day: readonly LockRow[] = first === undefined ? [] : [{ time: today, title: first, now: false, later: false, more: allDay.length - 1 }]
-  const appointments = timed.slice(0, LINES[lines].rows - day.length).map((row) => ({ ...row, more: 0 }))
+  const day: readonly LockRow[] = first === undefined ? [] : [{ time: today, title: cutTitle(first), now: false, later: false, more: allDay.length - 1 }]
+  const appointments = timed.slice(0, LINES[lines].rows - day.length).map((row) => ({ ...row, title: cutTitle(row.title), more: 0 }))
   return [...appointments, ...day]
+}
+
+/** `DrawSchedule.clockEms` and `.widestTime`: the width of "00:00" in sizes of its text, and the most the time column takes. */
+const CLOCK_EMS = 2.72
+const WIDEST_TIME = 59
+
+/** `DrawSchedule.ems`: the width of a time in sizes of its text; a twelve hour clock carries its AM or PM. */
+function ems(time: string): number {
+  return [...time].reduce((sum, letter) => sum + (/\p{N}/u.test(letter) ? 0.62 : /[\s\p{P}]/u.test(letter) ? 0.24 : /\p{Lu}/u.test(letter) ? 0.78 : 0.6), 0)
+}
+
+/** The one width of the time column at a text size, so that every title starts at the same place. */
+export function timeColumn(rows: readonly LockRow[], points: number): number {
+  return Math.min(WIDEST_TIME, points * Math.max(CLOCK_EMS, ...rows.map((row) => ems(row.time))))
+}
+
+/** `ScheduleLeaf`'s `minimumScaleFactor` of a time: the least a time is written at, in sizes of the row's text. */
+export const LEAST_TIME_SCALE = 0.7
+
+/** The size a time is written at in a column `width` wide: smaller when it is wider than the column, as the widget shrinks it. */
+export function timePoints(time: string, points: number, width: number): number {
+  const needed = points * ems(time)
+  return needed <= width ? points : points * Math.max(LEAST_TIME_SCALE, width / needed)
 }
