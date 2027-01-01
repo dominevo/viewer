@@ -26,6 +26,8 @@ final class LivePictureView: ExpoView {
   private lazy var picture = LivePicture(queue: queue, surface: surface, carriers: Self.carriers) { [weak self] news in self?.heard(news) }
   private lazy var pip = PicturePip(layer: surface.layer) { [weak self] news in self?.heard(news) }
   private var source: LivePictureSource?
+  /// The camera of what the view's queue says now.
+  private var saidCamera = 0
   private var isMuted = true
   private var quality = PictureQuality.auto
   private var asks: [Int: (Secret?) -> Void] = [:]
@@ -35,6 +37,8 @@ final class LivePictureView: ExpoView {
     super.init(appContext: appContext)
     isUserInteractionEnabled = false
     layer.addSublayer(surface.layer)
+    // Made with the view: the system needs a moment before its window is possible, and a person asks only once.
+    _ = pip
   }
 
   deinit {
@@ -56,7 +60,7 @@ final class LivePictureView: ExpoView {
     source = next
     guard let next, let address = URL(string: next.address), CarrierRoute.of(address) != nil, next.camera > 0 else {
       queue.async { self.picture.stop() }
-      if next != nil { onPictureState(["state": "ended", "reason": "no-way"]) }
+      if let next { onPictureState(["state": "ended", "reason": "no-way", "camera": next.camera]) }
       return
     }
     let access = PictureAccess(
@@ -67,7 +71,10 @@ final class LivePictureView: ExpoView {
     let ask = PictureAsk(
       camera: next.camera, quality: quality, wantsSound: !isMuted, rule: CodecRule(decodesH265: VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)),
       intent: .named(next.intent))
-    queue.async { self.picture.start(access: access, ask: ask) }
+    queue.async {
+      self.saidCamera = next.camera
+      self.picture.start(access: access, ask: ask)
+    }
   }
 
   /// The camera of the source once more, after an end. Without a source there is nothing to ask again.
@@ -92,6 +99,8 @@ final class LivePictureView: ExpoView {
     guard let answered = asks.removeValue(forKey: id) else { return }
     answered(answer.map(Secret.init))
   }
+
+  func setStartsPictureInPictureByItself(_ isOn: Bool) { pip.startsByItself = isOn }
 
   func startPictureInPicture() { pip.start() }
 
@@ -125,21 +134,30 @@ final class LivePictureView: ExpoView {
   /// On the view's queue.
   private func heard(_ news: LivePictureNews) {
     let wallMs = Int(Date().timeIntervalSince1970 * 1000)
+    // Taken here, not on the main thread: by then the view may show another camera.
+    let camera = saidCamera
     DispatchQueue.main.async {
+      let event: EventDispatcher
+      var payload: [String: Any]
       switch news {
-      case .reconnecting: self.onPictureState(["state": "reconnecting"])
-      case .picture(.state(let state)): self.onPictureState(Self.words(state))
-      case .picture(.aspect(let width, let height)): self.onPictureAspect(["width": width, "height": height])
+      case .reconnecting: (event, payload) = (self.onPictureState, ["state": "reconnecting"])
+      case .picture(.state(let state)): (event, payload) = (self.onPictureState, Self.words(state))
+      case .picture(.aspect(let width, let height)): (event, payload) = (self.onPictureAspect, ["width": width, "height": height])
       case .picture(.quality(let served)):
-        self.onPictureQuality([
-          "served": served.served as Any, "codecPath": served.codecPath, "reduced": served.reduced as Any, "profiles": served.profiles,
-          "autoStep": served.autoStep as Any,
-        ])
-      case .picture(.sound(let isOn, let reason)): self.onPictureSound(["on": isOn, "reason": reason as Any])
+        (event, payload) = (
+          self.onPictureQuality,
+          [
+            "served": served.served as Any, "codecPath": served.codecPath, "reduced": served.reduced as Any, "profiles": served.profiles,
+            "autoStep": served.autoStep as Any,
+          ])
+      case .picture(.sound(let isOn, let reason)): (event, payload) = (self.onPictureSound, ["on": isOn, "reason": reason as Any])
       case .picture(.presented(let presented)):
-        self.onPicturePresented(["momentMs": presented.momentMs as Any, "streamMs": presented.streamMs, "sentAtMs": wallMs])
-      case .picture(.dropped): break
+        (event, payload) = (
+          self.onPicturePresented, ["momentMs": presented.momentMs as Any, "streamMs": presented.streamMs, "sentAtMs": wallMs])
+      case .picture(.dropped): return
       }
+      payload["camera"] = camera
+      event(payload)
     }
   }
 

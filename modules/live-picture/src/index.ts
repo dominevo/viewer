@@ -24,6 +24,11 @@ export interface LivePictureSource {
   readonly intent?: LivePictureIntent
 }
 
+/** Every word of a view carries the camera it is said of: one may still be on its way when the source changed. */
+export interface LivePictureOf {
+  readonly camera: number
+}
+
 export type LivePictureState =
   | { readonly state: 'connecting' | 'waking' | 'loading' | 'converting' | 'playing' | 'stalled' | 'reconnecting' }
   /**
@@ -93,11 +98,16 @@ export interface LivePictureViewProps extends ViewProps {
   /** `true` unless said otherwise. */
   readonly muted?: boolean
   readonly quality?: LivePictureQuality
-  readonly onPictureState?: Heard<LivePictureState>
-  readonly onPictureAspect?: Heard<LivePictureAspect>
-  readonly onPictureQuality?: Heard<LivePictureServed>
-  readonly onPictureSound?: Heard<LivePictureSound>
-  readonly onPicturePresented?: Heard<LivePicturePresented>
+  /**
+   * `true`: the system's window starts when the app is left with a picture on. `false`, the default: only when
+   * `startPictureInPicture` asks.
+   */
+  readonly startsPictureInPictureByItself?: boolean
+  readonly onPictureState?: Heard<LivePictureState & LivePictureOf>
+  readonly onPictureAspect?: Heard<LivePictureAspect & LivePictureOf>
+  readonly onPictureQuality?: Heard<LivePictureServed & LivePictureOf>
+  readonly onPictureSound?: Heard<LivePictureSound & LivePictureOf>
+  readonly onPicturePresented?: Heard<LivePicturePresented & LivePictureOf>
   readonly onPictureInPicture?: Heard<LivePictureInPicture>
   /** One for each dial: the first, and each one after a lost connection. Not answered within 5 s, it is none. */
   readonly onTicketNeeded?: Heard<{ readonly id: number }>

@@ -30,6 +30,9 @@ export interface NativePictureInput {
   readonly onState: (report: HostPictureReport) => void
   readonly onDrawn: (served: 'high' | 'mid' | 'low' | null) => void
   readonly onHidden: () => void
+  readonly onGaveUp: () => void
+  /** The web view loads the hub's copy of the page, not the one in this app. */
+  readonly isHubCopy: boolean
   readonly style?: StyleProp<ViewStyle>
 }
 
@@ -38,6 +41,8 @@ export interface NativePicture {
   readonly controller: NativePictureController | null
   /** The view, to be drawn under the page. */
   readonly layer: ReactElement | null
+  /** The picture on the screen is the app's, and its state is the player's. */
+  readonly isDrawing: boolean
 }
 
 const OFF: NativePictureSnapshot = {
@@ -68,8 +73,12 @@ export function useNativePicture(input: NativePictureInput): NativePicture {
       state: input.onState,
       drawn: input.onDrawn,
       hidden: input.onHidden,
+      gaveUp: input.onGaveUp,
     })
   })
+  useLayoutEffect(() => {
+    if (input.isHubCopy) controller?.hubCopy()
+  }, [controller, input.isHubCopy])
   // Before the page is told of the camera: its new player asks for this one at once.
   useLayoutEffect(() => {
     // A camera changed in this player was chosen by a person.
@@ -109,5 +118,5 @@ export function useNativePicture(input: NativePictureInput): NativePicture {
           getSystem: input.getSystem,
           style: input.style,
         })
-  return { controller, layer }
+  return { controller, layer, isDrawing: seen.isDrawing }
 }

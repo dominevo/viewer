@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PIP_CONFIRM_TIMEOUT_MS } from '../../lib/pip-request.js'
 import { log } from '../../lib/logger.js'
 import type { HostPictureReport, HostPictureWord, PictureWant } from '../host-picture.js'
-import { createNativePicture, type NativePictureController } from '../native-picture-controller.js'
+import { createNativePicture, PAGE_WANT_MS, type NativePictureController } from '../native-picture-controller.js'
 import { LINE_AFTER_MS } from '../native-picture-log.js'
 
 let words: HostPictureWord[] = []
@@ -12,6 +12,7 @@ let states: HostPictureReport[] = []
 let drawn: unknown[] = []
 let hidden = 0
 let asked: string[] = []
+let gaveUp = 0
 
 const view = {
   handTicket: async () => undefined,
@@ -30,6 +31,7 @@ function picture(opensInPage = false, intent: 'play' | 'glance' = 'play'): Nativ
     state: (report) => void states.push(report),
     drawn: (served) => void drawn.push(served),
     hidden: () => void (hidden += 1),
+    gaveUp: () => void (gaveUp += 1),
   })
   made.attach(view)
   return made
@@ -47,6 +49,7 @@ beforeEach(() => {
   drawn = []
   hidden = 0
   asked = []
+  gaveUp = 0
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -79,7 +82,7 @@ describe('the source', () => {
 
   it('is another one for another camera, opened by a person', () => {
     const made = picture(false, 'glance')
-    made.heardState({ state: 'playing' })
+    made.heardState({ camera: 7, state: 'playing' })
     made.camera({ camera: 9, opensInPage: false, intent: 'play' })
     expect(made.snapshot()).toMatchObject({ camera: 9, isOn: true, intent: 'play' })
     words = []
@@ -95,7 +98,7 @@ describe('the source', () => {
 
   it('does not wake again once the camera played', () => {
     const made = picture()
-    made.heardState({ state: 'playing' })
+    made.heardState({ camera: 7, state: 'playing' })
     expect(made.snapshot().intent).toBe('glance')
   })
 })
@@ -103,8 +106,8 @@ describe('the source', () => {
 describe('the words of the view', () => {
   it('reach the page with the number of its last want, and again to a page that asks later', () => {
     const made = picture()
-    made.heardState({ state: 'playing' })
-    made.heardAspect({ width: 800, height: 450 })
+    made.heardState({ camera: 7, state: 'playing' })
+    made.heardAspect({ camera: 7, width: 800, height: 450 })
     expect(words.map((w) => [w.type, w.of])).toEqual([['picture.state', 0], ['picture.aspect', 0]])
     words = []
     made.page(want({ seq: 4 }))
@@ -114,20 +117,20 @@ describe('the words of the view', () => {
 
   it('are the state of the player, once for each change, while the picture is the app’s', () => {
     const made = picture()
-    made.heardState({ state: 'connecting' })
-    made.heardState({ state: 'loading' })
-    made.heardState({ state: 'playing' })
-    made.heardState({ state: 'playing' })
+    made.heardState({ camera: 7, state: 'connecting' })
+    made.heardState({ camera: 7, state: 'loading' })
+    made.heardState({ camera: 7, state: 'playing' })
+    made.heardState({ camera: 7, state: 'playing' })
     expect(states).toEqual([{ state: 'connecting', retry: 'page' }, { state: 'playing' }])
     expect(drawn).toEqual([null])
     made.page(want({ by: 'page', muted: true }))
-    made.heardState({ state: 'stalled' })
+    made.heardState({ camera: 7, state: 'stalled' })
     expect(states).toHaveLength(2)
   })
 
   it('are the player’s state again when the page hands the picture back, with no new word', () => {
     const made = picture()
-    made.heardState({ state: 'playing' })
+    made.heardState({ camera: 7, state: 'playing' })
     made.page(want({ by: 'page', muted: true }))
     made.page(want({ seq: 2 }))
     expect(states).toEqual([{ state: 'playing' }, { state: 'playing' }])
@@ -135,23 +138,43 @@ describe('the words of the view', () => {
 
   it('of a view that was let go are dropped', () => {
     const made = picture()
-    made.heardState({ state: 'ended', reason: 'stopped' })
+    made.heardState({ camera: 7, state: 'ended', reason: 'stopped' })
     made.background()
-    made.heardState({ state: 'playing' })
+    made.heardState({ camera: 7, state: 'playing' })
     expect(states).toEqual([])
   })
 
   it('name the hub’s refusal of a ticket as the reason of the end', () => {
     const made = picture()
     made.refused('switched-off')
-    made.heardState({ state: 'ended', reason: 'connection-lost' })
+    made.heardState({ camera: 7, state: 'ended', reason: 'connection-lost' })
     expect(states).toEqual([{ state: 'error', message: 'switched-off', retry: 'never', isLong: true }])
+  })
+
+  it('forget a refused ticket once a picture is there: a later end says its own reason', () => {
+    const made = picture()
+    made.refused('switched-off')
+    made.heardState({ camera: 7, state: 'playing' })
+    made.heardState({ camera: 7, state: 'ended', reason: 'late' })
+    expect(states.at(-1)).toEqual({ state: 'error', message: 'late', retry: 'page', isLong: true })
+  })
+
+  it('of the camera before are not credited to the new one', () => {
+    const made = picture()
+    made.camera({ camera: 9, opensInPage: false, intent: 'play' })
+    made.heardState({ camera: 7, state: 'playing' })
+    made.heardAspect({ camera: 7, width: 800, height: 450 })
+    made.heardServed({ camera: 7, served: 'high', codecPath: 'as-is', reduced: null, profiles: ['high'], autoStep: null })
+    made.heardSound({ camera: 7, on: true, reason: null })
+    made.heardPresented({ camera: 7, momentMs: 1, streamMs: 1, sentAtMs: Date.now() })
+    expect([words, states, drawn]).toEqual([[], [], []])
+    expect(made.snapshot().intent).toBe('play')
   })
 
   it('take down the picture of a camera that may not be seen, until a person asks again', () => {
     const made = picture()
-    made.heardState({ state: 'playing' })
-    made.heardState({ state: 'ended', reason: 'revoked' })
+    made.heardState({ camera: 7, state: 'playing' })
+    made.heardState({ camera: 7, state: 'ended', reason: 'revoked' })
     expect(made.snapshot().isOn).toBe(false)
     expect(hidden).toBe(1)
     made.retry()
@@ -166,7 +189,7 @@ describe('asking again', () => {
     expect(asked).toEqual([])
     made.retry()
     expect(asked).toEqual(['reopen:play'])
-    made.heardState({ state: 'ended', reason: 'late' })
+    made.heardState({ camera: 7, state: 'ended', reason: 'late' })
     made.reconnect()
     expect(asked).toEqual(['reopen:play', 'reopen:glance'])
   })
@@ -177,6 +200,56 @@ describe('asking again', () => {
     made.page(shows)
     made.pageGone()
     expect(made.snapshot()).toMatchObject({ isOn: true, isPageMuted: false, isDrawing: true, intent: 'glance' })
+  })
+})
+
+describe('a page that does not speak of the picture', () => {
+  it('has the app’s picture turned off, and the page plays alone', () => {
+    const warn = vi.spyOn(log, 'warn')
+    const made = picture()
+    made.pageReady()
+    vi.advanceTimersByTime(PAGE_WANT_MS - 1)
+    expect(made.snapshot().isOn).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(made.snapshot()).toMatchObject({ isOn: false, isDrawing: false })
+    expect(gaveUp).toBe(1)
+    expect(warn.mock.calls.filter((call) => call[0] === 'live:picture')).toHaveLength(1)
+  })
+
+  it('is not one that asked in time', () => {
+    const made = picture()
+    made.pageReady()
+    made.page(want())
+    vi.advanceTimersByTime(PAGE_WANT_MS * 2)
+    expect(made.snapshot().isOn).toBe(true)
+    expect(gaveUp).toBe(0)
+  })
+
+  it('stays off for another camera of the same page, and not for a page loaded anew', () => {
+    const made = picture()
+    made.pageReady()
+    vi.advanceTimersByTime(PAGE_WANT_MS)
+    made.camera({ camera: 9, opensInPage: false, intent: 'play' })
+    expect(made.snapshot()).toMatchObject({ camera: 9, isOn: false })
+    made.pageLoading()
+    expect(made.snapshot()).toMatchObject({ isOn: true, isDrawing: true, intent: 'glance' })
+  })
+
+  it('draws again for one that asks after all', () => {
+    const made = picture()
+    made.pageReady()
+    vi.advanceTimersByTime(PAGE_WANT_MS)
+    made.page(want())
+    expect(made.snapshot()).toMatchObject({ isOn: true, isDrawing: true })
+  })
+
+  it('is the hub’s copy from the start, for the life of the player', () => {
+    const made = picture()
+    made.hubCopy()
+    expect(made.snapshot()).toMatchObject({ isOn: false, isDrawing: false })
+    made.pageLoading()
+    made.camera({ camera: 9, opensInPage: false, intent: 'play' })
+    expect(made.snapshot().isOn).toBe(false)
   })
 })
 
@@ -244,9 +317,9 @@ describe('the line of an opening', () => {
     const made = picture()
     vi.advanceTimersByTime(100)
     made.pageReady()
-    made.heardState({ state: 'playing' })
-    made.heardServed({ served: 'high', codecPath: 'as-is', reduced: null, profiles: ['high'], autoStep: null })
-    made.heardPresented({ momentMs: 1, streamMs: 1, sentAtMs: Date.now() - 4 })
+    made.heardState({ camera: 7, state: 'playing' })
+    made.heardServed({ camera: 7, served: 'high', codecPath: 'as-is', reduced: null, profiles: ['high'], autoStep: null })
+    made.heardPresented({ camera: 7, momentMs: 1, streamMs: 1, sentAtMs: Date.now() - 4 })
     vi.advanceTimersByTime(LINE_AFTER_MS)
     made.dispose()
     const lines = info.mock.calls.filter((call) => call[0] === 'live:picture').map((call) => call[2])

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, waitFor } from '@testing-library/react'
 import React from 'react'
 
-import '../../app/i18n.js'
+import i18n from '../../app/i18n.js'
 import { audioOwners } from '../../audio/audio-owners.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { emitAppState } from '../../testing/app-state-control.js'
@@ -21,6 +21,8 @@ import {
   injectedWebViewScripts,
   webViewBootProps,
 } from '../../testing/webview-control.js'
+import { FAST_FIRST_DELAY_MS } from '../host-retry-schedule.js'
+import { PAGE_WANT_MS } from '../native-picture-controller.js'
 import { readyView } from '../ready-view/ready-view.js'
 import type { LiveViewHandle, LiveViewProps } from '../live-view-types.js'
 import { LiveViewWebView } from '../LiveViewWebView.js'
@@ -34,6 +36,8 @@ interface FakeProps {
   readonly muted: boolean
   readonly quality: string
   readonly onPictureState: (event: { nativeEvent: object }) => void
+  readonly onTicketNeeded: (event: { nativeEvent: { id: number } }) => void
+  readonly onChannelOfferNeeded: (event: { nativeEvent: { id: number; offer: string } }) => void
 }
 const native = vi.hoisted(() => ({
   isThere: true,
@@ -41,7 +45,32 @@ const native = vi.hoisted(() => ({
   asked: [] as string[],
   /** Whether the app held its claim on the audio each time the view was told it may sound. */
   sounded: [] as boolean[],
+  isHubCopy: false,
+  handed: [] as string[],
+  refusal: null as string | null,
 }))
+
+vi.mock('../native-picture-access.js', () => {
+  const hand = (what: string): Promise<string | null> => {
+    native.handed.push(what)
+    return Promise.resolve(native.refusal)
+  }
+  return {
+    handPictureTicket: (id: number, reason: string) => hand(`ticket:${id}:${reason}`),
+    handPictureChannel: (id: number, _offer: string, reason: string) => hand(`channel:${id}:${reason}`),
+  }
+})
+
+vi.mock('../use-native-embed-source.js', async (original) => {
+  const real: typeof import('../use-native-embed-source.js') = await original()
+  return {
+    ...real,
+    useNativeEmbedSource: (...args: Parameters<typeof real.useNativeEmbedSource>) => {
+      const source = real.useNativeEmbedSource(...args)
+      return native.isHubCopy ? { ...source, isHubCopy: true } : source
+    },
+  }
+})
 
 vi.mock('../native-live-picture.js', async () => {
   const react = await import('react')
@@ -72,7 +101,8 @@ const view = (): FakeProps => {
   if (props === null) throw new Error('no native view')
   return props
 }
-const says = (state: object): void => act(() => view().onPictureState({ nativeEvent: state }))
+const says = (state: object, camera = view().source?.camera): void =>
+  act(() => view().onPictureState({ nativeEvent: { camera, ...state } }))
 const page = (message: object): void => act(() => emitWebViewMessage(message))
 const want = (more: object = {}): object => ({
   type: 'picture.want', by: 'host', deviceId: 101, intent: 'play', quality: 'auto', muted: false, seq: 1, ...more,
@@ -116,6 +146,9 @@ beforeEach(() => {
   native.props = null
   native.asked = []
   native.sounded = []
+  native.isHubCopy = false
+  native.handed = []
+  native.refusal = null
 })
 afterEach(() => {
   cleanup()
@@ -239,6 +272,81 @@ describe('the background', () => {
     expect(mounted.states.at(-1)).toBe('connecting')
     act(() => emitAppState('active'))
     expect(view().source).toMatchObject({ camera: 101, intent: 'glance' })
+  })
+})
+
+describe('a picture that ended', () => {
+  const end = (reason: string): void => says({ state: 'ended', reason })
+
+  it('is asked for again by itself, of the view and without a new page, where the reason can pass', async () => {
+    await mount()
+    const booted = bootedWebViewConfigs().length
+    end('restarting')
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, FAST_FIRST_DELAY_MS + 100))))
+    expect(native.asked).toEqual(['reopen:glance'])
+    expect(bootedWebViewConfigs()).toHaveLength(booted)
+  })
+
+  it('is left to the person where nothing changes by waiting', async () => {
+    await mount()
+    end('switched-off')
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, FAST_FIRST_DELAY_MS + 100))))
+    expect(native.asked).toEqual([])
+  })
+})
+
+describe('a page that does not speak of the picture', () => {
+  const ready = (): void => page({ type: 'liveOpen', step: 'ready', deviceId: 101, pageMs: 10 })
+  const pause = (ms: number): Promise<void> => act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))))
+
+  it('plays alone: the view is let go, and what the page already said is the state', async () => {
+    const mounted = await mount()
+    ready()
+    page({ type: 'state', state: 'playing', deviceId: 101 })
+    expect(mounted.states.at(-1)).toBe('connecting')
+    await pause(PAGE_WANT_MS + 100)
+    expect(view().source).toBeNull()
+    expect(mounted.states.at(-1)).toBe('playing')
+  }, 20_000)
+
+  it('is the hub’s copy: no word of the app’s picture in its configuration, and no view', async () => {
+    native.isHubCopy = true
+    await mount()
+    expect(view().source).toBeNull()
+    expect(config()).not.toContain('"picture"')
+    page({ type: 'state', state: 'playing', deviceId: 101 })
+  })
+})
+
+describe('the hand-over of tickets and answers', () => {
+  const ticket = (id: number): void => act(() => view().onTicketNeeded({ nativeEvent: { id } }))
+
+  it('asks the first dial of a source as an opening, and a later one as after a loss', async () => {
+    await mount()
+    ticket(1)
+    ticket(2)
+    act(() => view().onChannelOfferNeeded({ nativeEvent: { id: 3, offer: 'o' } }))
+    expect(native.handed).toEqual(['ticket:1:open', 'ticket:2:reconnect', 'channel:3:reconnect'])
+  })
+
+  it('gives the hub’s refusal as the reason the view then ends for', async () => {
+    const reasons: (string | undefined)[] = []
+    await mount({ onPlayerState: (status) => void reasons.push(status.reason) })
+    native.refusal = 'switched-off'
+    await act(async () => ticket(1))
+    says({ state: 'ended', reason: 'connection-lost' })
+    expect(reasons.at(-1)).toContain(i18n.t('v2.live.trouble.switchedOff'))
+  })
+
+  it('counts afresh for another camera, and for the source that comes back', async () => {
+    const mounted = await mount()
+    ticket(1)
+    mounted.set({ deviceId: 102 })
+    ticket(2)
+    act(() => emitAppState('background'))
+    act(() => emitAppState('active'))
+    ticket(3)
+    expect(native.handed).toEqual(['ticket:1:open', 'ticket:2:open', 'ticket:3:open'])
   })
 })
 

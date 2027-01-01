@@ -4,7 +4,7 @@
  */
 import type { System } from '@dominevo/sdk'
 import type { ReactElement } from 'react'
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import Animated from 'react-native-reanimated'
 
@@ -30,6 +30,10 @@ export function NativePictureLayer(props: NativePictureLayerProps): ReactElement
   const viewRef = useRef<LivePictureViewRef | null>(null)
   /** The dials of this source so far: the first is an opening, the rest are after a loss. */
   const dials = useRef(0)
+  // Another camera, or the source that comes back, is an opening again.
+  useEffect(() => {
+    dials.current = 0
+  }, [seen.camera, seen.isOn])
   const attach = useCallback(
     (view: LivePictureViewRef | null): void => {
       viewRef.current = view

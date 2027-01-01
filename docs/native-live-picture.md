@@ -156,6 +156,9 @@ All are events of the view (`src/index.ts`); the app forwards them over its brid
 | `onPicturePresented` | `momentMs` (when the camera took the picture on the screen, epoch ms), `streamMs`, `sentAtMs` | each new picture, and every 100 ms while the same one stays |
 | `onPictureSound` | `on`, `reason` | each change |
 
+Every one of them also carries `camera`, the camera it is said of: the app drops one of a camera it no longer shows,
+which was still on its way when the source changed.
+
 Boxes follow `momentMs`. The player cannot be told by the layer which picture is on the glass, so it derives it: the
 newest picture whose place on the timeline has passed. `sentAtMs` is the phone's clock when the event left the player;
 the page computes `Date.now() - sentAtMs` on arrival, which is the delay of the bridge, and adds it to `momentMs` when it
@@ -173,7 +176,9 @@ picture: it is transparent, and the host's view lies under it. Types and parsers
   page drops a word whose `of` is older than its last want, so a `playing` of a source already let go cannot end the way
   back to the host. The host says its latest words again after each want.
 - Boxes that follow the picture are hidden when the host says `stalled` or anything but `playing`, or says nothing of
-  the picture for 1 s. The same picture repeated does not hide them: a camera may send less than one a second.
+  the picture for 1 s. The same picture repeated does not hide them (a camera may send less than one a second), and
+  while the state is `stalled` it does not show them again.
+- A recording or a clip that is refused is the page's to show: the host's picture does not stay under it.
 - The host draws as soon as the camera is opened, without waiting for the page. It keeps the latest word of each kind
   and says them again to a page that asks. With `by: 'page'` it mutes and keeps its picture until `pageShows`, then sets
   `source = null` and forgets its words.
@@ -189,6 +194,14 @@ same box, `native-picture-controller.ts` holds what it is to do.
 
 - The view starts with the camera, without waiting for the page. The page's wants are followed once it is there; a
   page that ends is loaded again and asks for its words while the picture goes on.
+- The app draws only under a page that speaks these words. With the hub's copy of the page it draws nothing and the
+  configuration names no `picture`. A page that says it is ready and asks for nothing within 3 s is left to play alone:
+  the view is let go, what the page said of itself is the state, and one `live:picture` warning says why. A want that
+  comes after all, or the next page that loads, brings the app's picture back.
+- A picture that ended for a reason that can pass (`connection-lost`, `restarting`, `late`, `source-lost`, `busy`, …)
+  is asked for again by the one retry loop of the player (`use-host-auto-retry.ts`), with the view's `reopen('glance')`
+  and the same pauses and hub-away rule as a page. While the view dials by itself the loop does nothing. A camera that
+  may not be seen, one that sleeps, a switched-off or older hub, no way or no codec: a person asks (`retry: 'never'`).
 - While the app's picture is the one on the screen, the player's state comes from the view's words and the page's
   state messages are not read. While the page draws (a recording, a clip, a talk), it comes from the page.
 - Directly from the view: the state, the poster (it goes at `playing`), the refusal of a camera that may not be seen,
@@ -196,8 +209,8 @@ same box, `native-picture-controller.ts` holds what it is to do.
   words: the notes, the overlays and everything of recordings and clips.
 - What cannot be done with the app's picture: a snapshot and a recording of the live picture (the page has no picture
   to read, and says so), and the stats beyond the picture's size.
-- The view starts the system's window by itself when the app is left; today's player does not, so the app closes a
-  window it did not ask for. A prop of the view to switch the automatic start off would avoid the window showing.
+- The system's window opens only when a person asks, as with today's player: the view's
+  `startsPictureInPictureByItself` is off, and the app leaves it off.
 - One line per opening, scope `live:picture`: first picture and page ready (ms from the opening), the usual and worst
   delay of the bridge, the served quality, why it ended.
 
@@ -206,7 +219,8 @@ While the app draws, the page keeps the boot script it loaded with (`src/live/us
 ## Background and picture in picture
 
 - The picture in picture controller is made on the display layer itself, so the system's window shows the picture and
-  nothing drawn over it. It may start by itself when the app is left with a picture on.
+  nothing drawn over it. It starts by itself when the app is left with a picture on only with
+  `startsPictureInPictureByItself`, which is off unless said.
 - A live view has no length and no pause: the system is told an endless range and "not paused".
 - When the person asks for the app back, `onPictureInPicture` says `restore` with the camera; the app shows that
   camera's page and answers `pictureInPictureRestored`. A window that ends says `stopped`.
@@ -326,7 +340,8 @@ read. Read it in Xcode's memory report, or on a simulator from the host; add it 
 
 - The hardware decoders, their limits and what a lost decoder looks like (background, another app's video).
 - Sound: the AAC through the sound renderer, lip sync, routes, interruptions, the mute switch.
-- Picture in picture: start, automatic start, restore, the window's size, with and without sound.
+- Picture in picture: start on a person's press (the controller is made with the view), restore, the window's size,
+  with and without sound.
 - The transparent page over the layer: touches, zoom and rotation in step, battery.
 
 ## Later

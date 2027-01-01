@@ -20,6 +20,9 @@ For whoever uses the view:
   5 s. Each dial to an http address gives an offer with `onChannelOfferNeeded`; answer with
   `handChannelAnswer(id, answer)`. None of the three is ever logged, here or there.
 - After `ended`, `reopen(intent)` asks for the same camera again.
+- Every event of a picture carries `camera`: one of the source before may still be on its way.
+- The system's picture in picture window opens on `startPictureInPicture()`; it opens by itself when the app is left
+  only with `startsPictureInPictureByItself`, which is `false` unless said.
 - In the background the app ends the view (`source: null`) unless picture in picture started; the player never does.
 - `LivePictureComparison` compares it with the page player on one device (`docs/native-live-picture.md`).
 - It sets no audio session category and activates none.

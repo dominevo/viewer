@@ -13,6 +13,7 @@ import type {
   LivePictureState,
   LivePictureViewRef,
 } from '../../modules/live-picture/src/index'
+import { log } from '../lib/logger.js'
 import { PIP_CONFIRM_TIMEOUT_MS, type PipStartResult } from '../lib/pip-request.js'
 import {
   hostPictureReport,
@@ -23,7 +24,13 @@ import {
   type PictureQuality,
 } from './host-picture.js'
 import { isDeniedWord } from './live-refusal-text.js'
-import { openNativePictureLine, type NativePictureOpening } from './native-picture-log.js'
+import { LIVE_PICTURE_SCOPE, openNativePictureLine, type NativePictureOpening } from './native-picture-log.js'
+
+/** A page that is up says at once who is to draw: one that has said nothing for so long does not know the words. */
+export const PAGE_WANT_MS = 3_000
+
+/** A word of the view, with the camera it is said of. */
+export type OfCamera<T> = T & { readonly camera: number }
 
 export interface NativePicturePorts {
   /** A word for the page, if there is one to take it. */
@@ -34,6 +41,8 @@ export interface NativePicturePorts {
   readonly drawn: (served: 'high' | 'mid' | 'low' | null) => void
   /** Nothing of the picture is on the screen any more: a poster belongs there. */
   readonly hidden: () => void
+  /** The page does not speak of the picture: it plays alone, and its states are the player's again. */
+  readonly gaveUp: () => void
 }
 
 export interface NativePictureSnapshot {
@@ -66,13 +75,17 @@ export interface NativePictureController {
   camera(start: NativePictureStart): void
   page(message: PictureMessage): void
   pageReady(): void
+  /** A new document loads in the web view. */
+  pageLoading(): void
+  /** The page is the hub's copy, of a version this side does not know: it plays alone, for the life of the player. */
+  hubCopy(): void
   /** The page's process ended. The picture goes on. */
   pageGone(): void
-  heardState(said: LivePictureState): void
-  heardAspect(said: LivePictureAspect): void
-  heardServed(said: LivePictureServed): void
-  heardSound(said: LivePictureSound): void
-  heardPresented(said: LivePicturePresented): void
+  heardState(said: OfCamera<LivePictureState>): void
+  heardAspect(said: OfCamera<LivePictureAspect>): void
+  heardServed(said: OfCamera<LivePictureServed>): void
+  heardSound(said: OfCamera<LivePictureSound>): void
+  heardPresented(said: OfCamera<LivePicturePresented>): void
   /** The hub would not give a ticket or a channel: why the next end happens. */
   refused(word: string): void
   background(): void
@@ -103,6 +116,10 @@ export function createNativePicture(start: NativePictureStart, now: () => number
   let isSuspended = false
   let isBackground = false
   let isDenied = false
+  /** Why nothing of the app's picture is there at all. `null`: it may be. */
+  let off: 'hub-copy' | 'silent-page' | null = null
+  let wantTimer: ReturnType<typeof setTimeout> | undefined
+  let isPageAsking = false
   let isPageMuted = false
   let quality: PictureQuality | null = null
   let seq = 0
@@ -118,9 +135,9 @@ export function createNativePicture(start: NativePictureStart, now: () => number
 
   const take = (): NativePictureSnapshot => ({
     camera,
-    isOn: !isSuspended && !isDenied && !(by === 'page' && isLetGo),
+    isOn: off === null && !isSuspended && !isDenied && !(by === 'page' && isLetGo),
     intent,
-    isDrawing: by === 'host',
+    isDrawing: off === null && by === 'host',
     isPageMuted,
     quality,
     hasEnded: words['picture.state']?.type === 'picture.state' && words['picture.state'].state === 'ended',
@@ -135,7 +152,7 @@ export function createNativePicture(start: NativePictureStart, now: () => number
   /** The state of the view as the player's, where it is the app's picture that is on the screen. */
   const report = (): void => {
     const said = words['picture.state']
-    if (by !== 'host' || said?.type !== 'picture.state') return
+    if (off !== null || by !== 'host' || said?.type !== 'picture.state') return
     const next = hostPictureReport(said)
     const key = JSON.stringify(next)
     if (key === lastReport) return
@@ -171,7 +188,7 @@ export function createNativePicture(start: NativePictureStart, now: () => number
     line.close()
     changed()
     // A recording or a clip on the page is not the app's picture: no poster goes over it.
-    if (by === 'host') ports?.hidden()
+    if (off === null && by === 'host') ports?.hidden()
   }
 
   const opens = (next: LivePictureIntent): void => {
@@ -183,6 +200,27 @@ export function createNativePicture(start: NativePictureStart, now: () => number
     line.close()
     line = openNativePictureLine(camera, now)
   }
+
+  const turnOff = (why: 'hub-copy' | 'silent-page'): void => {
+    clearTimeout(wantTimer)
+    if (off !== null) {
+      if (why === 'hub-copy') off = why
+      return
+    }
+    off = why
+    log.warn(LIVE_PICTURE_SCOPE, 'the page plays alone: it does not speak of the app’s picture', { deviceId: camera, why })
+    line.close()
+    changed()
+    ports?.gaveUp()
+  }
+  /** The picture may be the app's again. */
+  const turnOn = (next: LivePictureIntent): void => {
+    off = null
+    if (!isSuspended && !isDenied) opens(next)
+    changed()
+  }
+  /** Of a camera this player no longer shows: still on its way when the camera changed. */
+  const isOfAnother = (said: { readonly camera: number }): boolean => said.camera !== camera || !shot.isOn
 
   return {
     subscribe: (listener) => {
@@ -208,12 +246,17 @@ export function createNativePicture(start: NativePictureStart, now: () => number
       changed()
     },
     page: (message) => {
+      isPageAsking = true
+      clearTimeout(wantTimer)
       if (message.deviceId !== camera) return
+      if (off === 'hub-copy') return
       if (message.type === 'picture.pageShows') {
         if (by !== 'page' || isLetGo) return
         isLetGo = true
         return changed()
       }
+      // Slow, not old: it speaks after all.
+      if (off === 'silent-page') turnOn(message.intent)
       seq = message.seq
       quality = message.quality
       isPageMuted = message.by === 'page' || message.muted
@@ -231,8 +274,20 @@ export function createNativePicture(start: NativePictureStart, now: () => number
       sayAgain()
       if (isBack) report()
     },
-    pageReady: () => line.pageReady(),
+    pageReady: () => {
+      line.pageReady()
+      clearTimeout(wantTimer)
+      if (off === null && !isPageAsking) wantTimer = setTimeout(() => turnOff('silent-page'), PAGE_WANT_MS)
+    },
+    pageLoading: () => {
+      isPageAsking = false
+      clearTimeout(wantTimer)
+      if (off === 'silent-page') turnOn('glance')
+    },
+    hubCopy: () => turnOff('hub-copy'),
     pageGone: () => {
+      isPageAsking = false
+      clearTimeout(wantTimer)
       const wasOn = shot.isOn
       by = 'host'
       isPageMuted = false
@@ -243,7 +298,9 @@ export function createNativePicture(start: NativePictureStart, now: () => number
     heardState: (said) => {
       // Of a view that was let go, by us.
       if (said.state === 'ended' && said.reason === 'stopped') return
-      if (!shot.isOn) return
+      if (isOfAnother(said)) return
+      // Whatever refused an earlier dial, this one brought a picture.
+      if (said.state === 'playing') lastRefusal = null
       const reason = said.state === 'ended' ? (lastRefusal ?? said.reason) : null
       const news =
         said.state === 'ended'
@@ -269,21 +326,23 @@ export function createNativePicture(start: NativePictureStart, now: () => number
       changed()
     },
     heardAspect: (said) => {
-      if (shot.isOn) tell({ type: 'picture.aspect', deviceId: camera, width: said.width, height: said.height })
+      if (!isOfAnother(said)) tell({ type: 'picture.aspect', deviceId: camera, width: said.width, height: said.height })
     },
     heardServed: (said) => {
-      if (!shot.isOn) return
+      if (isOfAnother(said)) return
       served = servedProfile(said.served)
       line.served(said.served)
-      tell({ type: 'picture.served', deviceId: camera, ...said })
+      const { camera: deviceId, ...news } = said
+      tell({ type: 'picture.served', deviceId, ...news })
     },
     heardSound: (said) => {
-      if (shot.isOn) tell({ type: 'picture.sound', deviceId: camera, ...said })
+      if (!isOfAnother(said)) tell({ type: 'picture.sound', deviceId: camera, on: said.on, reason: said.reason })
     },
     heardPresented: (said) => {
-      if (!shot.isOn) return
+      if (isOfAnother(said)) return
       line.bridge(said.sentAtMs)
-      tell({ type: 'picture.presented', deviceId: camera, ...said })
+      const { camera: deviceId, ...news } = said
+      tell({ type: 'picture.presented', deviceId, ...news })
     },
     refused: (word) => {
       lastRefusal = word
@@ -350,6 +409,7 @@ export function createNativePicture(start: NativePictureStart, now: () => number
       return said?.type === 'picture.aspect' ? { width: said.width, height: said.height } : null
     },
     dispose: () => {
+      clearTimeout(wantTimer)
       settlePip('unavailable')
       line.close()
       listeners.clear()

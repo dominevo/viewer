@@ -17,6 +17,10 @@
  * the page, and only a page that has said nothing for {@link PAGE_SILENT_MS} is rebuilt. Where another attempt would end
  * the same, nobody makes one until a person asks.
  *
+ * A surface that `dialsItself` (the app's own live picture, planning#1794) makes its own attempts and says when they
+ * ended. While it makes one, nothing here runs and no budget comes back; an end that can pass (`retry: 'page'`) is this
+ * loop's, and its attempt is the surface's own `rebuild`.
+ *
  * Everything it does is logged, at `warn` or above, stamped with the camera.
  * `logger.ts` ships only `warn`/`error` outside DEBUG MODE, so an `info` retry
  * line would never reach the hub; and a line without `deviceId` cannot be
@@ -68,6 +72,8 @@ export interface HostAutoRetryInput {
   readonly rebuild: (byPerson: boolean) => void
   /** Have the page try again now, with its surface and its last picture as they are. */
   readonly askPage: () => void
+  /** The picture is the app's own: see above. */
+  readonly dialsItself?: boolean
 }
 
 export interface HostAutoRetry {
@@ -107,10 +113,13 @@ export function useHostAutoRetry({
   connection,
   rebuild,
   askPage,
+  dialsItself = false,
 }: HostAutoRetryInput): HostAutoRetry {
   const { state, reason, retry } = status
   const hubAway = isHubAway(connection)
   const attemptsRef = useRef(0)
+  /** Whose attempts those are. */
+  const cameraRef = useRef(deviceId)
   /** The loop was held and has not started afresh yet. */
   const heldRef = useRef(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -143,9 +152,13 @@ export function useHostAutoRetry({
   // forbids for better reasons. Disabled deliberately, at the one call site.
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
+    if (cameraRef.current !== deviceId) {
+      cameraRef.current = deviceId
+      attemptsRef.current = 0
+    }
     // A stream that came back restores the full budget — a camera that drops
     // once an hour must never inherit the count from the last outage.
-    if (state === 'playing' || retry !== undefined) {
+    if (state === 'playing' || (dialsItself ? retry === 'never' : retry !== undefined)) {
       attemptsRef.current = 0
       heldRef.current = false
       setSettling(false)
@@ -186,6 +199,12 @@ export function useHostAutoRetry({
     //
     // So `connecting` gets a watchdog rather than a clearTimer: long enough to
     // outlast the inner loop's own attempts, short enough to be a recovery.
+    if (state === 'connecting' && dialsItself) {
+      // Its own dials have their own limits, and end in a word.
+      setSettling(false)
+      clearTimer()
+      return undefined
+    }
     if (state === 'connecting') {
       // The rebuild landed and the player is trying again — whatever we were
       // holding back is now a spinner on its own merits.
@@ -235,12 +254,12 @@ export function useHostAutoRetry({
       rebuildRef.current(false)
     }, action.delayMs)
     return clearTimer
-  }, [state, retry, hubAway, deviceId, clearTimer])
+  }, [state, retry, hubAway, deviceId, dialsItself, clearTimer])
   /* eslint-enable react-hooks/set-state-in-effect */
 
   // Keyed on the status itself: each word of the page starts the wait again.
   useEffect(() => {
-    if (status.retry !== 'page' || hubAway) return undefined
+    if (dialsItself || status.retry !== 'page' || hubAway) return undefined
     const timer = setInterval(() => {
       // A page nobody looks at has nothing to say.
       if (AppState.currentState !== 'active') return
@@ -248,13 +267,13 @@ export function useHostAutoRetry({
       rebuildRef.current(false)
     }, PAGE_SILENT_MS)
     return () => clearInterval(timer)
-  }, [status, hubAway, deviceId])
+  }, [status, hubAway, deviceId, dialsItself])
 
   const retryNow = useCallback((): void => {
     clearTimer()
     attemptsRef.current = 0
     setSettling(false)
-    if (retry !== undefined) {
+    if (retry !== undefined && !dialsItself) {
       logRetry('warn', deviceId, 'manual retry — the page tries again now', { reason: reasonRef.current })
       askPageRef.current()
       return
@@ -263,7 +282,7 @@ export function useHostAutoRetry({
       reason: reasonRef.current,
     })
     rebuildRef.current(true)
-  }, [clearTimer, deviceId, retry])
+  }, [clearTimer, deviceId, retry, dialsItself])
 
   return { retryNow, settling }
 }

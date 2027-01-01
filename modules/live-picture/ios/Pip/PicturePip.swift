@@ -18,6 +18,10 @@
     private var controller: AVPictureInPictureController?
     private let news: (PipNews) -> Void
     private var restored: ((Bool) -> Void)?
+    /// Leaving the app with a picture on opens the window. Off unless the app says otherwise: a person asks for it.
+    public var startsByItself = false {
+      didSet { controller?.canStartPictureInPictureAutomaticallyFromInline = startsByItself }
+    }
 
     public init(layer: AVSampleBufferDisplayLayer, news: @escaping (PipNews) -> Void) {
       self.news = news
@@ -25,8 +29,7 @@
       guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
       let controller = AVPictureInPictureController(contentSource: .init(sampleBufferDisplayLayer: layer, playbackDelegate: self))
       controller.delegate = self
-      // Leaving the app with a picture on keeps it, as the page's own video did.
-      controller.canStartPictureInPictureAutomaticallyFromInline = true
+      controller.canStartPictureInPictureAutomaticallyFromInline = startsByItself
       self.controller = controller
     }
 

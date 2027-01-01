@@ -322,6 +322,12 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
     },
     [openingPass, t, heard, deviceId],
   )
+  // Raced origin (LAN HTTP at home), not the configured tunnel.
+  // Single-camera player = the local stream-broker embed in `?mode=player`.
+  // Auth always rides in the injected body config, never in the local asset URI.
+  const { source, readAccessUri, isHubCopy, reportLoadFailure, reportEmbedAlive } = useNativeEmbedSource(serverUrl, 'player')
+  /** What the page last said of its picture while the app's was the player's: read where the app's is given up. */
+  const pageSaidRef = useRef<PlayerStateMessage | null>(null)
   // The live picture the app draws itself under the page, on iPhone with the hub's protocol (planning#1794).
   const native = useNativePicture({
     isWanted: offersMedia && !isTile,
@@ -339,6 +345,12 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
       setHasPlayed(false)
       setStatus((now) => (now.state === 'playing' ? { state: 'connecting', retry: 'page' } : now))
     },
+    onGaveUp: () => {
+      setHasPlayed(false)
+      setStatus({ state: 'connecting' })
+      if (pageSaidRef.current !== null) tellState(pageSaidRef.current)
+    },
+    isHubCopy,
     style: videoStyle,
   })
   const picture = native.controller
@@ -588,10 +600,6 @@ go();})(); true;`
         })
       : null
 
-  // Raced origin (LAN HTTP at home), not the configured tunnel.
-  // Single-camera player = the local stream-broker embed in `?mode=player`.
-  // Auth always rides in the injected body config, never in the local asset URI.
-  const { source, readAccessUri, reportLoadFailure, reportEmbedAlive } = useNativeEmbedSource(serverUrl, 'player')
   const captureGrant = useMediaCaptureGrant(isTile ? null : deviceId)
   const confinement = useStayOnPage(source?.uri ?? null, deviceId)
 
@@ -617,7 +625,7 @@ go();})(); true;`
         // live. Read at load only, like the rest of this payload.
         ...clipConfigOf(initialClip),
         ...(offersMedia ? { media: true, ...knownHubFeatures() } : {}),
-        ...(picture === null ? {} : { picture: HOST_PICTURE }),
+        ...(picture === null || isHubCopy ? {} : { picture: HOST_PICTURE }),
         ...(ownPage.isUnasked ? { unasked: true } : {}),
       })
     : undefined
@@ -736,6 +744,7 @@ go();})(); true;`
     const from = shownDeviceRef.current
     shownDeviceRef.current = deviceId
     openingPass.asked()
+    pageSaidRef.current = null
     // The app's own picture of the camera before is gone with its source: the poster of this one stands meanwhile.
     if (picture !== null) setHasPlayed(false)
     if (readyLeaseRef.current !== null) {
@@ -809,7 +818,14 @@ go();})(); true;`
     deviceId,
     status,
     connection,
+    dialsItself: native.isDrawing,
     rebuild: (byPerson) => {
+      // The app's own picture is asked for again; the page that only draws over it stays.
+      if (picture?.snapshot().isDrawing === true) {
+        if (byPerson) picture.retry()
+        else picture.reconnect()
+        return
+      }
       liveOpen.pageRetried()
       rebuildSurface(byPerson)
     },
@@ -829,10 +845,8 @@ go();})(); true;`
   }, [shownStatus, onPlayerState])
   const { retryNow } = autoRetry
   const handleRetry = useCallback((): void => {
-    // The app's own picture is asked for again; the page that only draws over it stays.
-    if (picture === null || !picture.snapshot().isDrawing) return retryNow()
-    openingPass.asked()
-    picture.retry()
+    if (picture?.snapshot().isDrawing === true) openingPass.asked()
+    retryNow()
   }, [picture, retryNow, openingPass])
 
   useImperativeHandle(
@@ -1293,6 +1307,7 @@ go();})(); true;`
       log.debug('live:state', msg.state, { deviceId, reason: msg.message })
       // The app's own picture says its state itself: the page's word of it is a second one.
       if (picture?.snapshot().isDrawing !== true) tellState(msg)
+      else pageSaidRef.current = msg
       return
     }
     // Recorded-playback page→host messages (distinct from the live `{type:'state'}`
@@ -1475,6 +1490,8 @@ go();})(); true;`
         injectedJavaScriptBeforeContentLoaded={bootScript}
         onMessage={handleMessage}
         onLoadStart={() => {
+          pageSaidRef.current = null
+          picture?.pageLoading()
           liveOpen.pageStarted()
           timelineMeasure?.pageIs('own')
           pipForeground.resetMode()

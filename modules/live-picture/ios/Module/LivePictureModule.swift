@@ -13,6 +13,9 @@ public class LivePictureModule: Module {
       Prop("source") { (view: LivePictureView, source: LivePictureSource?) in view.setSource(source) }
       Prop("muted") { (view: LivePictureView, muted: Bool?) in view.setMuted(muted ?? true) }
       Prop("quality") { (view: LivePictureView, quality: String?) in view.setQuality(quality ?? "auto") }
+      Prop("startsPictureInPictureByItself") { (view: LivePictureView, isOn: Bool?) in
+        view.setStartsPictureInPictureByItself(isOn ?? false)
+      }
 
       AsyncFunction("handTicket") { (view: LivePictureView, id: Int, ticket: String?) in view.hand(id, ticket) }
       AsyncFunction("handChannelAnswer") { (view: LivePictureView, id: Int, answer: String?) in view.hand(id, answer) }
