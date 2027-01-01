@@ -16,8 +16,8 @@ vi.mock('../../../connection/ConnectionProvider.js', () => ({ useConnection: () 
 import { serializeSelection } from '../lock-calendar-model.js'
 import { useLockCalendarChoice } from '../use-lock-calendars.js'
 
-const STORED = { hubIds: ['work'], phoneIds: [] }
-const NEXT = { hubIds: ['work', 'home'], phoneIds: [] }
+const STORED = { hubIds: ['work'], phoneIds: [], lines: 'compact' as const }
+const NEXT = { hubIds: ['work', 'home'], phoneIds: [], lines: 'compact' as const }
 
 describe('useLockCalendarChoice', () => {
   beforeEach(() => {

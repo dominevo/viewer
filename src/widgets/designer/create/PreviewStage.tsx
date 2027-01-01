@@ -47,6 +47,23 @@ function Format({ place, family, content, look, width, tallest }: FormatProps): 
   )
 }
 
+export interface PreviewFaceProps {
+  readonly caption: string
+  readonly children: React.ReactNode
+  readonly testID?: string
+}
+
+/** The dark ground a lock-screen or Watch preview stands on, with its caption: the stage's own, for a preview that is not a design. */
+export function PreviewFace({ caption, children, testID }: PreviewFaceProps): React.JSX.Element {
+  const { colors } = useTheme()
+  return (
+    <View style={[styles.face, styles.look, styles.alone, { backgroundColor: colors.mediaBlack }]} testID={testID}>
+      {children}
+      <Text style={[styles.caption, { color: colors.onPicture }]}>{caption}</Text>
+    </View>
+  )
+}
+
 export interface PreviewStageProps {
   readonly place: WidgetPlace
   /** One format, or every one a widget saved with several has. */
@@ -84,6 +101,8 @@ const styles = StyleSheet.create({
   face: { borderRadius: RADIUS.xl, paddingVertical: SPACING.lg, paddingHorizontal: SPACING.md },
   looks: { flexDirection: 'row', gap: SPACING.lg },
   look: { flex: 1, minWidth: 0, alignItems: 'center', gap: SPACING.md },
+  // A face that is the whole stage is as tall as what it holds.
+  alone: { flex: 0 },
   // The two captions stand on one line even when one look is taller.
   formats: { flexGrow: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: SPACING.md },
   inline: { minHeight: TYPOGRAPHY.size.lg, justifyContent: 'center' },

@@ -12,16 +12,16 @@ describe('lock calendar selection', () => {
   })
 
   it('round-trips the native JSON, writes no "all", and drops ids that are not text', () => {
-    const picked = { hubIds: ['family'], phoneIds: ['p1'] }
+    const picked = { hubIds: ['family'], phoneIds: ['p1'], lines: 'compact' as const }
     expect(parseSelection(serializeSelection(picked))).toEqual(picked)
-    expect(JSON.parse(serializeSelection(NOTHING))).toEqual({ hubIds: [], phoneIds: [] })
-    expect(parseSelection('{"hubIds":["a",1,null],"phoneIds":"x"}')).toEqual({ hubIds: ['a'], phoneIds: [] })
+    expect(JSON.parse(serializeSelection(NOTHING))).toEqual({ hubIds: [], phoneIds: [], lines: 'compact' as const })
+    expect(parseSelection('{"hubIds":["a",1,null],"phoneIds":"x"}')).toEqual({ hubIds: ['a'], phoneIds: [], lines: 'compact' as const })
   })
 
   it('toggles one calendar of one source without touching the other', () => {
-    const start = { hubIds: ['family'], phoneIds: [] }
+    const start = { hubIds: ['family'], phoneIds: [], lines: 'compact' as const }
     const added = toggleCalendar(start, 'phone', 'p1')
-    expect(added).toEqual({ hubIds: ['family'], phoneIds: ['p1'] })
+    expect(added).toEqual({ hubIds: ['family'], phoneIds: ['p1'], lines: 'compact' as const })
     expect(isSelected(added, 'phone', 'p1')).toBe(true)
     expect(isSelected(added, 'hub', 'p1')).toBe(false)
     expect(toggleCalendar(added, 'hub', 'family').hubIds).toEqual([])
@@ -37,16 +37,16 @@ describe('lock calendar selection', () => {
     })
 
     it('counts N of M over what the lists hold now', () => {
-      expect(summarize({ hubIds: ['family', 'home'], phoneIds: ['p1'] }, hub, phone)).toEqual({ kind: 'some', selected: 3, total: 4 })
+      expect(summarize({ hubIds: ['family', 'home'], phoneIds: ['p1'], lines: 'compact' as const }, hub, phone)).toEqual({ kind: 'some', selected: 3, total: 4 })
     })
 
     it('does not count a calendar that no longer exists', () => {
-      expect(summarize({ hubIds: ['family', 'deleted'], phoneIds: [] }, hub, phone)).toEqual({ kind: 'some', selected: 1, total: 4 })
-      expect(summarize({ hubIds: ['deleted'], phoneIds: [] }, hub, phone)).toEqual({ kind: 'none' })
+      expect(summarize({ hubIds: ['family', 'deleted'], phoneIds: [], lines: 'compact' as const }, hub, phone)).toEqual({ kind: 'some', selected: 1, total: 4 })
+      expect(summarize({ hubIds: ['deleted'], phoneIds: [], lines: 'compact' as const }, hub, phone)).toEqual({ kind: 'none' })
     })
 
     it('claims no total while a list is unknown', () => {
-      expect(summarize({ hubIds: ['family', 'work'], phoneIds: [] }, null, phone)).toEqual({ kind: 'count', selected: 2 })
+      expect(summarize({ hubIds: ['family', 'work'], phoneIds: [], lines: 'compact' as const }, null, phone)).toEqual({ kind: 'count', selected: 2 })
     })
   })
 })

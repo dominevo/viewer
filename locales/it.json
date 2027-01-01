@@ -5300,7 +5300,24 @@
         "sourceAddon": "Componente calendario",
         "sourcePhone": "Questo iPhone",
         "footer": "Vale per i widget calendario del blocco schermo e per le complicazioni del Watch. I widget della schermata Home non sono toccati.",
-        "writeFailed": "Impossibile salvare la scelta su questo dispositivo. Nulla è cambiato."
+        "writeFailed": "Impossibile salvare la scelta su questo dispositivo. Nulla è cambiato.",
+        "linesSection": "Dimensione del testo nella schermata di blocco",
+        "previewNote": "Eventi di esempio. La schermata di blocco disegna i widget in un solo colore.",
+        "lines": {
+          "compact": "Compatto",
+          "compactHint": "Quattro righe",
+          "large": "Grande",
+          "largeHint": "Tre righe, testo più grande"
+        },
+        "sample": {
+          "now": "ora",
+          "today": "oggi",
+          "first": "Turno mattina",
+          "second": "Consegna della spesa",
+          "third": "Dentista",
+          "allDay": "Vacanze scuola",
+          "allDayOther": "Raccolta carta"
+        }
       },
       "save": {
         "invalid": "Questo widget non è abbastanza completo per essere salvato. Controlla i campi evidenziati.",

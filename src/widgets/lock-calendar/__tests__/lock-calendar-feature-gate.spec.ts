@@ -46,7 +46,7 @@ import { HUB_CALENDARS_QUERY_KEY } from '../use-lock-calendars.js'
 const LIST_CALENDARS = 'calendarsRead.listCalendars'
 const FAMILY = { id: 'hub:family', name: 'Family', source: 'addon', enabled: true, writes: [], color: '#336699', visible: true }
 const WORK: PhoneCalendarStub = { id: 'phone:work', name: 'Work', color: '#996633', source: 'phone' }
-const STORED = { hubIds: ['hub:family'], phoneIds: [] }
+const STORED = { hubIds: ['hub:family'], phoneIds: [], lines: 'compact' as const }
 
 function me(features: readonly string[]): unknown {
   return {
@@ -106,7 +106,19 @@ describe('the lock calendar picker without calendars.view', () => {
     // The rows are disabled until the stored choice is read.
     await waitFor(() => expect(view.getByTestId('lock-calendar-phone-phone:work').getAttribute('aria-disabled')).not.toBe('true'))
     fireEvent.click(view.getByTestId('lock-calendar-phone-phone:work'))
-    await waitFor(() => expect(kit.writeLockCalendarSelection).toHaveBeenCalledWith(serializeSelection({ hubIds: ['hub:family'], phoneIds: ['phone:work'] })))
+    await waitFor(() => expect(kit.writeLockCalendarSelection).toHaveBeenCalledWith(serializeSelection({ hubIds: ['hub:family'], phoneIds: ['phone:work'], lines: 'compact' as const })))
+  })
+
+  it('writes the larger lines beside the calendars and redraws the preview at once', async () => {
+    const view = mountScreen(page(), { hub: hub([]) })
+    await waitFor(() => expect(view.getByTestId('lock-calendar-lines-large').getAttribute('aria-disabled')).not.toBe('true'))
+    // A choice stored without the lines is the compact one: four rows, the all-day events counted in the last.
+    expect(view.getByTestId('lock-calendar-preview-compact').textContent).toContain('Dentist')
+    fireEvent.click(view.getByTestId('lock-calendar-lines-large'))
+    expect(view.queryByTestId('lock-calendar-preview-compact')).toBeNull()
+    expect(view.getByTestId('lock-calendar-preview-large').textContent).not.toContain('Dentist')
+    expect(view.getByTestId('lock-calendar-preview-large').textContent).toContain('School holidays+1')
+    await waitFor(() => expect(kit.writeLockCalendarSelection).toHaveBeenCalledWith(serializeSelection({ hubIds: ['hub:family'], phoneIds: [], lines: 'large' as const })))
   })
 
   it('does not draw a hub list cached for another person', async () => {
@@ -139,7 +151,7 @@ describe('the lock calendar picker without calendars.view', () => {
   })
 
   it('the settings row counts over the phone calendars and claims a total', async () => {
-    kit.readLockCalendarSelection.mockResolvedValue(serializeSelection({ hubIds: ['hub:family'], phoneIds: ['phone:work'] }))
+    kit.readLockCalendarSelection.mockResolvedValue(serializeSelection({ hubIds: ['hub:family'], phoneIds: ['phone:work'], lines: 'compact' as const }))
     const view = mountScreen(section(), { hub: hub([]) })
     expect(await view.findByText('1 of 1 calendars')).toBeTruthy()
     expect(listCalls()).toBe(0)
@@ -169,7 +181,7 @@ describe('the lock calendar picker with calendars.view', () => {
   })
 
   it('the settings row counts over both lists', async () => {
-    kit.readLockCalendarSelection.mockResolvedValue(serializeSelection({ hubIds: ['hub:family'], phoneIds: [] }))
+    kit.readLockCalendarSelection.mockResolvedValue(serializeSelection({ hubIds: ['hub:family'], phoneIds: [], lines: 'compact' as const }))
     const view = mountScreen(section(), { hub: hub(['calendars.view']) })
     expect(await view.findByText('1 of 2 calendars')).toBeTruthy()
   })
