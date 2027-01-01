@@ -80,6 +80,9 @@ extension SystemFaces {
       line: "\(title): \([well ? words.text("allWell") : total.text, missing].compactMap { $0 }.joined(separator: ", "))")
   }
 
+  /// The mark of a count that is a lower bound; the same in every language.
+  static let atLeast = "+"
+
   /// The three families in one figure: what was counted, and beside it what could not be. Nothing counted is 0 only when
   /// every family was read whole; otherwise it is a dash.
   private func together(_ answer: SystemAttention) -> Glance {
@@ -92,12 +95,15 @@ extension SystemFaces {
     let blind = [unknown > 0 ? words.counted("unknown", unknown) : nil, unread(missing)].compactMap { $0 }.joined(separator: ", ")
     let told = [found.prefix(2), found.dropFirst(2)].map { $0.joined(separator: ", ") }.filter { !$0.isEmpty }
     let facts = told.isEmpty && blind.isEmpty ? [words.text("allWell")] : told
+    // A sum that misses a family or some devices is a lower bound, and a circle has no room to say what is missing: the
+    // figure itself says "at least". The rectangle and the line say what was not read in words, so their number stays plain.
+    let counted = sum == 0 && !blind.isEmpty ? SystemWords.dash : String(sum)
     let figure = SystemRun(
-      sum == 0 && !blind.isEmpty ? SystemWords.dash : String(sum), sum > 0 ? .role(.warning) : blind.isEmpty ? .role(.success) : .muted,
+      sum > 0 && !blind.isEmpty ? counted + Self.atLeast : counted, sum > 0 ? .role(.warning) : blind.isEmpty ? .role(.success) : .muted,
       strong: true)
     let said = (found.isEmpty && blind.isEmpty ? [words.text("allWell")] : found) + (blind.isEmpty ? [] : [blind])
     return Glance(
-      icon: SystemView.attention.icon, figure: figure, title: "\(title) \(figure.text)", facts: facts, missing: blind.isEmpty ? nil : blind,
+      icon: SystemView.attention.icon, figure: figure, title: "\(title) \(counted)", facts: facts, missing: blind.isEmpty ? nil : blind,
       aside: blind.isEmpty ? nil : blind, line: "\(title): \(said.joined(separator: ", "))")
   }
 

@@ -156,15 +156,16 @@ final class AttentionWidgetTests: XCTestCase {
   func testTheCircleCountsTheThreeFamiliesTogether() throws {
     let raw = try SystemFixture.raw("attention")
     let circle = try face(raw, .accessoryCircular)
-    XCTAssertEqual(circle.body, .circle(icon: "wrench", value: SystemRun("5", .role(.warning), strong: true)))
+    XCTAssertEqual(circle.body, .circle(icon: "wrench", value: SystemRun("5+", .role(.warning), strong: true)), "three devices were not read: five is what was counted")
     XCTAssertEqual(circle.aside, "3 non letti")
   }
 
   func testAFamilyNotReadLeavesTheCircleWithWhatWasCountedAndSaysSo() throws {
     let raw = try SystemFixture.with(SystemFixture.raw("attention"), "families", "batteries", value: ["state": "unread"])
     let circle = try face(raw, .accessoryCircular)
-    XCTAssertEqual(circle.body, .circle(icon: "wrench", value: SystemRun("3", .role(.warning), strong: true)))
+    XCTAssertEqual(circle.body, .circle(icon: "wrench", value: SystemRun("3+", .role(.warning), strong: true)), "a sum that misses a family is at least that many")
     XCTAssertEqual(circle.aside, "1 voce non si sa, 2 non letti")
+    XCTAssertEqual(try face(raw, .accessoryCorner).body, .circle(icon: nil, value: SystemRun("3+", .role(.warning), strong: true)))
   }
 
   func testTheRectangleAndTheLineNameEachFamily() throws {
