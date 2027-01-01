@@ -96,7 +96,16 @@ export type HostPictureWord = HostPictureNews & { readonly of: number }
 
 export type HostPictureReport = Pick<PlayerStateMessage, 'state' | 'message' | 'retry' | 'isLong' | 'isWaking'>
 
-const NEVER_BY_ITSELF: ReadonlySet<string> = new Set(['source-lost', 'no-source'])
+/**
+ * Another attempt ends the same: what helps is the person's to do. A sleeping camera is here too, for nobody wakes one
+ * but a person. Every other end can pass, and is tried again.
+ */
+const NEVER_BY_ITSELF: ReadonlySet<string> = new Set([
+  'not-found', 'scope', 'revoked', 'invalid', 'expired', 'bad-request', 'codec-unsupported', 'command-unsupported',
+  'battery-asleep', 'battery-unavailable', 'switched-off', 'old-hub', 'no-way', 'no-media-source', 'insecure-address',
+])
+/** The camera's own: no other way brings a picture of it, so another live protocol is not offered. */
+const OF_THE_CAMERA: ReadonlySet<string> = new Set(['source-lost', 'no-source'])
 
 /** The host's state of its picture as the player state both the page and the app tell. */
 export function hostPictureReport(said: PictureStateSaid): HostPictureReport {
@@ -104,8 +113,9 @@ export function hostPictureReport(said: PictureStateSaid): HostPictureReport {
   if (said.state !== 'ended') {
     return { state: 'connecting', retry: 'page', ...(said.state === 'waking' ? { isWaking: true } : {}) }
   }
-  const isLong = NEVER_BY_ITSELF.has(said.reason) ? {} : { isLong: true }
-  return { state: 'error', message: said.reason, retry: 'never', ...isLong }
+  const retry = NEVER_BY_ITSELF.has(said.reason) ? 'never' : 'page'
+  const isLong = OF_THE_CAMERA.has(said.reason) ? {} : { isLong: true }
+  return { state: 'error', message: said.reason, retry, ...isLong }
 }
 
 type Fields = Readonly<Record<string, unknown>>

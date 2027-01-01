@@ -164,6 +164,8 @@ export function createHostPicture({ deviceId, opensInPage, post, now }: HostPict
 
   const heardPresented = (said: PicturePresentedSaid): void => {
     presented = said
+    // The host says the same picture again while it stands: that is no movement.
+    if (state?.state !== 'playing') return
     clearTimeout(still)
     still = setTimeout(stops, STILL_AFTER_MS)
     becomes({ isMoving: true })

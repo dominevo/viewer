@@ -142,7 +142,7 @@ describe('a page over a picture of the host', () => {
     expect(states()).toEqual(['playing'])
     expect(messages('liveOpen').map((m) => Reflect.get(m, 'step'))).toEqual(['ready', 'transport', 'drawn'])
     hostSays({ type: 'picture.state', state: 'ended', reason: 'connection-lost' })
-    expect(messages('state').at(-1)).toMatchObject({ state: 'error', message: 'connection-lost', retry: 'never', deviceId: A })
+    expect(messages('state').at(-1)).toMatchObject({ state: 'error', message: 'connection-lost', retry: 'page', deviceId: A })
   })
 
   it('shows a recording with its own player, unseen and unheard until it has a picture, and goes back', async () => {

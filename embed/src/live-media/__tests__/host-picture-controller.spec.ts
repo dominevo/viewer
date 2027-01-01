@@ -88,8 +88,8 @@ describe("the host's words", () => {
     expect(states).toEqual([
       connecting, { ...connecting, isWaking: true }, connecting, connecting, connecting, connecting,
       { state: 'playing' },
-      { state: 'error', message: 'late', retry: 'never', isLong: true },
-      { state: 'error', message: 'source-lost', retry: 'never' },
+      { state: 'error', message: 'late', retry: 'page', isLong: true },
+      { state: 'error', message: 'source-lost', retry: 'page' },
     ])
   })
 
@@ -171,6 +171,18 @@ describe('the picture on the screen', () => {
     made.say(presented(2))
     made.say(state('stalled'))
     expect(made.snapshot().isMoving).toBe(false)
+  })
+
+  it('stands while stalled, though the same picture is still said, and moves when it plays again', () => {
+    const made = picture()
+    made.say(state('playing'))
+    made.say(presented(1))
+    made.say(state('stalled'))
+    made.say(presented(1))
+    expect(made.snapshot().isMoving).toBe(false)
+    made.say(state('playing'))
+    made.say(presented(2))
+    expect(made.snapshot().isMoving).toBe(true)
   })
 
   it('has a moment no further on than the bound, and none while it does not play', () => {
