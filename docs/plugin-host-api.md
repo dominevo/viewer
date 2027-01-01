@@ -1,10 +1,10 @@
-# Plugin host API (version 37)
+# Plugin host API (version 38)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 37 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 37 and refuses 38 with
+Versions 2 to 19 and 21 to 38 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 38 and refuses 39 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
-built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`, and API 37 `react-native-svg`.
+built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`, and API 37 `react-native-svg`; API 38 adds no module id.
 
 ## App entry
 
@@ -16,16 +16,16 @@ fetched once, then read from disk / the Cache API). A `hostApi` above the app's 
 ## Bundle
 
 Plain JS source, evaluated as `new Function('require', 'module', 'exports', source)`. It sets
-`module.exports.default` (the root component) and `module.exports.hostApi` (a number, `<= 7` here).
+`module.exports.default` (the root component) and `module.exports.hostApi` (a number, `<= 38` here).
 Root props: `{ appId: string, initialPath: string }`. The root is mounted inside
 `NavigationIndependentTree`: it brings its own navigator.
 
 `require(id)` returns the host's module, or throws
-`Error("module <id> is not provided by this app (host API 5)")`. Provided ids: `react`,
+`Error("module <id> is not provided by this app (host API 38)")`. Provided ids: `react`,
 `react-native`, `react-native-video`, `expo-image`, `react-native-safe-area-context`,
 `expo-linear-gradient`, `@tanstack/react-query` (the app's own client), `@react-navigation/native`,
 `@react-navigation/native-stack`, `@dominevo/viewer-kit`, and (API 2, native code already in the binary)
-`@react-native-async-storage/async-storage`, `expo-screen-orientation`, `react-native-volume-manager`, and (API 5) `react-native-webview` (native only: it has no web build and fails there with `module react-native-webview is not available in this build of the app (host API 5)`, so a plugin renders DOM on web and declares `hostApi: 5` when it requires it), and (API 37) `react-native-svg`
+`@react-native-async-storage/async-storage`, `expo-screen-orientation`, `react-native-volume-manager`, and (API 5) `react-native-webview` (native only: it has no web build and fails there with `module react-native-webview is not available in this build of the app (host API 38)`, so a plugin renders DOM on web and declares `hostApi: 5` when it requires it), and (API 37) `react-native-svg`
 (on web the volume manager is a no-op stub with the same API). Pure-JS dependencies (zustand, …) are bundled
 by the plugin; `expo-router` is not provided: a plugin navigates with `@react-navigation/native-stack` inside
 its own independent navigation tree. The server's plugin build (`scripts/build-rn-plugin.ts`, `RN_PLUGIN_HOST_MODULES`) must list `react-native-webview` and `react-native-svg` too, or a plugin bundles its own copy.
@@ -84,7 +84,7 @@ DataListRow(props: DataListRowProps)                          // the row to rend
 DeviceControls(props: { deviceId: number })                    // the device's state and controls: the accessory panel's own row for that device id
 DeviceEvents(props: { deviceId: number; limit?: number })      // the device's recent events (commands sent to it, changes it made), newest first; limit defaults to 20, at most 100
 useKitIsAdmin(): boolean                                       // the hub's own answer (auth.me) that the signed-in user is an admin; false while unanswered or on a hub that cannot say
-SettingsSchemaForm(props: { addonId: string; cap: string; scope?: 'cluster' | 'device-defaults' | 'node'; nodeId?: string; sectionIds?: string[] })   // an addon's settings drawn from the schema the hub serves for them
+SettingsSchemaForm(props: { addonId: string; cap: string; scope?: 'cluster' | 'device-defaults' | 'node'; nodeId?: string; sectionIds?: string[]; fieldKeys?: string[] })   // an addon's settings drawn from the schema the hub serves for them
 useKitLanguage(): { preference: string; resolved: 'en' | 'it' | string }   // the viewer's language setting; re-renders on change
 useKitMediaOrigin(): { origin: string | null; ready: boolean; reportFailure(): void }   // hub address for media bytes: the viewer's raced origin (mixed-content rules on web), the connected hub until it answers
 kitOrientation: { unlock(): Promise<void>; lockPortrait(): Promise<void> }   // guarded: no-ops on web
@@ -140,7 +140,7 @@ in the server repository.
 AppSections(props: {
   sections: readonly { id: string; label: string; icon: KitIconName; badge?: boolean | number; render: () => ReactElement }[]   // 1..6, bar order (1..4 before host API 26, 1..5 before 32)
   initial?: string
-  settings?: { schema?: { addonId: string; cap: string; sectionIds?: string[] }; render?: () => ReactElement }
+  settings?: { schema?: { addonId: string; cap: string; sectionIds?: string[]; fieldKeys?: string[] }; render?: () => ReactElement }
   onChange?: (id: string) => void
   stateKey?: string          // names a place of the app within one run of its bundle; default 'app'
 })
@@ -221,9 +221,9 @@ own content.
 `useKitIsAdmin` and `SettingsSchemaForm` (planning#945) let an addon app carry an administration section
 that is NOT a hand-written form. `SettingsSchemaForm` reads `addonSettings.getScopedSettings({ addonId,
 cap, scope })` — the schema the admin UI derives the same addon's settings form from — and draws it with
-the viewer's own rows; one definition, two renderers. Field types drawn: `text`, `textarea`, `number`
+the viewer's own settings rows (the cells of a section in one card); one definition, two renderers. Field types drawn: `text`, `textarea`, `number`
 (min / max, typed text validated), `boolean`, `select`, `multiselect` (`creatable` adds typed values),
-`password`, `info` (HTML read as plain text), `editable-array` (rows of the scalar field types above,
+`password`, `addon-action-button` (host API 38), `info` (HTML read as plain text), `editable-array` (rows of the scalar field types above,
 `reorderable`, `fixedRows`, `rowTitleTemplate`, `minRows` / `maxRows`), `node-path` (a folder on the
 field's node, chosen in a sheet that walks `filesystemBrowse` from the top of that node's disk; a
 chosen folder can be removed again; a "Type a path" row in the sheet jumps to a typed or pasted
@@ -233,13 +233,22 @@ session, gets a typed field instead (one path per line for a `lines` list; a lis
 is then a read-only "Edit in the admin UI" row); a node named by a field the form lacks is a read-only
 row),
 `group` and `sub-tabs` flattened;
-`showWhen` conditions hide a field by a sibling's value. Any other type (an action button, a colour, a
+`showWhen` conditions hide a field by a sibling's value. Any other type (a device action, a colour, a
 device picker) is a read-only "Edit in the admin UI" row, never a crash. Edits stay in a local draft;
 the Save bar appears with the number of changes and sends ONE `updateScopedSettings` patch of the keys
 that differ (Discard restores the served values; Save is blocked while a typed number is invalid). A
-`password` field is write-only: the hub sends a view (`{ $secret, v, set }`) or `null`, the form shows
-"Set" / "Not set", and offers set, replace and remove (`{ $secretClear: true }`); a stored secret is never
-shown, and an emptied box means keep. The hub refuses the write to a non-admin whatever the app draws:
+`password` field arrives as a view (`{ $secret, v, set }`) or `null`, never a value: the form shows one box
+with "Set" / "Not set"; typing replaces, and for a stored secret with a reference an administrator has an
+eye (planning#1785): the press asks `keychainAdmin.reveal` and the value is shown in that box only. While it is
+left alone it is not in the draft, a cache or a log, and a Save does not send it. Once a person edits it, what is
+in the box is what they typed and is a draft like any other. It is masked again on a second press, when the sheet
+or the page is left, when the app leaves the front, when the session or hub changes, and after a Save, which reads
+the stored view again (the view's `v` is the number of its format: nothing in it says that a value was replaced
+under the same reference). Saving without a change sends nothing; emptying a box that showed a value removes it
+(`{ $secretClear: true }`), and a stored value that cannot be shown has a "Clear" button instead. The form asks
+for the value itself: an app cannot call `keychainAdmin.reveal` through the kit, which refuses it. The draft is
+one per addon, capability, scope, node, hub and person: a new session of the same person keeps it. The eye needs nothing from the app and an older viewer simply
+has none. The hub refuses the write to a non-admin whatever the app draws:
 `useKitIsAdmin()` only decides whether the section is shown. Added to host API 2 without a bump; a plugin
 guards both like `DeviceControls` (`typeof kit.SettingsSchemaForm === 'function' && typeof
 kit.useKitIsAdmin === 'function'`, evaluated once at module level so the hook is never called when absent)
@@ -1309,3 +1318,15 @@ useKitDeviceChanges(tileIds, (changedIds) => changedIds.forEach((id) => void que
 - **Events missed** (the app went to the background and back, the link fell and returned, or the page was mounted before the hub answered): one call with all of them, meaning any may have changed.
 - The `ids` may be a new array on every render, and `changed` a new function: nothing is subscribed again, and the newest function is called. All hooks share the viewer's subscriptions.
 - Events may be dropped: keep the interval, longer, as a backstop.
+
+## Host API 38
+
+The settings form, for an app that splits its settings into small pages (planning#1785). An app built for 37 keeps working: nothing is removed.
+
+- **`ReorderList`** (kit export): `ReorderList({ rows: { id: string; label: string; value?: string; onPress?: () => void }[]; onReorder: (ids: string[]) => void })`, rows of one line a person puts in order, drawn inside a `Section`. The handle is dragged; a screen reader has "Move up" / "Move down" on it and a keyboard the two arrows. It is controlled: `onReorder` gets every id in the new order, once per change, and the list draws the `rows` it is given, so the app keeps the order in its own draft or saves it. One row has no handle, no row draws nothing. An older viewer has no such export: `typeof kit.ReorderList === 'function'`, and keep the arrows otherwise.
+- **`SheetModal` height** (iOS / Android): a sheet whose `sheetStyle` sets no `height` / `maxHeight` takes at most 85 % of the window, and never past a gap under the status bar (before, it reached the status bar). A list inside must be able to scroll (`flexShrink: 1`). A height the app sets is kept.
+- **`fieldKeys`** on `SettingsSchemaForm` and on `settings.schema` of `AppSections`, beside `sectionIds`: a field is drawn when its section AND its key pass, and a section with nothing to draw is left out. Only a drawn field can be changed and sent (a Save is a patch of the changed keys, so the rest of the stored settings is untouched); a `showWhen` that names a field that is not drawn follows the stored value. A key the schema does not have draws nothing and is logged once. The form's unsaved values belong to one addon, capability, scope, node, person and hub: changing any of them starts from what the hub serves. An older app ignores the prop and draws every field of the picked sections, so an app that depends on it declares `hostApi: 38`.
+- **A time of day** is a `text` field whose `pattern` admits HH:MM and nothing else (as `^([01]\d|2[0-3]):[0-5]\d$`; `placeholder` alone does not make one). It is a row with the value and the rules' clock; a field that is not `required` can be emptied, which writes `''`.
+- **A choice** says its `description` under the label.
+- **`addon-action-button`** is a row that runs the addon's action through `addons.custom` with `paramsStatic`, `paramsFromForm` (the values on the form, unsaved ones included) and what `prompt` asks for. It asks first when the field has a `confirmMessage` or `variant: 'danger'`, says `successMessage` or the error as text, and `assignResult` fills drawn fields of the draft. The schema has no preview step: a preview is a button of its own. A button inside a list row, `device-action-button` and a rule's form stay "Edit in the admin UI".
+

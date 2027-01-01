@@ -23,7 +23,7 @@ import { RuleTimesSheet } from './kit-rule-times-sheet.js'
 /** A number with more choices than this is typed, not picked. */
 const MAX_NUMBER_CHOICES = 200
 
-export interface RuleFieldProps extends Pick<CellProps, 'value' | 'original' | 'onChange' | 'onValidity' | 'last' | 'values'> {
+export interface RuleFieldProps extends Pick<CellProps, 'value' | 'original' | 'onChange' | 'onRevert' | 'onValidity' | 'last' | 'values'> {
   readonly entry: RuleFormField
   /** What a multiple choice with nothing chosen means for this kind ("All"); absent: none. */
   readonly emptyText?: string
@@ -218,7 +218,7 @@ function MultiRow(props: RuleFieldProps & { readonly offered: readonly SelectorO
 }
 
 function PlainField(props: RuleFieldProps): React.JSX.Element | null {
-  const { entry, value, original, onChange, onValidity, last, values, readOnly, resting } = props
+  const { entry, value, original, onChange, onRevert, onValidity, last, values, readOnly, resting } = props
   const { t } = useTranslation()
   const { field } = entry
   const testID = `rule-field-${entry.key}`
@@ -246,7 +246,7 @@ function PlainField(props: RuleFieldProps): React.JSX.Element | null {
   }
   return (
     <View testID={testID}>
-      <FieldCell id={entry.key} field={field} value={value} original={original} onChange={onChange} onValidity={onValidity} last={last} values={values} />
+      <FieldCell id={entry.key} field={field} value={value} original={original} onChange={onChange} onRevert={onRevert} onValidity={onValidity} last={last} values={values} />
     </View>
   )
 }

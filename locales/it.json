@@ -5517,20 +5517,16 @@
       }
     },
     "kitSettings": {
+      "timeClear": "Togli l’orario",
+      "timeNone": "Non impostato",
+      "actionRunning": "In corso…",
+      "actionDone": "Fatto",
+      "actionFailed": "Non è stato possibile",
       "loading": "Caricamento impostazioni…",
       "unavailable": "Impossibile caricare queste impostazioni.",
       "saveFailed": "Impostazioni non salvate",
       "pending_one": "{{count}} modifica",
       "pending_other": "{{count}} modifiche",
-      "secretSet": "Impostato",
-      "secretNotSet": "Non impostato",
-      "secretWillChange": "Sostituito al salvataggio",
-      "secretWillClear": "Rimosso al salvataggio",
-      "secretSetAction": "Imposta",
-      "secretReplaceAction": "Sostituisci",
-      "secretClearAction": "Rimuovi",
-      "secretUndoAction": "Annulla",
-      "secretNewValue": "Nuovo valore",
       "unsupported": "Modifica nell'interfaccia di amministrazione",
       "invalidNumber": "Inserisci un numero valido",
       "moveUp": "Sposta su",
@@ -5878,6 +5874,9 @@
         "succeeded": "Completato",
         "failed": "Non riuscito"
       },
+      "reorder": {
+        "handle": "Riordina {{label}}"
+      },
       "secret": {
         "set": "Impostato",
         "not-set": "Non impostato",
@@ -5887,7 +5886,9 @@
         "show": "Mostra",
         "hide": "Nascondi",
         "clear": "Rimuovi",
-        "undo": "Annulla"
+        "undo": "Annulla",
+        "revealForbidden": "Solo un amministratore può vedere questo valore.",
+        "revealFailed": "Non è stato possibile mostrare il valore. Riprova."
       },
       "form": {
         "required": "Obbligatorio"

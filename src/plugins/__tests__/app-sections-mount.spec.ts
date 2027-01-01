@@ -20,10 +20,16 @@ import { KitFrameContext } from '../kit-frame.js'
 vi.stubGlobal('__DEV__', true)
 let admin = false
 vi.mock('../../data/use-me.js', () => ({ useIsAdmin: () => admin }))
+const formProps: object[] = []
 vi.mock('../kit-settings-form.js', async () => {
   const { createElement } = await import('react')
   const { Text: T } = await import('react-native')
-  return { SettingsSchemaForm: () => createElement(T, null, 'schema-form') }
+  return {
+    SettingsSchemaForm: (props: object) => {
+      formProps.push(props)
+      return createElement(T, null, 'schema-form')
+    },
+  }
 })
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 
@@ -85,6 +91,13 @@ describe('AppSections', () => {
     sections({ sections: [sec('a'), sec('b')], settings: { schema: { addonId: 'x', cap: 'y' } } })
     fireEvent.click(screen.getByTestId('app-section-settings'))
     expect(screen.getByText('schema-form')).toBeTruthy()
+  })
+
+  it('hands the schema form the sections and the fields the app picked', () => {
+    admin = true
+    sections({ sections: [sec('a'), sec('b')], settings: { schema: { addonId: 'x', cap: 'y', sectionIds: ['one'], fieldKeys: ['name'] } } })
+    fireEvent.click(screen.getByTestId('app-section-settings'))
+    expect(formProps.at(-1)).toEqual({ addonId: 'x', cap: 'y', sectionIds: ['one'], fieldKeys: ['name'] })
   })
 
   it('keeps the bottom bar on a large window: no side list', () => {

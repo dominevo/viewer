@@ -24,8 +24,8 @@
  *    is rendered BEFORE the backdrop's tap target so the first focusable control
  *    is the card's own, not the invisible "close" area behind it.
  *
- *  - the height (iOS / Android): a card with no height of its own stops under
- *    the status bar ({@link sheetHeightCap}).
+ *  - the height (iOS / Android): a card with no height of its own takes at most
+ *    85 % of the window ({@link sheetHeightCap}).
  *
  *  - the keyboard (iOS / Android): the card is lifted above the software
  *    keyboard by `KeyboardInsetView` — always, no opt-in. A card whose content
@@ -73,17 +73,21 @@ import {
   isSheetDragTouch,
   shouldCloseOnRelease,
 } from './sheet-drag.js'
+import { SheetOpenContext, useSheetOpen } from './sheet-open.js'
 import { MODAL_ORIENTATIONS } from './modal-orientations.js'
 import { AppModal } from './AppModal.js'
 
+/** The most of the window a phone sheet takes when its caller sets no height of its own. */
+export const SHEET_MAX_SHARE = 0.85
+
 /**
- * The tallest a phone sheet grows when its caller sets no height of its own: up to a gap under the status bar. Without it a
- * list that outgrew the window pushed the sheet's own title out of the top. A list or a scroll view inside takes what is left.
+ * The tallest such a sheet grows: {@link SHEET_MAX_SHARE} of the window, and never past a gap under the status bar. Reaching
+ * up to the clock was too tall. A list or a scroll view inside takes what is left.
  */
 export function sheetHeightCap(style: StyleProp<ViewStyle>, windowHeight: number, topInset: number): ViewStyle | null {
   const own = StyleSheet.flatten(style)
   if (own?.maxHeight !== undefined || own?.height !== undefined) return null
-  return { maxHeight: windowHeight - topInset - SPACING.md }
+  return { maxHeight: Math.min(Math.round(windowHeight * SHEET_MAX_SHARE), windowHeight - topInset - SPACING.md) }
 }
 
 /** How a sheet is presented on a platform. */
@@ -228,6 +232,7 @@ export function SheetModal({
   dialogLabel,
   onClosed,
 }: SheetModalProps): React.JSX.Element {
+  const isOpenAbove = useSheetOpen()
   const presentation = centered ? 'dialog' : sheetPresentation(Platform.OS)
   const isDialog = presentation === 'dialog'
   const { height: windowHeight } = useWindowDimensions()
@@ -351,7 +356,12 @@ export function SheetModal({
     })
 
   // A sheet covers the bottom bar, so nothing inside it clears the bar's footprint.
-  const insetFreeChildren = <BottomNavInsetProvider inset={0}>{children}</BottomNavInsetProvider>
+  // A retained or closing sheet keeps its content mounted: the content is told it is not open.
+  const insetFreeChildren = (
+    <SheetOpenContext.Provider value={isOpenAbove && visible}>
+      <BottomNavInsetProvider inset={0}>{children}</BottomNavInsetProvider>
+    </SheetOpenContext.Provider>
+  )
   const card = isDialog ? (
     <View ref={dialogRef} testID={testID} role="dialog" aria-modal aria-label={dialogLabel} tabIndex={focusDialog ? -1 : undefined} style={[sheetStyle, DIALOG_FRAME]}>
       {insetFreeChildren}

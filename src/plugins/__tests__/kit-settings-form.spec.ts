@@ -8,7 +8,8 @@
 import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
-import React from 'react'
+import React, { useState } from 'react'
+import { Pressable, Text } from 'react-native'
 
 import { hubCalls } from '../../testing/hub-stub.js'
 import { resetStubConnection } from '../../testing/connection-stub.js'
@@ -88,16 +89,33 @@ describe('SettingsSchemaForm', () => {
     expect(button('Save').getAttribute('aria-disabled')).not.toBe('true')
   })
 
-  it('closes the secret box and says Set again after Discard', async () => {
+  it('empties the secret box and says Set again after Discard', async () => {
     mount()
     await ready()
-    fireEvent.click(button('Replace'))
-    type('Token — New value', 'hunter2')
-    expect(screen.getByText('Replaced on save')).toBeTruthy()
+    type('Token', 'hunter2')
+    expect(screen.getByText('Will be replaced on save')).toBeTruthy()
     fireEvent.click(button('Discard'))
-    await waitFor(() => expect(screen.queryByLabelText('Token — New value')).toBeNull())
+    await waitFor(() => expect(input('Token').value).toBe(''))
     expect(screen.getByText('Set')).toBeTruthy()
-    expect(button('Replace')).toBeTruthy()
+  })
+
+  it('carries no unsaved value from one node to another, nor from one addon to another', async () => {
+    const at = (addonId: string, nodeId: string): React.ReactElement => React.createElement(SettingsSchemaForm, { addonId, cap: 'media-library', scope: 'node', nodeId })
+    const pages = [at('media-library', 'hub'), at('media-library', 'garage'), at('other-addon', 'garage')]
+    function Pages(): React.JSX.Element {
+      const [page, setPage] = useState(0)
+      return React.createElement(React.Fragment, null, React.createElement(Pressable, { accessibilityRole: 'button', onPress: () => setPage((n) => n + 1) }, React.createElement(Text, null, 'next')), pages[page])
+    }
+    mountScreen(React.createElement(Pages), { hub: { 'addonSettings.getScopedSettings': SCHEMA, 'addonSettings.updateScopedSettings': { success: true } } })
+    for (const _other of pages.slice(1)) {
+      await ready()
+      type('Name', 'typed here')
+      type('Token', 'typed secret')
+      fireEvent.click(button('next'))
+      await waitFor(() => expect(input('Name').value).toBe('alpha'))
+      expect(input('Token').value).toBe('')
+      expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+    }
   })
 
   it('saves only the changed keys; an emptied optional number is absent from the patch, never null', async () => {

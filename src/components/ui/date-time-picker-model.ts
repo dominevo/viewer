@@ -168,6 +168,15 @@ export function formatClock(minutes: number): string {
   return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`
 }
 
+/** Minute of day from `HH:MM`, or `null` when it is not a time — never a guess. */
+export function minuteOfHhmm(value: string): number | null {
+  const match = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(value)
+  if (match === null) return null
+  const h = Number(match[1])
+  const m = Number(match[2])
+  return h <= 23 && m <= 59 ? h * 60 + m : null
+}
+
 export type TimeChoice = { readonly kind: 'same' } | { readonly kind: 'custom'; readonly minutes: number }
 
 /** The instant a commit goes to: the day at the playhead's time of day, or at the chosen minute. */

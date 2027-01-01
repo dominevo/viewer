@@ -463,7 +463,8 @@ export interface RuleFormSection {
 function drawOf(kind: AppRuleKind, raw: Raw, field: SettingsField): RuleFieldDraw {
   if (raw['type'] === TARGET_FIELD_TYPE || kind.targetFields?.includes(field.key) === true) return 'target'
   if (raw['type'] === 'schedule' && raw['mode'] === 'times') return 'times'
-  return field.kind === 'unsupported' ? 'unsupported' : 'plain'
+  // A rule is stored, never run: an action button has no place in it.
+  return field.kind === 'unsupported' || field.kind === 'action' ? 'unsupported' : 'plain'
 }
 
 /**

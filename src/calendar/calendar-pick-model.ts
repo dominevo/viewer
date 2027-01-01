@@ -19,8 +19,8 @@ export function withClockOf(ms: number, hour: number, minute: number): number {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute).getTime()
 }
 
-/** The minutes offered: every `MINUTE_STEP`, plus the current one when it is not on the step, so opening the picker never rounds an event. */
-export function minuteChoices(current: number): readonly number[] {
-  const steps = Array.from({ length: 60 / MINUTE_STEP }, (_, i) => i * MINUTE_STEP)
+/** The minutes offered: every `step` (`MINUTE_STEP` unless a clock asks for another), plus the current one when it is not on the step, so opening the picker never rounds an event. */
+export function minuteChoices(current: number, step: number = MINUTE_STEP): readonly number[] {
+  const steps = Array.from({ length: Math.ceil(60 / step) }, (_, i) => i * step)
   return steps.includes(current) ? steps : [...steps, current].sort((a, b) => a - b)
 }

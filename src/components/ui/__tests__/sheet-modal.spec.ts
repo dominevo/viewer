@@ -207,10 +207,13 @@ describe('SheetModal on a phone', () => {
 })
 
 describe('a phone sheet never grows under the status bar', () => {
-  it('a card with no height of its own stops below the top inset', () => {
-    const cap = sheetHeightCap({ padding: 8 }, 800, 59)
-    expect(cap?.maxHeight).toBeLessThan(800 - 59)
-    expect(cap?.maxHeight).toBeGreaterThan(700)
+  it('a card with no height of its own takes at most 85 % of the window: a tall phone, a small one, a landscape one', () => {
+    expect([[844, 47], [568, 20], [390, 0]].map(([height, inset]) => sheetHeightCap({ padding: 8 }, height ?? 0, inset ?? 0)?.maxHeight)).toEqual([717, 483, 332])
+  })
+
+  it('and never reaches under the status bar where that leaves less than the share', () => {
+    const cap = sheetHeightCap({ padding: 8 }, 300, 59)?.maxHeight
+    expect(cap).toBeLessThan(300 - 59)
   })
 
   it('a caller that sets its own height keeps it, also inside a style list', () => {

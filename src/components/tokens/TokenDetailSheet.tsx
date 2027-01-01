@@ -5,7 +5,7 @@
  * once). The secret itself is never shown again.
  */
 import React, { useState } from 'react'
-import { Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { SheetModal } from '../ui/SheetModal.js'
 import { SegmentedControl, type SegmentOption } from '../ui/SegmentedControl.js'
@@ -97,30 +97,33 @@ function TokenDetailBody({ token, onClose }: { readonly token: AccountToken; rea
       <Text style={{ color: colors.foreground, fontSize: 17, fontWeight: '600' }} numberOfLines={2}>
         {token.label}
       </Text>
-      <PanelText>{text.scopes(token)}</PanelText>
-      <Text style={{ color: expiry === 'soon' || expiry === 'expired' ? colors.warning : colors.foregroundSubtle, fontSize: 13 }}>
-        {text.dates(token, now)}
-      </Text>
-      {expiry === 'expired' ? null : (
-        <View style={{ gap: SPACING.sm }}>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, fontWeight: '600' }}>{t('v2.tokens.extendTitle')}</Text>
-          <SegmentedControl options={options} value={duration} onChange={setDuration} />
-          <Button
-            label={extend.isPending ? t('v2.tokens.extending') : t('v2.tokens.extend')}
-            kind="secondary"
-            onPress={handleExtend}
-            disabled={extend.isPending}
-            testID="token-extend"
-          />
-        </View>
-      )}
-      <Button
-        label={revoke.isPending ? t('v2.tokens.revoking') : t('v2.tokens.revoke')}
-        kind="danger"
-        onPress={handleRevoke}
-        disabled={revoke.isPending}
-        testID="token-revoke"
-      />
+      {/* The sheet is capped to the window: what does not fit under the name scrolls. */}
+      <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: SPACING.md }}>
+        <PanelText>{text.scopes(token)}</PanelText>
+        <Text style={{ color: expiry === 'soon' || expiry === 'expired' ? colors.warning : colors.foregroundSubtle, fontSize: 13 }}>
+          {text.dates(token, now)}
+        </Text>
+        {expiry === 'expired' ? null : (
+          <View style={{ gap: SPACING.sm }}>
+            <Text style={{ color: colors.foregroundMuted, fontSize: 12, fontWeight: '600' }}>{t('v2.tokens.extendTitle')}</Text>
+            <SegmentedControl options={options} value={duration} onChange={setDuration} />
+            <Button
+              label={extend.isPending ? t('v2.tokens.extending') : t('v2.tokens.extend')}
+              kind="secondary"
+              onPress={handleExtend}
+              disabled={extend.isPending}
+              testID="token-extend"
+            />
+          </View>
+        )}
+        <Button
+          label={revoke.isPending ? t('v2.tokens.revoking') : t('v2.tokens.revoke')}
+          kind="danger"
+          onPress={handleRevoke}
+          disabled={revoke.isPending}
+          testID="token-revoke"
+        />
+      </ScrollView>
     </>
   )
 }

@@ -30,6 +30,8 @@ interface SelectRowProps<T extends string | number> {
   readonly onChange: (value: T) => void
   /** Hide the bottom hairline (e.g. for the last row in a card). */
   readonly last?: boolean
+  /** A short line under the label, as on `Row`. */
+  readonly description?: string
   /** A muted line under the row, inside it, as on `Row`. */
   readonly footnote?: string
 }
@@ -44,6 +46,7 @@ export function SelectRow<T extends string | number>({
   onChange,
   last = false,
   footnote,
+  description,
 }: SelectRowProps<T>) {
   const { colors } = useTheme()
   const { ref, anchor, visible, show, onClose } = useMenuAnchor()
@@ -74,9 +77,12 @@ export function SelectRow<T extends string | number>({
           }}
         >
           {Icon ? <Icon size={18} color={colors.foregroundMuted} /> : null}
-          <Text style={{ flex: 1, color: colors.foreground, fontSize: 15, fontWeight: '500' }} numberOfLines={1}>
-            {label}
-          </Text>
+          <View style={{ flex: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
+            <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: '500' }} numberOfLines={1}>
+              {label}
+            </Text>
+            {description ? <Text style={{ color: colors.foregroundSubtle, fontSize: 12, lineHeight: 16 }}>{description}</Text> : null}
+          </View>
           <View ref={ref} collapsable={false} style={{ flexDirection: 'row', alignItems: 'center', gap: SPACING.xs }}>
             <Text style={{ color: colors.primary, fontSize: 14, fontWeight: '600', maxWidth: 160 }} numberOfLines={1}>
               {active?.label ?? ''}

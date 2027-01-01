@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { HOST_API, HOST_MODULE_IDS, createHostRequire } from '../host-registry.js'
@@ -6,8 +7,17 @@ describe('host registry', () => {
   const react = { marker: 'react' }
   const require = createHostRequire({ react })
 
-  it('is host API 37 and lists the contract ids', () => {
-    expect(HOST_API).toBe(37)
+  it('says the same version in the contract and in its own comment', () => {
+    const doc = readFileSync(new URL('../../../docs/plugin-host-api.md', import.meta.url), 'utf8')
+    const registry = readFileSync(new URL('../host-registry.ts', import.meta.url), 'utf8')
+    expect(doc).toContain(`# Plugin host API (version ${HOST_API})`)
+    expect(doc).toContain(`accepts bundles declaring \`hostApi\` 1 to ${HOST_API} and refuses ${HOST_API + 1}`)
+    expect(doc).toContain(`(a number, \`<= ${HOST_API}\` here)`)
+    expect(registry).toContain(`at host API 2 to ${HOST_API} `)
+  })
+
+  it('is host API 38 and lists the contract ids', () => {
+    expect(HOST_API).toBe(38)
     expect([...HOST_MODULE_IDS]).toEqual([
       'react',
       'react-native',
@@ -33,7 +43,7 @@ describe('host registry', () => {
   })
 
   it('refuses an unknown id by name and host API', () => {
-    expect(() => require('lodash')).toThrow('module lodash is not provided by this app (host API 37)')
+    expect(() => require('lodash')).toThrow('module lodash is not provided by this app (host API 38)')
   })
 
   it('does not resolve inherited object keys', () => {
@@ -64,7 +74,7 @@ describe('lazy native modules', () => {
   it('react-native-webview is lazy: a web build that cannot provide it fails by name, other modules keep working', () => {
     const errors: string[] = []
     const require = createHostRequire({ react: 1 }, { 'react-native-webview': () => { throw new Error('no web build') } }, (id) => errors.push(id))
-    expect(() => require('react-native-webview')).toThrow('module react-native-webview is not available in this build of the app (host API 37)')
+    expect(() => require('react-native-webview')).toThrow('module react-native-webview is not available in this build of the app (host API 38)')
     expect(errors).toEqual(['react-native-webview'])
     expect(require('react')).toBe(1)
   })

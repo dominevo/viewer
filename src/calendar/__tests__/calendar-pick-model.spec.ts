@@ -19,6 +19,9 @@ describe('minuteChoices', () => {
   it('offers every five minutes', () => {
     expect(minuteChoices(30)).toHaveLength(12)
   })
+  it('offers every minute when asked a step of one', () => {
+    expect(minuteChoices(7, 1)).toEqual(Array.from({ length: 60 }, (_, minute) => minute))
+  })
   it('keeps an off-step minute selectable, in order', () => {
     const choices = minuteChoices(7)
     expect(choices).toContain(7)

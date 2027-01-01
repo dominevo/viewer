@@ -39,6 +39,7 @@ export const SHELL_MODULES: ShellModules = {
   'components/ui/DialogHost': () => require('../components/ui/DialogHost.js'),
   'components/ui/IconButtonGroup': () => require('../components/ui/IconButtonGroup.js'),
   'components/ui/control-drag-lock': () => require('../components/ui/control-drag-lock.js'),
+  'components/ui/sheet-open': () => require('../components/ui/sheet-open.js'),
   'connection/ConnectionProvider': () => require('../connection/ConnectionProvider.js'),
   'connection/boot-timeline': () => require('../connection/boot-timeline.js'),
   'connection/live-plane/live-plane': () => require('../connection/live-plane/live-plane.js'),

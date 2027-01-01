@@ -66,6 +66,15 @@ describe('useCapClient().mutate', () => {
     expect(hub.received.map((call) => call.path)).not.toContain(path)
   })
 
+  it('never sends keychainAdmin.reveal: a stored secret is not read out to an app', async () => {
+    const path = 'keychainAdmin.reveal'
+    hub.answer(path, () => ({ data: { value: 'invented', version: 1 } }))
+    const error = await failureOf(client.mutate('keychainAdmin', 'reveal', { ref: 'secret://demo/cluster/token' }))
+    expect(error.failure).toBe('not-sent')
+    await wait(50)
+    expect(hub.received.map((call) => call.path)).not.toContain(path)
+  })
+
   it('answers as before with no options', async () => {
     hub.answer(PATH, () => ({ data: { accepted: true } }))
     await expect(unlock()).resolves.toEqual({ accepted: true })

@@ -8,6 +8,7 @@ import { DeviceValueField } from '../../../components/device-value-picker/Device
 import { Button } from '../../../components/ui/Button.js'
 import { SegmentedControl } from '../../../components/ui/SegmentedControl.js'
 import { SheetHeader } from '../../../components/ui/SheetHeader.js'
+import { KeyboardAwareScrollView } from '../../../components/ui/KeyboardInset.js'
 import { SheetModal } from '../../../components/ui/SheetModal.js'
 import { TextField } from '../../../components/ui/TextField.js'
 import { useTheme } from '../../../theme/theme-provider.js'
@@ -51,7 +52,7 @@ export function RangeEndSheet({ visible, title, end, main, suffix, error, onChan
       sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated, paddingBottom: insets.bottom + SPACING.xl }]}
     >
       <SheetHeader title={title} onClose={onClose} />
-      <View style={styles.body}>
+      <KeyboardAwareScrollView style={styles.scroll} contentContainerStyle={styles.body}>
         <SegmentedControl
           options={[
             { value: 'fixed', label: t('v2.widgets.create.end.fixed') },
@@ -95,7 +96,7 @@ export function RangeEndSheet({ visible, title, end, main, suffix, error, onChan
           </View>
         )}
         <Button label={t('v2.widgets.create.end.done')} onPress={onClose} testID="range-end-done" />
-      </View>
+      </KeyboardAwareScrollView>
     </SheetModal>
   )
 }
@@ -103,6 +104,7 @@ export function RangeEndSheet({ visible, title, end, main, suffix, error, onChan
 const styles = StyleSheet.create({
   // The card owns the side padding, so the title, the fields and the button share one edge.
   sheet: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.xl, gap: SPACING.lg, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   body: { gap: SPACING.lg },
   device: { gap: SPACING.sm },
   error: { fontSize: TYPOGRAPHY.size.sm },

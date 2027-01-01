@@ -504,3 +504,32 @@ describe('delete and test', () => {
     expect(screen.queryByRole('button', { name: 'Send a test' })).toBeNull()
   })
 })
+
+describe('a typed number that stopped being valid', () => {
+  const typed = kindFrom({
+    ...DIGEST,
+    form: {
+      sections: [
+        {
+          id: 'what',
+          title: 'What',
+          fields: [
+            { type: 'boolean', key: 'deliverEmpty', label: 'Send when empty' },
+            { type: 'number', key: 'delay', label: 'Delay', min: 1, max: 500, showWhen: { field: 'deliverEmpty', equals: false } },
+          ],
+        },
+      ],
+    },
+    defaults: { deliverEmpty: false, delay: 7 },
+  })
+
+  it('leaves nothing of what was typed once it is hidden: a valid beginning is not sent', async () => {
+    mount({ kind: typed, rule: { ...RULE, config: { deliverEmpty: false, delay: 7 } } })
+    fireEvent.change(screen.getByLabelText('Delay'), { target: { value: '50' } })
+    fireEvent.change(screen.getByLabelText('Delay'), { target: { value: '5000' } })
+    press(screen.getByRole('switch'))
+    expect(screen.queryByLabelText('Delay')).toBeNull()
+    await save()
+    expect(onSave).toHaveBeenCalledWith({ name: 'Morning', enabled: false, config: { deliverEmpty: true } })
+  })
+})

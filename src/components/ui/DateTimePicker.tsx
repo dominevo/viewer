@@ -369,13 +369,17 @@ export function DateTimePickerSheet({ visible, title, onClose, ...picker }: Date
       testID="datetime-sheet"
     >
       <SheetHeader title={title} onClose={onClose} />
-      <DateTimePicker {...picker} />
+      {/* The sheet is capped to the window: the picker scrolls under its title. */}
+      <ScrollView style={styles.scroll}>
+        <DateTimePicker {...picker} />
+      </ScrollView>
     </SheetModal>
   )
 }
 
 const styles = StyleSheet.create({
   root: { gap: SPACING.xl },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   sheet: { padding: SPACING.xl, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl },
   block: { gap: SPACING.md },
   strip: { gap: SPACING.md, paddingHorizontal: SPACING.xs },

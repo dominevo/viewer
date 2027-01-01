@@ -17,6 +17,7 @@
 import React, { createContext, useCallback, useContext, useRef, useState } from 'react'
 import { Platform, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import { KeyboardAwareScrollView } from '../../../components/ui/KeyboardInset.js'
 import { SheetModal } from '../../../components/ui/SheetModal.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../../theme/tokens.js'
@@ -113,36 +114,39 @@ export function ReauthProvider({ children }: { readonly children: React.ReactNod
         }}
       >
         <Text style={{ color: colors.foreground, fontSize: 17, fontWeight: '600' }}>{t('v2.signIn.reauth.title')}</Text>
-        <PanelText>
-          {t(passkey ? 'v2.signIn.reauth.bodyPasskey' : 'v2.signIn.reauth.body', { action: action ?? '' })}
-        </PanelText>
-        <Field
-          label={t('v2.signIn.reauth.password')}
-          value={password}
-          onChangeText={setPassword}
-          secure
-          autoComplete="current-password"
-          testID="reauth-password"
-        />
-        {error !== null ? <PanelText tone="danger">{error}</PanelText> : null}
-        <View style={{ gap: SPACING.sm }}>
-          <Button
-            label={busy === 'password' ? t('v2.signIn.working') : t('v2.signIn.reauth.confirm')}
-            onPress={withPassword}
-            disabled={password.length === 0 || busy !== null}
-            testID="reauth-confirm"
+        {/* The sheet is capped to the window: what does not fit under the title scrolls, the focused field included. */}
+        <KeyboardAwareScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: SPACING.md }}>
+          <PanelText>
+            {t(passkey ? 'v2.signIn.reauth.bodyPasskey' : 'v2.signIn.reauth.body', { action: action ?? '' })}
+          </PanelText>
+          <Field
+            label={t('v2.signIn.reauth.password')}
+            value={password}
+            onChangeText={setPassword}
+            secure
+            autoComplete="current-password"
+            testID="reauth-password"
           />
-          {passkey ? (
+          {error !== null ? <PanelText tone="danger">{error}</PanelText> : null}
+          <View style={{ gap: SPACING.sm }}>
             <Button
-              label={busy === 'passkey' ? t('v2.signIn.working') : t('v2.signIn.reauth.usePasskey')}
-              kind="secondary"
-              onPress={withPasskey}
-              disabled={busy !== null}
-              testID="reauth-passkey"
+              label={busy === 'password' ? t('v2.signIn.working') : t('v2.signIn.reauth.confirm')}
+              onPress={withPassword}
+              disabled={password.length === 0 || busy !== null}
+              testID="reauth-confirm"
             />
-          ) : null}
-          <Button label={t('v2.settings.cancel')} kind="secondary" onPress={() => settle(null)} testID="reauth-cancel" />
-        </View>
+            {passkey ? (
+              <Button
+                label={busy === 'passkey' ? t('v2.signIn.working') : t('v2.signIn.reauth.usePasskey')}
+                kind="secondary"
+                onPress={withPasskey}
+                disabled={busy !== null}
+                testID="reauth-passkey"
+              />
+            ) : null}
+            <Button label={t('v2.settings.cancel')} kind="secondary" onPress={() => settle(null)} testID="reauth-cancel" />
+          </View>
+        </KeyboardAwareScrollView>
       </SheetModal>
     </ReauthContext.Provider>
   )

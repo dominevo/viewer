@@ -8,7 +8,7 @@
  * (the shell bar already spent the inset).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
 
 import { mountScreen } from '../../testing/mount.js'
@@ -133,7 +133,9 @@ describe('plugin frame: one bar, the toolbar declared into it', () => {
     })
     const sheet = await waitFor(() => view.getByTestId('tall-sheet'))
     expect(seen.top).toBe(0)
-    // The window (844) minus the real top inset of the stub (47) minus the gap.
-    expect(sheet.style.maxHeight).toBe(`${IPHONE_PORTRAIT.height - 47 - SPACING.md}px`)
+    // A window so short that the gap under the status bar, not the sheet's share of the window, is the limit.
+    act(() => setTestViewport({ width: IPHONE_PORTRAIT.width, height: 300 }))
+    // That window minus the real top inset of the stub (47) minus the gap.
+    await waitFor(() => expect(sheet.style.maxHeight).toBe(`${300 - 47 - SPACING.md}px`))
   })
 })

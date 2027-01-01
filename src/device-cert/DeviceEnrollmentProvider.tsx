@@ -18,6 +18,7 @@ import { useServer } from '../app/ServerProvider.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useLiveSystem } from '../connection/use-live-system.js'
 import { useConfirm, useNotice } from '../components/ui/confirm.js'
+import { KeyboardAwareScrollView } from '../components/ui/KeyboardInset.js'
 import { SheetModal } from '../components/ui/SheetModal.js'
 import { Field, PanelText } from '../screens/settings/sign-in/form-parts.js'
 import { useTheme } from '../theme/theme-provider.js'
@@ -259,7 +260,7 @@ interface StepUpSheet {
 }
 
 /** "Confirm it's you": password, or any web method through the handoff. Resolves a proof, or null. */
-function useStepUpSheet(views: readonly LoginMethodView[] | null, onSessionEnded: () => void): StepUpSheet {
+export function useStepUpSheet(views: readonly LoginMethodView[] | null, onSessionEnded: () => void): StepUpSheet {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const [active, setActive] = useState<StepUpRequest | null>(null)
@@ -356,35 +357,38 @@ function useStepUpSheet(views: readonly LoginMethodView[] | null, onSessionEnded
       }}
     >
       <Text style={{ color: colors.foreground, fontSize: 17, fontWeight: '600' }}>{t('v2.device.stepUp.title')}</Text>
-      <PanelText>{t('v2.device.stepUp.body')}</PanelText>
-      <Field
-        label={t('v2.signIn.reauth.password')}
-        value={password}
-        onChangeText={setPassword}
-        secure
-        autoComplete="current-password"
-        testID="device-step-up-password"
-      />
-      {error !== null ? <PanelText tone="danger">{error}</PanelText> : null}
-      <View style={{ gap: SPACING.sm }}>
-        <Button
-          label={busy === 'password' ? t('v2.signIn.working') : t('v2.signIn.reauth.confirm')}
-          onPress={withPassword}
-          disabled={password.length === 0 || busy !== null}
-          testID="device-step-up-confirm"
+      {/* The sheet is capped to the window: what does not fit under the title scrolls, the focused field included. */}
+      <KeyboardAwareScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: SPACING.md }}>
+        <PanelText>{t('v2.device.stepUp.body')}</PanelText>
+        <Field
+          label={t('v2.signIn.reauth.password')}
+          value={password}
+          onChangeText={setPassword}
+          secure
+          autoComplete="current-password"
+          testID="device-step-up-password"
         />
-        {arms.map((arm) => (
+        {error !== null ? <PanelText tone="danger">{error}</PanelText> : null}
+        <View style={{ gap: SPACING.sm }}>
           <Button
-            key={arm.id}
-            label={busy === arm.id ? t('v2.signIn.working') : t('v2.device.stepUp.continueWith', { method: arm.label })}
-            kind="secondary"
-            onPress={() => withHandoff(arm)}
-            disabled={busy !== null}
-            testID={`device-step-up-${arm.id}`}
+            label={busy === 'password' ? t('v2.signIn.working') : t('v2.signIn.reauth.confirm')}
+            onPress={withPassword}
+            disabled={password.length === 0 || busy !== null}
+            testID="device-step-up-confirm"
           />
-        ))}
-        <Button label={t('v2.settings.cancel')} kind="secondary" onPress={() => settle(null)} testID="device-step-up-cancel" />
-      </View>
+          {arms.map((arm) => (
+            <Button
+              key={arm.id}
+              label={busy === arm.id ? t('v2.signIn.working') : t('v2.device.stepUp.continueWith', { method: arm.label })}
+              kind="secondary"
+              onPress={() => withHandoff(arm)}
+              disabled={busy !== null}
+              testID={`device-step-up-${arm.id}`}
+            />
+          ))}
+          <Button label={t('v2.settings.cancel')} kind="secondary" onPress={() => settle(null)} testID="device-step-up-cancel" />
+        </View>
+      </KeyboardAwareScrollView>
     </SheetModal>
   )
 

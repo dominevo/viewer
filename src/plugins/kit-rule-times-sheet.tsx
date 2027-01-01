@@ -2,12 +2,12 @@
  * kit-rule-times-sheet — the send times of a rule, in a sheet of their own over the rule's form: one row per time, and
  * the chosen one's clock and weekdays under the list. The choice is staged: it reaches the form with Save.
  */
-import React, { useState } from 'react'
-import { ScrollView, StyleSheet } from 'react-native'
+import React, { useRef, useState } from 'react'
+import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { minuteChoices } from '../calendar/calendar-pick-model.js'
+import { MINUTE_STEP, minuteChoices } from '../calendar/calendar-pick-model.js'
 import { formatClock } from '../components/ui/date-time-picker-model.js'
 import { Button } from '../components/ui/Button.js'
 import { FilterChip } from '../components/ui/FilterChip.js'
@@ -40,35 +40,62 @@ export function useRuleSheetStyle(): React.ComponentProps<typeof SheetModal>['sh
   return [ruleSheetStyles.sheet, { backgroundColor: colors.backgroundElevated, paddingBottom: insets.bottom + SPACING.xl }]
 }
 
-interface ClockSheetProps {
+export interface ClockSheetProps {
   readonly title: string
   readonly minute: number
   readonly onDone: (minute: number) => void
   readonly onClose: () => void
+  /** The time may be left unset: a second button that does it. */
+  readonly onClear?: () => void
+  /** The minutes offered are these far apart; default `MINUTE_STEP`. A finer clock opens scrolled to the time. */
+  readonly step?: number
 }
 
-function ClockSheet({ title, minute, onDone, onClose }: ClockSheetProps): React.JSX.Element {
+interface ClockStripProps {
+  readonly choices: readonly number[]
+  readonly chosen: number
+  /** The choice the strip opens scrolled to; absent: it opens at its start. */
+  readonly openAt: number | null
+  readonly onChoose: (choice: number) => void
+}
+
+function ClockStrip({ choices, chosen, openAt, onChoose }: ClockStripProps): React.JSX.Element {
+  const strip = useRef<ScrollViewInstance>(null)
+  const opened = useRef(false)
+  /** Once: a later layout must not take the strip from under the finger. */
+  const open = (x: number): void => {
+    if (opened.current) return
+    opened.current = true
+    strip.current?.scrollTo({ x: Math.max(0, x - SPACING.lg), animated: false })
+  }
+  return (
+    <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.chips}>
+      {choices.map((choice) => (
+        <View key={choice} onLayout={choice === openAt ? (event) => open(event.nativeEvent.layout.x) : undefined}>
+          <FilterChip label={twoDigits(choice)} active={choice === chosen} onPress={() => onChoose(choice)} raised />
+        </View>
+      ))}
+    </ScrollView>
+  )
+}
+
+/** The clock of a time of day: an hour strip, a minute strip, Done. Mounted per opening. */
+export function ClockSheet({ title, minute, onDone, onClose, onClear, step = MINUTE_STEP }: ClockSheetProps): React.JSX.Element {
   const { t } = useTranslation()
   const sheetStyle = useRuleSheetStyle()
   const [staged, setStaged] = useState(minute)
   const hour = Math.floor(staged / HOUR_MINUTES)
   const past = staged % HOUR_MINUTES
+  const fine = step < MINUTE_STEP
   return (
     <SheetModal visible onClose={onClose} dialogLabel={title} sheetStyle={sheetStyle}>
       <SheetHeader title={title} onClose={onClose} />
       <SectionLabel inset>{t('v2.calendarApp.hour')}</SectionLabel>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.chips}>
-        {HOURS.map((choice) => (
-          <FilterChip key={choice} label={twoDigits(choice)} active={choice === hour} onPress={() => setStaged(choice * HOUR_MINUTES + past)} raised />
-        ))}
-      </ScrollView>
+      <ClockStrip choices={HOURS} chosen={hour} openAt={fine ? Math.floor(minute / HOUR_MINUTES) : null} onChoose={(choice) => setStaged(choice * HOUR_MINUTES + past)} />
       <SectionLabel inset>{t('v2.calendarApp.minute')}</SectionLabel>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.chips}>
-        {minuteChoices(minute % HOUR_MINUTES).map((choice) => (
-          <FilterChip key={choice} label={twoDigits(choice)} active={choice === past} onPress={() => setStaged(hour * HOUR_MINUTES + choice)} raised />
-        ))}
-      </ScrollView>
+      <ClockStrip choices={minuteChoices(minute % HOUR_MINUTES, step)} chosen={past} openAt={fine ? minute % HOUR_MINUTES : null} onChoose={(choice) => setStaged(hour * HOUR_MINUTES + choice)} />
       <Button label={t('v2.common.done')} onPress={() => onDone(staged)} />
+      {onClear === undefined ? null : <Button kind="secondary" label={t('v2.kitSettings.timeClear')} onPress={onClear} />}
     </SheetModal>
   )
 }

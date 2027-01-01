@@ -61,7 +61,7 @@ export interface KitAppSection {
 
 export interface KitAppSettings {
   /** Addon settings drawn from the hub's schema (admin only). */
-  readonly schema?: { readonly addonId: string; readonly cap: string; readonly sectionIds?: readonly string[] }
+  readonly schema?: { readonly addonId: string; readonly cap: string; readonly sectionIds?: readonly string[]; readonly fieldKeys?: readonly string[] }
   /** App-specific rows above the schema form (a hub picker, per-user preferences). */
   readonly render?: () => React.ReactElement
 }
@@ -287,7 +287,7 @@ function SettingsView({ settings, isAdmin, onBack }: { readonly settings: KitApp
       <ScreenToolbar title={t('v2.appSections.settings')} {...(onBack === undefined ? {} : { onBack })} />
       <KitScreenScroll contentContainerStyle={styles.settingsBody} keyboardShouldPersistTaps="handled">
         {settings?.render?.()}
-        {settings?.schema !== undefined && isAdmin ? <SettingsSchemaForm addonId={settings.schema.addonId} cap={settings.schema.cap} {...(settings.schema.sectionIds === undefined ? {} : { sectionIds: settings.schema.sectionIds })} /> : null}
+        {settings?.schema !== undefined && isAdmin ? <SettingsSchemaForm addonId={settings.schema.addonId} cap={settings.schema.cap} {...(settings.schema.sectionIds === undefined ? {} : { sectionIds: settings.schema.sectionIds })} {...(settings.schema.fieldKeys === undefined ? {} : { fieldKeys: settings.schema.fieldKeys })} /> : null}
       </KitScreenScroll>
     </View>
   )

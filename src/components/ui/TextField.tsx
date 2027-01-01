@@ -15,6 +15,8 @@ export interface TextFieldProps {
   /** Text after the value, inside the field (a unit). */
   readonly suffix?: string
   readonly keyboardType?: KeyboardTypeOptions
+  /** `none` for an address, a name the hub reads as typed. Default: the platform's. */
+  readonly autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'
   readonly maxLength?: number
   readonly disabled?: boolean
   readonly testID?: string
@@ -33,6 +35,7 @@ export function TextField({
   error,
   suffix,
   keyboardType,
+  autoCapitalize,
   maxLength,
   disabled = false,
   testID,
@@ -56,6 +59,7 @@ export function TextField({
           accessibilityLabel={label}
           keyboardType={keyboardType}
           maxLength={maxLength}
+          autoCapitalize={autoCapitalize}
           autoCorrect={false}
           style={[styles.input, { color: disabled ? colors.foregroundDisabled : colors.foreground }]}
         />
