@@ -82,7 +82,7 @@ public struct SystemFaces: Sendable {
       let context = SystemContext(view: view, size: size, offset: offset, checkedAt: answer.checkedAt, old: old)
       if size.isAccessory { return accessory(answer, context) }
       switch (answer, view) {
-      case (.attention(let answer), .attention): return everything(answer, context)
+      case (.attention(let answer), .attention): return context.isLarge ? everything(answer, context) : counts(answer, context)
       case (.attention(let answer), _): return view.families.first.map { devices(answer.family($0), $0, context) } ?? problem(.noAnswer, view: view, size: size)
       case (.summary(let answer), _): return summary(answer, context)
       case (.cluster(let answer), _): return cluster(answer, context)
@@ -200,6 +200,33 @@ public struct SystemFaces: Sendable {
     return SystemFace(
       header: header(kind.view, ink: headerInk(list, kind), note: headerNote, total: total(family, kind)), body: body,
       footer: footer(note, pages), old: context.old != nil)
+  }
+
+  /// The three families where their rows do not fit: a count each, and in the medium widget the worst of each by name. A family
+  /// that was not read is a dash, and what it could not read is told beside the ones it names.
+  private func counts(_ answer: SystemAttention, _ context: SystemContext) -> SystemFace {
+    let tiles = SystemFamilyKind.allCases.map { kind -> SystemTile in
+      let family = answer.family(kind)
+      let detail: String
+      if let list = family.value {
+        let named = list.rows.prefix(2).map { row -> String in
+          let line = line(row, kind, checkedAt: context.checkedAt, roomy: false)
+          return "\(line.name) \(line.value.text)"
+        }
+        let well = list.total == 0 && list.unread == 0 ? words.text("allWell") : nil
+        // What was not read stands first: the names are what a narrow line may cut.
+        detail = joined([unread(list.unread), named.isEmpty ? well : named.joined(separator: ", ")]) ?? ""
+      } else {
+        detail = words.text("notReadShort")
+      }
+      return SystemTile(icon: kind.view.icon, value: total(family, kind), label: words.text(kind.view.rawValue), detail: detail)
+    }
+    let time = context.old ?? words.clock(context.checkedAt, now: now).text
+    if context.isSmall {
+      return SystemFace(
+        header: header(.attention), body: .tiles(tiles, columns: 1, labels: true), footer: footer(context.old, nil), old: context.old != nil)
+    }
+    return SystemFace(header: header(.attention, note: time), body: .details(tiles), footer: nil, old: context.old != nil)
   }
 
   private func headerInk(_ list: SystemFamily, _ kind: SystemFamilyKind) -> DrawInk {

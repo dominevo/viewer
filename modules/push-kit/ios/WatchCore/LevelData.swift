@@ -22,11 +22,19 @@ public struct LevelDevice {
   public let label: String?
   /// The hub the tile was read from: every command is stamped with it, so a tap runs only while that hub is signed in.
   public let slot: String?
+  /// The value of the person's own the tile and the design were read under ("Values shown", planning#1640); nil for the automatic
+  /// one. Every command of the cell carries it, so a tap runs on the tile that was drawn.
+  public let ownValue: String?
+  /// The hub's name of that value ("Humidity"), set only where the widget draws the same device more than once: it leads the
+  /// cell's name, so two cells of one device can be told apart. nil everywhere else.
+  public let valueLabel: String?
 
   public init(
     design: WidgetDesign, tile: WatchTile, values: [String: WidgetValue] = [:], commands: [String: WidgetCommand] = [:],
-    controls: [String: WidgetControl] = [:], label: String? = nil, slot: String? = nil
+    controls: [String: WidgetControl] = [:], label: String? = nil, slot: String? = nil, ownValue: String? = nil, valueLabel: String? = nil
   ) {
+    self.ownValue = ownValue
+    self.valueLabel = valueLabel
     self.design = design
     self.tile = tile
     self.values = values
@@ -37,12 +45,27 @@ public struct LevelDevice {
   }
 
   /// The name the cell shows.
-  public var name: String { label ?? design.name }
+  public var name: String {
+    let own = label ?? design.name
+    return valueLabel.map { "\($0) · \(own)" } ?? own
+  }
+
+  /// What the tile reads under the value the person chose; nil for an automatic cell and for a value the hub did not answer.
+  /// A cell that draws no value of its own (the square one, the narrow row beside a stepper) draws this one.
+  var chosenValue: String? { ownValue == nil ? nil : tile.value.flatMap { $0.isEmpty ? nil : $0 } }
 
   /// The same device under a placement's own label (a saved grid's cell); nil keeps the name it has.
   public func labelled(_ label: String?) -> LevelDevice {
     LevelDevice(
-      design: design, tile: tile, values: values, commands: commands, controls: controls, label: label ?? self.label, slot: slot)
+      design: design, tile: tile, values: values, commands: commands, controls: controls, label: label ?? self.label, slot: slot,
+      ownValue: ownValue, valueLabel: valueLabel)
+  }
+
+  /// The same cell named after its value (nil: by its own name alone).
+  func named(after valueLabel: String?) -> LevelDevice {
+    LevelDevice(
+      design: design, tile: tile, values: values, commands: commands, controls: controls, label: label, slot: slot, ownValue: ownValue,
+      valueLabel: valueLabel)
   }
 }
 
@@ -88,7 +111,7 @@ enum LevelData {
       record["primary.needsInput"] = .flag(primary.needsInput)
       record["primary.local"] = .flag(primary.local)
     }
-    if let run = primaryCommand(tile, slot: device.slot) { record["primary"] = .command(run.command) }
+    if let run = primaryCommand(tile, slot: device.slot) { record["primary"] = .command(run.command.valuing(device.ownValue)) }
     for secondary in tile.secondary {
       switch secondary {
       case .level(let value, _): number(&record, "level", value)
@@ -133,7 +156,8 @@ enum LevelData {
     // The design names no container: every command it carries takes the choice of the tile it is drawn with (planning#1420).
     // Nor does it always say that a command asks (an older hub) or is guarded (the chips of an alarm): the tile says both.
     func own(_ command: WidgetCommand) -> WidgetCommand {
-      WidgetAsk.marked(command.stamped(slot: device.slot).choosing(from).guarding(device.tile.guarded), on: device.tile)
+      WidgetAsk.marked(
+        command.stamped(slot: device.slot).choosing(from).guarding(device.tile.guarded).valuing(device.ownValue), on: device.tile)
     }
     data.records["commands"] = device.commands.mapValues { .command(own($0)) }
     data.records["controls"] = device.controls.mapValues { .controls([$0.mapCommands(own)]) }

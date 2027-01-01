@@ -166,8 +166,8 @@ extension LevelParts {
       let face = interpreter.resolve(child, item: nil)
       let parts = face.faceParts
       if bind == "tile.primary" {
-        guard let run = LevelData.primaryCommand(tile, slot: device.slot) else { return pair(tile, meta, slot: device.slot) }
-        return [LevelAction(meta: meta, action: run.action, command: run.command, icon: parts.icon, label: parts.label, primary: true)]
+        guard let run = LevelData.primaryCommand(tile, slot: device.slot) else { return pair(tile, meta, slot: device.slot, ownValue: device.ownValue) }
+        return [LevelAction(meta: meta, action: run.action, command: run.command.valuing(device.ownValue), icon: parts.icon, label: parts.label, primary: true)]
       }
       guard case .button(let action, let command, _) = interpreter.resolve(node, item: nil) else { return [] }
       return [
@@ -181,12 +181,12 @@ extension LevelParts {
   /// Both directions of a tile whose state is not known (planning#1465), where its one primary button would be: two buttons,
   /// neither the primary (so neither is filled), each with the hub's label and its own glyph (`LevelPairIcons`), and each run as a
   /// primary would be, its confirmation kept. A tile with no pair draws none, as before.
-  private static func pair(_ tile: WatchTile, _ meta: WidgetNodeMeta, slot: String?) -> [LevelAction] {
+  private static func pair(_ tile: WatchTile, _ meta: WidgetNodeMeta, slot: String?, ownValue: String?) -> [LevelAction] {
     guard tile.primary == nil else { return [] }
     return tile.pair.compactMap { direction in
       LevelData.command(direction, tile, slot: slot).map { run in
         LevelAction(
-          meta: meta, action: run.action, command: run.command,
+          meta: meta, action: run.action, command: run.command.valuing(ownValue),
           icon: .icon(key: LevelPairIcons.key(direction.id), size: .xs, ink: .foreground), label: direction.label)
       }
     }

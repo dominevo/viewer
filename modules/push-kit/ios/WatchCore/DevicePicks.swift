@@ -66,7 +66,9 @@ public enum DevicesTilesRead {
 
   /// A refused pick is logged once with counts (never an id or a name) and never asked of the hub; with nothing left to
   /// ask, the source is not called at all.
-  public static func read(picks: [String], signedInSlot: String?, source: WidgetTilesSource, log: PushKitLog?) async -> Answer {
+  public static func read(
+    picks: [String], signedInSlot: String?, source: WidgetTilesSource, log: PushKitLog?, choices: [Int: String] = [:]
+  ) async -> Answer {
     let resolved = DevicePicks.resolve(picks, signedInSlot: signedInSlot)
     if resolved.foreign > 0 || resolved.unreadable > 0 {
       log?.warning(
@@ -77,6 +79,6 @@ public enum DevicesTilesRead {
         ])
     }
     guard !resolved.deviceIds.isEmpty else { return Answer(deviceIds: [], tiles: []) }
-    return Answer(deviceIds: resolved.deviceIds, tiles: await source.tiles(deviceIds: resolved.deviceIds))
+    return Answer(deviceIds: resolved.deviceIds, tiles: await source.tiles(deviceIds: resolved.deviceIds, choices: choices))
   }
 }

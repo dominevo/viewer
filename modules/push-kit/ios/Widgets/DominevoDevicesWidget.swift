@@ -22,9 +22,12 @@ enum DevicesWidgetKinds {
 }
 
 enum DevicesCommandRunner {
-  /// Reads the tile again, runs the command, keeps the outcome for the app's diagnostics and reloads the widgets.
+  /// Reads the tile again, runs the command, keeps the outcome for the app's diagnostics and reloads the widgets. The command is
+  /// in flight until then (`WidgetCommandsInFlight`): a timeline another command reloads meanwhile keeps this button's wait, and
+  /// the reload below is the one that ends it, whatever the outcome.
   static func perform(json: String, unlocked: Bool) async {
     let started = Date()
+    WidgetCommandsInFlight.process.begin(json)
     let outcome: WidgetPrimaryAction.Outcome
     if let command = WidgetCommand(json: json) {
       // The command names the server its tile was read from: a widget on another server runs its taps there.
@@ -48,6 +51,7 @@ enum DevicesCommandRunner {
     if let config = try? PushKitConfig.load(), let flag = WidgetActionOutcomeFlag(config: config) {
       flag.set(outcome.flag.outcome, reason: outcome.flag.reason)
     }
+    WidgetCommandsInFlight.process.end(json)
     DevicesWidgetKinds.all.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
   }
 }

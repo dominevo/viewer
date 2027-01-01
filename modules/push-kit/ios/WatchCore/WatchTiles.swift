@@ -531,13 +531,27 @@ public enum WatchTilesWire {
   /// `getTiles` for one batch (1 to `batchLimit` ids). `ifChangedSince` is the revision the last answer to the SAME
   /// ids carried.
   public static func batchRequest(
-    hub: URL, token: String, deviceIds: [Int], locale: String, ifChangedSince: String?, timeout: TimeInterval = 10
+    hub: URL, token: String, deviceIds: [Int], locale: String, ifChangedSince: String?, choices: [Int: String] = [:],
+    timeout: TimeInterval = 10
   ) -> URLRequest? {
     guard !deviceIds.isEmpty, deviceIds.count <= batchLimit, deviceIds.allSatisfy({ $0 >= 0 }) else { return nil }
     var input: [String: Any] = ["deviceIds": deviceIds, "locale": locale]
+    if let own = ownChoices(choices, among: deviceIds) { input["choices"] = own }
     if let ifChangedSince, !ifChangedSince.isEmpty { input["ifChangedSince"] = ifChangedSince }
     return query(hub: hub, token: token, procedure: "getTiles", input: input, timeout: timeout)
   }
+
+  /// The caller's own value per device, as the hub's `choices` (planning#1543, #1640): one entry per device ASKED, by id order;
+  /// nil when none applies, so a read with no choice is the request it always was. The hub takes its own value for a key the
+  /// device no longer offers, never an error.
+  static func ownChoices(_ choices: [Int: String], among deviceIds: [Int]) -> [[String: Any]]? {
+    let entries: [[String: Any]] = choices.filter { deviceIds.contains($0.key) && !$0.value.isEmpty }.sorted { $0.key < $1.key }
+      .map { ["deviceId": $0.key, "choice": ownChoice($0.value)] }
+    return entries.isEmpty ? nil : entries
+  }
+
+  /// One value as the hub's `TileChoice`: only the value the cell leads with is the person's, the controls stay the household's.
+  static func ownChoice(_ valueKey: String) -> [String: Any] { ["primaryValue": valueKey] }
 
   /// The ids as the batches the hub accepts: request order kept, a repeat and a non-device id dropped.
   public static func batches(_ ids: [Int]) -> [[Int]] {
@@ -574,23 +588,25 @@ public enum WatchTilesWire {
   /// a camera, and for the tile's own primary when the watch could not run it.
   public static func runRequest(
     hub: URL, token: String, tile: WatchTile, action: String, value: WatchRunValue?, unlocked: Bool, locale: String,
-    timeout: TimeInterval = 10
+    ownValue: String? = nil, timeout: TimeInterval = 10
   ) -> URLRequest? {
     // The primary and its opposite (turnOn/turnOff, lock/unlock, open/close) are TILE actions the hub accepts on a runnable
     // tile; every other action is an extra and needs the extras gate.
     guard tile.isPrimaryPair(action) ? tile.runnable : tile.extrasRunnable else { return nil }
     return runRequest(
-      hub: hub, token: token, tile: tile, actionId: action, value: value, unlocked: unlocked, locale: locale, timeout: timeout)
+      hub: hub, token: token, tile: tile, actionId: action, value: value, unlocked: unlocked, locale: locale, ownValue: ownValue,
+      timeout: timeout)
   }
 
   /// `deviceTiles.runControl` (planning#1417): one control of a level design, by its id, with an optional typed value. The
   /// hub checks the caller and the guard itself; `unlocked` is stated ONLY as the caller passes it, as for `run`.
   public static func runControlRequest(
     hub: URL, token: String, deviceId: Int, controlId: String, value: WatchRunValue?, unlocked: Bool, locale: String,
-    choiceFrom: Int? = nil, timeout: TimeInterval = 10
+    choiceFrom: Int? = nil, ownValue: String? = nil, timeout: TimeInterval = 10
   ) -> URLRequest? {
     var input: [String: Any] = ["deviceId": deviceId, "controlId": controlId, "locale": locale]
     if let choiceFrom { input["choiceFrom"] = choiceFrom }
+    if let ownValue, !ownValue.isEmpty { input["choice"] = ownChoice(ownValue) }
     if let value { input["value"] = value.json }
     if unlocked { input["unlocked"] = true }
     guard let data = envelope(input),
@@ -605,7 +621,7 @@ public enum WatchTilesWire {
 
   private static func runRequest(
     hub: URL, token: String, tile: WatchTile, actionId: String, value: WatchRunValue?, unlocked: Bool, locale: String,
-    timeout: TimeInterval
+    ownValue: String? = nil, timeout: TimeInterval
   ) -> URLRequest? {
     let ref: [String: Any]
     switch tile.ref {
@@ -614,6 +630,7 @@ public enum WatchTilesWire {
     }
     var input: [String: Any] = ["deviceId": tile.authority, "ref": ref, "action": actionId, "locale": locale]
     if let choiceFrom = tile.choiceFrom { input["choiceFrom"] = choiceFrom }
+    if let ownValue, !ownValue.isEmpty { input["choice"] = ownChoice(ownValue) }
     if let value { input["value"] = value.json }
     if unlocked { input["unlocked"] = true }
     guard let data = envelope(input),

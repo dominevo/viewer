@@ -99,6 +99,13 @@ public enum WidgetTileItems {
 /// is simply absent.
 public protocol WidgetTilesSource: Sendable {
   func tiles(deviceIds: [Int]) async -> [WatchTile]
+  /// The same under the caller's own value per device ("Values shown", planning#1640); a source that knows no choice answers
+  /// as it always did.
+  func tiles(deviceIds: [Int], choices: [Int: String]) async -> [WatchTile]
+}
+
+extension WidgetTilesSource {
+  public func tiles(deviceIds: [Int], choices: [Int: String]) async -> [WatchTile] { await tiles(deviceIds: deviceIds) }
 }
 
 public struct HubWidgetTilesSource: WidgetTilesSource, @unchecked Sendable {
@@ -115,14 +122,16 @@ public struct HubWidgetTilesSource: WidgetTilesSource, @unchecked Sendable {
     self.languages = languages
   }
 
-  public func tiles(deviceIds: [Int]) async -> [WatchTile] {
+  public func tiles(deviceIds: [Int]) async -> [WatchTile] { await tiles(deviceIds: deviceIds, choices: [:]) }
+
+  public func tiles(deviceIds: [Int], choices: [Int: String]) async -> [WatchTile] {
     guard let credentials, !credentials.isExpired(at: Date()) else { return [] }
     var found: [WatchTile] = []
     for batch in WatchTilesWire.batches(deviceIds) {
       guard
         let request = WatchTilesWire.batchRequest(
           hub: credentials.endpoint, token: credentials.token, deviceIds: batch,
-          locale: WatchTilesWire.locale(preferredLanguages: languages), ifChangedSince: nil),
+          locale: WatchTilesWire.locale(preferredLanguages: languages), ifChangedSince: nil, choices: choices),
         let response = try? await http.exchange(request),
         case .tiles(let answered, _) = WatchTilesWire.decodeBatch(status: response.status, data: response.body, expected: batch.count)
       else { continue }

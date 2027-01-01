@@ -190,17 +190,23 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
     title: "Layout",
     description: "Automatic keeps the devices and density set here. A saved layout brings its own devices, places and labels.")
   var layout: GridLayoutEntity?
-  @Parameter(title: "Devices") var devices: [DeviceEntity]?
+  // Declared in the order of `parameterSummary`: the Edit Widget sheet draws the rows in the order of declaration.
   @Parameter(title: "Density", default: .extended) var density: DevicesDensityOption
   @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
+  @Parameter(title: "Devices") var devices: [DeviceEntity]?
+  @Parameter(title: "Values shown", description: "Which value of each device a cell shows. Two values of one device are two cells.")
+  var values: [DeviceValueEntity]?
 
+  /// The widget's own settings first, the devices and theirs below (planning#1640). The order is here and in the declarations
+  /// above; the parameter names are what a placed widget stored, and they are unchanged.
   static var parameterSummary: some ParameterSummary {
     Summary {
       \.$server
       \.$layout
-      \.$devices
       \.$density
       \.$background
+      \.$devices
+      \.$values
     }
   }
 
@@ -214,14 +220,18 @@ struct DevicesListWidgetIntent: WidgetConfigurationIntent {
 
   @Parameter(title: "Server", description: "Which server the widget reads. Unset: the one the app uses.")
   var server: ServerEntity?
-  @Parameter(title: "Devices") var devices: [DeviceEntity]?
+  // Declared in the order of `parameterSummary`: the Edit Widget sheet draws the rows in the order of declaration.
   @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
+  @Parameter(title: "Devices") var devices: [DeviceEntity]?
+  @Parameter(title: "Values shown", description: "Which value of each device a cell shows. Two values of one device are two cells.")
+  var values: [DeviceValueEntity]?
 
   static var parameterSummary: some ParameterSummary {
     Summary {
       \.$server
-      \.$devices
       \.$background
+      \.$devices
+      \.$values
     }
   }
 
@@ -233,8 +243,19 @@ struct DeviceWidgetIntent: WidgetConfigurationIntent {
 
   @Parameter(title: "Server", description: "Which server the widget reads. Unset: the one the app uses.")
   var server: ServerEntity?
-  @Parameter(title: "Device") var device: DeviceEntity?
+  // Declared in the order of `parameterSummary`: the Edit Widget sheet draws the rows in the order of declaration.
   @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
+  @Parameter(title: "Device") var device: DeviceEntity?
+  @Parameter(title: "Value shown") var value: DeviceValueEntity?
+
+  static var parameterSummary: some ParameterSummary {
+    Summary {
+      \.$server
+      \.$background
+      \.$device
+      \.$value
+    }
+  }
 
   init() {}
 }
@@ -276,13 +297,19 @@ enum DevicesTimeline {
   /// The tiles, designs and values of `picks`, under the credential of the widget's server (none: nothing is read, the cached
   /// designs of the picks are the answer).
   static func readDevices(picks: [String], access: DesignHub.Access?) async -> [LevelDevice] {
+    await readDevices(cells: picks.map { DeviceCellAsk(pick: $0, valueKey: nil) }, access: access)
+  }
+
+  /// The same per cell: a picked device under the value ticked for it in "Values shown" (planning#1640).
+  static func readDevices(cells: [DeviceCellAsk], access: DesignHub.Access?) async -> [LevelDevice] {
     await LevelDevicesRead.read(
-      picks: picks, signedInSlot: access?.slot, tiles: HubWidgetTilesSource(credentials: access?.credentials),
+      cells: cells, signedInSlot: access?.slot, tiles: HubWidgetTilesSource(credentials: access?.credentials),
       values: HubWidgetValueSource(credentials: access?.credentials, onCredentialRefused: access?.onRefused),
-      designs: { ids, standIn in
+      designs: { ids, standIn, ownValues in
         guard let slot = access?.slot else { return [:] }
         return await LevelDesignsRead.read(
-          credentials: access?.credentials, deviceIds: ids, slot: slot, cache: LevelDesignCache.appGroup(), log: DesignHub.log, standIn: standIn)
+          credentials: access?.credentials, deviceIds: ids, slot: slot, cache: LevelDesignCache.appGroup(), log: DesignHub.log, standIn: standIn,
+          ownValues: ownValues)
       }, log: DesignHub.log)
   }
 
@@ -290,7 +317,7 @@ enum DevicesTimeline {
   /// are read (a pick of another hub is refused and logged, nothing is asked of the hub for it) and every command is stamped with
   /// that hub. An empty widget says why in words, and the reason is logged (counts only).
   static func build(
-    kind: LevelWidgetKind, server: String?, picks: [String], format: DevicesGridFormat, background: CalendarTint?, family: WidgetFamily,
+    kind: LevelWidgetKind, server: String?, picks: [String], values: [DeviceValueEntity], format: DevicesGridFormat, background: CalendarTint?, family: WidgetFamily,
     frame: CGSize
   ) async -> Timeline<LevelEntry> {
     let now = Date()
@@ -302,7 +329,13 @@ enum DevicesTimeline {
       if access == nil {
         DesignHub.log.warning("devices widget no credential", ["kind": kind.rawValue, "server": server == nil ? "active" : "picked"])
       }
-      devices = await readDevices(picks: picks, access: access)
+      // The hub's name of each ticked value, for the cells of a device drawn more than once.
+      let labels = Dictionary(values.compactMap { entry in entry.hubLabel.map { (entry.id, $0) } }, uniquingKeysWith: { first, _ in first })
+      let plan = DeviceValueCells.cells(picks: picks, values: values.map(\.id), labels: labels)
+      if plan.orphaned > 0 {
+        DesignHub.log.warning("values shown entries without a device", ["entries": values.count, "orphaned": plan.orphaned])
+      }
+      devices = await readDevices(cells: plan.cells, access: access)
     }
     let plan = LevelWidgetPlan.make(kind: kind, format: format, size: size(family), frame: frame, devices: devices.count)
     let cells = LevelInterpreter.cells(plan, devices: devices)
@@ -332,7 +365,8 @@ struct DevicesGridProvider: AppIntentTimelineProvider {
         frame: context.displaySize)
     }
     return await DevicesTimeline.build(
-      kind: .grid, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [], format: configuration.density.format,
+      kind: .grid, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [],
+      values: configuration.values ?? [], format: configuration.density.format,
       background: configuration.background.tint, family: context.family, frame: context.displaySize)
   }
 }
@@ -346,7 +380,8 @@ struct DevicesListProvider: AppIntentTimelineProvider {
 
   func timeline(for configuration: DevicesListWidgetIntent, in context: Context) async -> Timeline<LevelEntry> {
     await DevicesTimeline.build(
-      kind: .list, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [], format: .narrow,
+      kind: .list, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [],
+      values: configuration.values ?? [], format: .narrow,
       background: configuration.background.tint, family: context.family, frame: context.displaySize)
   }
 }
@@ -360,7 +395,8 @@ struct DeviceProvider: AppIntentTimelineProvider {
 
   func timeline(for configuration: DeviceWidgetIntent, in context: Context) async -> Timeline<LevelEntry> {
     await DevicesTimeline.build(
-      kind: .device, server: configuration.server?.id, picks: configuration.device.map { [$0.id] } ?? [], format: .narrow,
+      kind: .device, server: configuration.server?.id, picks: configuration.device.map { [$0.id] } ?? [],
+      values: configuration.value.map { [$0] } ?? [], format: .narrow,
       background: configuration.background.tint, family: context.family, frame: context.displaySize)
   }
 }

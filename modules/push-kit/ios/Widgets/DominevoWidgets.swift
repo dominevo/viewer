@@ -14,6 +14,7 @@ struct DominevoWidgetBundle: WidgetBundle {
     DominevoDeviceWidget()
     DominevoDevicesGridWidget()
     DominevoDevicesListWidget()
+    DominevoAttentionWidget()
     DominevoLiveActivity()
   }
 }

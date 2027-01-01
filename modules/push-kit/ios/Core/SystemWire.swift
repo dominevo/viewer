@@ -20,11 +20,26 @@ public struct SystemQuery: Equatable, Sendable {
   public let families: [SystemFamilyKind]
   public let limit: Int?
   public let locale: String?
+  /// A battery is low at or below this; nil asks with the hub's own threshold, the one of its notifications.
+  public let batteryPercent: Int?
 
-  public static func of(_ view: SystemView, limit: Int, locale: String) -> SystemQuery {
+  /// What the hub takes as a threshold: anything else fails the whole read, so it is never sent.
+  public static let batteryPercents = 1...99
+
+  init(method: Method, families: [SystemFamilyKind], limit: Int?, locale: String?, batteryPercent: Int? = nil) {
+    self.method = method
+    self.families = families
+    self.limit = limit
+    self.locale = locale
+    self.batteryPercent = batteryPercent
+  }
+
+  /// `batteryPercent` is kept only by a view that lists batteries, and only when the hub takes it.
+  public static func of(_ view: SystemView, limit: Int, locale: String, batteryPercent: Int? = nil) -> SystemQuery {
     switch view {
     case .batteries, .consumables, .offline, .attention:
-      return SystemQuery(method: .attention, families: view.families, limit: limit, locale: locale)
+      let percent = batteryPercent.flatMap { view.families.contains(.batteries) && batteryPercents.contains($0) ? $0 : nil }
+      return SystemQuery(method: .attention, families: view.families, limit: limit, locale: locale, batteryPercent: percent)
     case .summary, .storage: return SystemQuery(method: .summary, families: [], limit: nil, locale: locale)
     case .cluster: return SystemQuery(method: .cluster, families: [], limit: nil, locale: nil)
     case .recordings: return SystemQuery(method: .recordings, families: [], limit: limit, locale: nil)
@@ -42,6 +57,7 @@ public struct SystemQuery: Equatable, Sendable {
     if !families.isEmpty { input["families"] = families.map(\.rawValue) }
     if let limit { input["limit"] = limit }
     if let locale { input["locale"] = locale }
+    if let batteryPercent { input["batteryPercent"] = batteryPercent }
     return input
   }
 }
@@ -127,9 +143,10 @@ public struct SystemCache {
     return SlotCaches.directory(appGroup: group).map(SystemCache.init(directory:))
   }
 
-  /// One entry per summary and per set of families: a list widget never answers for the one that shows the three families.
+  /// One entry per summary, per set of families and per battery threshold asked: a list widget never answers for the one that
+  /// shows the three families, nor a widget with its own threshold for one with the hub's.
   static func key(_ query: SystemQuery) -> String {
-    ([query.method.rawValue] + query.families.map(\.rawValue)).joined(separator: ".")
+    ([query.method.rawValue] + query.families.map(\.rawValue)).joined(separator: ".") + (query.batteryPercent.map { "@\($0)" } ?? "")
   }
 
   public func load(slot: String, query: SystemQuery, now: Date = Date()) -> SystemAnswer? {
@@ -205,19 +222,22 @@ public struct SystemReader {
 
   /// `everyRow`: the widget turns pages, so it needs the rows a first short answer may have cut. `afterTap`: somebody just
   /// turned the page, so a current answer in the cache is drawn at once and the hub is not asked.
-  public func read(_ view: SystemView, everyRow: Bool, afterTap: Bool = false, locale: String, now: Date = Date()) async -> SystemReading {
+  /// `batteryPercent`: the widget's own threshold for a low battery; nil is the hub's.
+  public func read(
+    _ view: SystemView, everyRow: Bool, afterTap: Bool = false, locale: String, batteryPercent: Int? = nil, now: Date = Date()
+  ) async -> SystemReading {
     guard let slot else { return .problem(.signedOut) }
-    let short = SystemQuery.of(view, limit: SystemQuery.shortLimit, locale: locale)
+    let short = SystemQuery.of(view, limit: SystemQuery.shortLimit, locale: locale, batteryPercent: batteryPercent)
     let held = cache?.load(slot: slot, query: short, now: now)
     // A credential that ran out is renewed by the app: until then the last answer stays, with its time. Signing out removed it.
     guard let credentials else { return held.map(SystemReading.answer) ?? .problem(.signedOut) }
     if afterTap, let held, now < held.freshUntil, !(everyRow && held.isCut && Self.rows(held) < SystemQuery.longLimit) { return .answer(held) }
 
     let wide = everyRow && held.map(Self.rows).map { $0 > SystemQuery.shortLimit } ?? false
-    var query = wide ? SystemQuery.of(view, limit: SystemQuery.longLimit, locale: locale) : short
+    var query = wide ? SystemQuery.of(view, limit: SystemQuery.longLimit, locale: locale, batteryPercent: batteryPercent) : short
     var reply = await ask(query, credentials: credentials)
     if everyRow, !wide, case .ok(let answer, _) = reply, answer.isCut {
-      query = SystemQuery.of(view, limit: SystemQuery.longLimit, locale: locale)
+      query = SystemQuery.of(view, limit: SystemQuery.longLimit, locale: locale, batteryPercent: batteryPercent)
       let whole = await ask(query, credentials: credentials)
       // A second read that brings nothing leaves the first one: its totals are true and it says how many rows it holds.
       if case .failed = whole {} else { reply = whole }

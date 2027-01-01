@@ -35,7 +35,7 @@ public enum WidgetTileCommand {
     // A tile that stands in for a container is read through the container (planning#1420): the hub answers the stand-in
     // tile, with the choice the widget drew, and only that read names `choiceFrom` for the run below.
     let readId = command.choiceFrom ?? deviceId
-    guard let tile = await WidgetPrimaryAction.tile(deviceId: readId, credentials: credentials, http: http) else {
+    guard let tile = await WidgetPrimaryAction.tile(deviceId: readId, ownValue: command.ownValue, credentials: credentials, http: http) else {
       return drop("tile-unreadable", .unavailable)
     }
     let tileMs = LevelDevicesRead.milliseconds(since: tileStarted)
@@ -47,7 +47,7 @@ public enum WidgetTileCommand {
     guard
       let send = WatchTilesWire.runRequest(
         hub: credentials.endpoint, token: credentials.token, tile: tile, action: command.action, value: offer.value,
-        unlocked: unlocked, locale: WatchTilesWire.locale())
+        unlocked: unlocked, locale: WatchTilesWire.locale(), ownValue: command.ownValue)
     else { return drop("request-failed", .unavailable) }
     let runStarted = Date()
     guard let result = try? await http.exchange(send) else { return drop("request-failed", .unavailable) }
@@ -104,7 +104,7 @@ public enum WidgetTileCommand {
     }
     let started = Date()
     if !WidgetAsk.isStop(command.action) {
-      guard let tile = await WidgetPrimaryAction.tile(deviceId: command.choiceFrom ?? deviceId, credentials: credentials, http: http) else {
+      guard let tile = await WidgetPrimaryAction.tile(deviceId: command.choiceFrom ?? deviceId, ownValue: command.ownValue, credentials: credentials, http: http) else {
         return drop("tile-unreadable", .unavailable)
       }
       guard tile.ref == .device(deviceId), WidgetAsk.word(command.action, command.operand, on: tile) == nil else {
@@ -117,7 +117,7 @@ public enum WidgetTileCommand {
     guard
       let send = WatchTilesWire.runControlRequest(
         hub: credentials.endpoint, token: credentials.token, deviceId: deviceId, controlId: controlId, value: value,
-        unlocked: unlocked, locale: WatchTilesWire.locale(), choiceFrom: command.choiceFrom),
+        unlocked: unlocked, locale: WatchTilesWire.locale(), choiceFrom: command.choiceFrom, ownValue: command.ownValue),
       let result = try? await http.exchange(send)
     else { return drop("request-failed", .unavailable) }
     log?.info(

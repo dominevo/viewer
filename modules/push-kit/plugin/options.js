@@ -562,6 +562,11 @@ const DEVICES_WIDGET_KEYS = [
   "devicesIntentName",
   "devicesParamDevices",
   "devicesParamDensity",
+  // "Values shown" (planning#1640): the row of the grid and the list, the single device's, and the entry's type name.
+  "devicesParamValues",
+  "devicesParamValuesDescription",
+  "devicesParamValue",
+  "devicesValueType",
   "devicesDensityCompact",
   "devicesDensityExtended",
   "devicesDensitySquares",
@@ -606,14 +611,59 @@ function weatherWidgetLocalizedStrings(catalogs) {
   );
 }
 
+/** The literals of the "To fix" widget (`Widgets/DominevoAttentionWidget.swift`), by their `native.widget.intent.*` key. */
+const ATTENTION_WIDGET_KEYS = [
+  "attentionName",
+  "attentionDescription",
+  "attentionIntentName",
+  "attentionParamShow",
+  "attentionShowAll",
+  "attentionShowBatteries",
+  "attentionShowConsumables",
+  "attentionShowOffline",
+  "attentionShowSystem",
+  "attentionShowCluster",
+  "attentionShowRecordings",
+  "attentionShowSpace",
+  "attentionParamThreshold",
+  "attentionThresholdAutomatic",
+  "attentionPercent10",
+  "attentionPercent15",
+  "attentionPercent20",
+  "attentionPercent25",
+  "attentionPercent30",
+  "attentionPercent40",
+  "attentionPercent50",
+];
+
+/** Its rows of the iOS widget extension's `Localizable.strings`, keyed by the English text of each literal. */
+function attentionWidgetLocalizedStrings(catalogs) {
+  const text = (language, key) => {
+    const value = catalogs[language]?.native?.widget?.intent?.[key];
+    if (typeof value !== "string" || value === "") throw new Error(`push-kit: locales/${language}.json has no native.widget.intent.${key}`);
+    return value;
+  };
+  if (!catalogs.en) throw new Error("push-kit: locales/en.json is required");
+  return Object.fromEntries(
+    Object.keys(catalogs).map((language) => [
+      language,
+      Object.fromEntries(ATTENTION_WIDGET_KEYS.map((key) => [text("en", key), text(language, key)])),
+    ]),
+  );
+}
+
 /** The widgets of the iOS extension, one table per language. */
 function iosWidgetLocalizedStrings(catalogs) {
   const design = designWidgetLocalizedStrings(catalogs);
   const calendar = calendarWidgetLocalizedStrings(catalogs);
   const devices = devicesWidgetLocalizedStrings(catalogs);
   const weather = weatherWidgetLocalizedStrings(catalogs);
+  const attention = attentionWidgetLocalizedStrings(catalogs);
   return Object.fromEntries(
-    Object.keys(design).map((language) => [language, { ...design[language], ...calendar[language], ...devices[language], ...weather[language] }]),
+    Object.keys(design).map((language) => [
+      language,
+      { ...design[language], ...calendar[language], ...devices[language], ...weather[language], ...attention[language] },
+    ]),
   );
 }
 
@@ -734,6 +784,7 @@ module.exports = {
   designWidgetLocalizedStrings,
   calendarWidgetLocalizedStrings,
   weatherWidgetLocalizedStrings,
+  attentionWidgetLocalizedStrings,
   devicesWidgetLocalizedStrings,
   iosWidgetLocalizedStrings,
   calendarUsageInfoPlist,
