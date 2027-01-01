@@ -19,7 +19,7 @@ import type { ViewInstance } from 'react-native'
 import { Platform, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { router } from 'expo-router'
-import { Box, Camera, History, Layers, List, Maximize2, PanelBottom, Radio, Volume2, Zap } from '../../lib/icons.js'
+import { Box, Camera, Layers, List, Maximize2, PanelBottom, Radio, Volume2, Zap } from '../../lib/icons.js'
 import { Section } from '../../components/ui/Section.js'
 import { Row } from '../../components/ui/Row.js'
 import { ToggleRow } from '../../components/ui/ToggleRow.js'
@@ -151,15 +151,6 @@ export function ViewingSegment({ liveProtocolRef }: ViewingSegmentProps) {
           options={toolbarDensityOptions}
           value={settings.stream.toolbarDensity}
           onChange={(v) => setStreamDefault('toolbarDensity', v)}
-        />
-        {/* Remembered only while the single stream is where the operator LEFT
-            off — changing page clears it (`navigation/last-camera.ts`). */}
-        <ToggleRow
-          icon={History}
-          label={t('v2.settings.reopenLastCamera')}
-          description={t('v2.settings.reopenLastCameraHint')}
-          value={settings.stream.reopenLastCamera}
-          onValueChange={(v) => setStreamDefault('reopenLastCamera', v)}
         />
         {/* On trial, and the app only: a browser keeps its own page. This phone only (`device-settings-store`). */}
         {Platform.OS === 'web' ? null : (

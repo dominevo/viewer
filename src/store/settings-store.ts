@@ -117,15 +117,6 @@ export interface StreamDefaults {
    *  it grows past 16:9 (no black bars). */
   readonly pinchExpandsHeight: boolean
   /**
-   * Reopen the last camera the operator was WATCHING when the app next starts.
-   *
-   * The remembered camera survives only if the single stream was the last place
-   * they were: changing page clears it (`navigation/last-camera.ts`). A camera
-   * that no longer exists, or one that has been disabled, degrades to the
-   * normal launch — never to a broken screen. OFF by default.
-   */
-  readonly reopenLastCamera: boolean
-  /**
    * How tall the single-camera player's toolbar is.
    *
    * `small` is what shipped and stays the default — nobody's toolbar changes
@@ -442,7 +433,6 @@ export const DEFAULTS: AppSettings = Object.freeze({
     // (`opensMuted`).
     audioOnOpen: AUDIO_ON_OPEN_DEFAULT,
     pinchExpandsHeight: false,
-    reopenLastCamera: false,
     // Medium, by operator decision (2026-09-04): `small` is the size the
     // toolbar had before the setting existed, and it was chosen as the default
     // only because it changed nothing — which is not a reason.
@@ -774,7 +764,6 @@ export function parseSettings(raw: string | null): AppSettings {
       // than being folded onto the new default.
       audioOnOpen: parseAudioOnOpen(stream.audioOnOpen),
       pinchExpandsHeight: bool(stream.pinchExpandsHeight, DEFAULTS.stream.pinchExpandsHeight),
-      reopenLastCamera: bool(stream.reopenLastCamera, DEFAULTS.stream.reopenLastCamera),
       // A persisted document from before this setting existed, or one carrying
       // a value no longer offered, reads as the DEFAULT rather than as junk —
       // the same discipline every field above follows.

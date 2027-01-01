@@ -1,11 +1,11 @@
 /**
- * viewer-section — which entry of the bottom bar the Viewer opens on (planning#1685), as pure rules.
+ * viewer-section — where the Viewer opens: the page the person left, as every other app (planning#1685, #1821), as pure rules.
  *
- * Only the section is ever remembered: a detail route or a player never is. The launch asks once, from the front door
- * (as `launchRestoreRoute`): a link, a notification or a tap has already moved the route, and wins. "Reopen the last
- * camera" (`navigation/last-camera.ts`) wins too.
+ * A place is an entry of the bottom bar, a camera or a saved grid; any other page leaves the last one remembered. The
+ * launch asks once, from the front door (as `launchRestoreRoute`): a link, a notification or a tap has already moved the
+ * route, and wins.
  */
-import { navItems } from '../navigation/nav-items.js'
+import { navItems, viewerDetailAt } from '../navigation/nav-items.js'
 import { pathnameOf } from './place-model.js'
 import { VIEWER_HOME_ROUTE } from './native-route.js'
 
@@ -14,9 +14,14 @@ export function viewerSectionAt(pathname: string): string | null {
   return navItems.find((item) => item.segment === pathnameOf(pathname).replace(/(.)\/+$/, '$1'))?.segment ?? null
 }
 
-/** Where the Viewer opens for a stored section: the cameras when the bar has it no more. */
+/** The place to remember for this pathname, or `null` for a page nobody comes back to. */
+export function viewerPlaceAt(pathname: string): string | null {
+  return viewerSectionAt(pathname) ?? viewerDetailAt(pathname)
+}
+
+/** Where the Viewer opens for a stored place: the cameras when it is no place any more. */
 export function viewerHome(stored: string | null): string {
-  return stored === null ? VIEWER_HOME_ROUTE : (viewerSectionAt(stored) ?? VIEWER_HOME_ROUTE)
+  return stored === null ? VIEWER_HOME_ROUTE : (viewerPlaceAt(stored) ?? VIEWER_HOME_ROUTE)
 }
 
 /** Whether nothing has moved the session from where it starts. */
@@ -34,17 +39,15 @@ export interface LaunchSectionInput {
   readonly noNativeApp: boolean
   /** An app covers the Viewer: nothing moves underneath it. */
   readonly covered: boolean
-  /** What "reopen the last camera" decided. */
-  readonly lastCamera: 'pending' | 'reopened' | 'none'
   /** `viewerHome` of what is stored, read only when it is needed. */
   readonly home: () => string
 }
 
 export type LaunchSection = { readonly kind: 'wait' } | { readonly kind: 'stay' } | { readonly kind: 'open'; readonly route: string }
 
-export function launchSection({ pathname, taken, ready, noNativeApp, covered, lastCamera, home }: LaunchSectionInput): LaunchSection {
-  if (!isFrontDoor(pathname) || taken || lastCamera === 'reopened') return { kind: 'stay' }
-  if (!ready || !noNativeApp || covered || lastCamera === 'pending') return { kind: 'wait' }
+export function launchSection({ pathname, taken, ready, noNativeApp, covered, home }: LaunchSectionInput): LaunchSection {
+  if (!isFrontDoor(pathname) || taken) return { kind: 'stay' }
+  if (!ready || !noNativeApp || covered) return { kind: 'wait' }
   const route = home()
   return route === VIEWER_HOME_ROUTE ? { kind: 'stay' } : { kind: 'open', route }
 }

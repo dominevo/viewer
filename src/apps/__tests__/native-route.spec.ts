@@ -60,6 +60,17 @@ describe('a tap in the drawer', () => {
     })
     expect(planGoApp({ catalog, target: 'viewer', storeAppId: 'docs', pathname: '/cameras', home: '/cameras' })).toEqual({ appId: null, move: null })
   })
+  it('an app with a route takes the place of a camera or a grid, which would play on under it', () => {
+    for (const pathname of ['/camera/7', '/grid/g1']) {
+      expect(planGoApp({ catalog, target: 'media', storeAppId: null, pathname, home: pathname })?.move).toEqual({ kind: 'replace', route: '/media' })
+    }
+  })
+  it('the Viewer left on a camera goes back to it, never to a second copy of it', () => {
+    const to = (storeAppId: string | null, pathname: string) => planGoApp({ catalog, target: 'viewer', storeAppId, pathname, home: '/camera/7' })?.move
+    expect(to(null, '/media')).toEqual({ kind: 'dismissTo', route: '/camera/7' })
+    expect(to('docs', '/cameras')).toEqual({ kind: 'navigate', route: '/camera/7' })
+    expect(to('docs', '/camera/7')).toBeNull()
+  })
   it('the Viewer from Media replaces to the viewer home', () => {
     expect(planGoApp({ catalog, target: 'viewer', storeAppId: null, pathname: '/media', home: '/cameras' })?.move).toEqual({ kind: 'replace', route: '/cameras' })
     expect(planGoApp({ catalog, target: 'viewer', storeAppId: null, pathname: '/cameras', home: '/cameras' })).toBeNull()

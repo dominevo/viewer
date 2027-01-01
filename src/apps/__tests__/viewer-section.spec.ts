@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * The Viewer after a restart opens on the entry of its bottom bar the person left (planning#1685).
+ * The Viewer after a restart opens on the page the person left (planning#1685, #1821).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
@@ -11,13 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { resetRouterStub, routerCalls, setTestPathname } from '../../testing/native-stubs/expo-router.js'
 import { setAdminFrameForTest } from '../../shell/admin-frame.js'
-import { useLastCameraStore } from '../../store/last-camera-store.js'
 import { scopedStorageKey } from '../../store/server-scope.js'
 import { APP_PLACES_STORAGE_KEY, placeMemory } from '../place-memory.js'
 import { forgetCamerasAsked, noteLinkOpened, noteTouch } from '../launch-acts.js'
 import { systemLinkRoute } from '../incoming-link.js'
 import { setViewerTrial } from '../viewer-trial.js'
-import { launchSection, viewerHome, viewerSectionAt } from '../viewer-section.js'
+import { launchSection, viewerHome, viewerPlaceAt, viewerSectionAt } from '../viewer-section.js'
 
 const env = vi.hoisted(() => ({ token: '' }))
 vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ server: { id: 'hub-a' }, sessionToken: env.token }) }))
@@ -56,7 +55,6 @@ beforeEach(async () => {
   await AsyncStorage.clear()
   signIns += 1
   env.token = `h.${Buffer.from(JSON.stringify({ userId: 'person-a', n: signIns })).toString('base64')}.s`
-  useLastCameraStore.setState({ launch: 'none' })
   setTestPathname('/cameras')
   forgetCamerasAsked()
   setViewerTrial(null)
@@ -70,14 +68,18 @@ describe('the section the Viewer opens on', () => {
   it('is an entry of the bar, never a page above it', () => {
     expect(['/events', '/wall/', '/alerts', '/settings?x=1'].map(viewerSectionAt)).toEqual(['/events', '/wall', '/alerts', '/settings'])
     expect(['/camera/7', '/grid/3', '/settings/alarm', '/media', '/notifications', '/'].map(viewerSectionAt)).toEqual([null, null, null, null, null, null])
-    expect([null, '/gone', '/camera/7', '/wall'].map(viewerHome)).toEqual(['/cameras', '/cameras', '/cameras', '/wall'])
+    expect([null, '/gone', '/camera/7', '/wall'].map(viewerHome)).toEqual(['/cameras', '/cameras', '/camera/7', '/wall'])
+  })
+
+  it('or a camera, or a saved grid; not an editor, nor a grid made on the spot', () => {
+    expect(['/camera/7', '/grid/g1/', '/events'].map(viewerPlaceAt)).toEqual(['/camera/7', '/grid/g1', '/events'])
+    expect(['/camera/abc', '/grid/g1/edit', '/grid/adhoc', '/rule/new', '/share', '/media'].map(viewerPlaceAt)).toEqual([null, null, null, null, null, null])
   })
 
   it('waits for whatever may still win', () => {
-    const input = { pathname: '/cameras', taken: false, ready: true, noNativeApp: true, covered: false, lastCamera: 'none' as const, home: () => '/wall' }
+    const input = { pathname: '/cameras', taken: false, ready: true, noNativeApp: true, covered: false, home: () => '/wall' }
     expect(launchSection(input)).toEqual({ kind: 'open', route: '/wall' })
-    for (const wait of [{ ready: false }, { noNativeApp: false }, { covered: true }, { lastCamera: 'pending' as const }]) expect(launchSection({ ...input, ...wait })).toEqual({ kind: 'wait' })
-    expect(launchSection({ ...input, lastCamera: 'reopened' })).toEqual({ kind: 'stay' })
+    for (const wait of [{ ready: false }, { noNativeApp: false }, { covered: true }]) expect(launchSection({ ...input, ...wait })).toEqual({ kind: 'wait' })
     expect(launchSection({ ...input, ready: false, taken: true })).toEqual({ kind: 'stay' })
     expect(launchSection({ ...input, ready: false, pathname: '/camera/7' })).toEqual({ kind: 'stay' })
   })
@@ -91,8 +93,10 @@ describe('a launch', () => {
     expect(remembered()).toBe('/events')
     await go('/events')
     await go('/wall')
-    await go('/camera/7')
+    await go('/rule/new')
     expect(remembered()).toBe('/wall')
+    await go('/camera/7')
+    expect(remembered()).toBe('/camera/7')
     await go('/cameras')
     expect(remembered()).toBe('/cameras')
     expect(replaced()).toEqual(['/events'])
@@ -106,14 +110,27 @@ describe('a launch', () => {
     expect(remembered()).toBe('/events')
   })
 
-  it('the last camera wins, and is waited for', async () => {
-    await stored('/events')
-    useLastCameraStore.setState({ launch: 'pending' })
+  it.each(['/camera/7', '/grid/g1'])('opens %s over the list, where Back finds it', async (place) => {
+    await stored(place)
     await launch()
-    expect(replaced()).toEqual([])
-    act(() => useLastCameraStore.setState({ launch: 'reopened' }))
-    await settle()
-    expect(replaced()).toEqual([])
+    expect(routerCalls()).toEqual([{ kind: 'push', target: place }])
+  })
+
+  it('a camera left by Back is over: the next launch starts on the list', async () => {
+    await stored('/camera/7')
+    const { go } = await launch()
+    await go('/camera/7')
+    await go('/cameras')
+    expect(remembered()).toBe('/cameras')
+  })
+
+  it('no camera opens behind another app, until the person comes back to the Viewer', async () => {
+    await stored('/camera/7')
+    const { go } = await launch({ noNativeApp: true, covered: true })
+    expect(routerCalls()).toEqual([])
+    expect(remembered()).toBe('/camera/7')
+    await go('/cameras', VIEWER)
+    expect(routerCalls()).toEqual([{ kind: 'push', target: '/camera/7' }])
   })
 
   it('under a framed app nothing moves or is written until the person comes back to the Viewer', async () => {
@@ -141,6 +158,21 @@ describe('a launch', () => {
   })
 })
 
+describe('an app opened over a camera', () => {
+  it('leaves the camera remembered, also when its page is closed under the app and the app is left', async () => {
+    await stored('/camera/7')
+    const { go } = await launch()
+    await go('/camera/7')
+    await go('/camera/7', { noNativeApp: true, covered: true })
+    await go('/cameras', { noNativeApp: true, covered: true })
+    await go('/cameras', VIEWER)
+    expect(remembered()).toBe('/camera/7')
+    await go('/wall')
+    await go('/cameras')
+    expect(remembered()).toBe('/cameras')
+  })
+})
+
 describe('the cameras asked for', () => {
   it('by the home of a widget stay, once: the next launch opens the section again', async () => {
     await stored('/events')
@@ -157,11 +189,9 @@ describe('the cameras asked for', () => {
 describe('a decision that comes late', () => {
   const late = async (act_: () => void) => {
     await stored('/events')
-    useLastCameraStore.setState({ launch: 'pending' })
-    await launch()
+    const { go } = await launch({ noNativeApp: false, covered: false })
     act_()
-    act(() => useLastCameraStore.setState({ launch: 'none' }))
-    await settle()
+    await go('/cameras', VIEWER)
   }
 
   it('moves a person who did nothing', async () => {
@@ -191,10 +221,9 @@ describe('a decision that comes late', () => {
 
   it('never replaces the page another effect of the same commit is opening', async () => {
     await stored('/events')
-    useLastCameraStore.setState({ launch: 'pending' })
-    const view = renderHook((props: ViewerSectionInput) => useViewerSection(props), { initialProps: VIEWER })
+    const view = renderHook((props: ViewerSectionInput) => useViewerSection(props), { initialProps: { noNativeApp: false, covered: false } })
     await settle()
-    act(() => useLastCameraStore.setState({ launch: 'none' }))
+    view.rerender(VIEWER)
     setTestPathname('/camera/7')
     view.rerender(VIEWER)
     await settle()

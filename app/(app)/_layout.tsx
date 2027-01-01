@@ -26,7 +26,6 @@ import { SnapshotOverviewProvider } from '../../src/data/SnapshotOverviewProvide
 import { useAppForeground } from '../../src/hooks/use-screen-active';
 import {
   LastCameraWatcher,
-  ReopenLastCameraBridge,
 } from '../../src/navigation/LastCameraBridge';
 import { OnDemandPlayerPlace } from '../../src/shell/OnDemandPlayerPlace';
 import { DeviceCardSheetHost } from '../../src/device-embed/DeviceCardSheetHost';
@@ -204,13 +203,8 @@ export default function AppLayout() {
       <PersonalDeviceBridge />
       <ShareIntakeBridge />
       <AppBuildsBridge />
-      {/* "Reopen the last camera": one bridge maintains the memory as the
-          operator navigates, the other spends it once at launch. Mounted here
-          because both must exist exactly once and the reopen needs the camera
-          list — it refuses a camera that is gone or disabled. See
-          `src/navigation/last-camera.ts`. */}
+      {/* The camera the person has not closed: where the Cameras entry of the bar goes back to (`src/navigation/last-camera.ts`). */}
       <LastCameraWatcher />
-      <ReopenLastCameraBridge />
       {/* Account settings (per user, per hub): local changes go to the hub
           from wherever they were made, other devices' changes arrive on
           resume and every minute in the foreground. */}

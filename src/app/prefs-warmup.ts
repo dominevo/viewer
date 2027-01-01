@@ -54,11 +54,8 @@ void useGridStore.getState().hydrate()
 void useCameraLocalStore.getState().hydrate()
 void useGridLocalStore.getState().hydrate()
 void useDeviceSettingsStore.getState().hydrate()
-// The camera the LAST session ended on. Read here for a stronger reason than
-// latency: the watcher that maintains it refuses to write until this has
-// landed, so hydrating late does not corrupt the value — it just delays the
-// launch decision behind a disk read that could have happened during the
-// handshake. See `store/last-camera-store.ts`.
+// The camera the person has not closed: the watcher that maintains it writes
+// nothing until this has landed. See `store/last-camera-store.ts`.
 void useLastCameraStore.getState().hydrate()
 // What the hub said last of its live connection: the first view is opened on it.
 void useHubWordStore.getState().hydrate()
