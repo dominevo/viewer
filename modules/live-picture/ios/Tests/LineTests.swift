@@ -197,6 +197,41 @@ final class LineTests: XCTestCase {
     XCTAssertEqual(bench.line.bytes(frame, now: 110), [])
   }
 
+  /// After a line that stood still the sound on its way arrives at once, seconds old: it is left out, never played late.
+  func testSoundWhoseMomentIsOverIsLeftOutAndStartsAgainWithTheFirstDueFrame() {
+    var bench = Bench(sound: true)
+    bench.open()
+    let soundConfig = Data([1, 1, 9, 2, 0, 0, 0x3e, 0x80]) + Data("mp4a.40.2".utf8) + Data([0x14, 0x08])
+    _ = bench.line.bytes(TrialWire.messages(.init(kind: .audioConfig, seq: 90, timeMs: 0), soundConfig)[0], now: 50)
+    _ = bench.picture(1000, flags: TrialWire.keyframe, now: 100)
+    let offsetMs = 100 + PictureClock.targetMs - 1000
+    func heard(_ timeMs: Int, now: Int) -> [PictureEffect] {
+      bench.line.bytes(TrialWire.messages(.init(kind: .audioFrame, seq: 91, timeMs: timeMs), Data([1]))[0], now: now)
+    }
+    XCTAssertEqual(heard(1020, now: 110), [.sound(Data([1]), atMs: 1020 + offsetMs)], "on time")
+    // Five seconds of nothing, then all that was on its way.
+    for timeMs in stride(from: 1040, through: 5700, by: 64) { XCTAssertEqual(heard(timeMs, now: 5000), [], "old: \(timeMs)") }
+    XCTAssertEqual(heard(5000 - offsetMs - 1, now: 5000), [], "even one ms over is left out")
+    XCTAssertEqual(heard(5000 - offsetMs, now: 5000), [.sound(Data([1]), atMs: 5000)], "the first due frame")
+    XCTAssertEqual(heard(5064 - offsetMs, now: 5001), [.sound(Data([1]), atMs: 5064)])
+  }
+
+  /// Pictures that stay late move the timeline: the sound is then due where its picture is, and no earlier one is.
+  func testAfterTheTimelineMovedSoundIsDueWithItsPictures() {
+    var bench = Bench(sound: true)
+    bench.open()
+    let soundConfig = Data([1, 1, 9, 2, 0, 0, 0x3e, 0x80]) + Data("mp4a.40.2".utf8) + Data([0x14, 0x08])
+    _ = bench.line.bytes(TrialWire.messages(.init(kind: .audioConfig, seq: 90, timeMs: 0), soundConfig)[0], now: 50)
+    _ = bench.picture(1000, flags: TrialWire.keyframe, now: 100)
+    _ = bench.picture(1040, now: 5000)
+    _ = bench.picture(1080, now: 5210)
+    func heard(_ timeMs: Int) -> [PictureEffect] {
+      bench.line.bytes(TrialWire.messages(.init(kind: .audioFrame, seq: 91, timeMs: timeMs), Data([1]))[0], now: 5210)
+    }
+    XCTAssertEqual(heard(900), [], "before the picture it moved to, and over")
+    XCTAssertEqual(heard(1080), [.sound(Data([1]), atMs: 5210 + PictureClock.targetMs)])
+  }
+
   func testMutedAndUnmutedItStaysOnTheSameStreamAndKeyframe() {
     var bench = Bench(sound: true)
     bench.open()

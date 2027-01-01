@@ -86,6 +86,9 @@ The layer and the sound renderer are both on one render synchronizer. A picture 
 
 - Sound on: the synchronizer runs on the sound hardware's clock. The sound is the master and the pictures follow it.
 - Muted: the sound renderer is taken off; the same timeline runs on the host clock and the picture is alone.
+- A frame of sound whose moment has passed is left out, as after a line that stood and delivers everything at once; the
+  sound starts again with the first frame that is due. No lateness is allowed for it (the page player allows what a
+  restart of its element takes, which this player does not have).
 
 The first picture that is not part of a burst sets the offset: it is shown 120 ms after it arrived (`targetMs`), which is
 what evens out an uneven way.
