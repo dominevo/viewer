@@ -4,6 +4,7 @@
  * `embedConfigSchema`. Pure. Used by `LiveViewWebView.tsx` (native) and
  * `LiveView.web.tsx` (web).
  */
+import type { HOST_PICTURE } from './host-picture.js'
 import type { InitialClip } from './live-view-types.js'
 import type { WebrtcTarget } from './signaling-types.js'
 import type { GridHighlightEmbedConfig, TileOverlayEmbedConfig } from '../grid-embed/embed-config.js'
@@ -30,6 +31,8 @@ export interface EmbedConfig {
   /** The page may play over the hub's media connection: this host answers its ticket questions (`page-ticket.ts`).
    *  Absent without the setting, and the page then plays as it always did. */
   readonly media?: true
+  /** This host draws the live picture itself, under the page (`host-picture.ts`). Only with `media`. */
+  readonly picture?: typeof HOST_PICTURE
   /** This host opens data channels for the page (`page-channel.ts`), so the media connection is also there at an http
    *  address. Of the host, not of a camera: every page is told, also one that is offered the connection later. */
   readonly mediaChannel?: true
@@ -71,6 +74,7 @@ export function buildPlayerEmbedConfig(input: BuildPlayerEmbedConfigInput): Embe
     ...(input.initialClipProvider !== undefined ? { initialClipProvider: input.initialClipProvider } : {}),
     ...(input.initialClipProfile !== undefined ? { initialClipProfile: input.initialClipProfile } : {}),
     ...(input.media === true ? { media: true } : {}),
+    ...(input.media === true && input.picture !== undefined ? { picture: input.picture } : {}),
     mediaChannel: true,
     ...(input.hubFeatures !== undefined ? { hubFeatures: input.hubFeatures } : {}),
     ...(input.unasked === true ? { unasked: true } : {}),

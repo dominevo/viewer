@@ -45,6 +45,8 @@ export interface LiveOpenReporter {
   trouble(failure: LiveFailure): void
   /** The media connection is up. A peer connection says it by itself. */
   connected(pageMs: number): void
+  /** The host drew the picture itself: this page has none to watch. */
+  hostDrawn(): void
 }
 
 export function createLiveOpenReporter(deps: LiveOpenReporterDeps): LiveOpenReporter {
@@ -106,6 +108,12 @@ export function createLiveOpenReporter(deps: LiveOpenReporterDeps): LiveOpenRepo
     },
     connected: (pageMs) => {
       if (!drawn) deps.post({ ...now(), step: 'connected', pageMs })
+    },
+    hostDrawn: () => {
+      if (drawn) return
+      drawn = true
+      stopWatching()
+      deps.post({ ...now(), step: 'drawn', signal: 'playing', served })
     },
     servedProfile: (profile) => {
       served = liveProfileOf(profile)

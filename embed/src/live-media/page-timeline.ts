@@ -9,7 +9,7 @@ import type { EmbedTarget } from '../embed/set-device-command'
 import type { StepWatch } from '../playback/step-watch'
 import type { TimelineGestureWatch } from '../playback/timeline-gesture-watch'
 import type { OverlayPlaybackFeedApi } from '../playback/use-overlay-playback'
-import { createMediaTimeline, type MediaTimeline } from './media-timeline'
+import { createMediaTimeline, type MediaTimeline, type MediaTimelineInput } from './media-timeline'
 
 export interface PageTimelineInput {
   readonly deviceId: number
@@ -21,6 +21,8 @@ export interface PageTimelineInput {
   readonly steps: () => StepWatch
   /** Heard again with each picture: whoever is told passes on what is new. */
   readonly tellNotes: (changed: Pick<LiveNotes, 'recorded'>) => void
+  /** A player that is being made (`media-timeline.ts`). */
+  readonly coming?: MediaTimelineInput['coming']
 }
 
 export interface PageTimeline extends MediaTimeline {
@@ -29,11 +31,12 @@ export interface PageTimeline extends MediaTimeline {
 }
 
 export function createPageTimeline(input: PageTimelineInput): PageTimeline {
-  const { deviceId, startMs, post, overlay, gestures, steps, tellNotes } = input
+  const { deviceId, startMs, post, overlay, gestures, steps, tellNotes, coming } = input
   let servedSaid: string | null = null
   const timeline = createMediaTimeline({
     startMs: startMs ?? null,
     gestures,
+    ...(coming === undefined ? {} : { coming }),
     hears: {
       state: (state) => {
         steps().state(state)

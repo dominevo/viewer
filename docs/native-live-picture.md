@@ -161,6 +161,21 @@ newest picture whose place on the timeline has passed. `sentAtMs` is the phone's
 the page computes `Date.now() - sentAtMs` on arrival, which is the delay of the bridge, and adds it to `momentMs` when it
 extrapolates between two events. That delay is to be measured on a phone and logged by the page.
 
+## The words between the host and the player page
+
+With `picture: 'host'` in the page's configuration (only with `media`, only in the app's web view) the page draws no live
+picture: it is transparent, and the host's view lies under it. Types and parsers: `src/live/host-picture.ts`.
+
+- Host to page: `window.__dominevoEmbedPicture.say(word)` (`hostPictureScript`). The words are the view's events, each
+  with `deviceId`: `picture.state`, `picture.aspect`, `picture.served`, `picture.sound`, `picture.presented`.
+- Page to host: `picture.want` (`by`, `intent`, `quality`, `muted`) and `picture.pageShows`.
+- The host draws only once the page has asked for it (`by: 'host'`). It then keeps the latest word of each kind and says
+  them again to a page that asks anew. With `by: 'page'` it mutes and keeps its picture until `pageShows`, then sets
+  `source = null` and forgets its words.
+- Recordings, clips and talk are the page's own player (`embed/src/live-media/picture-handoff.ts` says who is seen and
+  heard at each step).
+- The web view has to be non-opaque for the view under it to be seen.
+
 ## Background and picture in picture
 
 - The picture in picture controller is made on the display layer itself, so the system's window shows the picture and

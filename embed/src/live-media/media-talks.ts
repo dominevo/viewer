@@ -24,6 +24,8 @@ export interface MediaTalkState {
 export type TalkLog = (msg: string, deviceId: number, data: Readonly<Record<string, unknown>>) => void
 
 export const TROUBLE_SHOWN_MS = 6_000
+/** So long a press waits for the view that is being made for it. */
+export const TALK_VIEW_WAIT_MS = 15_000
 
 const SILENT: MediaTalkState = { activeId: null, micState: 'idle', trouble: null }
 
@@ -33,7 +35,14 @@ export class MediaTalks {
   private now: MediaTalkState = SILENT
   private timer: ReturnType<typeof setTimeout> | undefined
 
-  constructor(private readonly log: TalkLog) {}
+  /** The camera whose view is being made for a press. */
+  private awaited: number | null = null
+
+  /** @param isComing whether a camera without a view is getting one for a press. */
+  constructor(
+    private readonly log: TalkLog,
+    private readonly isComing: () => boolean = () => false,
+  ) {}
 
   readonly state = (): MediaTalkState => this.now
 
@@ -49,14 +58,31 @@ export class MediaTalks {
       return
     }
     this.views.delete(deviceId)
-    if (this.now.activeId === deviceId) this.is(SILENT)
+    // A press that waits for its view has lost none.
+    if (this.now.activeId === deviceId && this.awaited !== deviceId) this.is(SILENT)
   }
 
   /** To be called in the touch itself: a browser gives its microphone only there. */
   press(deviceId: number): void {
     this.release()
     const view = this.views.get(deviceId)
-    if (view === undefined) return this.fails({ deviceId, word: 'talk-live' })
+    if (view === undefined) {
+      if (!this.isComing()) return this.fails({ deviceId, word: 'talk-live' })
+      this.is({ activeId: deviceId, micState: 'starting', trouble: null })
+      this.awaited = deviceId
+      this.timer = setTimeout(() => this.fails({ deviceId, word: 'talk-live' }), TALK_VIEW_WAIT_MS)
+      return
+    }
+    this.starts(deviceId, view)
+  }
+
+  /** The view that was made for a press has its picture. */
+  arrived(deviceId: number): void {
+    const view = this.views.get(deviceId)
+    if (this.awaited === deviceId && view !== undefined) this.starts(deviceId, view)
+  }
+
+  private starts(deviceId: number, view: TalkCommands): void {
     this.is({ activeId: deviceId, micState: 'starting', trouble: null })
     let hasAnswered = false
     const off = this.subscribe(() => {
@@ -93,6 +119,7 @@ export class MediaTalks {
 
   private is(next: MediaTalkState): void {
     clearTimeout(this.timer)
+    this.awaited = null
     this.now = next
     for (const listener of [...this.listeners]) listener()
   }

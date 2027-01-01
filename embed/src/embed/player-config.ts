@@ -3,6 +3,7 @@
  * (planning#1368). Both cross a trust boundary (injected JS, `postMessage`), so both are validated here.
  */
 import { z } from 'zod'
+import { HOST_PICTURE } from '../../../src/live/host-picture'
 import { embedTargetSchema } from './set-device-command'
 import { gridHighlightSchema, tileOverlaySchema } from './embed-grid-config'
 import type { ConfigResult } from './host-bridge'
@@ -35,6 +36,8 @@ export const embedConfigSchema = z.object({
   initialClipProfile: z.string().min(1).optional(),
   /** The host answers ticket questions, so the page may use the hub's media connection (`src/live/page-ticket.ts`). */
   media: z.literal(true).optional(),
+  /** The host draws the live picture itself, under the page (`src/live/host-picture.ts`). Nothing without `media`. */
+  picture: z.literal(HOST_PICTURE).optional(),
   /** The host opens data channels for the page, so that connection is also there at an http address (`src/live/page-channel.ts`). */
   mediaChannel: z.literal(true).optional(),
   /** What the hub said last that its live connection can do (`src/lib/hub-word.ts`). Absent: nothing yet. */

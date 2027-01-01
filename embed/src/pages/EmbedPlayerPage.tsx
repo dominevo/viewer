@@ -62,6 +62,7 @@ import { THEME } from '../../../src/theme/tokens'
 import {
   emitHost,
   onHostCommand,
+  nativeHost,
   setLogDeviceTag,
   useEmbedConfig,
 } from '../embed/host-bridge'
@@ -83,11 +84,20 @@ import {
 import { useAutoReceiverDiagnostics } from '../embed/use-auto-receiver-diagnostics.js'
 import { useHostBox } from '../embed/use-host-box.js'
 import { createLiveOpenReporter } from '../embed/live-open-reporter'
-import { MediaPicture } from '../live-media/MediaPicture'
+import { PlayerPicture } from '../live-media/HostPicture'
+import { useHostPicture, useHostPictureTalk } from '../live-media/use-host-picture'
+import { watchPlayback } from '../live-media/host-playback'
+import { HOST_PICTURE } from '../../../src/live/host-picture'
 import { howOfMedia, howOfPeer } from '../live-media/opening-words'
 import type { PageMedia } from '../live-media/page-media'
 import type { EmbedPlayerState, PlayerStateMessage } from '../../../src/live/embed-player-messages'
-import { LIVE_NOTES_MESSAGE, type LiveNotes, NO_LIVE_NOTES, qualityNoteOf } from '../../../src/live/live-notes'
+import {
+  LIVE_NOTES_MESSAGE,
+  type LiveNotes,
+  NO_LIVE_NOTES,
+  qualityNoteOf,
+  soundNoteOf,
+} from '../../../src/live/live-notes'
 import { isDeniedWord } from '../../../src/live/live-refusal-text'
 import { endReportOf, type PlayerStateReport } from '../live-media/state-report'
 import { useRecordingSound } from '../live-media/recording-sound'
@@ -347,6 +357,8 @@ interface EmbedPlayerProps {
   readonly probeAuthToken: string
   /** The hub's media connection; `null` when WebRTC is chosen. */
   readonly media: PageMedia | null
+  /** The host draws this camera's live picture itself, where `media` draws it at all. */
+  readonly isHostPicture: boolean
   /** The host loaded this page again by itself. */
   readonly isUnasked: boolean
 }
@@ -366,6 +378,7 @@ function EmbedPlayer({
   initialClipProfile,
   probeAuthToken,
   media,
+  isHostPicture,
   isUnasked,
 }: EmbedPlayerProps) {
   const { system } = attachment
@@ -421,9 +434,6 @@ function EmbedPlayer({
   // Host pushes the real WebView pixel frame (WKWebView innerHeight is stale on
   // rotation); fall back to the window until the first fit() arrives.
   const { box, fit: fitBox } = useHostBox(attachment.box)
-
-  // What the phone is told about this page's sound (planning#1771).
-  useHeardSound(!muted && playerState !== 'error')
 
   const highlightType = useTileHighlight(system, deviceId, highlight)
 
@@ -492,16 +502,33 @@ function EmbedPlayer({
       tellNotes(NO_LIVE_NOTES)
       postStateReport(emitHost, { ...endReportOf(reason), deviceId })
       emitHost({ type: 'log', scope: 'transport', msg: 'no live picture here', data: { deviceId, reason, detail } })
+      // The page has this to show.
+      host.controller?.pageShows()
     },
   })
   const { controls: transportControls } = transport
+  // Where the host draws the live picture, this page draws only what is not live (planning#1794).
+  const host = useHostPicture({
+    isOn: isHostPicture && transport.link !== null,
+    deviceId,
+    opensInPage: initialSeekMs !== undefined || (initialClipId !== undefined && initialClipProvider !== undefined),
+    muted,
+    quality: target.kind === 'adaptive' ? 'auto' : target.profile,
+    isAsked,
+    reconnectSignal: reconnectNonce,
+    post: emitHost,
+  })
+  // What the phone is told about this page's sound (planning#1771).
+  useHeardSound(!host.pageMuted(muted) && playerState !== 'error')
   // The host's talk button: the wall's controller, driven by this one camera.
   const intercom = usePageTalk({
     hubUrl: system.serverUrl,
     token: probeAuthToken,
     isOnMedia: media !== null,
     features: (hubUrl) => media?.hub.of(hubUrl) ?? null,
+    isViewComing: host.controller !== null,
   })
+  useHostPictureTalk(host.controller, intercom.plane.talks)
   const { setActiveMic } = intercom
   /** When the media connection's view began, on the page's clock. */
   const mediaSinceRef = useRef(0)
@@ -622,7 +649,8 @@ function EmbedPlayer({
     initialClipId === undefined || initialClipProvider === undefined
       ? null
       : { clipId: initialClipId, provider: initialClipProvider, profile: initialClipProfile }
-  const timeline = usePagePlayback({
+  const playback = usePagePlayback({
+    coming: () => (host.controller === null ? null : { momentMs: host.controller.momentMs() }),
     deviceId,
     startMs: initialSeekMs,
     startClip: initialClip,
@@ -633,6 +661,35 @@ function EmbedPlayer({
     steps: () => stepWatchRef.current,
     tellNotes,
   })
+  const [timeline] = useState(() => (host.controller === null ? playback : watchPlayback(playback, host.controller)))
+  /** The state of the media connection's picture, whoever draws it. */
+  const tellState = (report: PlayerStateReport): void => {
+    if (report.message !== undefined && isDeniedWord(report.message)) {
+      setDenied(true)
+      setSnapshot(undefined)
+    } else if (report.state === 'playing') setDenied(false)
+    setPlayerState(report.state)
+    postStateReport(emitHost, { ...report, deviceId })
+  }
+  useLayoutEffect(() =>
+    host.listen({
+      state: (report) => {
+        tellState(report)
+        if (report.state === 'playing') liveOpen.hostDrawn()
+      },
+      served: (served, reduced) => {
+        tellNotes({ quality: qualityNoteOf(reduced) })
+        if (served !== 'high' && served !== 'mid' && served !== 'low') return
+        liveOpen.servedProfile(served)
+        liveProfileRef.current = served
+        setServedProfile(served)
+      },
+      sound: (isOn, reason) =>
+        tellNotes({
+          sound: soundNoteOf({ state: isOn ? 'playing' : 'silent', reason }, media?.hub.of(system.serverUrl) ?? null),
+        }),
+    }),
+  )
   // Host command → recorded session, reporting a gap once (D42).
   const commandRouterRef = useRef(
     createRecordedCommandRouter({
@@ -859,12 +916,12 @@ function EmbedPlayer({
         return ok
       })
     }
-    const capture = createLiveCaptureSession({ emit: emitHost, getVideo: () => videoElRef.current, sound: recordingSound })
+    const capture = createLiveCaptureSession({ emit: emitHost, getVideo: () => host.pageElement(videoElRef.current), sound: recordingSound })
     window.__dominevoEmbed = {
       setMuted: (next) => {
         setMuted(next)
         // At once, for the browser that wants it in the touch; and again when it is asked for again.
-        transportControls.setMuted(next)
+        transportControls.setMuted(host.pageMuted(next))
         // The app writes on the element as well (`mute-inject.ts`). This picture has no sound of its own.
         if (transportControls.isMedia() && videoElRef.current !== null) videoElRef.current.muted = true
         // The acknowledgement half of the handoff (planning#937): the host logs
@@ -1084,7 +1141,7 @@ function EmbedPlayer({
       measureGesture: (id) => gestureWatch.announce(id),
       startLiveCapture: () => capture.start(),
       stopLiveCapture: () => capture.stop(),
-      snapshot: (id) => takeSnapshot({ emit: emitHost, getVideo: () => videoElRef.current }, id),
+      snapshot: (id) => takeSnapshot({ emit: emitHost, getVideo: () => host.pageElement(videoElRef.current) }, id),
     }
     // Any mute the host injected BEFORE this point hit a missing surface and
     // was dropped (planning#937); the host re-sends its current value on this.
@@ -1271,7 +1328,7 @@ function EmbedPlayer({
         top: 0,
         width: box.w,
         height: box.h,
-        background: THEME.dark.mediaBlack,
+        background: host.isTransparent ? 'transparent' : THEME.dark.mediaBlack,
       }}
     >
       {media === null ? (
@@ -1541,7 +1598,8 @@ function EmbedPlayer({
       ) : transport.link === null ? (
         isDenied || snapshot === undefined ? null : <img src={snapshot} alt="" className="w-full h-full object-contain" />
       ) : (
-        <MediaPicture
+        <PlayerPicture
+          picture={host.controller}
           link={transport.link}
           hubUrl={system.serverUrl}
           media={media}
@@ -1562,13 +1620,7 @@ function EmbedPlayer({
             mediaSinceRef.current = performance.now()
           }}
           onState={(s) => {
-            const report = timeline.stateReport(s, media.isHubOld())
-            if (report.message !== undefined && isDeniedWord(report.message)) {
-              setDenied(true)
-              setSnapshot(undefined)
-            } else if (s.state === 'playing') setDenied(false)
-            setPlayerState(report.state)
-            postStateReport(emitHost, { ...report, deviceId })
+            tellState(timeline.stateReport(s, media.isHubOld()))
             if (s.state !== 'playing' || failuresRef.current === 0) return
             const data = { deviceId, failures: failuresRef.current }
             emitHost({ type: 'log', scope: 'transport', msg: 'live picture is back', data })
@@ -1613,8 +1665,8 @@ function EmbedPlayer({
           deviceId={deviceId}
           overlay={overlayConfig}
           playback={overlayPlayback.frame}
-          livePaused={livePaused}
-          aspect={videoAspect}
+          livePaused={livePaused || host.isStill}
+          aspect={host.aspect ?? videoAspect}
           labels={overlayWords}
         />
 
@@ -1707,6 +1759,7 @@ export function EmbedPlayerPage() {
             attachment={attachment}
             probeAuthToken={liveToken}
             media={(swap?.media ?? config.media === true) ? media : null}
+            isHostPicture={config.picture === HOST_PICTURE && nativeHost() !== null}
             isUnasked={swap === null && config.unasked === true}
             deviceId={effectiveDeviceId}
             initialTarget={effectiveTarget}

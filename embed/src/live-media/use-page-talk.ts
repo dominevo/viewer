@@ -25,6 +25,8 @@ export interface PageTalkInput {
   readonly isOnMedia: boolean
   /** What the hub said last that it can do. `null`: nothing is known. */
   readonly features: (hubUrl: string) => readonly string[] | null
+  /** A camera without a view is getting one when it is talked to. Read once. */
+  readonly isViewComing?: boolean
 }
 
 export interface PageTalk {
@@ -45,7 +47,14 @@ export function usePageTalk(input: PageTalkInput): PageTalk {
   useLayoutEffect(() => {
     latest.current = { input, webrtc }
   })
-  const [talks] = useState(() => new MediaTalks((msg, deviceId, data) => emitDeviceLog('talk', msg, deviceId, data)))
+  const isViewComing = input.isViewComing === true
+  const [talks] = useState(
+    () =>
+      new MediaTalks(
+        (msg, deviceId, data) => emitDeviceLog('talk', msg, deviceId, data),
+        () => isViewComing,
+      ),
+  )
   // The player keeps the one it was mounted with, so the login is read for each request.
   const askForSession = useCallback<AskForTalkSession>((ask) => {
     const { hubUrl } = latest.current.input

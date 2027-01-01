@@ -104,6 +104,7 @@ export function createPagePlayback(input: PagePlaybackInput): PagePlayback {
     if (!is && noted !== null && isWaitingNote(noted)) note(null)
   }
   const clip: MediaClip = createMediaClip({
+    comes: () => input.coming?.() != null,
     startsWith:
       startClip === null || !isOnMedia()
         ? null
