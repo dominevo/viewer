@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.263',
+    date: '2027-01-01',
+    notes: {
+      en: [
+        'iPhone: with the Dominevo protocol the live picture starts faster.',
+        'Doorbell: choose in the camera panel what it does on your phones.',
+        'Long sheets leave more room under the clock.',
+      ],
+      it: [
+        'iPhone: con il protocollo Dominevo il dal vivo parte prima.',
+        'Campanello: nel pannello della telecamera scegli cosa fa sui tuoi telefoni.',
+        'I fogli lunghi lasciano più spazio sotto l’orologio.',
+      ],
+    },
+  },
+  {
     version: '0.1.262',
     date: '2027-01-01',
     notes: {
