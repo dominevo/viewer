@@ -45,6 +45,11 @@ public struct URLSessionHTTP: HTTPSending {
     self.session = session
   }
 
+  /// How many connections a session opens to one hub before a request waits in the phone for another one's answer
+  /// (planning#1819). The system default is a handful, and one command holds a connection until the hub answered it: a few
+  /// slow commands, or a slow reload of the widgets, would hold the next tap. Only over HTTP/1.1; HTTP/2 shares one connection.
+  public static let connectionsPerHub = 16
+
   /// No cookies, no cache, no disk trace of a signed URL.
   public static func makeSession(request: TimeInterval = 15, resource: TimeInterval = 20) -> URLSession {
     let configuration = URLSessionConfiguration.ephemeral
@@ -53,6 +58,7 @@ public struct URLSessionHTTP: HTTPSending {
     configuration.urlCache = nil
     configuration.timeoutIntervalForRequest = request
     configuration.timeoutIntervalForResource = resource
+    configuration.httpMaximumConnectionsPerHost = connectionsPerHub
     return URLSession(configuration: configuration)
   }
 
