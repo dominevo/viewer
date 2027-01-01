@@ -546,12 +546,15 @@ enum DeviceButton {
     case .deviceRun:
       // The pending look of THIS button only. `invalidatableContent` would dim every button carrying it while any intent
       // runs; a `Toggle(isOn:intent:)` is pre-rendered by WidgetKit in both values and flips only the tapped one the
-      // moment it is pressed. `isOn` is always false (the widget knows no state to show here), so the on-drawing is only ever
-      // seen as the wait for the next timeline, and `PendingButtonStyle` draws it as the button dimmed. The new state comes
-      // from the hub alone: the command always reloads the timelines, which redraws every button from false. A guarded
-      // command is the other intent TYPE: its static policy makes iOS ask for an unlocked phone.
-      if command.guarded { return pending(RunGuardedTileCommandIntent(command: command), child) }
-      return pending(RunTileCommandIntent(command: command), child)
+      // moment it is pressed. `isOn` says only "this command is in flight" (the widget knows no state to show here), so the
+      // on-drawing is only ever the wait, and `PendingButtonStyle` draws it as the button dimmed. The new state comes from the
+      // hub alone: a command always reloads the timelines when it ends. iOS runs the commands of several buttons at once, so
+      // that reload may come while ANOTHER button's command is still running: that button is redrawn on, still waiting, and
+      // only its own command's reload draws it off (planning#1819). A guarded command is the other intent TYPE: its static
+      // policy makes iOS ask for an unlocked phone.
+      let waiting = command.json.map(WidgetCommandsInFlight.process.contains) ?? false
+      if command.guarded { return pending(RunGuardedTileCommandIntent(command: command), child, waiting: waiting) }
+      return pending(RunTileCommandIntent(command: command), child, waiting: waiting)
     case .deviceOpen:
       guard let url = WidgetDeepLink.url(for: command, scheme: scheme) else { return inert(action, child, owner: owner) }
       return AnyView(Link(destination: url) { child })
@@ -562,8 +565,8 @@ enum DeviceButton {
     }
   }
 
-  private static func pending(_ intent: some AppIntent, _ child: AnyView) -> AnyView {
-    AnyView(Toggle(isOn: false, intent: intent) { child }.toggleStyle(PendingButtonStyle()))
+  private static func pending(_ intent: some AppIntent, _ child: AnyView, waiting: Bool) -> AnyView {
+    AnyView(Toggle(isOn: waiting, intent: intent) { child }.toggleStyle(PendingButtonStyle()))
   }
 
   private static func inert(_ action: WidgetAction, _ child: AnyView, owner: String) -> AnyView {
