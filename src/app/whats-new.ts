@@ -37,10 +37,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
       en: [
         'Lock-screen calendar: easier to read, one line per event.',
         'Settings > Widgets: choose compact or large text, with a preview of your events.',
+        'A device opened from a camera now scrolls in one place, down to its last row.',
       ],
       it: [
         'Calendario sul blocco schermo: più leggibile, una riga per appuntamento.',
         'Impostazioni > Widget: scegli testo compatto o grande, con l’anteprima dei tuoi eventi.',
+        'Un dispositivo aperto da una telecamera scorre in un punto solo, fino all’ultima riga.',
       ],
     },
   },
