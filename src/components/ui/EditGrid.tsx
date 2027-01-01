@@ -4,8 +4,10 @@
  * that lands and hands back new boxes (and a `ghost`, the place a release would give). While it edits no tile acts: a tap
  * chooses one and what is drawn inside takes no touch. The page under it still scrolls, since a carry starts only from a
  * held press, and stands still during one. A screen reader and a keyboard move and stretch by whole steps.
+ * In a browser the tile lets a vertical swipe through to the page (`pan-y`) and refuses the finger's moves only while it
+ * is carried; a gesture the system takes away drops nothing, and a grid that goes away mid-gesture frees the page.
  */
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Platform, Pressable, StyleSheet, View, type AccessibilityActionEvent, type ViewProps, type ViewStyle } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
@@ -117,6 +119,31 @@ function EditGridTile({ item, selected, onSelect, onHover, onDrop, onResize, onS
     latest.current = { id, onHover, onDrop, onResize }
   })
   const held = useRef(false)
+  // A tile that goes away while it is held (its dashboard was left, or redrawn without it) still frees the page.
+  useEffect(
+    () => () => {
+      if (!held.current) return
+      held.current = false
+      endControlDrag()
+    },
+    [],
+  )
+  // A browser scrolls the page under a finger it was allowed to follow, and takes the gesture away as it does: while a
+  // tile is carried its moves are refused, and a held press opens no menu.
+  const cover = useCallback((node: unknown): (() => void) | undefined => {
+    if (Platform.OS !== 'web' || !(node instanceof HTMLElement)) return undefined
+    const element: HTMLElement = node
+    const onTouchMove = (event: Event): void => {
+      if (held.current && event.cancelable) event.preventDefault()
+    }
+    const onContextMenu = (event: Event): void => event.preventDefault()
+    element.addEventListener('touchmove', onTouchMove, { passive: false })
+    element.addEventListener('contextmenu', onContextMenu)
+    return () => {
+      element.removeEventListener('touchmove', onTouchMove)
+      element.removeEventListener('contextmenu', onContextMenu)
+    }
+  }, [])
 
   const gestures = useMemo(() => {
     const begin = (): void => {
@@ -142,7 +169,9 @@ function EditGridTile({ item, selected, onSelect, onHover, onDrop, onResize, onS
         ty.value = event.translationY
         latest.current.onHover?.(latest.current.id, 'move', { dx: event.translationX, dy: event.translationY })
       })
-      .onEnd((event) => {
+      .onEnd((event, success) => {
+        // Taken away (a call, the system's own gesture): nothing was let go.
+        if (!success) return
         hapticDetent()
         latest.current.onDrop(latest.current.id, { dx: event.translationX, dy: event.translationY })
       })
@@ -157,7 +186,8 @@ function EditGridTile({ item, selected, onSelect, onHover, onDrop, onResize, onS
       .runOnJS(true)
       .onStart(begin)
       .onUpdate((event) => latest.current.onHover?.(latest.current.id, 'resize', { dx: event.translationX, dy: event.translationY }))
-      .onEnd((event) => {
+      .onEnd((event, success) => {
+        if (!success) return
         hapticDetent()
         latest.current.onResize(latest.current.id, { dx: event.translationX, dy: event.translationY })
       })
@@ -188,13 +218,15 @@ function EditGridTile({ item, selected, onSelect, onHover, onDrop, onResize, onS
   const tileID = testID === undefined ? undefined : `${testID}-${id}`
   return (
     <Animated.View style={[styles.tile, box, floating]}>
-      <GestureDetector gesture={gestures.carry}>
+      {/* `pan-y`: in a browser a swipe on a tile still scrolls the page; the library's default would refuse it. */}
+      <GestureDetector gesture={gestures.carry} touchAction="pan-y">
         <View style={StyleSheet.absoluteFill}>
           {/* What is drawn takes no touch and is not read: while it is arranged a tile commands nothing. */}
           <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
             {children}
           </View>
           <Pressable
+            ref={cover}
             testID={tileID}
             accessibilityRole="button"
             accessibilityLabel={label}
@@ -225,7 +257,7 @@ const webTouch: WebTouch = Platform.OS === 'web' ? { userSelect: 'none' } : {}
 
 const styles = StyleSheet.create({
   tile: { position: 'absolute' },
-  cover: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.tile },
+  cover: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: RADIUS.tile },
   ghost: { position: 'absolute', borderWidth: 2, borderStyle: 'dashed', borderRadius: RADIUS.tile },
   cornerHit: { position: 'absolute', right: -HANDLE_HIT / 2 + 4, bottom: -HANDLE_HIT / 2 + 4, width: HANDLE_HIT, height: HANDLE_HIT, alignItems: 'center', justifyContent: 'center', zIndex: 3 },
   corner: { width: HANDLE, height: HANDLE, borderRadius: HANDLE / 2, borderWidth: 3 },
