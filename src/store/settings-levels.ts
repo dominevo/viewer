@@ -31,7 +31,6 @@ export const SETTINGS_LEVELS: SettingsLevels = {
   grid: { motionHoldSec: 'account', detectionHoldSec: 'account' },
   stream: {
     audioOnOpen: 'account',
-    reopenLastCamera: 'account',
     clipLoop: 'account',
     pinchExpandsHeight: 'device',
     toolbarDensity: 'device',

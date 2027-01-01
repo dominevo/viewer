@@ -29,7 +29,7 @@
  *  2. Leaving the authenticated group — the layout unmounts with the redirect
  *     to login, and the player goes with it. Nothing to write here.
  *  3. Its camera stops being one the app lists (`resolveOnDemandOpen`),
- *     which is the `ReopenLastCameraBridge` rule at this scope. An overlay that
+ *     and that is the rule here. An overlay that
  *     outlives its own subject is the next defect.
  *  4. The operator ARRIVES on that same camera's own screen
  *     (`resolveOnDemandOnFocus`, fed by `focusOnDemandCamera` from

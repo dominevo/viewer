@@ -28,6 +28,7 @@ import { effectiveAppId, isOnRoute, isShellScreenPath, launchRestoreRoute } from
 import { applyServerChange } from './server-transition.js'
 import { ServerSwitchLoader } from './ServerSwitchLoader.js'
 import { usePlaceKeeper } from './use-place-session.js'
+import { useViewerAside } from './use-viewer-aside.js'
 import { useViewerSection } from './use-viewer-section.js'
 
 export function AppHost(): React.JSX.Element {
@@ -160,6 +161,8 @@ export function AppHost(): React.JSX.Element {
       useAppStore.getState().open({ appId: null })
     }
   }, [activeId, catalog])
+
+  useViewerAside()
 
   // A launch that wants the Viewer is known without the hub; any other once its answer said it opens no route.
   const [noNativeRoute, setNoNativeRoute] = useState(false)

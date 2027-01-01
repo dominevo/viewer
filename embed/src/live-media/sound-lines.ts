@@ -21,11 +21,12 @@ export function createSoundLines(post: (data: Readonly<Record<string, unknown>>)
     if (first !== null) clearTimeout(first)
     first = null
   }
-  const say = (): void => {
+  const say = (isAgain = false): void => {
     if (latest === null) return
     const { state, reason, isThere, report } = latest
     const line = `${state} ${reason ?? ''}`
-    if (line === said) return
+    // Said again by the clock (`SoundNews.isAgain`): the state is the same, the report is not.
+    if (line === said && !isAgain) return
     said = line
     post({ verdict: state, reason, isThere, ...report })
   }
@@ -48,7 +49,7 @@ export function createSoundLines(post: (data: Readonly<Record<string, unknown>>)
         return
       }
       // It waits after each change of the picture as well.
-      if (first === null && news.state !== 'waiting') say()
+      if (first === null && news.state !== 'waiting') say(news.isAgain === true)
     },
     dispose: stopWaiting,
   }

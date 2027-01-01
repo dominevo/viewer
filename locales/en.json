@@ -1016,8 +1016,6 @@
       "notificationsManage": "Manage notifications",
       "pinchExpandsHeight": "Pinch enlarges the view",
       "pinchExpandsHeightHint": "Pinching to zoom also grows the video taller (crops the side edges on 16:9 cameras).",
-      "reopenLastCamera": "Reopen the last camera",
-      "reopenLastCameraHint": "Start on the camera you were watching. Only if watching it was the last thing you did — going to another page clears it.",
       "timeline.gapPercent": "Cluster gap (%)",
       "timeline.sizePercent": "Cluster size (%)",
       "timeline.indicatorPositionPct": "Indicator position (%)",

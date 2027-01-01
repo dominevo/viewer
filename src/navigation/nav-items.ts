@@ -114,3 +114,12 @@ export function activeNavSegment(pathname: string): string | null {
   }
   return null
 }
+
+/** The pages above the bar a person comes back to: one camera, one saved grid. */
+const VIEWER_DETAIL = /^\/(?:camera\/\d+|grid\/(?!adhoc$)[^/]+)$/
+
+/** The page above the bar this pathname is, or `null` for anything that is not a place to come back to (an editor, a grid made on the spot). */
+export function viewerDetailAt(pathname: string): string | null {
+  const bare = pathname.split(/[?#]/, 1)[0]?.replace(/(.)\/+$/, '$1') ?? ''
+  return VIEWER_DETAIL.test(bare) ? bare : null
+}

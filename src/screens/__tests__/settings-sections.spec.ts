@@ -151,13 +151,7 @@ describe('grid defaults merged into highlight appearance', () => {
 })
 
 
-/**
- * The two single-stream switches added on 2026-09-02, and the guard is
- * reachability: both write real authorities (the navigation the camera detail
- * mounts, and the remembered camera the launch spends), so a row that silently
- * fell out of this section would be a working feature with no way in.
- */
-describe('the single-stream switches are reachable', () => {
+describe('two single-stream switches are gone', () => {
   const block = (): string => sectionBlock(VIEWING(), 'v2.settings.streamDefaults')
 
   it('the navigation-bar switch is gone: the frame always draws the camera detail bar', () => {
@@ -166,38 +160,11 @@ describe('the single-stream switches are reachable', () => {
     expect(read('src/store/settings-levels.ts')).not.toContain('navBarOnStream')
   })
 
-  it('the reopen-last-camera switch is too', () => {
-    expect(block()).toContain("setStreamDefault('reopenLastCamera'")
-    expect(block()).toContain("t('v2.settings.reopenLastCamera')")
+  it('so is the reopen-last-camera switch: the Viewer opens where it was left, as every other app', () => {
+    expect(block()).not.toContain('reopenLastCamera')
+    expect(read('src/store/settings-store.ts')).not.toContain('reopenLastCamera')
+    expect(read('src/store/settings-levels.ts')).not.toContain('reopenLastCamera')
   })
-
-  it('and it ships OFF, so it does not change an existing install', () => {
-    const store = read('src/store/settings-store.ts')
-    expect(store).toMatch(/reopenLastCamera: false/)
-  })
-})
-
-describe('their wording exists in both locales', () => {
-  const KEYS = [
-    'reopenLastCamera',
-    'reopenLastCameraHint',
-  ] as const
-
-  for (const key of KEYS) {
-    it(`v2.settings.${key} — en and it, and not the same string twice`, () => {
-      // i18next renders the dotted KEY when a translation is missing, so the
-      // operator would read `v2.settings.reopenLastCamera` on the switch. And an
-      // Italian value identical to the English one is how a locale looks
-      // complete while being untranslated.
-      const en = enLocale.v2.settings[key]
-      const it = itLocale.v2.settings[key]
-      expect(en, `missing en: ${key}`).toBeTypeOf('string')
-      expect(it, `missing it: ${key}`).toBeTypeOf('string')
-      expect(en.length).toBeGreaterThan(0)
-      expect(it.length).toBeGreaterThan(0)
-      expect(it).not.toBe(en)
-    })
-  }
 })
 
 describe('the shell General settings and the Viewer tab', () => {

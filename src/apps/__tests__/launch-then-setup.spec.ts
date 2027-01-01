@@ -13,7 +13,6 @@ import { mountScreen } from '../../testing/mount.js'
 import { resetStubConnection } from '../../testing/connection-stub.js'
 import { setTestPlatform } from '../../testing/platform-control.js'
 import { scopedStorageKey } from '../../store/server-scope.js'
-import { useLastCameraStore } from '../../store/last-camera-store.js'
 import type { AppCatalog } from '../app-catalog.js'
 import { LAUNCH_COVER_MAX_MS } from '../app-launch.js'
 import { APP_PLACES_STORAGE_KEY, placeMemory } from '../place-memory.js'
@@ -111,7 +110,6 @@ beforeEach(async () => {
   session.token = `h.${Buffer.from(JSON.stringify({ userId: 'person-a', n: signIns })).toString('base64')}.s`
   nav.store.setState({ stack: ['/cameras'], queue: [] })
   hub.setState({ catalog: { status: 'pending' } })
-  useLastCameraStore.setState({ launch: 'none' })
   useAppStore.setState({ hydrated: true, launchSettled: false, launchRouted: false, launchPreference: 'last', lastApp: null, active: { appId: null }, carried: null, viewerVisit: null, serverId: 'hub-a' })
 })
 afterEach(() => {
