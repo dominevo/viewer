@@ -48,10 +48,8 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import Animated from 'react-native-reanimated'
 import { useTranslation } from 'react-i18next'
 
-import { appearTransitions, useReducedMotion } from '../../theme/motion.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { remainingDismissMs } from '../../activity/present-after-dismiss.js'
@@ -268,9 +266,8 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
   }, [inTree, drawn, head, shown])
 
   // The hold (see the header). The cleanup disarms, so a question that leaves
-  // this host and comes back is held again. VoiceOver is moved to the title only
-  // once the fade is over: it does not land on a view that is still transparent.
-  const reducedMotion = useReducedMotion()
+  // this host and comes back is held again. VoiceOver is moved to the title when
+  // the hold ends, so it does not offer buttons that still do nothing.
   const titleRef = useRef<React.ComponentRef<typeof Text>>(null)
   const [armedId, setArmedId] = useState<number | null>(null)
   useEffect(() => {
@@ -459,17 +456,17 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
   )
   if (inTree) {
     return (
-      <Animated.View
+      // No fade: an entrance that never ran would leave the question unseen, which is what this view is here to prevent.
+      <View
         key={head.id}
         testID="dialog-overlay"
         accessibilityViewIsModal
         // The two-finger scrub: a cancel, and a notice is dismissed.
         onAccessibilityEscape={() => answer(false)}
         style={styles.overlay}
-        {...appearTransitions(reducedMotion)}
       >
         {dialog}
-      </Animated.View>
+      </View>
     )
   }
   return (
