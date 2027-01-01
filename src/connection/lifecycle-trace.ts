@@ -231,6 +231,14 @@ export function traceReconnectPass(record: ReconnectPassRecord): void {
 }
 
 /**
+ * The hub's endpoint list did not come (`timedOut` = within the deadline of the
+ * route pass): the pass went on with the addresses it had. No address on this line.
+ */
+export function traceDiscoveryUnanswered(timedOut: boolean, ms: number): void {
+  log.info(LIFECYCLE_SCOPE, 'endpoint discovery unanswered', { timedOut, ms })
+}
+
+/**
  * Report the other end of that departure: what coming back did to the
  * transport, and how long the app was gone.
  *

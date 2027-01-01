@@ -24,14 +24,15 @@ import {
   traceRace,
   traceResumeProbe,
     traceRoute,
+    traceDiscoveryUnanswered,
     traceReconnectPass,
     traceStaleSwitchClose,
     traceSwitchDropped,
 } from './lifecycle-trace.js'
 import {
   NETWORK_CHANGE_MS,
-  REBUILD_AFTER_CONNECTING_MS,
   mayAskUnprompted,
+  rebuildWaitMs,
   stallDelayMs,
   type ReconnectOutcome,
   type ReconnectTrigger,
@@ -56,7 +57,7 @@ import {
 } from './route-channel.js'
 // A pure module (no react, no react-native, no provider) — the same bound the
 // data layer puts on a hub that never answers, reused rather than rewritten.
-import { withQueryDeadline } from '../data/query-deadline.js'
+import { isQueryDeadlineError, withQueryDeadline } from '../data/query-deadline.js'
 import {
   preferredRouteFailure,
   racePreferred,
@@ -256,8 +257,6 @@ export class SystemController {
   /** When that close happened — `backgroundMs` on the resume line. */
   private suspendedAtMs: number | null = null
 
-  /** False from the departure to the return, whether or not a socket was closed for it. */
-  private inFront = true
   /** The wait before the next pass of a socket that stays down, or null. */
   private stallTimer: StallTimer | null = null
   /** Passes run since the socket went down; the pause grows with it. */
@@ -272,6 +271,14 @@ export class SystemController {
   private stallPassEnded = false
   /** Did the last race of the running pass get an answer? */
   private stallRaceAnswered = false
+  /** A pass has run since the socket went down: the connection that ends it is owed an ordinary pass. */
+  private stallOwesRecovery = false
+  /** Since when nothing has connected, counted again from each rebuild; null while the socket is up. */
+  private quietSinceMs: number | null = null
+  /** Rebuilds on the address in use since the socket was last up (`rebuildWaitMs`). */
+  private rebuilds = 0
+  /** False while the pass in flight is one for a socket that is down: fewer addresses, no discovery. */
+  private routePassOrdinary = true
 
   /** Optional observer of connection-state changes (e.g. to mirror into React
    *  state). Part of the public contract — set it before `connect()`. */
@@ -455,11 +462,16 @@ export class SystemController {
       )
       return
     }
-    const rerace = shouldRerace(prev, next) && !selfSwitchEcho
+    // A pass for a socket that is down asked fewer addresses and read no
+    // endpoint list. Whoever made the connection that ends it — that pass, a
+    // Retry, the transport — it is followed by one ordinary pass. The switch
+    // that pass makes is an echo like any other and owes nothing.
+    const owed = next === 'connected' && this.stallOwesRecovery
+    const rerace = (shouldRerace(prev, next) && !selfSwitchEcho) || owed
     // `heldMs` separates "held for an hour, dropped the moment the app woke"
     // from "flapping every few seconds" — the same symptom, different faults.
     traceConnection(this.tracker.transition(next), { rerace, selfSwitchEcho })
-    // Down: start counting, unless already counting. Up: nothing is owed. Our
+    // Down: start counting, unless already counting. Up: the watch ends. Our
     // own switch or a token renewal is up again long before the wait ends.
     if (next === 'connected') this.stopStallWatch()
     else this.watchStall('drop', false)
@@ -478,14 +490,19 @@ export class SystemController {
    * starting a competing one — two races over the same candidates cannot
    * disagree usefully, and the loser's `switchServerUrl` is a second transport
    * teardown for nothing.
+   *
+   * One exception: a pass for a socket that is down (`stalled`, `retry`) is
+   * not an ordinary one — it reads no endpoint list, because a socket that is
+   * down cannot carry the query, and `stalled` asks fewer addresses. An
+   * ordinary caller (a recovery, an address picked in Settings) does not join
+   * it: its own pass runs after it.
    */
   private async optimiseRoute(reason: RoutePassReason): Promise<void> {
-    const inFlight = this.routePass
-    if (inFlight) return inFlight
-    // A socket that is down cannot carry the endpoint query: that pass asks the
-    // addresses already known, and the recovery pass of the next connection
-    // refreshes them.
-    const discover = reason !== 'stalled' && reason !== 'retry'
+    const ordinary = reason !== 'stalled' && reason !== 'retry'
+    for (let inFlight = this.routePass; inFlight !== null; inFlight = this.routePass) {
+      if (this.routePassOrdinary || !ordinary) return inFlight
+      await inFlight.catch(() => undefined)
+    }
     const pass = (async () => {
       try {
         let why: RoutePassReason = reason
@@ -494,15 +511,17 @@ export class SystemController {
         do {
           seq = this.preferenceSeq
           await this.race(why, unprompted)
-          if (discover) await this.discoverAndApply(seq)
+          if (ordinary) await this.discoverAndApply(seq)
           why = 'pin'
-          // The preference changed while this ran: the new choice gets its own.
-        } while (seq !== this.preferenceSeq && this.system !== null)
+          // The preference changed while this ran: the new choice gets its own
+          // — from the ordinary pass of whoever changed it, when this is not one.
+        } while (ordinary && seq !== this.preferenceSeq && this.system !== null)
       } finally {
         this.routePass = null
       }
     })()
     this.routePass = pass
+    this.routePassOrdinary = ordinary
     return pass
   }
 
@@ -633,12 +652,13 @@ export class SystemController {
   ): { readonly changed: boolean; readonly rebuilt: boolean } | null {
     if (this.suspended) return null
     const changed = winner.replace(/\/+$/, '') !== system.serverUrl.replace(/\/+$/, '')
-    // The address in use answered while its socket is down. All the transport
-    // tells us is its last state and since when: `connecting` is an attempt in
-    // progress, and a young one is left to finish (`REBUILD_AFTER_CONNECTING_MS`).
-    const attemptRunning =
-      socketDown && this.prevState === 'connecting' && this.tracker.heldMs() < REBUILD_AFTER_CONNECTING_MS
-    const rebuilt = !changed && this.prevState !== 'connected' && !attemptRunning
+    // The address in use answered while its socket is down. The transport is
+    // redialling it and does not say when, so a pass for a socket that is down
+    // rebuilds only after a time without a connection (`rebuildWaitMs`). A pass
+    // somebody asked for in Settings rebuilds at once, as it always did.
+    const nowMs = this.nowMs()
+    const tooSoon = socketDown && nowMs - (this.quietSinceMs ?? nowMs) < rebuildWaitMs(this.rebuilds)
+    const rebuilt = !changed && this.prevState !== 'connected' && !tooSoon
     if (changed) {
       // Arm BEFORE the call: `switchServerUrl` emits 'connecting'
       // synchronously from inside it.
@@ -650,11 +670,22 @@ export class SystemController {
       // re-elects LAN while the WS is down would leave the dead socket in
       // place. Force a rebuild against the same URL.
       this.selfSwitchPending = true
-      system.reconnect()
+      this.rebuild(system)
     } else {
       system.switchServerUrl(winner)
     }
     return { changed, rebuilt }
+  }
+
+  /** Rebuild the socket on the address in use, and count it: the next one waits for it. */
+  private rebuild(system: System): void {
+    this.rebuilds += 1
+    this.quietSinceMs = this.nowMs()
+    system.reconnect()
+  }
+
+  private nowMs(): number {
+    return this.config.now?.() ?? Date.now()
   }
 
   private traceProbes(settled: readonly CandidateProbeResult[], all: readonly CandidateProbeResult[], reason: string): void {
@@ -731,11 +762,15 @@ export class SystemController {
   private async discoverAndApply(preference: number): Promise<void> {
     if (!this.system) return
     const { port, scheme, explicitPort } = parsePortScheme(this.config.serverUrl)
+    const askedAt = Date.now()
     const advertised = await withQueryDeadline(
       discoverEndpoints(this.system, port, scheme),
       'endpoint discovery',
       DISCOVERY_DEADLINE_MS,
-    ).catch(() => null)
+    ).catch((error: unknown) => {
+      traceDiscoveryUnanswered(isQueryDeadlineError(error), Date.now() - askedAt)
+      return null
+    })
     if (advertised === null || advertised.endpoints.length === 0 || !this.system) return
     // ── The port is the SERVER's fact ────────────────────────────────────────
     //
@@ -846,7 +881,6 @@ export class SystemController {
    * Never throws: a departure must not be able to fail.
    */
   suspendForBackground(): SuspendDecision {
-    this.inFront = false
     const system = this.system
     const decision = decideBackgroundSuspend({
       suspended: this.suspended,
@@ -892,7 +926,6 @@ export class SystemController {
    * (reopen it), or we did not (ask whether it survived).
    */
   async handleForeground(awayMs: number | null): Promise<ForegroundOutcome> {
-    this.inFront = true
     if (decideForegroundAction(this.suspended) === 'resume') {
       return this.resumeFromBackground(awayMs)
     }
@@ -1016,7 +1049,7 @@ export class SystemController {
     const system = this.system
     if (system === null) return
     try {
-      system.reconnect()
+      this.rebuild(system)
     } catch {
       this.onStateChange?.('disconnected')
     }
@@ -1042,6 +1075,7 @@ export class SystemController {
    */
   private watchStall(trigger: ReconnectTrigger, restart: boolean): void {
     if (this.system === null) return
+    this.quietSinceMs ??= this.nowMs()
     if (!restart && (this.stallTimer !== null || this.stallPassRunning)) return
     if (restart) {
       this.stallAttempt = 0
@@ -1067,6 +1101,9 @@ export class SystemController {
     this.stallTimer = null
     this.stallAttempt = 0
     this.stallPassEnded = false
+    this.stallOwesRecovery = false
+    this.quietSinceMs = null
+    this.rebuilds = 0
   }
 
   /**
@@ -1081,7 +1118,7 @@ export class SystemController {
     // The pass in progress arms the next wait when it ends.
     if (system === null || this.stallPassRunning) return
     // Nobody is looking, or the socket came back: nothing to ask, nothing to re-arm.
-    if (!this.inFront || this.suspended || this.socketIsUp()) return
+    if (this.suspended || this.socketIsUp()) return
     const trigger = this.stallAttempt === 0 ? this.stallTrigger : 'backoff'
     this.stallAttempt += 1
     const attempt = this.stallAttempt
@@ -1092,6 +1129,7 @@ export class SystemController {
     // every pause otherwise.
     const hides = trigger === 'retry' || !this.stallPassEnded
     this.stallPassRunning = true
+    this.stallOwesRecovery = true
     this.stallHidesOffline = hides
     this.stallRaceAnswered = false
     // Withdraws an "offline" that is pending or shown: the answer is being looked for.
@@ -1107,13 +1145,13 @@ export class SystemController {
     traceReconnectPass({ trigger, outcome, ms: Date.now() - startedAt, attempt })
     if (this.system !== system || this.socketIsUp()) return
     // Found nothing: say what the socket says, and let the banner's own grace run.
-    if (hides && this.prevState === 'disconnected' && this.inFront) this.onStateChange?.('disconnected')
+    if (hides && this.prevState === 'disconnected' && !this.suspended) this.onStateChange?.('disconnected')
     if (this.stallTimer === null) this.watchStall('backoff', false)
   }
 
   private stallOutcome(system: System, from: string): ReconnectOutcome {
     if (this.system !== system) return 'disposed'
-    if (!this.inFront || this.suspended) return 'held'
+    if (this.suspended) return 'held'
     if (normaliseBaseUrl(system.serverUrl) !== from) return 'moved'
     return this.stallRaceAnswered ? 'same-address' : 'no-answer'
   }

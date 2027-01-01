@@ -81,14 +81,36 @@ export function mayAskUnprompted(url: string, inUse: string): boolean {
 }
 
 /**
- * How old an attempt of the transport must be before a pass replaces it.
+ * When a pass may rebuild the socket on the address in use.
  *
- * When the address in use answers the health question while its socket is
- * down, the pass rebuilds the socket — but not over an attempt that is still
- * running, which is what a slow link looks like. The address answered within
- * the 1.5 s of the race, so an attempt to the same address that is still open
- * after ten times that is not slow, it is stuck. The passes run at 4, 12 and
- * 28 s after a drop: the first two wait for a running attempt, the third does
- * not.
+ * The address in use answered the health question while its socket is down.
+ * The transport is redialling it on its own, and it does not say when: it
+ * reports `connecting` only for a rebuild somebody asked for, and a redial of
+ * its own runs under `disconnected`. So a pass cannot see an attempt in
+ * progress, and a rebuild costs what it replaces: the attempt under way, the
+ * transport's place in its own back-off, and every command waiting for the
+ * socket, which is told "not connected" on the spot.
+ *
+ * What can be known is how long nothing has connected. The transport makes
+ * five quick attempts in the first 4.5 s, and a command waits 5 s for the
+ * socket: inside that time a rebuild can only take away a delivery the
+ * transport was about to make. Past it the transport is either slow to come
+ * round again (its next attempts are 4, 8, 16, 30 s apart) or stuck on an
+ * attempt that will not end, and the answer to the health question says a new
+ * socket has a chance. So: no rebuild before `REBUILD_FIRST_MS` without a
+ * connection, and after a rebuild none before a pause that doubles from
+ * `REBUILD_PAUSE_MS` — a hub that answers health and refuses the socket (it is
+ * starting) is not rebuilt by every pass. A Retry rebuilds at once and counts
+ * as one: the pass that follows it does not rebuild again.
+ *
+ * `rebuilds` = how many were made since the socket was last up; the result is
+ * counted from the drop, or from the last rebuild.
  */
-export const REBUILD_AFTER_CONNECTING_MS = 15_000
+export const REBUILD_FIRST_MS = 10_000
+export const REBUILD_PAUSE_MS = 30_000
+export const REBUILD_PAUSE_MAX_MS = 300_000
+
+export function rebuildWaitMs(rebuilds: number): number {
+  if (rebuilds <= 0) return REBUILD_FIRST_MS
+  return Math.min(REBUILD_PAUSE_MAX_MS, REBUILD_PAUSE_MS * 2 ** Math.min(rebuilds - 1, 10))
+}
