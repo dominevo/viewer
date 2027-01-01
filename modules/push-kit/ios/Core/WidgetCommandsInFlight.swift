@@ -17,9 +17,19 @@ public final class WidgetCommandsInFlight: @unchecked Sendable {
 
   public init() {}
 
+  /// What a command is counted under: its JSON with the keys sorted at every depth, so the wait belongs to the command and not
+  /// to the order an encoder happened to write it in. A string that is no JSON object is its own key.
+  static func key(_ command: String) -> String {
+    guard let object = try? JSONSerialization.jsonObject(with: Data(command.utf8)) as? [String: Any],
+      let sorted = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    else { return command }
+    return String(decoding: sorted, as: UTF8.self)
+  }
+
   /// `command` is the string a button's intent carries (`WidgetCommand.json`). An empty one names no command.
   public func begin(_ command: String) {
     guard !command.isEmpty else { return }
+    let command = Self.key(command)
     lock.lock()
     defer { lock.unlock() }
     counts[command, default: 0] += 1
@@ -27,6 +37,7 @@ public final class WidgetCommandsInFlight: @unchecked Sendable {
 
   /// The same command tapped twice is in flight until both ended.
   public func end(_ command: String) {
+    let command = Self.key(command)
     lock.lock()
     defer { lock.unlock() }
     guard let count = counts[command] else { return }
@@ -34,6 +45,7 @@ public final class WidgetCommandsInFlight: @unchecked Sendable {
   }
 
   public func contains(_ command: String) -> Bool {
+    let command = Self.key(command)
     lock.lock()
     defer { lock.unlock() }
     return counts[command] != nil

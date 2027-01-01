@@ -75,9 +75,13 @@ extension SystemFaces {
     }
     let well = list.total == 0 && list.unread == 0
     let facts = list.total == 0 ? [well ? words.text("allWell") : words.text("noneOfRead")] : rows
+    // As for the three together: with devices that were not read, nothing counted is a dash and never 0, and a count is a lower
+    // bound the circle marks on the figure itself. The rectangle and the line say what was not read in words.
+    let counted = list.total == 0 && missing != nil ? SystemWords.dash : total.text
+    let figure = missing == nil ? total : SystemRun(list.total > 0 ? counted + Self.atLeast : counted, total.ink, strong: true)
     return Glance(
-      icon: kind.view.icon, figure: total, title: "\(title) \(total.text)", facts: facts, missing: missing, aside: missing,
-      line: "\(title): \([well ? words.text("allWell") : total.text, missing].compactMap { $0 }.joined(separator: ", "))")
+      icon: kind.view.icon, figure: figure, title: "\(title) \(counted)", facts: facts, missing: missing, aside: missing,
+      line: "\(title): \([well ? words.text("allWell") : counted, missing].compactMap { $0 }.joined(separator: ", "))")
   }
 
   /// The mark of a count that is a lower bound; the same in every language.

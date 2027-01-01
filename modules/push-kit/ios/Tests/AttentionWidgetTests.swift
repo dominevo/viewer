@@ -168,6 +168,25 @@ final class AttentionWidgetTests: XCTestCase {
     XCTAssertEqual(try face(raw, .accessoryCorner).body, .circle(icon: nil, value: SystemRun("3+", .role(.warning), strong: true)))
   }
 
+  /// One family on the Lock Screen follows the rule of the three together: devices that were not read and nothing counted is a
+  /// dash, never a 0; something counted beside them is "at least".
+  func testOneFamilyWithDevicesNotReadNeverClaimsZero() throws {
+    func battery(_ family: [String: Any], _ size: WidgetSizeClass) throws -> SystemFace {
+      let raw = SystemFixture.with(try SystemFixture.raw("attention"), "families", "batteries", value: family)
+      return SystemFixture.faces(now, "it").face(.answer(try SystemFixture.answer(.attention, raw)), view: .batteries, size: size)
+    }
+    let blind: [String: Any] = ["state": "read", "total": 0, "unread": 2, "rows": [Any]()]
+    XCTAssertEqual(try battery(blind, .accessoryCircular).body, .circle(icon: "battery-low", value: SystemRun("–", .muted, strong: true)))
+    XCTAssertEqual(try battery(blind, .accessoryCorner).body, .circle(icon: nil, value: SystemRun("–", .muted, strong: true)))
+    XCTAssertEqual(try battery(blind, .accessoryCircular).aside, "2 non letti")
+    let whole: [String: Any] = ["state": "read", "total": 0, "unread": 0, "rows": [Any]()]
+    XCTAssertEqual(try battery(whole, .accessoryCircular).body, .circle(icon: "battery-low", value: SystemRun("0", .role(.success), strong: true)))
+    var partly = try XCTUnwrap(((try SystemFixture.raw("attention"))["families"] as? [String: Any])?["batteries"] as? [String: Any])
+    partly["unread"] = 1
+    guard case .circle(_, let value) = try battery(partly, .accessoryCircular).body else { return XCTFail("no circle") }
+    XCTAssertEqual(value.text, "2+")
+  }
+
   func testTheRectangleAndTheLineNameEachFamily() throws {
     let raw = try SystemFixture.raw("attention")
     XCTAssertEqual(

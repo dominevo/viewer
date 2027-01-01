@@ -54,4 +54,18 @@ final class WidgetCommandsInFlightTests: XCTestCase {
     }
     XCTAssertFalse((0..<4).contains { flights.contains("k\($0)") })
   }
+
+  /// The wait is the COMMAND's, not its spelling: the same command written with its keys in another order is the same wait.
+  func testTheSameCommandInAnotherKeyOrderIsTheSameWait() {
+    let waits = WidgetCommandsInFlight()
+    let written = #"{"ref":{"kind":"device","deviceId":7},"action":"turnOn","slot":"hub-a"}"#
+    let reordered = #"{"slot":"hub-a","action":"turnOn","ref":{"deviceId":7,"kind":"device"}}"#
+    waits.begin(written)
+    XCTAssertTrue(waits.contains(reordered))
+    XCTAssertFalse(waits.contains(#"{"slot":"hub-a","action":"turnOff","ref":{"deviceId":7,"kind":"device"}}"#), "another command")
+    waits.end(reordered)
+    XCTAssertFalse(waits.contains(written))
+    waits.begin("not json")
+    XCTAssertTrue(waits.contains("not json"), "a string that is no object is its own key, as before")
+  }
 }
