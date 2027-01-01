@@ -5517,6 +5517,11 @@
       }
     },
     "kitSettings": {
+      "timeClear": "Remove the time",
+      "timeNone": "Not set",
+      "actionRunning": "Running…",
+      "actionDone": "Done",
+      "actionFailed": "It could not be done",
       "loading": "Loading settings…",
       "unavailable": "These settings could not be loaded.",
       "saveFailed": "The settings were not saved",

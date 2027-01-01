@@ -320,6 +320,14 @@ describe('ruleFormSections', () => {
   })
 })
 
+describe('ruleFormSections: an action button', () => {
+  it('is not run from a rule', () => {
+    const field = { type: 'addon-action-button', key: 'go', label: 'Go', addonId: 'a', action: 'x', buttonLabel: 'Go' }
+    const withButton = present(readAppRuleSources({ sources: [{ ...calendarsSource, kinds: [{ ...FORM_KIND, targetFields: [], defaults: {}, form: { sections: [{ id: 'main', fields: [field] }] } }] }], targetOptions: [] })?.sources[0]?.kinds[0])
+    expect(ruleFormSections(withButton)[0]?.fields[0]?.draw).toBe('unsupported')
+  })
+})
+
 describe('targetsText', () => {
   const options = present(readAppRuleSources(fixture.listSources)).targetOptions
   const en = i18n.getFixedT('en')

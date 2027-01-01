@@ -9,6 +9,7 @@
  * served; a secret is known only as its view (`{ $secret, v, set }`) or `null`, and is written as a
  * typed string (change), `{ $secretClear: true }` (clear), or not at all (keep; an empty string is KEEP).
  */
+import type { ConfigAddonActionButtonField } from '@dominevo/types'
 
 export interface SettingsCondition {
   readonly field: string
@@ -53,8 +54,16 @@ export interface ArrayRowRules {
   readonly maxRows?: number
 }
 
+/** An addon's own action on a form row, as `@dominevo/types` declares an `addon-action-button`. */
+export type SettingsAction = Pick<
+  ConfigAddonActionButtonField,
+  'type' | 'key' | 'label' | 'addonId' | 'action' | 'buttonLabel' | 'variant' | 'paramsFromForm' | 'paramsStatic' | 'includeDeviceId' | 'prompt' | 'successMessage' | 'assignResult' | 'confirmMessage'
+>
+
 export type SettingsField =
-  | (FieldBase & { readonly kind: 'text' })
+  /** `time`: the schema's own `pattern` admits a time of day and nothing else, so it is picked, not typed. */
+  | (FieldBase & { readonly kind: 'text'; readonly time: boolean; readonly required: boolean; readonly placeholder?: string })
+  | (FieldBase & { readonly kind: 'action'; readonly button: SettingsAction })
   | (FieldBase & { readonly kind: 'textarea' })
   | (FieldBase & { readonly kind: 'path'; readonly list: boolean; readonly listStorage: PathListStorage; readonly node: SettingsPathNode })
   | (FieldBase & { readonly kind: 'number'; readonly min?: number; readonly max?: number; readonly step?: number; readonly required: boolean; readonly unit?: string })
@@ -170,6 +179,65 @@ function initialOf(raw: Readonly<Record<string, unknown>>, fallback: unknown): u
   return value === undefined || value === null ? (raw['default'] ?? fallback) : value
 }
 
+const TIMES = ['00:00', '09:05', '19:30', '23:59']
+const NOT_TIMES = ['', '0900', '9h', '24:00', '12:60', '12:00 ', '12:00:00', 'ab:cd']
+
+/** Whether a text field's `pattern` (anchored, as an HTML pattern is) admits HH:MM and refuses what is not one. */
+function isClockPattern(pattern: string | undefined): boolean {
+  if (pattern === undefined) return false
+  try {
+    const admits = new RegExp(`^(?:${pattern})$`)
+    return TIMES.every((time) => admits.test(time)) && NOT_TIMES.every((other) => !admits.test(other))
+  } catch {
+    return false
+  }
+}
+
+function stringRecord(raw: unknown): Readonly<Record<string, string>> | undefined {
+  if (!isRecord(raw)) return undefined
+  return Object.fromEntries(Object.entries(raw).flatMap(([key, value]) => (typeof value === 'string' ? [[key, value]] : [])))
+}
+
+function parsePrompt(raw: unknown): SettingsAction['prompt'] {
+  if (!isRecord(raw)) return undefined
+  const param = text(raw['param'])
+  if (param === undefined) return undefined
+  const title = text(raw['title'])
+  const message = text(raw['message'])
+  const placeholder = text(raw['placeholder'])
+  return { param, ...(title !== undefined ? { title } : {}), ...(message !== undefined ? { message } : {}), ...(placeholder !== undefined ? { placeholder } : {}) }
+}
+
+/** `null` when the button does not say which addon, action or words it has. */
+function parseAction(raw: Readonly<Record<string, unknown>>, key: string): SettingsAction | null {
+  const addonId = text(raw['addonId'])
+  const action = text(raw['action'])
+  const buttonLabel = text(raw['buttonLabel'])
+  if (addonId === undefined || action === undefined || buttonLabel === undefined) return null
+  const variant = raw['variant']
+  const paramsFromForm = stringRecord(raw['paramsFromForm'])
+  const assigns = stringRecord(raw['assignResult'])
+  const prompt = parsePrompt(raw['prompt'])
+  const successMessage = text(raw['successMessage'])
+  const confirmMessage = text(raw['confirmMessage'])
+  return {
+    type: 'addon-action-button',
+    key,
+    label: text(raw['label']) ?? buttonLabel,
+    addonId,
+    action,
+    buttonLabel,
+    ...(variant === 'default' || variant === 'primary' || variant === 'danger' ? { variant } : {}),
+    ...(paramsFromForm !== undefined ? { paramsFromForm } : {}),
+    ...(isRecord(raw['paramsStatic']) ? { paramsStatic: raw['paramsStatic'] } : {}),
+    ...(raw['includeDeviceId'] === true ? { includeDeviceId: true } : {}),
+    ...(prompt !== undefined ? { prompt } : {}),
+    ...(successMessage !== undefined ? { successMessage } : {}),
+    ...(assigns !== undefined ? { assignResult: assigns } : {}),
+    ...(confirmMessage !== undefined ? { confirmMessage } : {}),
+  }
+}
+
 /** A secret is known as its view or `null`; a plaintext string a hub should never send reads as "set" and is dropped. */
 function secretView(value: unknown): unknown {
   if (isRecord(value)) return value
@@ -191,8 +259,21 @@ function parseField(raw: unknown): SettingsField | null {
     ...(showWhen !== undefined ? { showWhen } : {}),
   }
   switch (type) {
-    case 'text':
-      return { ...base, kind: 'text', initial: initialOf(raw, '') }
+    case 'text': {
+      const placeholder = text(raw['placeholder'])
+      return {
+        ...base,
+        kind: 'text',
+        initial: initialOf(raw, ''),
+        time: isClockPattern(text(raw['pattern'])),
+        required: raw['required'] === true,
+        ...(placeholder !== undefined ? { placeholder } : {}),
+      }
+    }
+    case 'addon-action-button': {
+      const button = parseAction(raw, key)
+      return button === null ? { ...base, kind: 'unsupported', type, initial: undefined } : { ...base, label: button.label, kind: 'action', button, initial: undefined }
+    }
     case 'textarea':
       return { ...base, kind: 'textarea', initial: initialOf(raw, '') }
     case 'node-path': {
@@ -325,7 +406,7 @@ export function parseSettingsSchema(raw: unknown): SettingsSchema | null {
 }
 
 function isEditable(field: SettingsField): boolean {
-  return field.kind !== 'info' && field.kind !== 'unsupported'
+  return field.kind !== 'info' && field.kind !== 'unsupported' && field.kind !== 'action'
 }
 
 /** Every editable field's served value, by key. */

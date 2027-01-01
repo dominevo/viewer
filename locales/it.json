@@ -5517,6 +5517,11 @@
       }
     },
     "kitSettings": {
+      "timeClear": "Togli l’orario",
+      "timeNone": "Non impostato",
+      "actionRunning": "In corso…",
+      "actionDone": "Fatto",
+      "actionFailed": "Non è stato possibile",
       "loading": "Caricamento impostazioni…",
       "unavailable": "Impossibile caricare queste impostazioni.",
       "saveFailed": "Impostazioni non salvate",

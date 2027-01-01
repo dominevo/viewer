@@ -1,10 +1,10 @@
 /**
  * kit-settings-fields — one cell per field kind of `SettingsSchemaForm` (planning#945), drawn with the
- * viewer's own rows (`ToggleRow`, `SelectRow`, `ChipMultiselect`, `Button`). A cell holds no state of
+ * viewer's own rows (`ToggleRow`, `SelectRow`, `Row`, `TextField`, `ChipMultiselect`, `Button`). A cell holds no state of
  * the document: it shows the draft value it is given and reports a change; the form owns the draft
  * and the Save. A secret cell never shows a stored value, only whether one is set.
  */
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -17,7 +17,10 @@ import { Button } from '../components/ui/Button.js'
 import { ChipMultiselect } from '../components/ui/ChipMultiselect.js'
 import { FolderSheet } from '../components/ui/FolderSheet.js'
 import { SelectRow } from '../components/ui/SelectRow.js'
+import { TextField } from '../components/ui/TextField.js'
 import { ToggleRow } from '../components/ui/ToggleRow.js'
+import { ActionCell } from './kit-settings-action-cell.js'
+import { TimeCell } from './kit-settings-time-cell.js'
 import { kitPathSource, PathBrowseUnavailableError, type PathBrowseCall } from './kit-path-source.js'
 import { useCapClient } from './kit-cap-client.js'
 import {
@@ -52,6 +55,8 @@ export interface CellProps {
   readonly last: boolean
   /** The field's siblings (the form's values, or its row's): a path field may browse the node another field holds. */
   readonly values?: SettingsValues
+  /** An action's result fills these fields of the draft. Absent where an action is not run. */
+  readonly onAssign?: (assigned: Readonly<Record<string, string>>) => void
 }
 
 function Frame({ label, description, last, children }: { readonly label?: string; readonly description?: string | undefined; readonly last: boolean; readonly children?: React.ReactNode }): React.JSX.Element {
@@ -89,18 +94,22 @@ function MiniButton({ label, onPress, kind = 'secondary' }: { readonly label: st
 
 function NumberCell({ field, value, onChange, onValidity, id, last }: CellProps & { readonly field: Extract<SettingsField, { kind: 'number' }> }): React.JSX.Element {
   const { t } = useTranslation()
-  const { colors } = useTheme()
   const [textValue, setTextValue] = useState<string | null>(null)
   const shown = textValue ?? (typeof value === 'number' ? String(value) : '')
   const bounds = { required: field.required, ...(field.min !== undefined ? { min: field.min } : {}), ...(field.max !== undefined ? { max: field.max } : {}), ...(field.step !== undefined ? { step: field.step } : {}) }
   const parsed = parseNumberInput(shown, bounds)
   const invalid = textValue !== null && !parsed.ok
+  // A cell that leaves the screen takes its typed text with it: it must not go on blocking Save.
+  useEffect(() => () => onValidity(id, true), [id, onValidity])
   return (
     <Frame label={field.unit !== undefined ? `${field.label} (${field.unit})` : field.label} description={field.description} last={last}>
-      <Input
+      <TextField
         value={shown}
         label={field.label}
-        keyboard="numeric"
+        placeholder=""
+        keyboardType="numeric"
+        autoCapitalize="none"
+        {...(invalid ? { error: t('v2.kitSettings.invalidNumber') } : {})}
         onChangeText={(next) => {
           setTextValue(next)
           const result = parseNumberInput(next, bounds)
@@ -108,7 +117,6 @@ function NumberCell({ field, value, onChange, onValidity, id, last }: CellProps 
           if (result.ok) onChange(result.value)
         }}
       />
-      {invalid ? <Text style={[styles.hint, { color: colors.danger }]}>{t('v2.kitSettings.invalidNumber')}</Text> : null}
     </Frame>
   )
 }
@@ -303,7 +311,16 @@ export function FieldCell(props: CellProps): React.JSX.Element | null {
   const { field, value, onChange, last } = props
   switch (field.kind) {
     case 'text':
-      return <Frame label={field.label} description={field.description} last={last}><Input value={typeof value === 'string' ? value : ''} label={field.label} onChangeText={onChange} /></Frame>
+      if (field.time) return <TimeCell {...props} field={field} />
+      return (
+        <Frame label={field.label} description={field.description} last={last}>
+          <TextField value={typeof value === 'string' ? value : ''} label={field.label} placeholder={field.placeholder ?? ''} autoCapitalize="none" onChangeText={onChange} />
+        </Frame>
+      )
+    case 'action':
+      // A row of a list has no params of its own to give an action.
+      if (props.id.includes('.')) return <Frame label={field.label} last={last}><Text style={[styles.hint, { color: colors.foregroundSubtle }]}>{t('v2.kitSettings.unsupported')}</Text></Frame>
+      return <ActionCell {...props} field={field} />
     case 'textarea':
       return <Frame label={field.label} description={field.description} last={last}><Input value={typeof value === 'string' ? value : ''} label={field.label} multiline onChangeText={onChange} /></Frame>
     case 'path':
@@ -313,7 +330,7 @@ export function FieldCell(props: CellProps): React.JSX.Element | null {
     case 'boolean':
       return <ToggleRow label={field.label} {...(field.description !== undefined ? { description: field.description } : {})} value={value === true} onValueChange={onChange} last={last} />
     case 'select':
-      return <SelectRow label={field.label} options={field.options} value={typeof value === 'string' ? value : ''} onChange={onChange} last={last} />
+      return <SelectRow label={field.label} {...(field.description !== undefined ? { description: field.description } : {})} options={field.options} value={typeof value === 'string' ? value : ''} onChange={onChange} last={last} />
     case 'multiselect':
       return <MultiSelectCell {...props} field={field} />
     case 'secret':

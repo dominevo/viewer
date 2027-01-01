@@ -1,4 +1,4 @@
-# Plugin host API (version 37)
+# Plugin host API (version 38)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
@@ -84,7 +84,7 @@ DataListRow(props: DataListRowProps)                          // the row to rend
 DeviceControls(props: { deviceId: number })                    // the device's state and controls: the accessory panel's own row for that device id
 DeviceEvents(props: { deviceId: number; limit?: number })      // the device's recent events (commands sent to it, changes it made), newest first; limit defaults to 20, at most 100
 useKitIsAdmin(): boolean                                       // the hub's own answer (auth.me) that the signed-in user is an admin; false while unanswered or on a hub that cannot say
-SettingsSchemaForm(props: { addonId: string; cap: string; scope?: 'cluster' | 'device-defaults' | 'node'; nodeId?: string; sectionIds?: string[] })   // an addon's settings drawn from the schema the hub serves for them
+SettingsSchemaForm(props: { addonId: string; cap: string; scope?: 'cluster' | 'device-defaults' | 'node'; nodeId?: string; sectionIds?: string[]; fieldKeys?: string[] })   // an addon's settings drawn from the schema the hub serves for them
 useKitLanguage(): { preference: string; resolved: 'en' | 'it' | string }   // the viewer's language setting; re-renders on change
 useKitMediaOrigin(): { origin: string | null; ready: boolean; reportFailure(): void }   // hub address for media bytes: the viewer's raced origin (mixed-content rules on web), the connected hub until it answers
 kitOrientation: { unlock(): Promise<void>; lockPortrait(): Promise<void> }   // guarded: no-ops on web
@@ -140,7 +140,7 @@ in the server repository.
 AppSections(props: {
   sections: readonly { id: string; label: string; icon: KitIconName; badge?: boolean | number; render: () => ReactElement }[]   // 1..6, bar order (1..4 before host API 26, 1..5 before 32)
   initial?: string
-  settings?: { schema?: { addonId: string; cap: string; sectionIds?: string[] }; render?: () => ReactElement }
+  settings?: { schema?: { addonId: string; cap: string; sectionIds?: string[]; fieldKeys?: string[] }; render?: () => ReactElement }
   onChange?: (id: string) => void
   stateKey?: string          // names a place of the app within one run of its bundle; default 'app'
 })
@@ -221,9 +221,9 @@ own content.
 `useKitIsAdmin` and `SettingsSchemaForm` (planning#945) let an addon app carry an administration section
 that is NOT a hand-written form. `SettingsSchemaForm` reads `addonSettings.getScopedSettings({ addonId,
 cap, scope })` — the schema the admin UI derives the same addon's settings form from — and draws it with
-the viewer's own rows; one definition, two renderers. Field types drawn: `text`, `textarea`, `number`
+the viewer's own settings rows (the cells of a section in one card); one definition, two renderers. Field types drawn: `text`, `textarea`, `number`
 (min / max, typed text validated), `boolean`, `select`, `multiselect` (`creatable` adds typed values),
-`password`, `info` (HTML read as plain text), `editable-array` (rows of the scalar field types above,
+`password`, `addon-action-button` (host API 38), `info` (HTML read as plain text), `editable-array` (rows of the scalar field types above,
 `reorderable`, `fixedRows`, `rowTitleTemplate`, `minRows` / `maxRows`), `node-path` (a folder on the
 field's node, chosen in a sheet that walks `filesystemBrowse` from the top of that node's disk; a
 chosen folder can be removed again; a "Type a path" row in the sheet jumps to a typed or pasted
@@ -233,7 +233,7 @@ session, gets a typed field instead (one path per line for a `lines` list; a lis
 is then a read-only "Edit in the admin UI" row); a node named by a field the form lacks is a read-only
 row),
 `group` and `sub-tabs` flattened;
-`showWhen` conditions hide a field by a sibling's value. Any other type (an action button, a colour, a
+`showWhen` conditions hide a field by a sibling's value. Any other type (a device action, a colour, a
 device picker) is a read-only "Edit in the admin UI" row, never a crash. Edits stay in a local draft;
 the Save bar appears with the number of changes and sends ONE `updateScopedSettings` patch of the keys
 that differ (Discard restores the served values; Save is blocked while a typed number is invalid). A
@@ -1309,3 +1309,13 @@ useKitDeviceChanges(tileIds, (changedIds) => changedIds.forEach((id) => void que
 - **Events missed** (the app went to the background and back, the link fell and returned, or the page was mounted before the hub answered): one call with all of them, meaning any may have changed.
 - The `ids` may be a new array on every render, and `changed` a new function: nothing is subscribed again, and the newest function is called. All hooks share the viewer's subscriptions.
 - Events may be dropped: keep the interval, longer, as a backstop.
+
+## Host API 38
+
+The settings form, for an app that splits its settings into small pages (planning#1785). An app built for 37 keeps working: nothing is removed.
+
+- **`fieldKeys`** on `SettingsSchemaForm` and on `settings.schema` of `AppSections`, beside `sectionIds`: a field is drawn when its section AND its key pass, and a section with nothing to draw is left out. Only a drawn field can be changed and sent (a Save is a patch of the changed keys, so the rest of the stored settings is untouched); a `showWhen` that names a field that is not drawn follows the stored value. A key the schema does not have draws nothing and is logged once. An older app ignores the prop and draws every field of the picked sections, so an app that depends on it declares `hostApi: 38`.
+- **A time of day** is a `text` field whose `pattern` admits HH:MM and nothing else (as `^([01]\d|2[0-3]):[0-5]\d$`; `placeholder` alone does not make one). It is a row with the value and the rules' clock; a field that is not `required` can be emptied, which writes `''`.
+- **A choice** says its `description` under the label.
+- **`addon-action-button`** is a row that runs the addon's action through `addons.custom` with `paramsStatic`, `paramsFromForm` (the values on the form, unsaved ones included) and what `prompt` asks for. It asks first when the field has a `confirmMessage` or `variant: 'danger'`, says `successMessage` or the error as text, and `assignResult` fills drawn fields of the draft. The schema has no preview step: a preview is a button of its own. A button inside a list row, `device-action-button` and a rule's form stay "Edit in the admin UI".
+

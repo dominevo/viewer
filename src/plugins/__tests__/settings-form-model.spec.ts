@@ -331,3 +331,25 @@ describe('parseSettingsSchema: a node path is a path field (planning#1111)', () 
     })
   })
 })
+
+describe('a time of day and an action', () => {
+  const field = (raw: Record<string, unknown>) => parseSettingsSchema({ sections: [{ id: 's', title: 'S', fields: [raw] }] })?.sections[0]?.fields[0]
+  const textWith = (pattern: string) => field({ type: 'text', key: 't', label: 'T', pattern })
+
+  it('is a time only when the pattern admits HH:MM and nothing else', () => {
+    expect(textWith('^([01]\\d|2[0-3]):[0-5]\\d$')).toMatchObject({ kind: 'text', time: true })
+    expect(textWith('([01]\\d|2[0-3]):[0-5]\\d')).toMatchObject({ time: true })
+    for (const pattern of ['\\d{2}:\\d{2}', '.*', '^\\d+$', '([']) expect(textWith(pattern)).toMatchObject({ time: false })
+    expect(field({ type: 'text', key: 't', label: 'T', placeholder: 'HH:MM' })).toMatchObject({ time: false })
+  })
+
+  it('keeps an action out of the values and of the patch', () => {
+    const schema = parseSettingsSchema({ sections: [{ id: 's', title: 'S', fields: [{ type: 'addon-action-button', key: 'go', addonId: 'a', action: 'x', buttonLabel: 'Go' }] }] })
+    expect(schema?.sections[0]?.fields[0]).toMatchObject({ kind: 'action', label: 'Go' })
+    expect(schema === null ? null : initialValues(schema)).toEqual({})
+  })
+
+  it('leaves a button that names no addon to the admin UI', () => {
+    expect(field({ type: 'addon-action-button', key: 'go', label: 'G', action: 'x', buttonLabel: 'Go' })).toMatchObject({ kind: 'unsupported' })
+  })
+})

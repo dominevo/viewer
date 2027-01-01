@@ -23,6 +23,7 @@
  *
  * Pure, RN-free, i18n-key-only.
  */
+import { minuteOfHhmm } from '../ui/date-time-picker-model.js'
 import {
   NC_SYSTEM_EVENT_CLASS_SPECS,
   NC_SYSTEM_EVENT_SUMMARY_FAMILIES,
@@ -452,20 +453,13 @@ export const NC_SUMMARY_DELIVERY_LABEL_KEYS: readonly string[] = [
 /** A translator, injected so the words stay testable without i18next. */
 export type NcTranslate = (key: string, params?: Readonly<Record<string, string>>) => string
 
+export { minuteOfHhmm }
+
 export function hhmmOfMinute(minute: number): string {
   const ofDay = minute % DAY_MINUTES
   const h = Math.floor(ofDay / 60)
   const m = ofDay % 60
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
-}
-
-/** Minute of day from `HH:MM`, or `null` when it is not a time — never a guess. */
-export function minuteOfHhmm(value: string): number | null {
-  const match = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(value)
-  if (match === null) return null
-  const h = Number(match[1])
-  const m = Number(match[2])
-  return h <= 23 && m <= 59 ? h * 60 + m : null
 }
 
 function sameDays(a: readonly number[], b: readonly number[]): boolean {

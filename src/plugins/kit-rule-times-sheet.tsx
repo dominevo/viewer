@@ -40,14 +40,17 @@ export function useRuleSheetStyle(): React.ComponentProps<typeof SheetModal>['sh
   return [ruleSheetStyles.sheet, { backgroundColor: colors.backgroundElevated, paddingBottom: insets.bottom + SPACING.xl }]
 }
 
-interface ClockSheetProps {
+export interface ClockSheetProps {
   readonly title: string
   readonly minute: number
   readonly onDone: (minute: number) => void
   readonly onClose: () => void
+  /** The time may be left unset: a second button that does it. */
+  readonly onClear?: () => void
 }
 
-function ClockSheet({ title, minute, onDone, onClose }: ClockSheetProps): React.JSX.Element {
+/** The clock of a time of day: an hour strip, a minute strip, Done. Mounted per opening. */
+export function ClockSheet({ title, minute, onDone, onClose, onClear }: ClockSheetProps): React.JSX.Element {
   const { t } = useTranslation()
   const sheetStyle = useRuleSheetStyle()
   const [staged, setStaged] = useState(minute)
@@ -69,6 +72,7 @@ function ClockSheet({ title, minute, onDone, onClose }: ClockSheetProps): React.
         ))}
       </ScrollView>
       <Button label={t('v2.common.done')} onPress={() => onDone(staged)} />
+      {onClear === undefined ? null : <Button kind="secondary" label={t('v2.kitSettings.timeClear')} onPress={onClear} />}
     </SheetModal>
   )
 }
