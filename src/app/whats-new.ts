@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.265',
+    date: '2027-01-01',
+    notes: {
+      en: ['On iPhone, a camera over the Dominevo connection can be heard again.'],
+      it: ['Su iPhone si sente di nuovo l’audio delle telecamere con la connessione Dominevo.'],
+    },
+  },
+  {
     version: '0.1.264',
     date: '2027-01-01',
     notes: {
