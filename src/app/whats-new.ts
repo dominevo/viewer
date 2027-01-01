@@ -31,6 +31,26 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.269',
+    date: '2027-01-02',
+    notes: {
+      en: [
+        'Devices widget: a running command no longer blocks the other buttons.',
+        'Devices widgets: choose which values are shown, also from inside a container.',
+        'New "To fix" widget: batteries, consumables and offline devices.',
+        'Edit Widget: the widget\'s own settings come first, then the devices.',
+        'Ready for editing dashboards in the app.',
+      ],
+      it: [
+        'Widget Dispositivi: un comando in corso non blocca più gli altri pulsanti.',
+        'Widget Dispositivi: scegli quali valori mostrare, anche dentro un contenitore.',
+        'Nuovo widget "Da sistemare": batterie, consumabili e dispositivi offline.',
+        'Modifica widget: prima le impostazioni del widget, poi i dispositivi.',
+        'Pronta per modificare le dashboard dall’app.',
+      ],
+    },
+  },
+  {
     version: '0.1.268',
     date: '2027-01-01',
     notes: {
