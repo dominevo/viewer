@@ -2,7 +2,11 @@ import type { SoundNews } from '@dominevo/ui-library/media-player'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createSoundLines } from '../sound-lines'
 
-const REPORT = { askedMs: 5, heardAfterMs: null, offsetMs: null, restarts: 0, stalls: 2, stalledMs: 700, longestStallMs: 500, holes: 1, heldMs: null, lateBunches: 0, longestLateMs: 0 }
+const REPORT: SoundNews['report'] = {
+  askedMs: 5, heardAfterMs: null, offsetMs: null, restarts: 0, stalls: 2, stalledMs: 700, longestStallMs: 500,
+  holes: 1, holeMs: 20, longestHoleMs: 20, quiets: 2, quietMs: 700, longestQuietMs: 500, heldMs: null, lateBunches: 0,
+  longestLateMs: 0,
+}
 const news = (state: SoundNews['state'], reason: string | null = null): SoundNews => ({
   state, reason, isThere: true, isServed: true, report: REPORT,
 })
