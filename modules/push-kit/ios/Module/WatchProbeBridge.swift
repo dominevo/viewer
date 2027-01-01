@@ -157,10 +157,14 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   @discardableResult
   func sendCalendarSelection() -> WatchCalendarQueue.Outcome {
     guard let selection = LockCalendarStore.appGroup()?.load() else { return .failed }
+    calendarQueueLock.lock()
+    defer { calendarQueueLock.unlock() }
     return calendarQueue.offer(selection) { queueLatest($0, kind: LockCalendarSelection.watchKind) }
   }
 
   private var calendarQueue = WatchCalendarQueue()
+  /// The app's call and the session's delegate reach `calendarQueue` on different queues.
+  private let calendarQueueLock = NSLock()
 
   /// Queues the designs a watch face can draw (planning#1410), from the list the app wrote for the iPhone widget. Called
   /// whenever that list is written or cleared; an empty list is sent too, so the watch forgets what it drew.
@@ -335,6 +339,8 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     }
     // A calendar choice the watch never got is offered again at the next write or change of the link.
     if error != nil, userInfoTransfer.userInfo["kind"] as? String == LockCalendarSelection.watchKind {
+      calendarQueueLock.lock()
+      defer { calendarQueueLock.unlock() }
       return calendarQueue.undelivered(userInfoTransfer.userInfo)
     }
     guard error != nil, userInfoTransfer.userInfo["kind"] as? String == "watch-pair" else { return }
