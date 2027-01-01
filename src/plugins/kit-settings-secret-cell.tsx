@@ -32,6 +32,7 @@ export function SecretCell({ field, value, original, onChange, last }: CellProps
   return (
     <Frame last={last}>
       <SecretInput
+        inForm
         label={field.label}
         description={field.description}
         status={STATUS[state]}

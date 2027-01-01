@@ -50,6 +50,8 @@ export function SecretField({ label, isSet, change, onChange, error, disabled = 
 export interface SecretInputProps {
   readonly label: string
   readonly description?: string | undefined
+  /** In a form of settings rows: the label, the sentence and the box are those of the other fields of the card. */
+  readonly inForm?: boolean
   readonly status: SecretStatus
   readonly text: string
   /** Drawn as dots, and read as such by a screen reader. */
@@ -68,19 +70,19 @@ export interface SecretInputProps {
 }
 
 /** The box of a secret, drawn: what it holds and whether it is readable are the caller's. */
-export function SecretInput({ label, description, status, text, secure, placeholder, onChangeText, eye, onClear, onUndo, hidden = false, autoComplete = 'off', error, disabled = false, testID }: SecretInputProps): React.JSX.Element {
+export function SecretInput({ label, description, inForm = false, status, text, secure, placeholder, onChangeText, eye, onClear, onUndo, hidden = false, autoComplete = 'off', error, disabled = false, testID }: SecretInputProps): React.JSX.Element {
   const { colors } = useTheme()
   const { t } = useTranslation()
   const statusColor = status === 'set' ? colors.success : status === 'will-clear' ? colors.danger : colors.foregroundMuted
   return (
     <View style={styles.field}>
       <View style={styles.head}>
-        <Text style={[styles.label, { color: colors.foreground }]}>{label}</Text>
+        <Text style={[styles.label, inForm ? styles.formLabel : null, { color: colors.foreground }]}>{label}</Text>
         <Text testID={testID !== undefined ? `${testID}-status` : undefined} style={[styles.status, { color: statusColor }]}>{t(`v2.kit.secret.${status}`)}</Text>
       </View>
-      {description !== undefined && description !== '' ? <Text style={[styles.description, { color: colors.foregroundSubtle }]}>{description}</Text> : null}
+      {description !== undefined && description !== '' ? <Text style={[styles.description, inForm ? styles.formDescription : null, { color: colors.foregroundSubtle }]}>{description}</Text> : null}
       {hidden ? null : (
-        <View style={[styles.inputRow, { backgroundColor: colors.surface, borderColor: error !== undefined ? colors.danger : colors.border }]}>
+        <View style={[styles.inputRow, { backgroundColor: inForm ? colors.background : colors.surface, borderColor: error !== undefined ? colors.danger : colors.border }]}>
           <TextInput
             testID={testID}
             value={text}
@@ -138,6 +140,8 @@ const styles = StyleSheet.create({
   label: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
   status: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
   description: { fontSize: TYPOGRAPHY.size.sm },
+  formLabel: { fontSize: TYPOGRAPHY.size.lg },
+  formDescription: { fontSize: TYPOGRAPHY.size.md },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingHorizontal: SPACING.lg, borderRadius: RADIUS.lg, borderWidth: 1 },
   input: { flex: 1, minWidth: 0, fontSize: TYPOGRAPHY.size.md, paddingVertical: SPACING.lg },
   actions: { flexDirection: 'row', gap: SPACING.xl },
