@@ -162,6 +162,12 @@ struct DeviceValueQuery: EntityQuery {
   func entities(for identifiers: [String]) async throws -> [DeviceValueEntity] {
     var stale = 0
     var found: [DeviceValueEntity] = []
+    // The devices are asked together: one after the other, a hub that does not answer would be waited for once per device
+    // before the timeline could start. What each answered is then in the memo the loop below reads.
+    let asked = Set(identifiers.compactMap { DeviceValuePick(id: $0)?.cell })
+    await withTaskGroup(of: Void.self) { group in
+      for pick in asked { group.addTask { _ = await DeviceValueCatalog.options(of: pick, trace: "values shown lookup") } }
+    }
     for id in identifiers {
       guard let entry = DeviceValuePick(id: id) else {
         found.append(DeviceValueEntity(id: id))

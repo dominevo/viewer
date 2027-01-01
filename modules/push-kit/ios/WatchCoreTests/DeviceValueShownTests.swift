@@ -208,6 +208,25 @@ final class DeviceValueShownTests: XCTestCase {
     for case .command(let command) in commands.values { XCTAssertEqual(command.ownValue, humidity) }
   }
 
+  /// A pick kept from another server has the same device id as one of this server's: it draws nothing, and its value is never
+  /// the one this server's device is read under.
+  func testACellOfAnotherServerIsNeverDrawnWithThisServersDevice() async throws {
+    let tiles = Tiles { id, key in try? self.tile(id, value: key) }
+    let cells = [
+      DeviceCellAsk(pick: "hub-b:1", valueKey: humidity), DeviceCellAsk(pick: "hub-a:1", valueKey: nil),
+      DeviceCellAsk(pick: "hub-b:1", valueKey: temperature),
+    ]
+    let devices = await LevelDevicesRead.read(
+      cells: cells, signedInSlot: "hub-a", tiles: tiles, values: NoValues(),
+      designs: { ids, _, values in
+        Dictionary(uniqueKeysWithValues: ids.compactMap { id in (try? self.design(id, ownValue: values[id])).map { (id, $0) } })
+      }, log: nil)
+    XCTAssertEqual(devices.map(\.tile.value), ["automatic"])
+    XCTAssertEqual(devices.map(\.ownValue), [nil])
+    XCTAssertEqual(tiles.asked.map(\.ids), [[1]], "the other server's cells ask nothing")
+    XCTAssertEqual(tiles.asked.first?.choices, [:])
+  }
+
   func testADesignReadForAnotherValueIsNotDrawn() async throws {
     let tiles = Tiles { id, key in try? self.tile(id, value: key) }
     let devices = await LevelDevicesRead.read(

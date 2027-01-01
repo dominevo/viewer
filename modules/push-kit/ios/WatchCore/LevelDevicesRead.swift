@@ -56,18 +56,24 @@ public enum LevelDevicesRead {
     cells: [DeviceCellAsk], signedInSlot: String?, tiles tileSource: WidgetTilesSource, values valueSource: WidgetValueSource,
     designs: @escaping DesignsAsk, log: PushKitLog?
   ) async -> [LevelDevice] {
+    // A device id means nothing on another hub: only a cell picked on the server the widget reads is this server's device. A
+    // cell of another one keeps its place in the picks (the round refuses and counts it) and gives no value and takes no tile.
+    func own(_ index: Int) -> Int? {
+      guard let pick = DevicePick(id: cells[index].pick), pick.slot == signedInSlot else { return nil }
+      return pick.deviceId
+    }
     var drawn: [Int: LevelDevice] = [:]
     for indices in DeviceValueCells.rounds(cells) {
       var ownValues: [Int: String] = [:]
       for index in indices {
-        guard let value = cells[index].valueKey, let id = DevicePick(id: cells[index].pick)?.deviceId else { continue }
+        guard let value = cells[index].valueKey, let id = own(index) else { continue }
         ownValues[id] = value
       }
       let read = await round(
         picks: indices.map { cells[$0].pick }, ownValues: ownValues, signedInSlot: signedInSlot, tiles: tileSource, values: valueSource,
         designs: designs, log: log)
       for index in indices {
-        guard let id = DevicePick(id: cells[index].pick)?.deviceId else { continue }
+        guard let id = own(index) else { continue }
         drawn[index] = read.first { $0.pick == id }?.device
       }
     }
