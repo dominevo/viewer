@@ -46,6 +46,30 @@ the tests to the hub's reader.
 What it found and changed: a position and a count up to the schema's own bounds are read (a `run` past a lower bound
 of this side's own was dropped), and the qualities of a camera are the ones the hub's reader keeps, each once.
 
+## Two ways to a hub
+
+| Address | Carrier | What the app answers for each dial |
+| --- | --- | --- |
+| https | the call's socket, with its check of the hub's certificate | `onTicketNeeded` with `handTicket`, within 5 s |
+| http | the call's carrier over one data channel (no media, no server that finds an address) | `onChannelOfferNeeded` with `handChannelAnswer`, within the 10 s the channel has to open |
+
+The login stays in the app's JavaScript in both: the player holds no credential. For an http address the app gives the
+offer to the hub over its signed-in connection, with a fresh ticket, and hands back the hub's answer. The line, its
+states and its events are the same on both; a test runs one view over each and compares what they tell. An offer the
+hub does not answer is a lost connection, dialled again like a lost socket. Any other address, a camera that is no
+positive number, or a device without a data channel for an http address ends at once with `no-way` and is not dialled
+again.
+
+## Who asked: play, glance, and asking again
+
+- `source.intent` is `play` or `glance`, and `glance` when left out: only a person's tap wakes a sleeping camera.
+  Until this step the view said `play` for every first dial.
+- A dial the player makes by itself is always a `glance`: after a lost connection, and after a camera went away
+  under the view.
+- Two sources of one address and camera are the same source: the intent is read when the source starts. After `ended`
+  the same source restarts nothing, so `reopen(intent)` on the view asks for the same camera again, over the same way
+  ("Try again" is `play`, coming back to the app is `glance`). After `stop()` or `source: null` it does nothing.
+
 ## Threads
 
 - One serial queue per view, not the main queue: the carrier's events, the line, the surface and every timer.
@@ -201,8 +225,6 @@ Not proven by that build: signing, the device architecture's own slice, and ever
 
 ## Later
 
-- An http address of the hub (the data channel carrier): the owner takes any `Carrier`; the view only makes the socket
-  today and ends with `no-way` for another address.
 - Recordings and drag: `run` already carries position and rate and `RunMoments` already computes with them; the line
   needs the timeline commands and a still.
 - Talk, through the call's talk rules.

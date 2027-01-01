@@ -15,8 +15,11 @@ hub's certificate. Design, bounds and measured numbers: `docs/native-live-pictur
 For whoever uses the view:
 
 - `source` in (`address`, `camera`), `muted`, `quality`; events out. It draws the picture only and takes no touch.
-- Each dial asks for a ticket with `onTicketNeeded`; answer with `handTicket(id, ticket)` within 5 s. A ticket is never
-  logged, here or there.
+- `source.intent`: `play` for a person's tap, else `glance` (the default), which wakes no sleeping camera.
+- Each dial to an https address asks for a ticket with `onTicketNeeded`; answer with `handTicket(id, ticket)` within
+  5 s. Each dial to an http address gives an offer with `onChannelOfferNeeded`; answer with
+  `handChannelAnswer(id, answer)`. None of the three is ever logged, here or there.
+- After `ended`, `reopen(intent)` asks for the same camera again.
 - It sets no audio session category and activates none.
 - `source: null` or `stop()` ends the view and its connection.
 

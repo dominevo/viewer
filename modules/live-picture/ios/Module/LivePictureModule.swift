@@ -5,13 +5,15 @@ public class LivePictureModule: Module {
     Name("DominevoLivePicture")
 
     View(LivePictureView.self) {
-      Events("onPictureState", "onPictureAspect", "onPictureQuality", "onPictureSound", "onPicturePresented", "onPictureInPicture", "onTicketNeeded")
+      Events("onPictureState", "onPictureAspect", "onPictureQuality", "onPictureSound", "onPicturePresented", "onPictureInPicture", "onTicketNeeded", "onChannelOfferNeeded")
 
       Prop("source") { (view: LivePictureView, source: LivePictureSource?) in view.setSource(source) }
       Prop("muted") { (view: LivePictureView, muted: Bool?) in view.setMuted(muted ?? true) }
       Prop("quality") { (view: LivePictureView, quality: String?) in view.setQuality(quality ?? "auto") }
 
-      AsyncFunction("handTicket") { (view: LivePictureView, id: Int, ticket: String?) in view.handTicket(id, ticket) }
+      AsyncFunction("handTicket") { (view: LivePictureView, id: Int, ticket: String?) in view.hand(id, ticket) }
+      AsyncFunction("handChannelAnswer") { (view: LivePictureView, id: Int, answer: String?) in view.hand(id, answer) }
+      AsyncFunction("reopen") { (view: LivePictureView, intent: String?) in view.reopen(intent) }
       AsyncFunction("startPictureInPicture") { (view: LivePictureView) in view.startPictureInPicture() }
       AsyncFunction("stopPictureInPicture") { (view: LivePictureView) in view.stopPictureInPicture() }
       AsyncFunction("pictureInPictureRestored") { (view: LivePictureView, isShown: Bool) in view.pictureInPictureRestored(isShown) }

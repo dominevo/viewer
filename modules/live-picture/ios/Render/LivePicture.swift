@@ -17,22 +17,37 @@ public struct PictureAccess {
   public typealias Ticket = (_ answered: @escaping (Secret?) -> Void) -> Void
 
   public let address: URL
-  /// Answers on any thread.
+  /// For an https address. Answers on any thread.
   public let ticket: Ticket
+  /// For an http address: gives the offer of a data channel to the hub, with the person's login, and answers with the
+  /// hub's answer, on any thread. `nil`: refused, or no answer.
+  public let channel: ChannelCarrier.Ask
 
-  public init(address: URL, ticket: @escaping Ticket) {
+  public init(address: URL, ticket: @escaping Ticket, channel: @escaping ChannelCarrier.Ask = { _, answered in answered(nil) }) {
     self.address = address
     self.ticket = ticket
+    self.channel = channel
   }
 }
 
-/// Makes the carrier of a dial. `nil`: no carrier for that address here.
-public typealias PictureCarrierMaker = (_ address: URL, _ ticket: Secret, _ queue: DispatchQueue) -> Carrier?
+/// How the carrier of a dial is made, for each of the two ways to a hub. `nil`: there is none here.
+public struct PictureCarriers {
+  public let socket: (_ address: URL, _ ticket: Secret, _ queue: DispatchQueue) -> Carrier?
+  public let channel: (_ ask: @escaping ChannelCarrier.Ask, _ queue: DispatchQueue) -> Carrier?
 
-public enum PictureCarriers {
-  /// The socket of the call, with its check of the hub's certificate. An http address has no carrier here yet.
-  public static let system: PictureCarrierMaker = { address, ticket, queue in
-    CarrierRoute.of(address) == .socket ? SocketCarrier(address: address, ticket: ticket, queue: queue) : nil
+  public init(
+    socket: @escaping (URL, Secret, DispatchQueue) -> Carrier?, channel: @escaping (@escaping ChannelCarrier.Ask, DispatchQueue) -> Carrier?
+  ) {
+    self.socket = socket
+    self.channel = channel
+  }
+
+  /// The socket of the call, with its check of the hub's certificate, and the call's carrier over one data channel.
+  /// `peer`: a data channel of the WebRTC stack, `nil` when there is none.
+  public static func system(peer: @escaping () -> ChannelPeer? = { nil }) -> PictureCarriers {
+    PictureCarriers(
+      socket: { address, ticket, queue in SocketCarrier(address: address, ticket: ticket, queue: queue) },
+      channel: { ask, queue in peer().map { ChannelCarrier(peer: $0, queue: queue, ask: ask) } })
   }
 }
 
@@ -48,7 +63,7 @@ public enum LivePictureNews: Equatable, Sendable {
 public final class LivePicture {
   private let queue: DispatchQueue
   private let surface: PictureSurface
-  private let makeCarrier: PictureCarrierMaker
+  private let carriers: PictureCarriers
   private let news: (LivePictureNews) -> Void
   private var access: PictureAccess?
   private var ask: PictureAsk?
@@ -60,10 +75,10 @@ public final class LivePicture {
   private var isStopped = true
   private var tickAtMs: Int?
 
-  public init(queue: DispatchQueue, surface: PictureSurface, makeCarrier: @escaping PictureCarrierMaker = PictureCarriers.system, news: @escaping (LivePictureNews) -> Void) {
+  public init(queue: DispatchQueue, surface: PictureSurface, carriers: PictureCarriers = .system(), news: @escaping (LivePictureNews) -> Void) {
     self.queue = queue
     self.surface = surface
-    self.makeCarrier = makeCarrier
+    self.carriers = carriers
     self.news = news
   }
 
@@ -72,7 +87,7 @@ public final class LivePicture {
   public var clockMoves: Int { line?.clockMoves ?? 0 }
 
   public func start(access: PictureAccess, ask: PictureAsk) {
-    stop()
+    halt()
     self.access = access
     self.ask = ask
     isStopped = false
@@ -91,7 +106,21 @@ public final class LivePicture {
     apply(line?.setSound(isOn) ?? [])
   }
 
+  /// The camera that was started last, over the same way, once more: after an end, when a person asks again (`play`)
+  /// or the app comes back (`glance`). After `stop` there is nothing to ask again, and nothing happens.
+  public func reopen(intent: WatchIntent) {
+    guard let access, let ask else { return }
+    start(access: access, ask: PictureAsk(camera: ask.camera, quality: ask.quality, wantsSound: ask.wantsSound, rule: ask.rule, intent: intent))
+  }
+
+  /// Ends the view and forgets its camera.
   public func stop() {
+    halt()
+    access = nil
+    ask = nil
+  }
+
+  private func halt() {
     guard !isStopped else { return }
     isStopped = true
     apply(line?.stop(now: surface.nowMs) ?? [])
@@ -106,17 +135,35 @@ public final class LivePicture {
     guard let access, let ask else { return }
     dial += 1
     let number = dial
-    access.ticket { [weak self] ticket in
-      self?.queue.async {
-        guard let self, self.dial == number, !self.isStopped else { return }
-        guard let ticket, let carrier = self.makeCarrier(access.address, ticket, self.queue) else { return self.lost() }
-        let again = PictureAsk(
-          camera: ask.camera, quality: ask.quality, wantsSound: ask.wantsSound, rule: ask.rule, intent: self.attempt == 0 ? ask.intent : .glance)
-        self.line = PictureLine(ask: again)
-        self.carrier = carrier
-        carrier.open { [weak self] event in self?.heard(event, dial: number) }
+    switch CarrierRoute.of(access.address) {
+    case .socket:
+      access.ticket { [weak self] ticket in
+        self?.queue.async {
+          guard let self, self.dial == number, !self.isStopped else { return }
+          guard let ticket, let carrier = self.carriers.socket(access.address, ticket, self.queue) else { return self.lost() }
+          self.begin(carrier, ask, dial: number)
+        }
       }
+    case .channel:
+      // The carrier asks for the hub's answer itself, once its offer is made.
+      guard let carrier = carriers.channel(access.channel, queue) else { return noWay() }
+      begin(carrier, ask, dial: number)
+    case nil: noWay()
     }
+  }
+
+  private func begin(_ carrier: Carrier, _ ask: PictureAsk, dial number: Int) {
+    // Nobody asked for the dial that follows a lost one: it wakes no camera.
+    let again = PictureAsk(camera: ask.camera, quality: ask.quality, wantsSound: ask.wantsSound, rule: ask.rule, intent: attempt == 0 ? ask.intent : .glance)
+    line = PictureLine(ask: again)
+    self.carrier = carrier
+    carrier.open { [weak self] event in self?.heard(event, dial: number) }
+  }
+
+  /// No carrier leads to that address from here, and none will: nothing is tried again.
+  private func noWay() {
+    isStopped = true
+    news(.picture(.state(.ended(.noWay))))
   }
 
   private func heard(_ event: CarrierEvent, dial number: Int) {

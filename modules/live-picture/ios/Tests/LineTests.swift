@@ -15,7 +15,7 @@ struct Bench {
   var seq = 0
 
   init(quality: PictureQuality = .auto, sound: Bool = false, h265: Bool = true) {
-    line = PictureLine(ask: PictureAsk(camera: 7, quality: quality, wantsSound: sound, rule: CodecRule(decodesH265: h265)))
+    line = PictureLine(ask: PictureAsk(camera: 7, quality: quality, wantsSound: sound, rule: CodecRule(decodesH265: h265), intent: .play))
   }
 
   /// Greeted and opened, with the config of the first run.

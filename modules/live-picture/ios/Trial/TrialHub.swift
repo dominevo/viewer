@@ -38,6 +38,7 @@ public final class TrialHub: Carrier {
   public private(set) var acks = 0
   public private(set) var keyframeAsks = 0
   public private(set) var sentPictures = 0
+  public private(set) var opens = 0
   public let waitingBytes = 0
 
   public init(queue: DispatchQueue, footage: TrialFootage, way: Way = Way()) {
@@ -51,11 +52,16 @@ public final class TrialHub: Carrier {
     queue.async { events(.opened) }
   }
 
-  public func send(_ message: PageMessage) {
-    switch message {
-    case .hello: say(#"{"t":"welcome","limits":{"streams":4},"features":["auto","sound"]}"#)
-    case .watch(let ask):
-      stream = ask.stream
+  public func send(_ message: PageMessage) { said(message.text) }
+
+  /// What a page says, as the text it travels as: so does a hub read it, over any carrier.
+  public func said(_ text: String) {
+    guard let fields = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any], let name = fields["t"] as? String else { return }
+    switch name {
+    case "hello": say(#"{"t":"welcome","limits":{"streams":4},"features":["auto","sound"]}"#)
+    case "open":
+      stream = fields["stream"] as? Int ?? 0
+      opens += 1
       say(#"{"t":"opened","stream":\#(stream),"profiles":["high","low"],"served":"high","codecPath":"as-is","reduced":null,"audio":false,"talk":false,"recorded":false}"#)
       let nowMs = Int(Date().timeIntervalSince1970 * 1000)
       say(#"{"t":"run","stream":\#(stream),"run":1,"source":"live","atMs":\#(nowMs),"rate":1,"ptsBase":0}"#)
@@ -63,8 +69,8 @@ public final class TrialHub: Carrier {
       give(TrialWire.Head(kind: .videoConfig, seq: next(), timeMs: 0, stream: stream), TrialWire.config(footage.config))
       for _ in 0..<way.burstPictures { picture(isBurst: true) }
       pace()
-    case .ack: acks += 1
-    case .keyframe: keyframeAsks += 1
+    case "ack": acks += 1
+    case "keyframe": keyframeAsks += 1
     default: break
     }
   }
@@ -117,4 +123,44 @@ public final class TrialHub: Carrier {
     seq += 1
     return seq
   }
+}
+
+/// The hub above behind a data channel: what the call's carrier over a channel needs of a WebRTC stack, and no more.
+/// The offer and the answer name one data channel and nothing else, as the real ones do.
+public final class TrialPeer: ChannelPeer {
+  public static let description = Secret("v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n")
+
+  private let hub: TrialHub
+  private var events: ((ChannelPeerEvent) -> Void)?
+  public let waitingBytes = 0
+
+  public init(hub: TrialHub) { self.hub = hub }
+
+  public func offer(_ events: @escaping (ChannelPeerEvent) -> Void, _ made: @escaping (Secret?) -> Void) {
+    self.events = events
+    made(Self.description)
+  }
+
+  public func accept(answer: Secret, _ taken: @escaping (Bool) -> Void) {
+    taken(true)
+    hub.open { [weak self] event in
+      switch event {
+      case .opened: self?.events?(.opened)
+      case .text(let text): self?.events?(.text(text))
+      case .bytes(let bytes): self?.events?(.bytes(bytes))
+      case .ended: self?.events?(.ended)
+      }
+    }
+  }
+
+  public func send(text: String) -> Bool {
+    hub.said(text)
+    return true
+  }
+
+  public func send(bytes: Data) -> Bool { true }
+
+  public func closeChannel() { hub.close(code: LiveProtocol.CloseCode.normal) }
+
+  public func close() { events = nil }
 }

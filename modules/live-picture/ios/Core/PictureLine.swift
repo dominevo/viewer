@@ -14,13 +14,18 @@ public struct PictureAsk: Equatable, Sendable {
   /// `glance` for a dial that follows a lost one: nobody asked again, so a sleeping camera is not woken.
   public let intent: WatchIntent
 
-  public init(camera: Int, quality: PictureQuality, wantsSound: Bool, rule: CodecRule, intent: WatchIntent = .play) {
+  public init(camera: Int, quality: PictureQuality, wantsSound: Bool, rule: CodecRule, intent: WatchIntent) {
     self.camera = camera
     self.quality = quality
     self.wantsSound = wantsSound
     self.rule = rule
     self.intent = intent
   }
+}
+
+extension WatchIntent {
+  /// What the outside named. Only `play` wakes a sleeping camera, so anything else, and nothing, is a glance.
+  public static func named(_ word: String?) -> WatchIntent { word == WatchIntent.play.rawValue ? .play : .glance }
 }
 
 public enum PictureEnd: Equatable, Sendable {
@@ -30,6 +35,8 @@ public enum PictureEnd: Equatable, Sendable {
   case connectionLost
   /// No greeting, or no picture, in the time each has.
   case late
+  /// The address of the hub is one no carrier leads to from this device.
+  case noWay
   /// The hub's own word: of a `bye`, an `ended` or a `refused`.
   case hub(String)
 }

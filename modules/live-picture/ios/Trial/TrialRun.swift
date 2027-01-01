@@ -5,6 +5,9 @@ import Foundation
 #elseif canImport(DominevoLiveCall)
   import DominevoLiveCall
 #endif
+#if canImport(LiveCallCarriers)
+  import LiveCallCarriers
+#endif
 #if canImport(LivePictureCore)
   import LivePictureCore
 #endif
@@ -31,6 +34,8 @@ public struct TrialResult: Sendable {
   public var clockMoves = 0
   public var isLayerLost = false
   public var aspect = ""
+  /// Every event of the view by its kind, in order; the `presented` ones only once in a row.
+  public var states: [String] = [] { didSet { if states.count > 1, states.last == "presented", states[states.count - 2] == "presented" { states.removeLast() } } }
   public var memoryBeforeMb = 0.0
   public var memoryPeakMb = 0.0
 
@@ -69,19 +74,23 @@ public final class TrialRun {
 
   public init() {}
 
-  public func run(codec: PictureCodec, seconds: Double, way: TrialHub.Way = TrialHub.Way(), done: @escaping (TrialResult?) -> Void) {
+  public func run(
+    codec: PictureCodec, seconds: Double, way: TrialHub.Way = TrialHub.Way(), overChannel: Bool = false, done: @escaping (TrialResult?) -> Void
+  ) {
     queue.async {
       guard let footage = TrialFootage.make(codec: codec) else { return done(nil) }
       self.result.codec = footage.config.codecString
       self.result.memoryBeforeMb = TrialMemory.footprintMb
       let hub = TrialHub(queue: self.queue, footage: footage, way: way)
       self.hub = hub
-      let picture = LivePicture(queue: self.queue, surface: self.surface, makeCarrier: { _, _, _ in hub }) { [weak self] news in self?.heard(news) }
+      let carriers = PictureCarriers(socket: { _, _, _ in hub }, channel: { ask, queue in ChannelCarrier(peer: TrialPeer(hub: hub), queue: queue, ask: ask) })
+      let picture = LivePicture(queue: self.queue, surface: self.surface, carriers: carriers) { [weak self] news in self?.heard(news) }
       self.picture = picture
       self.startedAt = .now()
-      // The address is never dialled: the carrier is the hub above.
-      let access = PictureAccess(address: URL(string: "https://trial.invalid")!) { $0(Secret("trial")) }
-      picture.start(access: access, ask: PictureAsk(camera: 1, quality: .high, wantsSound: false, rule: CodecRule(decodesH265: true)))
+      // The address is never dialled: the carrier is the hub above, behind a socket or behind a data channel.
+      let address = URL(string: overChannel ? "http://trial.invalid" : "https://trial.invalid")!
+      let access = PictureAccess(address: address, ticket: { $0(Secret("trial")) }, channel: { _, answered in answered(TrialPeer.description) })
+      picture.start(access: access, ask: PictureAsk(camera: 1, quality: .high, wantsSound: false, rule: CodecRule(decodesH265: true), intent: .play))
       self.sample(until: .now() + seconds, done: done)
     }
   }
@@ -104,6 +113,7 @@ public final class TrialRun {
 
   private func heard(_ news: LivePictureNews) {
     guard case .picture(let event) = news else { return }
+    result.states.append(Self.word(event))
     switch event {
     case .state(.playing): if result.firstPictureMs == nil { result.firstPictureMs = since(.now()) }
     case .aspect(let width, let height): result.aspect = "\(width)x\(height)"
@@ -116,6 +126,18 @@ public final class TrialRun {
       if let lastPresentedAt { result.longestGapMs = max(result.longestGapMs, Int((now.uptimeNanoseconds - lastPresentedAt.uptimeNanoseconds) / 1_000_000)) }
       lastPresentedAt = now
     default: break
+    }
+  }
+
+  /// The kind of an event and, of a state, which: what a view over another carrier must tell in the same order.
+  private static func word(_ event: PictureEvent) -> String {
+    switch event {
+    case .state(let state): return "state \(state)"
+    case .aspect: return "aspect"
+    case .quality: return "quality"
+    case .sound: return "sound"
+    case .presented: return "presented"
+    case .dropped: return "dropped"
     }
   }
 

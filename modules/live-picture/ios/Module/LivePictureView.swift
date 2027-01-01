@@ -15,15 +15,15 @@ final class LivePictureView: ExpoView {
   let onPicturePresented = EventDispatcher()
   let onPictureInPicture = EventDispatcher()
   let onTicketNeeded = EventDispatcher()
+  let onChannelOfferNeeded = EventDispatcher()
 
   private static let ticketMaxMs = 5000
   private let queue = DispatchQueue(label: "dominevo.live-picture")
   private let surface = PictureSurface()
-  /// What makes the carrier of each dial. The app leaves it as it is; a trial build puts a generated camera here.
-  static var carriers: PictureCarrierMaker = PictureCarriers.system
-  private lazy var picture = LivePicture(queue: queue, surface: surface, makeCarrier: { LivePictureView.carriers($0, $1, $2) }) { [weak self] news in
-    self?.heard(news)
-  }
+  /// What makes the carrier of each dial: the call's socket for an https address, its data channel for an http one.
+  /// The app leaves it as it is; a trial build puts a generated camera here before the first view is made.
+  static var carriers = PictureCarriers.system(peer: { RtcChannelPeer() })
+  private lazy var picture = LivePicture(queue: queue, surface: surface, carriers: Self.carriers) { [weak self] news in self?.heard(news) }
   private lazy var pip = PicturePip(layer: surface.layer) { [weak self] news in self?.heard(news) }
   private var source: LivePictureSource?
   private var isMuted = true
@@ -54,15 +54,26 @@ final class LivePictureView: ExpoView {
   func setSource(_ next: LivePictureSource?) {
     guard next != source else { return }
     source = next
-    guard let next, let address = URL(string: next.address), CarrierRoute.of(address) == .socket else {
+    guard let next, let address = URL(string: next.address), CarrierRoute.of(address) != nil, next.camera > 0 else {
       queue.async { self.picture.stop() }
       if next != nil { onPictureState(["state": "ended", "reason": "no-way"]) }
       return
     }
-    let access = PictureAccess(address: address) { [weak self] answered in self?.askTicket(answered) }
+    let access = PictureAccess(
+      address: address, ticket: { [weak self] answered in self?.ask(self?.onTicketNeeded, [:], maxMs: Self.ticketMaxMs, answered) },
+      channel: { [weak self] offer, answered in
+        self?.ask(self?.onChannelOfferNeeded, ["offer": offer.exposed], maxMs: LiveProtocol.channelOpenMaxMs, answered)
+      })
     let ask = PictureAsk(
-      camera: next.camera, quality: quality, wantsSound: !isMuted, rule: CodecRule(decodesH265: VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)))
+      camera: next.camera, quality: quality, wantsSound: !isMuted, rule: CodecRule(decodesH265: VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)),
+      intent: .named(next.intent))
     queue.async { self.picture.start(access: access, ask: ask) }
+  }
+
+  /// The camera of the source once more, after an end. Without a source there is nothing to ask again.
+  func reopen(_ intent: String?) {
+    guard source != nil else { return }
+    queue.async { self.picture.reopen(intent: .named(intent)) }
   }
 
   func setMuted(_ muted: Bool) {
@@ -76,9 +87,10 @@ final class LivePictureView: ExpoView {
     queue.async { self.picture.setQuality(next) }
   }
 
-  func handTicket(_ id: Int, _ ticket: String?) {
+  /// The answer to `onTicketNeeded` or to `onChannelOfferNeeded`. One that comes twice, or late, is nobody's.
+  func hand(_ id: Int, _ answer: String?) {
     guard let answered = asks.removeValue(forKey: id) else { return }
-    answered(ticket.map(Secret.init))
+    answered(answer.map(Secret.init))
   }
 
   func startPictureInPicture() { pip.start() }
@@ -89,14 +101,15 @@ final class LivePictureView: ExpoView {
 
   func stop() { queue.async { self.picture.stop() } }
 
-  /// Called on any thread. A ticket that does not come in time is none.
-  private func askTicket(_ answered: @escaping (Secret?) -> Void) {
+  /// Called on any thread. An answer that does not come in time is none. Neither a ticket, an offer nor an answer is
+  /// ever logged here.
+  private func ask(_ event: EventDispatcher?, _ payload: [String: Any], maxMs: Int, _ answered: @escaping (Secret?) -> Void) {
     DispatchQueue.main.async {
       self.lastAsk += 1
       let id = self.lastAsk
       self.asks[id] = answered
-      self.onTicketNeeded(["id": id])
-      DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Self.ticketMaxMs)) { [weak self] in self?.handTicket(id, nil) }
+      event?(payload.merging(["id": id]) { old, _ in old })
+      DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(maxMs)) { [weak self] in self?.hand(id, nil) }
     }
   }
 
@@ -141,16 +154,20 @@ final class LivePictureView: ExpoView {
     case .ended(.stopped): return ["state": "ended", "reason": "stopped"]
     case .ended(.connectionLost): return ["state": "ended", "reason": "connection-lost"]
     case .ended(.late): return ["state": "ended", "reason": "late"]
+    case .ended(.noWay): return ["state": "ended", "reason": "no-way"]
     case .ended(.hub(let word)): return ["state": "ended", "reason": word]
     }
   }
 }
 
 struct LivePictureSource: Record, Equatable {
-  /// The https address of the hub the app is signed in to.
+  /// The address of the hub the app is signed in to: https (a socket) or http (a data channel).
   @Field var address: String = ""
   /// The numeric device id.
   @Field var camera: Int = 0
+  /// `play`: a person asked, and a sleeping camera may be woken. Anything else, and nothing: `glance`. Read when the
+  /// source starts; it is no part of what makes two sources the same one.
+  @Field var intent: String? = nil
 
   static func == (a: LivePictureSource, b: LivePictureSource) -> Bool { a.address == b.address && a.camera == b.camera }
 }
