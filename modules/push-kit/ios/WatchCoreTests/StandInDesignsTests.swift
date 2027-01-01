@@ -91,6 +91,26 @@ final class StandInDesignsTests: XCTestCase {
     XCTAssertNil(got[102], "the design is the pick's, not the child's")
   }
 
+  /// The hub keeps only the choices of the ids a call ASKS for and applies each to that id's model (`getDeviceDesigns`:
+  /// `ownChoicesOf(caller, choices, deviceIds)` then `choices.get(deviceId)`), while `getTiles` is asked for the container and
+  /// takes the choice under the container's id. So a person's value of a picked container goes under the CHILD's id here, beside
+  /// the `choiceFrom` that names the container; under the container's id the hub would drop it.
+  func testTheOwnValueOfAStandInIsSentUnderTheChildTheCallAsksFor() async throws {
+    let cache = LevelDesignCache(directory: directory)
+    let hub = StandInHub([try answer([try entry(102, "v1")])])
+    let got = await LevelDesignsRead.read(
+      credentials: credentials, deviceIds: [101], slot: "hub-a", cache: cache, http: hub, languages: ["en"], standIn: [101: 102],
+      ownValues: [101: "measurement:humidity"])
+    let input = try hub.input(0)
+    XCTAssertEqual(input["deviceIds"] as? [Int], [102])
+    XCTAssertEqual(input["choiceFrom"] as? [String: Int], ["102": 101])
+    let choices = try XCTUnwrap(input["choices"] as? [[String: Any]])
+    XCTAssertEqual(choices.count, 1)
+    XCTAssertEqual(choices.first?["deviceId"] as? Int, 102)
+    XCTAssertEqual(choices.first?["choice"] as? [String: String], ["primaryValue": "measurement:humidity"])
+    XCTAssertEqual(got[101]?.ownValue, "measurement:humidity", "kept under the pick, with the value it was read under")
+  }
+
   func testTheNextRefreshRemembersTheChildInOneCallWithTheHeldVersion() async throws {
     let cache = LevelDesignCache(directory: directory)
     _ = await read(StandInHub([try answer([try entry(102, "v1")])]), [101], standIn: [101: 102], cache: cache)
