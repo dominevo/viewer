@@ -190,14 +190,15 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
     title: "Layout",
     description: "Automatic keeps the devices and density set here. A saved layout brings its own devices, places and labels.")
   var layout: GridLayoutEntity?
+  // Declared in the order of `parameterSummary`: the Edit Widget sheet draws the rows in the order of declaration.
+  @Parameter(title: "Density", default: .extended) var density: DevicesDensityOption
+  @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
   @Parameter(title: "Devices") var devices: [DeviceEntity]?
   @Parameter(title: "Values shown", description: "Which value of each device a cell shows. Two values of one device are two cells.")
   var values: [DeviceValueEntity]?
-  @Parameter(title: "Density", default: .extended) var density: DevicesDensityOption
-  @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
 
-  /// The widget's own settings first, the devices and theirs below (planning#1640). Only the order is here: the parameter
-  /// names are what a placed widget stored.
+  /// The widget's own settings first, the devices and theirs below (planning#1640). The order is here and in the declarations
+  /// above; the parameter names are what a placed widget stored, and they are unchanged.
   static var parameterSummary: some ParameterSummary {
     Summary {
       \.$server
@@ -219,10 +220,11 @@ struct DevicesListWidgetIntent: WidgetConfigurationIntent {
 
   @Parameter(title: "Server", description: "Which server the widget reads. Unset: the one the app uses.")
   var server: ServerEntity?
+  // Declared in the order of `parameterSummary`: the Edit Widget sheet draws the rows in the order of declaration.
+  @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
   @Parameter(title: "Devices") var devices: [DeviceEntity]?
   @Parameter(title: "Values shown", description: "Which value of each device a cell shows. Two values of one device are two cells.")
   var values: [DeviceValueEntity]?
-  @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
 
   static var parameterSummary: some ParameterSummary {
     Summary {
@@ -241,9 +243,10 @@ struct DeviceWidgetIntent: WidgetConfigurationIntent {
 
   @Parameter(title: "Server", description: "Which server the widget reads. Unset: the one the app uses.")
   var server: ServerEntity?
+  // Declared in the order of `parameterSummary`: the Edit Widget sheet draws the rows in the order of declaration.
+  @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
   @Parameter(title: "Device") var device: DeviceEntity?
   @Parameter(title: "Value shown") var value: DeviceValueEntity?
-  @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
 
   static var parameterSummary: some ParameterSummary {
     Summary {
