@@ -10,10 +10,18 @@
  * a correctness rule on iOS and not a matter of stacking order. The queue comes
  * from context, so a host in a modal window serves the provider above it.
  *
- * `Modal` rather than an inline overlay on purpose: it is a window above the
- * host's own, and react-native-web portals it to the document.
+ * ON iOS IT IS A VIEW OF THE HOST'S OWN WINDOW, never a native modal
+ * (planning#1777). Presenting a view controller can be refused or lost by UIKit,
+ * and what is left takes every touch with nothing to see: an empty modal host,
+ * or a presented controller with no content, when a dialog was presented from a
+ * window that was itself still being presented. A view that is not on screen
+ * takes no touches, so a dialog drawn in the tree cannot do either.
+ *
+ * Android and the web keep `Modal`: a window above the host's own there, and
+ * react-native-web portals it to the document.
  */
-import { useOpenModalName } from '../../lib/open-modals.js'
+import { log } from '../../lib/logger.js'
+import { openModalNames, useOpenModalName } from '../../lib/open-modals.js'
 import React, {
   createContext,
   useCallback,
@@ -72,12 +80,12 @@ export const PRESENT_SLOW_RETRY_MS = 2000
  * For a modal window that hosts no dialog and closes with its choice (a menu):
  * while it is open the platform can refuse the dialog's presentation, so its
  * closing is the moment to ask again rather than the next retry tick.
- * A no-op on the web, where nothing refuses a presentation.
+ * Only Android presents a dialog; elsewhere it is a no-op.
  */
 export function useDialogBlocker(open: boolean): void {
   const queue = useContext(DialogQueueContext)
   useEffect(() => {
-    if (!open || queue === null || Platform.OS === 'web') return undefined
+    if (!open || queue === null || Platform.OS !== 'android') return undefined
     return () => {
       queue.presentationUnblocked()
     }
@@ -178,10 +186,11 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
   // is lost and a transparent controller stays on top, swallowing every touch
   // (planning#1337 — a delete confirm whose fast write raised its notice
   // within the fade). So a head waits out what is left of the last dialog's
-  // dismissal before its Modal mounts. Not on the web: nothing refuses there.
+  // dismissal before its Modal mounts. Android only: the web refuses nothing
+  // and iOS presents nothing.
   const [releasedId, setReleasedId] = useState<number | null>(null)
   useEffect(() => {
-    if (headId === null || closedAt === null || Platform.OS === 'web') return undefined
+    if (headId === null || closedAt === null || Platform.OS !== 'android') return undefined
     const timer = setTimeout(() => {
       setReleasedId(headId)
     }, remainingDismissMs(closedAt, Date.now()))
@@ -195,12 +204,12 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
   // Until this Modal reports itself shown, ask for a fresh one — quickly at
   // first, then slowly, for as long as the question is pending here (the
   // queue ignores the request once the dialog was reported shown). The timer
-  // goes with the answer, with the host and with this component. Not on the
-  // web: nothing can refuse a presentation there.
+  // goes with the answer, with the host and with this component. Android only:
+  // the web refuses nothing and iOS presents nothing.
   const attempt = snapshot.attempt
   const retryMs = snapshot.cadence === 'slow' ? PRESENT_SLOW_RETRY_MS : PRESENT_RETRY_MS
   useEffect(() => {
-    if (headId === null || Platform.OS === 'web') return undefined
+    if (headId === null || Platform.OS !== 'android') return undefined
     const timer = setTimeout(() => {
       queue.retryPresentation(headId)
     }, retryMs)
@@ -209,9 +218,211 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
     }
   }, [queue, headId, attempt, retryMs])
 
-  useOpenModalName('dialog', head !== undefined && (Platform.OS === 'web' || closedAt === null || releasedId === head.id))
-  if (head === undefined) return null
-  if (Platform.OS !== 'web' && closedAt !== null && releasedId !== head.id) return null
+  const held = Platform.OS === 'android' && closedAt !== null && releasedId !== head?.id
+  const drawn = head !== undefined && !held
+  useOpenModalName('dialog', drawn)
+
+  // One line per question and host: where it was drawn, over what, and after how many refused presentations.
+  const logged = useRef<number | null>(null)
+  const shown = useCallback(
+    (request: DialogRequest): void => {
+      queue.markShown(request.id)
+      if (logged.current === request.id) return
+      logged.current = request.id
+      const detail = {
+        kind: request.kind,
+        id: request.id,
+        depth,
+        retries: queue.getSnapshot().attempt,
+        windows: openModalNames().filter((name) => name !== 'dialog'),
+      }
+      if (detail.retries > 0) log.warn('dialog', 'dialog shown after retries', detail)
+      else log.info('dialog', 'dialog shown', detail)
+    },
+    [queue, depth],
+  )
+
+  // Drawn in the tree there is no presentation to wait for: on screen with this commit. A keyboard left up by the field
+  // underneath goes, as it did when a native window took over; a prompt moves it to its own field instead.
+  const inTree = Platform.OS === 'ios'
+  useEffect(() => {
+    if (!inTree || !drawn) return
+    if (head.kind !== 'prompt') Keyboard.dismiss()
+    shown(head)
+  }, [inTree, drawn, head, shown])
+
+  if (!drawn) return null
+  const dialog = (
+    <KeyboardInsetView
+      style={styles.backdrop}
+      // A touch landing in this window proves it is on screen, whatever the
+      // platform reported: never re-present a dialog someone is using.
+      onTouchStart={() => {
+        shown(head)
+      }}
+      // The dialog's buttons sit BELOW its text field, so with a keyboard
+      // up they were behind it — and on a multiline field there is no
+      // return key to close it with. The operator could neither confirm
+      // nor cancel: "non c'è modo di premere ok, la tastiera non scende
+      // in nessun caso" (2026-09-08). Padded by the measured overlap, on
+      // iOS and Android alike (a Modal's window is not resized for it).
+    >
+      {/* Tapping outside dismisses the KEYBOARD while it is up, and only
+          then refuses the dialog. One tap that both closed the keyboard
+          and threw the note away would be the same trap from the other
+          side. */}
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        accessibilityRole="button"
+        accessibilityLabel={head.kind === 'notice' ? head.dismissLabel : head.cancelLabel}
+        onPress={() => {
+          if (keyboardUp) {
+            Keyboard.dismiss()
+            return
+          }
+          settle(head, false)
+        }}
+      />
+      <View
+        accessibilityRole="alert"
+        style={[
+          styles.card,
+          {
+            backgroundColor: colors.backgroundElevated,
+            borderColor: colors.border,
+          },
+        ]}
+      >
+        <Text style={[styles.title, { color: colors.foreground }]}>{head.title}</Text>
+        {head.message !== undefined && head.message.length > 0 ? (
+          <Text style={[styles.message, { color: colors.foregroundMuted }]}>{head.message}</Text>
+        ) : null}
+        {head.kind === 'prompt' && head.presets.length > 0 ? (
+          <View style={styles.presets}>
+            {head.presets.map((preset) => {
+              const on = presetSelected(draft, preset.phrase)
+              return (
+                <Pressable
+                  key={preset.id}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on }}
+                  accessibilityLabel={preset.phrase}
+                  onPress={() => {
+                    setDraft((current) => togglePreset(current, preset.phrase, !on))
+                  }}
+                  style={[
+                    styles.preset,
+                    {
+                      borderColor: on ? colors.primary : colors.border,
+                      backgroundColor: on ? `${colors.primary}22` : 'transparent',
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.presetLabel,
+                      { color: on ? colors.primary : colors.foregroundMuted },
+                    ]}
+                  >
+                    {preset.phrase}
+                  </Text>
+                </Pressable>
+              )
+            })}
+          </View>
+        ) : null}
+        {head.kind === 'prompt' ? (
+          <TextInput
+            value={draft}
+            onChangeText={setDraft}
+            placeholder={head.placeholder}
+            placeholderTextColor={colors.foregroundMuted}
+            multiline={head.multiline}
+            inputAccessoryViewID={
+              Platform.OS === 'ios' && head.multiline ? KEYBOARD_ACCESSORY_ID : undefined
+            }
+            autoFocus
+            accessibilityLabel={head.title}
+            onSubmitEditing={() => {
+              if (!head.multiline) settle(head, true, draft)
+            }}
+            style={[
+              styles.input,
+              head.multiline ? styles.inputMultiline : null,
+              { color: colors.foreground, borderColor: colors.border },
+            ]}
+          />
+        ) : null}
+        <View style={styles.actions}>
+          {head.kind !== 'notice' ? (
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.button, { borderColor: colors.border }]}
+              onPress={() => settle(head, false)}
+            >
+              <Text style={[styles.buttonLabel, { color: colors.foregroundMuted }]}>
+                {head.cancelLabel}
+              </Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            style={[
+              styles.button,
+              styles.buttonPrimary,
+              {
+                backgroundColor:
+                  head.kind === 'confirm' && head.destructive ? colors.dangerFill : colors.primary,
+              },
+            ]}
+            onPress={() => settle(head, true, draft)}
+          >
+            <Text
+              style={[
+                styles.buttonLabel,
+                { color: head.kind === 'confirm' && head.destructive ? colors.dangerOn : colors.primaryForeground },
+              ]}
+            >
+              {head.kind === 'confirm'
+                ? head.confirmLabel
+                : head.kind === 'prompt'
+                  ? head.submitLabel
+                  : head.dismissLabel}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+      {/* A multiline field has no return key of its own, so iOS gets the
+          native affordance for this: a bar docked to the keyboard, drawn
+          by UIKit above it rather than a button competing for room
+          inside the card. Android's system back key already closes the
+          keyboard, so it needs nothing. */}
+      {Platform.OS === 'ios' && head.kind === 'prompt' && head.multiline ? (
+        <InputAccessoryView nativeID={KEYBOARD_ACCESSORY_ID}>
+          <View style={[styles.accessoryBar, { backgroundColor: colors.surface }]}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                Keyboard.dismiss()
+              }}
+              style={styles.accessoryButton}
+            >
+              <Text style={[styles.accessoryLabel, { color: colors.primary }]}>
+                {t('v2.common.done')}
+              </Text>
+            </Pressable>
+          </View>
+        </InputAccessoryView>
+      ) : null}
+    </KeyboardInsetView>
+  )
+  if (inTree) {
+    return (
+      <View key={head.id} testID="dialog-overlay" accessibilityViewIsModal style={styles.overlay}>
+        {dialog}
+      </View>
+    )
+  }
   return (
     <AppModal
       name="dialog"
@@ -219,180 +430,21 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
       key={`${String(head.id)}:${String(attempt)}`}
       visible
       onShow={() => {
-        queue.markShown(head.id)
+        shown(head)
       }}
       transparent
       animationType="fade"
       supportedOrientations={MODAL_ORIENTATIONS}
       onRequestClose={() => settle(head, false)}
     >
-      <KeyboardInsetView
-        style={styles.backdrop}
-        // A touch landing in this window proves it is on screen, whatever the
-        // platform reported: never re-present a dialog someone is using.
-        onTouchStart={() => {
-          queue.markShown(head.id)
-        }}
-        // The dialog's buttons sit BELOW its text field, so with a keyboard
-        // up they were behind it — and on a multiline field there is no
-        // return key to close it with. The operator could neither confirm
-        // nor cancel: "non c'è modo di premere ok, la tastiera non scende
-        // in nessun caso" (2026-09-08). Padded by the measured overlap, on
-        // iOS and Android alike (a Modal's window is not resized for it).
-      >
-        {/* Tapping outside dismisses the KEYBOARD while it is up, and only
-            then refuses the dialog. One tap that both closed the keyboard
-            and threw the note away would be the same trap from the other
-            side. */}
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          accessibilityRole="button"
-          accessibilityLabel={head.kind === 'notice' ? head.dismissLabel : head.cancelLabel}
-          onPress={() => {
-            if (keyboardUp) {
-              Keyboard.dismiss()
-              return
-            }
-            settle(head, false)
-          }}
-        />
-        <View
-          accessibilityRole="alert"
-          style={[
-            styles.card,
-            {
-              backgroundColor: colors.backgroundElevated,
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          <Text style={[styles.title, { color: colors.foreground }]}>{head.title}</Text>
-          {head.message !== undefined && head.message.length > 0 ? (
-            <Text style={[styles.message, { color: colors.foregroundMuted }]}>{head.message}</Text>
-          ) : null}
-          {head.kind === 'prompt' && head.presets.length > 0 ? (
-            <View style={styles.presets}>
-              {head.presets.map((preset) => {
-                const on = presetSelected(draft, preset.phrase)
-                return (
-                  <Pressable
-                    key={preset.id}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: on }}
-                    accessibilityLabel={preset.phrase}
-                    onPress={() => {
-                      setDraft((current) => togglePreset(current, preset.phrase, !on))
-                    }}
-                    style={[
-                      styles.preset,
-                      {
-                        borderColor: on ? colors.primary : colors.border,
-                        backgroundColor: on ? `${colors.primary}22` : 'transparent',
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.presetLabel,
-                        { color: on ? colors.primary : colors.foregroundMuted },
-                      ]}
-                    >
-                      {preset.phrase}
-                    </Text>
-                  </Pressable>
-                )
-              })}
-            </View>
-          ) : null}
-          {head.kind === 'prompt' ? (
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              placeholder={head.placeholder}
-              placeholderTextColor={colors.foregroundMuted}
-              multiline={head.multiline}
-              inputAccessoryViewID={
-                Platform.OS === 'ios' && head.multiline ? KEYBOARD_ACCESSORY_ID : undefined
-              }
-              autoFocus
-              accessibilityLabel={head.title}
-              onSubmitEditing={() => {
-                if (!head.multiline) settle(head, true, draft)
-              }}
-              style={[
-                styles.input,
-                head.multiline ? styles.inputMultiline : null,
-                { color: colors.foreground, borderColor: colors.border },
-              ]}
-            />
-          ) : null}
-          <View style={styles.actions}>
-            {head.kind !== 'notice' ? (
-              <Pressable
-                accessibilityRole="button"
-                style={[styles.button, { borderColor: colors.border }]}
-                onPress={() => settle(head, false)}
-              >
-                <Text style={[styles.buttonLabel, { color: colors.foregroundMuted }]}>
-                  {head.cancelLabel}
-                </Text>
-              </Pressable>
-            ) : null}
-            <Pressable
-              accessibilityRole="button"
-              style={[
-                styles.button,
-                styles.buttonPrimary,
-                {
-                  backgroundColor:
-                    head.kind === 'confirm' && head.destructive ? colors.dangerFill : colors.primary,
-                },
-              ]}
-              onPress={() => settle(head, true, draft)}
-            >
-              <Text
-                style={[
-                  styles.buttonLabel,
-                  { color: head.kind === 'confirm' && head.destructive ? colors.dangerOn : colors.primaryForeground },
-                ]}
-              >
-                {head.kind === 'confirm'
-                  ? head.confirmLabel
-                  : head.kind === 'prompt'
-                    ? head.submitLabel
-                    : head.dismissLabel}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-        {/* A multiline field has no return key of its own, so iOS gets the
-            native affordance for this: a bar docked to the keyboard, drawn
-            by UIKit above it rather than a button competing for room
-            inside the card. Android's system back key already closes the
-            keyboard, so it needs nothing. */}
-        {Platform.OS === 'ios' && head.kind === 'prompt' && head.multiline ? (
-          <InputAccessoryView nativeID={KEYBOARD_ACCESSORY_ID}>
-            <View style={[styles.accessoryBar, { backgroundColor: colors.surface }]}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  Keyboard.dismiss()
-                }}
-                style={styles.accessoryButton}
-              >
-                <Text style={[styles.accessoryLabel, { color: colors.primary }]}>
-                  {t('v2.common.done')}
-                </Text>
-              </Pressable>
-            </View>
-          </InputAccessoryView>
-        ) : null}
-      </KeyboardInsetView>
+      {dialog}
     </AppModal>
   )
 }
 
 const styles = StyleSheet.create({
+  // Above everything else in the host's window.
+  overlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 10000 },
   backdrop: {
     flex: 1,
     alignItems: 'center',

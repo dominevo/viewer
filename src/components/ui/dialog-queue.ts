@@ -17,6 +17,8 @@
  *   On iOS this is a correctness rule, not styling: a view controller that is
  *   already presenting a modal refuses a second presentation, so a dialog
  *   drawn by the root host while a sheet is open never appears.
+ *   iOS presents nothing — the host draws the dialog in its own window (see
+ *   `DialogHost`) — so what follows about refusals is Android's.
  * - A presentation can still be refused: a menu that closes in the same tick
  *   it raises a dialog is a modal being dismissed while the dialog's is being
  *   presented. So the head is not assumed shown: the host reports it
@@ -47,6 +49,8 @@ export interface ConfirmDialogSpec {
   readonly confirmLabel: string
   readonly cancelLabel: string
   readonly destructive: boolean
+  /** The question reached the screen. May be told again when it moves to another host. */
+  readonly onShown?: () => void
 }
 
 export interface NoticeDialogSpec {
@@ -112,7 +116,7 @@ export const FAST_PRESENT_ATTEMPTS = 5
 export interface DialogQueueOptions {
   /** Called ONCE per run of fast retries, when they are spent and the head
    *  moves to the slow cadence — the place to log it. */
-  readonly onSlowRetry?: (head: DialogRequest) => void
+  readonly onSlowRetry?: (head: DialogRequest, depth: number) => void
 }
 
 export type DialogQueueListener = () => void
@@ -252,7 +256,10 @@ export function createDialogQueue(options: DialogQueueOptions = {}): DialogQueue
       }
     },
     markShown: (id) => {
-      if (queue[0]?.id === id) shown = true
+      const head = queue[0]
+      if (head?.id !== id || shown) return
+      shown = true
+      if (head.kind === 'confirm') head.onShown?.()
     },
     retryPresentation: (id) => {
       const head = queue[0]
@@ -261,7 +268,9 @@ export function createDialogQueue(options: DialogQueueOptions = {}): DialogQueue
       if (wasFast) fastSpent += 1
       const cadence: DialogRetryCadence = fastSpent >= FAST_PRESENT_ATTEMPTS ? 'slow' : 'fast'
       snapshot = { ...snapshot, attempt: snapshot.attempt + 1, cadence }
-      if (wasFast && cadence === 'slow') options.onSlowRetry?.(head)
+      if (wasFast && cadence === 'slow') {
+        options.onSlowRetry?.(head, hosts.find((host) => host.id === snapshot.topHost)?.depth ?? ROOT_HOST_DEPTH)
+      }
       notify()
     },
     presentationUnblocked: () => {

@@ -45,6 +45,8 @@ export interface WhatsNewModalProps {
   /** Everything older, newest first. */
   readonly past: readonly WhatsNewEntry[]
   readonly onClose: () => void
+  /** The panel is gone from the screen. */
+  readonly onClosed?: () => void
 }
 
 /** Dates are authored ISO; the operator reads them in their own locale. */
@@ -145,7 +147,7 @@ function PastPanel({
   )
 }
 
-export function WhatsNewModal({ visible, latest, recent, past, onClose }: WhatsNewModalProps) {
+export function WhatsNewModal({ visible, latest, recent, past, onClose, onClosed }: WhatsNewModalProps) {
   const { t, i18n } = useTranslation()
   const { colors } = useTheme()
   const language = i18n.language
@@ -154,6 +156,7 @@ export function WhatsNewModal({ visible, latest, recent, past, onClose }: WhatsN
     <SheetModal
       visible={visible}
       onClose={onClose}
+      onClosed={onClosed}
       centered
       backdropLabel={t('v2.common.close')}
       sheetStyle={[

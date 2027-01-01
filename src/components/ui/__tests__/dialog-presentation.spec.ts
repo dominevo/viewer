@@ -9,6 +9,9 @@
  * appears, nobody can answer it, and every later confirm / notice / prompt in
  * the app waits behind it.
  *
+ * Android only: iOS presents no native modal at all (planning#1777, the last
+ * describe below).
+ *
  * jsdom has no view controllers, so the refusal itself cannot be reproduced.
  * What CAN be pinned is the mechanism: a dialog that was not reported shown is
  * presented again (a new Modal instance — a new native presentation), and one
@@ -121,7 +124,7 @@ function mountMenu(): void {
 
 describe('a menu item that raises a dialog and closes the menu in the same tick', () => {
   it('presents the dialog AGAIN while nothing reported it shown, then leaves it alone', async () => {
-    setTestPlatform('ios')
+    setTestPlatform('android')
     mountMenu()
 
     press('share')
@@ -215,7 +218,7 @@ interface Harness {
 /** A root host over a real queue, on fake timers, counting what it asks. */
 function mountRootHost(extra?: React.ReactElement): Harness {
   vi.useFakeTimers()
-  setTestPlatform('ios')
+  setTestPlatform('android')
   let retries = 0
   let slowReports = 0
   const real = createDialogQueue({
@@ -418,5 +421,63 @@ describe('a notice that arrives while a menu stays open', () => {
     host.setOpen(false)
     expect(host.queue.getSnapshot().attempt).toBe(0)
     expect(host.retries()).toBe(0)
+  })
+})
+
+/**
+ * planning#1777: on a phone the update notice froze the app with nothing on screen. A presentation UIKit refused or lost
+ * left a full-screen modal host, or an empty presented controller, taking every touch. A view that is not on screen takes
+ * none, so on iOS the dialog is a view of its host's own window and no native modal is ever presented for it.
+ */
+describe('iOS draws the question in the tree, never as a native modal', () => {
+  function mountHost(platform: 'ios' | 'android', queue: DialogQueue): HTMLElement {
+    setTestPlatform(platform)
+    return render(
+      React.createElement(
+        ThemeProvider,
+        null,
+        React.createElement(DialogQueueContext.Provider, { value: queue }, React.createElement(DialogHost, { root: true })),
+      ),
+    ).container
+  }
+
+  // react-native-web portals a `Modal` to the document, outside the rendered container: that is how one is told apart.
+  it('draws inside the host window, and on Android still in a Modal', () => {
+    const ios = createDialogQueue()
+    const container = mountHost('ios', ios)
+    raiseNotice(ios)
+    expect(container.contains(screen.getByText(TITLE))).toBe(true)
+    cleanup()
+    const android = createDialogQueue()
+    const other = mountHost('android', android)
+    raiseNotice(android)
+    expect(other.contains(screen.getByText(TITLE))).toBe(false)
+  })
+
+  it('counts as shown at once, so nothing is ever presented again', () => {
+    vi.useFakeTimers()
+    const queue = createDialogQueue()
+    const onShown = vi.fn()
+    mountHost('ios', queue)
+    act(() => {
+      void queue.confirm({ title: TITLE, confirmLabel: 'Yes', cancelLabel: 'No', destructive: false, onShown })
+    })
+    const first = screen.getByText(TITLE)
+    expect(onShown).toHaveBeenCalledTimes(1)
+    advance(PRESENT_SLOW_RETRY_MS, 5)
+    expect(queue.getSnapshot().attempt).toBe(0)
+    expect(screen.getByText(TITLE)).toBe(first)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('a second question follows the first without waiting out a dismissal', () => {
+    const queue = createDialogQueue()
+    mountHost('ios', queue)
+    raiseNotice(queue)
+    act(() => {
+      queue.notice({ title: LATER, dismissLabel: 'OK' })
+    })
+    press('OK')
+    expect(screen.getByText(LATER)).toBeTruthy()
   })
 })

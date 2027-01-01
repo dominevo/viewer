@@ -45,6 +45,7 @@ import React, { useCallback, useContext, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { log } from '../../lib/logger.js'
+import { openModalNames } from '../../lib/open-modals.js'
 import { DialogHost, DialogQueueContext } from './DialogHost.js'
 import {
   createDialogQueue,
@@ -64,6 +65,8 @@ export interface ConfirmOptions {
   readonly destructive?: boolean
   /** Withdraws the question, as a cancel, when what it is about has left the screen. */
   readonly signal?: AbortSignal
+  /** The question reached the screen. May be told more than once. */
+  readonly onShown?: () => void
 }
 
 export interface NoticeOptions {
@@ -127,6 +130,7 @@ export function useConfirm(): ConfirmFn {
         confirmLabel: options.confirmLabel ?? t('v2.common.confirm'),
         cancelLabel: options.cancelLabel ?? t('v2.common.cancel'),
         destructive: options.destructive ?? false,
+        onShown: options.onShown,
       }, options.signal),
     [queue, t],
   )
@@ -173,10 +177,12 @@ export interface ConfirmProviderProps {
 /** The app's queue. Its one log line: a dialog the platform kept refusing. */
 function createAppDialogQueue(): DialogQueue {
   return createDialogQueue({
-    onSlowRetry: (head: DialogRequest): void => {
+    onSlowRetry: (head: DialogRequest, depth: number): void => {
       log.warn('dialog', 'dialog not reported shown after the fast retries; retrying slowly', {
         kind: head.kind,
         id: head.id,
+        depth,
+        windows: openModalNames(),
       })
     },
   })
