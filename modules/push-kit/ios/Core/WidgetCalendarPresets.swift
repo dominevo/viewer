@@ -8,15 +8,17 @@ import Foundation
 
 public enum WidgetCalendarPresets {
   /// The design of a calendar widget: the view the operator picked, laid out for every size class.
-  public static func design(id: String, name: String = "Calendar", options: WidgetCalendarOptions) -> WidgetDesign {
+  /// `lock`: the writing of the lock screen's own calendar widget; nil (every other widget) draws the two columns.
+  public static func design(id: String, name: String = "Calendar", options: WidgetCalendarOptions, lock: ScheduleLines? = nil) -> WidgetDesign {
     // The preset is data this file wrote: a failure here is a bug the specs catch, never a runtime state.
-    guard let design = try? JSONDecoder.widget().decode(WidgetDesign.self, from: Data(document(id: id, name: name, options: options).utf8))
+    let document = document(id: id, name: name, options: options, lock: lock)
+    guard let design = try? JSONDecoder.widget().decode(WidgetDesign.self, from: Data(document.utf8))
     else { return WidgetDesign(id: id, name: name, families: [.small], sources: [], sizes: [:]) }
     return design
   }
 
   /// The preset as the JSON document the hub stores.
-  public static func document(id: String, name: String = "Calendar", options: WidgetCalendarOptions) -> String {
+  public static func document(id: String, name: String = "Calendar", options: WidgetCalendarOptions, lock: ScheduleLines? = nil) -> String {
     """
       {"version":2,"place":"home","id":"\(id)","name":"\(name)",
        "families":["small","medium","large","accessoryRectangular","accessoryCircular","accessoryInline"],
@@ -26,7 +28,7 @@ public enum WidgetCalendarPresets {
         "small":\(tree(options.view, .small, weekNumbers: options.weekNumbers, accent: options.accent)),
         "medium":\(tree(options.view, .medium, weekNumbers: options.weekNumbers, accent: options.accent)),
         "large":\(tree(options.view, .large, weekNumbers: options.weekNumbers, accent: options.accent)),
-        "accessoryRectangular":\(rectangular),
+        "accessoryRectangular":\(rectangular(lock)),
         "accessoryCircular":\(circular),
         "accessoryInline":\(inline)}}
       """
@@ -217,10 +219,14 @@ public enum WidgetCalendarPresets {
 
   // Every text has the full ink: the system draws this over the person's photo, where a quieter one is not seen.
 
-  /// The next four appointments, their times in one column, and today's all-day events beside them (planning#1729).
-  private static let rectangular = """
-    {"kind":"schedule","of":"cal.agenda","side":"cal.todayAllDay","empty":\(text("cal.scheduleEmpty", size: "xs", extra: #","lines":3"#))}
-    """
+  /// The next four appointments, their times in one column, and today's all-day events beside them (planning#1729). With
+  /// `lines` (the lock screen's own widget) every title has one line over the full width and the all-day events the last row.
+  private static func rectangular(_ lines: ScheduleLines?) -> String {
+    let written = lines.map { #","lines":"\#($0.rawValue)""# } ?? ""
+    return """
+      {"kind":"schedule","of":"cal.agenda","side":"cal.todayAllDay"\(written),"empty":\(text("cal.scheduleEmpty", size: "xs", extra: #","lines":3"#))}
+      """
+  }
 
   /// The day of the month under its weekday.
   private static let circular = """
