@@ -5,6 +5,7 @@
 import type { AppInfo, PluginBuildFiles, RnPluginEntry, UnfitBuild } from '../apps/app-catalog.js'
 import { addonAssetRequest } from '../apps/app-icons.js'
 import type { SignedBuild } from './build-proof.js'
+import type { AppPublisher } from './build-signature.js'
 import { buildKey } from './held-index.js'
 
 export interface PluginRef {
@@ -39,8 +40,10 @@ export interface PluginRef {
   readonly unfit: Pick<UnfitBuild, 'hostApi' | 'missing'> | null
   /** It is withdrawn: it is neither fetched nor opened. */
   readonly withdrawn: boolean
-  /** What its signature speaks for. Carried, not checked. */
+  /** What its signature speaks for. */
   readonly signed: SignedBuild
+  /** Who publishes the app, as the hub says now: what the signature is held against. */
+  readonly publisher: AppPublisher
 }
 
 /**
@@ -71,6 +74,8 @@ export function pluginRefOf(input: {
   readonly appId: string
   readonly entry: PluginBuildFiles & Pick<RnPluginEntry, 'track' | 'home' | 'needsApp' | 'fallback' | 'withdrawn'>
   readonly assets: AppInfo['assets']
+  readonly packageName?: AppInfo['packageName']
+  readonly author?: AppInfo['author']
   readonly platform: string
   readonly serverUrl: string
   readonly token: string | null
@@ -93,5 +98,6 @@ export function pluginRefOf(input: {
     unfit: entry.needsApp?.followed === true ? entry.needsApp : null,
     withdrawn: entry.withdrawn === true,
     signed: { addonId, appId, version: entry.version, hostApi: entry.hostApi, nativeSha256: digestOf(entry.native), webSha256: digestOf(entry.web), signature: entry.signature ?? null },
+    publisher: { packageName: input.packageName ?? null, author: input.author ?? null },
   }
 }

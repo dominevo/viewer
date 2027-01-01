@@ -48,6 +48,7 @@ import { fetchPluginText } from './plugin-download.js'
 import { loadPlugin, type PluginLoad, type PluginLoaderDeps } from './plugin-loader.js'
 import { pluginRefOf } from './plugin-ref.js'
 import { phoneBuilds } from './phone-builds.js'
+import { phoneSignatureCheck } from './phone-signature-check.js'
 import { confirmBuild } from './confirm-build.js'
 import { useAppLoadMeasures } from './app-load-measures.js'
 import { sha256Hex } from './sha256.js'
@@ -105,8 +106,8 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
   const [attempt, setAttempt] = useState(0)
 
   const ref = useMemo(
-    () => (serverUrl === null || hubId === null ? null : pluginRefOf({ hubId, addonId: info.addonId, appId: info.app.id, entry, assets: info.assets, platform: Platform.OS, serverUrl, token })),
-    [info.addonId, entry, info.assets, serverUrl, hubId, token],
+    () => (serverUrl === null || hubId === null ? null : pluginRefOf({ hubId, addonId: info.addonId, appId: info.app.id, entry, assets: info.assets, packageName: info.packageName, author: info.author, platform: Platform.OS, serverUrl, token })),
+    [info.addonId, entry, info.assets, info.packageName, info.author, serverUrl, hubId, token],
   )
 
   // WHAT is loaded (hub, addon, asset, version, host API) is the load's identity. HOW it is fetched
@@ -186,7 +187,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
           canAlwaysHash: onPhone,
           ask: ({ build }) => confirmBuild({ addonId: info.addonId, appId: info.app.id, platform: Platform.OS }, build, () => fetchAppInfos(controllerRef.current.getSystem()?.trpcClient)),
         }),
-      ...(onPhone ? { held: phoneBuilds() } : {}),
+      ...(onPhone ? { held: phoneBuilds(), signature: phoneSignatureCheck() } : {}),
     }
     const loading = loadPlugin(target, deps).then(async (result) => {
       // The app reads where the person was once, when it mounts: a short read, usually over long before the bundle is.
