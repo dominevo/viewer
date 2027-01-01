@@ -17,7 +17,7 @@ import type { PlayerStateReport } from './state-report'
 
 /** How far the picture's moment is carried on past the last one the host named. It names one every 100 ms. */
 export const MOMENT_AHEAD_MS = 200
-/** No other picture for so long: nothing is drawn over it as if it moved. */
+/** No word of the picture for so long: nothing is drawn over it as if it moved. The host says one every 100 ms. */
 export const STILL_AFTER_MS = 1_000
 
 /** What the page is told of the host's picture, while that is the one there. */
@@ -102,6 +102,8 @@ export function createHostPicture({ deviceId, opensInPage, post, now }: HostPict
   let wantSaid: string | null = null
   let pageHasPicture = false
   let isShowsSaid = false
+  /** Of the last want said. A word that answers an older one is of a picture already let go. */
+  let seq = 0
 
   const becomes = (changed: Partial<HostPictureSnapshot>): void => {
     const next = { ...shot, ...changed }
@@ -119,7 +121,7 @@ export function createHostPicture({ deviceId, opensInPage, post, now }: HostPict
   const send = (isAnew = false): void => {
     if (person === null) return
     const view = handoffView(shot.phase)
-    const want: PictureWant = {
+    const want: Omit<PictureWant, 'seq'> = {
       type: 'picture.want',
       by: view.by,
       deviceId,
@@ -130,7 +132,8 @@ export function createHostPicture({ deviceId, opensInPage, post, now }: HostPict
     const said = JSON.stringify(want)
     if (isAnew || said !== wantSaid) {
       wantSaid = said
-      post(want)
+      seq += 1
+      post({ ...want, seq })
     }
     if (want.by === 'host') isShowsSaid = false
     // Also after the want did not change: the host holds its picture until it hears this.
@@ -170,9 +173,7 @@ export function createHostPicture({ deviceId, opensInPage, post, now }: HostPict
   }
 
   const heardPresented = (said: PicturePresentedSaid): void => {
-    const isAnother = said.streamMs !== presented?.streamMs
     presented = said
-    if (!isAnother) return
     clearTimeout(still)
     still = setTimeout(stops, STILL_AFTER_MS)
     becomes({ isMoving: true })
@@ -189,7 +190,7 @@ export function createHostPicture({ deviceId, opensInPage, post, now }: HostPict
     },
     say: (raw) => {
       const said = parseHostPictureWord(raw)
-      if (said === null || said.deviceId !== deviceId || shot.phase === 'page') return
+      if (said === null || said.deviceId !== deviceId || said.of < seq || shot.phase === 'page') return
       switch (said.type) {
         case 'picture.state':
           return heardState(said)

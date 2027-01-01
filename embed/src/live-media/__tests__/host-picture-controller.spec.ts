@@ -19,11 +19,14 @@ function picture(opensInPage = false): HostPictureController {
   return made
 }
 
-const state = (word: string, more: object = {}): object => ({ type: 'picture.state', deviceId: 7, state: word, ...more })
+/** `of`: the want of the page the word answers; by default one that no test reaches. */
+const LATEST = 1_000
+const state = (word: string, more: object = {}): object => ({ type: 'picture.state', deviceId: 7, of: LATEST, state: word, ...more })
 const presented = (streamMs: number, momentMs: number | null = 100): object => ({
-  type: 'picture.presented', deviceId: 7, momentMs, streamMs, sentAtMs: Date.now(),
+  type: 'picture.presented', deviceId: 7, of: LATEST, momentMs, streamMs, sentAtMs: Date.now(),
 })
-const want = { type: 'picture.want', by: 'host', deviceId: 7, intent: 'play', quality: 'mid', muted: false }
+const want = { type: 'picture.want', by: 'host', deviceId: 7, intent: 'play', quality: 'mid', muted: false, seq: expect.any(Number) }
+const lastSeq = (): number => posted.flatMap((m) => (m.type === 'picture.want' ? [m.seq] : [])).at(-1) ?? 0
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -121,24 +124,49 @@ describe("the host's words", () => {
 
   it('name the shape and the quality of the picture', () => {
     const made = picture()
-    made.say({ type: 'picture.aspect', deviceId: 7, width: 800, height: 400 })
-    made.say({ type: 'picture.served', deviceId: 7, served: 'low', codecPath: 'as-is', reduced: 'link-slow', profiles: [], autoStep: null })
+    made.say({ type: 'picture.aspect', deviceId: 7, of: LATEST, width: 800, height: 400 })
+    made.say({ type: 'picture.served', deviceId: 7, of: LATEST, served: 'low', codecPath: 'as-is', reduced: 'link-slow', profiles: [], autoStep: null })
     expect(made.snapshot().aspect).toBe(2)
     expect(served).toEqual([['low', 'link-slow']])
   })
 })
 
+describe('a word that answers an older want', () => {
+  it('does not end the way back to the host: the playing of a source already let go', () => {
+    const made = picture()
+    const old = lastSeq()
+    made.recorded(true)
+    made.pageShows()
+    made.recorded(false)
+    expect(made.snapshot().phase).toBe('to-host')
+    made.say({ ...state('playing'), of: old })
+    expect(made.snapshot().phase).toBe('to-host')
+    made.say({ ...state('playing'), of: lastSeq() })
+    expect(made.snapshot().phase).toBe('host')
+  })
+
+  it('is dropped whatever it says, and every want has a higher number', () => {
+    const made = picture()
+    const first = lastSeq()
+    made.again()
+    expect(lastSeq()).toBeGreaterThan(first)
+    made.say({ ...state('playing'), of: first })
+    expect(states).toEqual([])
+  })
+})
+
 describe('the picture on the screen', () => {
-  it('moves while another one is presented, and stands when none is or the state says so', () => {
+  it('moves while words of it come, and stands when none does or the state says so', () => {
     const made = picture()
     expect(made.snapshot().isMoving).toBe(false)
     made.say(state('playing'))
-    made.say(presented(1))
-    expect(made.snapshot().isMoving).toBe(true)
-    vi.advanceTimersByTime(STILL_AFTER_MS - 100)
-    // The same picture again is no other one.
-    made.say(presented(1))
-    vi.advanceTimersByTime(100)
+    // A camera of less than a picture a second: the same one, said again every 100 ms, must not blink.
+    for (let said = 0; said < 30; said += 1) {
+      made.say(presented(1))
+      vi.advanceTimersByTime(100)
+      expect(made.snapshot().isMoving).toBe(true)
+    }
+    vi.advanceTimersByTime(STILL_AFTER_MS)
     expect(made.snapshot().isMoving).toBe(false)
     made.say(presented(2))
     made.say(state('stalled'))

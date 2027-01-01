@@ -30,6 +30,8 @@ export interface PictureWant {
   readonly quality: PictureQuality
   /** Of the host's picture. Always `true` while the page is to draw. */
   readonly muted: boolean
+  /** A higher number at each want of one page: the host's words say which one they answer. */
+  readonly seq: number
 }
 
 /** The page's own picture is on the screen: the host lets go of its own. */
@@ -80,19 +82,22 @@ export interface PicturePresentedSaid {
   readonly sentAtMs: number
 }
 
-export type HostPictureWord =
+export type HostPictureNews =
   | PictureStateSaid
   | PictureAspectSaid
   | PictureServedSaid
   | PictureSoundSaid
   | PicturePresentedSaid
 
+/** A piece of news with the number of the last want the host had when it said it; 0 before any. */
+export type HostPictureWord = HostPictureNews & { readonly of: number }
+
 type Fields = Readonly<Record<string, unknown>>
 
 const isFields = (raw: unknown): raw is Fields => typeof raw === 'object' && raw !== null
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const isSize = (value: unknown): value is number => isNumber(value) && value > 0
-const isDevice = (value: unknown): value is number => isNumber(value) && Number.isInteger(value) && value >= 0
+const isCount = (value: unknown): value is number => isNumber(value) && Number.isInteger(value) && value >= 0
 const isText = (value: unknown): value is string | null => value === null || typeof value === 'string'
 const oneOf = <T extends string>(words: readonly T[], value: unknown): T | undefined => words.find((word) => word === value)
 
@@ -112,9 +117,7 @@ function servedOf(deviceId: number, raw: Fields): PictureServedSaid | null {
   return { type: 'picture.served', deviceId, served, codecPath, reduced, profiles: known, autoStep }
 }
 
-export function parseHostPictureWord(raw: unknown): HostPictureWord | null {
-  if (!isFields(raw) || !isDevice(raw.deviceId)) return null
-  const { deviceId } = raw
+function newsOf(deviceId: number, raw: Fields): HostPictureNews | null {
   switch (raw.type) {
     case 'picture.state':
       return stateOf(deviceId, raw)
@@ -138,20 +141,27 @@ export function parseHostPictureWord(raw: unknown): HostPictureWord | null {
   }
 }
 
+export function parseHostPictureWord(raw: unknown): HostPictureWord | null {
+  if (!isFields(raw) || !isCount(raw.deviceId) || !isCount(raw.of)) return null
+  const news = newsOf(raw.deviceId, raw)
+  return news === null ? null : { ...news, of: raw.of }
+}
+
 /** What the host injects to say a word. A page that shows no picture of the host does nothing with it. */
 export const hostPictureScript = (word: HostPictureWord): string =>
   `window.${HOST_PICTURE_GLOBAL}&&window.${HOST_PICTURE_GLOBAL}.say(${JSON.stringify(word)}); true;`
 
 function messageOf(raw: unknown): PictureMessage | null {
-  if (!isFields(raw) || !isDevice(raw.deviceId)) return null
+  if (!isFields(raw) || !isCount(raw.deviceId)) return null
   const { deviceId, muted } = raw
   if (raw.type === 'picture.pageShows') return { type: 'picture.pageShows', deviceId }
-  if (raw.type !== 'picture.want' || typeof muted !== 'boolean') return null
+  const { seq } = raw
+  if (raw.type !== 'picture.want' || typeof muted !== 'boolean' || !isCount(seq)) return null
   const by = oneOf(DRAWERS, raw.by)
   const intent = oneOf(INTENTS, raw.intent)
   const quality = oneOf(QUALITIES, raw.quality)
   if (by === undefined || intent === undefined || quality === undefined) return null
-  return { type: 'picture.want', by, deviceId, intent, quality, muted }
+  return { type: 'picture.want', by, deviceId, intent, quality, muted, seq }
 }
 
 /** A page's message in the native host's JSON string form; `null` for anything else. */

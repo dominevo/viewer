@@ -71,7 +71,7 @@ const hostSays = (word: object): void =>
   act(() => {
     const found = receiver()
     if (found === undefined) throw new Error('the page takes no words')
-    found.say({ deviceId: A, ...word })
+    found.say({ deviceId: A, of: 1_000, ...word })
   })
 const hostPlays = (): void => hostSays({ type: 'picture.state', state: 'playing' })
 
@@ -132,7 +132,7 @@ describe('a page over a picture of the host', () => {
     expect(document.documentElement.style.background).toBe('transparent')
     expect(document.body.style.background).toBe('transparent')
     expect(messages('picture.want')).toEqual([
-      { type: 'picture.want', by: 'host', deviceId: A, intent: 'play', quality: 'mid', muted: true },
+      { type: 'picture.want', by: 'host', deviceId: A, intent: 'play', quality: 'mid', muted: true, seq: expect.any(Number) },
     ])
   })
 

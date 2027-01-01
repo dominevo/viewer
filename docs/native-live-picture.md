@@ -168,9 +168,14 @@ picture: it is transparent, and the host's view lies under it. Types and parsers
 
 - Host to page: `window.__dominevoEmbedPicture.say(word)` (`hostPictureScript`). The words are the view's events, each
   with `deviceId`: `picture.state`, `picture.aspect`, `picture.served`, `picture.sound`, `picture.presented`.
-- Page to host: `picture.want` (`by`, `intent`, `quality`, `muted`) and `picture.pageShows`.
-- The host draws only once the page has asked for it (`by: 'host'`). It then keeps the latest word of each kind and says
-  them again to a page that asks anew. With `by: 'page'` it mutes and keeps its picture until `pageShows`, then sets
+- Page to host: `picture.want` (`by`, `intent`, `quality`, `muted`, `seq`) and `picture.pageShows`. `seq` grows with
+  each want of a page; every word of the host carries `of`, the `seq` of the last want the host had (0 before any). The
+  page drops a word whose `of` is older than its last want, so a `playing` of a source already let go cannot end the way
+  back to the host. The host says its latest words again after each want.
+- Boxes that follow the picture are hidden when the host says `stalled` or anything but `playing`, or says nothing of
+  the picture for 1 s. The same picture repeated does not hide them: a camera may send less than one a second.
+- The host draws as soon as the camera is opened, without waiting for the page. It keeps the latest word of each kind
+  and says them again to a page that asks. With `by: 'page'` it mutes and keeps its picture until `pageShows`, then sets
   `source = null` and forgets its words.
 - Recordings, clips and talk are the page's own player (`embed/src/live-media/picture-handoff.ts` says who is seen and
   heard at each step).
