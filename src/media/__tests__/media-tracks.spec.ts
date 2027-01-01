@@ -15,6 +15,7 @@ import {
   textSelection,
   trackLabel,
 } from '../media-tracks.js'
+import { tableLanguageName, TABLE_LANGUAGES } from '../language-names.js'
 import { parseSummary } from '../media-model.js'
 
 const fallback = (n: number): string => `Track ${n}`
@@ -177,5 +178,28 @@ describe('languageName with no Intl.DisplayNames', () => {
   it('reads another app language in English, and keeps an unlisted code as the code', () => {
     expect(languageName('ja', 'fr')).toBe('Japanese')
     expect(languageName('qq', 'en')).toBe('QQ')
+  })
+})
+
+// Files carry ISO 639-2 codes, terminologic and bibliographic: every language the table names must be reached by them.
+describe('the three-letter codes a file carries', () => {
+  const CODES: Readonly<Record<string, readonly string[]>> = {
+    ar: ['ara'], cs: ['ces', 'cze'], da: ['dan'], de: ['deu', 'ger'], el: ['ell', 'gre'], en: ['eng'], es: ['spa'], fi: ['fin'],
+    fr: ['fra', 'fre'], he: ['heb'], hi: ['hin'], hu: ['hun'], id: ['ind'], it: ['ita'], ja: ['jpn'], ko: ['kor'], nb: ['nob'],
+    nl: ['nld', 'dut'], nn: ['nno'], no: ['nor'], pl: ['pol'], pt: ['por'], ro: ['ron', 'rum'], ru: ['rus'], sv: ['swe'],
+    th: ['tha'], tr: ['tur'], uk: ['ukr'], vi: ['vie'], zh: ['zho', 'chi'],
+  }
+  it('leads each to its two-letter code, and to a name in both languages', () => {
+    for (const [two, threes] of Object.entries(CODES)) {
+      for (const three of threes) {
+        expect(normalizeLanguage(three)).toBe(two)
+        for (const locale of ['en', 'it']) expect(tableLanguageName(two, locale)).not.toBeNull()
+      }
+    }
+    expect([...TABLE_LANGUAGES].sort()).toEqual(Object.keys(CODES).sort())
+  })
+  it('reads a code that names an object member as a code', () => {
+    for (const code of ['constructor', 'toString', 'valueOf']) expect(normalizeLanguage(code)).toBe(code.toLowerCase())
+    expect(languageName('constructor', 'en')).toBe('CONSTRUCTOR')
   })
 })

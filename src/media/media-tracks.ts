@@ -5,7 +5,7 @@
  */
 import { SelectedTrackType } from 'react-native-video'
 
-import { tableLanguageName } from './language-names.js'
+import { tableLanguageName, twoLetterCode } from './language-names.js'
 
 /** One embedded track as the player reports it on load. */
 export interface PlayerTrack {
@@ -28,37 +28,12 @@ export const DEFAULT_SPEED = 1
 /** Languages a preference can name; the empty value is "no preference". */
 export const PREFERRED_LANGUAGES: readonly string[] = ['it', 'en', 'fr', 'de', 'es', 'pt', 'nl', 'ru', 'ja', 'zh', 'ko', 'ar']
 
-// ISO 639-2 codes (terminologic and bibliographic) the files carry, to the two-letter code a preference uses.
-const THREE_TO_TWO: Readonly<Record<string, string>> = {
-  ita: 'it',
-  eng: 'en',
-  fra: 'fr',
-  fre: 'fr',
-  deu: 'de',
-  ger: 'de',
-  spa: 'es',
-  por: 'pt',
-  nld: 'nl',
-  dut: 'nl',
-  rus: 'ru',
-  jpn: 'ja',
-  zho: 'zh',
-  chi: 'zh',
-  kor: 'ko',
-  ara: 'ar',
-  pol: 'pl',
-  tur: 'tr',
-  swe: 'sv',
-  ell: 'el',
-  gre: 'el',
-}
-
 /** "ita", "it-IT" and "IT" are all "it"; an unknown code is lower-cased as it came. */
 export function normalizeLanguage(code: string | null | undefined): string | null {
   if (code === null || code === undefined) return null
   const base = code.trim().toLowerCase().split(/[-_]/)[0] ?? ''
   if (base.length === 0 || base === 'und' || base === 'unk') return null
-  return THREE_TO_TWO[base] ?? base
+  return twoLetterCode(base) ?? base
 }
 
 /** The language written in the app's language; the code itself when neither the runtime nor the table can name it. */
