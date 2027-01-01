@@ -379,3 +379,16 @@ describe('the script the page booted with', () => {
     expect(newScripts(before)[0]).toContain('"muted":false')
   })
 })
+
+describe('a new web view while the page draws a recording', () => {
+  it('does not bring the app’s live picture under the rebuild', async () => {
+    await mount()
+    page(want({ by: 'page', muted: true }))
+    page({ type: 'picture.pageShows', deviceId: 101 })
+    expect(seen()?.source ?? null).toBeNull()
+    act(() => emitWebViewTermination())
+    expect(seen()?.source ?? null).toBeNull()
+    page(want({ intent: 'glance', seq: 1 }))
+    expect(view().source).toMatchObject({ camera: 101, intent: 'glance' })
+  })
+})

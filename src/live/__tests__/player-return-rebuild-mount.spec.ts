@@ -15,6 +15,7 @@ import { PAGE_END_WINDOW_MS } from '../../apps/page-end.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { emitAppState } from '../../testing/app-state-control.js'
 import { resetStubConnection } from '../../testing/connection-stub.js'
+import { setTestPlatform } from '../../testing/platform-control.js'
 import { mountScreen } from '../../testing/mount.js'
 import {
   bootedWebViewConfigs,
@@ -22,7 +23,9 @@ import {
   emitWebViewTermination,
   injectedWebViewScripts,
   resetWebViewStub,
+  webViewReloads,
 } from '../../testing/webview-control.js'
+import type { LiveViewHandle, LiveViewProps, PlayerStatus } from '../live-view-types.js'
 import { LiveViewWebView } from '../LiveViewWebView.js'
 import { PAGE_ANSWER_MS } from '../use-host-auto-retry.js'
 
@@ -46,8 +49,15 @@ const answer = (): void => page({ type: 'pagealive', n: question() })
 const playing = (): void => page({ type: 'state', state: 'playing', deviceId: 101 })
 const window_ = (mode: 'picture-in-picture' | 'inline'): void => page({ type: 'pipmode', mode, at: Date.now() })
 
-async function mount(muted = false, hasSpoken = true): Promise<void> {
-  mountScreen(React.createElement(LiveViewWebView, { deviceId: 101, muted, onPeerReconnect, onPlayerState: () => undefined }))
+let statuses: PlayerStatus[] = []
+const handle = React.createRef<LiveViewHandle>()
+const told = (status: PlayerStatus): void => void (statuses = [...statuses, status])
+
+async function mount(muted = false, hasSpoken = true, props: Partial<LiveViewProps> = {}): Promise<void> {
+  statuses = []
+  mountScreen(
+    React.createElement(LiveViewWebView, { deviceId: 101, muted, onPeerReconnect, onPlayerState: told, ref: handle, ...props }),
+  )
   await waitFor(() => expect(views()).toBe(1))
   vi.useFakeTimers()
   if (hasSpoken) playing()
@@ -63,6 +73,7 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
   act(() => emitAppState('active'))
+  setTestPlatform('ios')
 })
 
 describe('a floating window that ended with the app away', () => {
@@ -191,5 +202,145 @@ describe('a page whose process ended', () => {
     later(PAGE_END_WINDOW_MS)
     end()
     expect(views()).toBe(4)
+  })
+})
+
+describe('a page the system keeps ending', () => {
+  const end = (): void => act(() => emitWebViewTermination())
+  const giveUp = (): void => {
+    end()
+    end()
+    end()
+  }
+  const lastStatus = (): PlayerStatus | undefined => statuses.at(-1)
+
+  it('stays given up: no new view, no reload, and the error is shown, through every retry step', async () => {
+    await mount()
+    giveUp()
+    expect(lastStatus()).toMatchObject({ state: 'error', retry: 'never', isGone: true })
+    later(PAGE_END_WINDOW_MS * 5)
+    expect(views()).toBe(3)
+    expect(webViewReloads()).toBe(0)
+    expect(lastStatus()?.state).toBe('error')
+  })
+
+  it('withdraws the question to the page, and asks the ended one nothing', async () => {
+    await mount()
+    end()
+    end()
+    playing()
+    app('background')
+    end()
+    app('active')
+    later(PAGE_ANSWER_MS * 3)
+    app('background')
+    app('active')
+    later(PAGE_ANSWER_MS * 3)
+    expect(views()).toBe(3)
+    expect(webViewReloads()).toBe(0)
+  })
+
+  it('gets a new web view when a person tries again, not a reload and not a word to the ended page', async () => {
+    await mount()
+    giveUp()
+    const asked = injectedWebViewScripts().filter((script) => script.includes('.reconnect(')).length
+    act(() => handle.current?.retry())
+    expect(views()).toBe(4)
+    expect(webViewReloads()).toBe(0)
+    expect(injectedWebViewScripts().filter((script) => script.includes('.reconnect(')).length).toBe(asked)
+    end()
+    expect(views()).toBe(5)
+  })
+
+  it('gets a new web view when a person picks another camera', async () => {
+    let choose: (deviceId: number) => void = () => undefined
+    function Host(): React.ReactElement {
+      const [deviceId, setDeviceId] = React.useState(101)
+      choose = setDeviceId
+      return React.createElement(LiveViewWebView, { deviceId, muted: true })
+    }
+    mountScreen(React.createElement(Host))
+    await waitFor(() => expect(views()).toBe(1))
+    vi.useFakeTimers()
+    end()
+    end()
+    // The page that ends last had said it takes another camera in place.
+    page({ type: 'state', state: 'playing', deviceId: 101, caps: ['setDevice'] })
+    end()
+    act(() => choose(102))
+    expect(views()).toBe(4)
+    expect(bootedWebViewConfigs().at(-1)).toContain('"deviceId":102')
+    expect(webViewReloads()).toBe(0)
+  })
+})
+
+describe('a recording under a new web view, for a player nobody puts it back for', () => {
+  const AT = 1_700_000_000_000
+  const alone = { onPeerReconnect: undefined }
+  const recording = (state: string): void => {
+    page({ type: 'recState', state })
+  }
+  const end = (): void => act(() => emitWebViewTermination())
+  const config = (): string => bootedWebViewConfigs().at(-1) ?? ''
+  const pauses = (): number => injectedWebViewScripts().filter((script) => /setRate\(0\)/.test(script)).length
+
+  it('opens where it was', async () => {
+    await mount(false, true, alone)
+    recording('playing')
+    page({ type: 'position', positionMs: AT })
+    end()
+    expect(config()).toContain(`"initialSeekMs":${AT}`)
+    recording('playing')
+    expect(pauses()).toBe(0)
+  })
+
+  it('is paused again once the new page plays, once', async () => {
+    await mount(false, true, alone)
+    recording('playing')
+    page({ type: 'position', positionMs: AT })
+    recording('paused')
+    end()
+    expect(pauses()).toBe(0)
+    recording('loading')
+    recording('playing')
+    recording('playing')
+    expect(pauses()).toBe(1)
+  })
+
+  it('opens live when live was on the screen', async () => {
+    await mount(false, true, alone)
+    recording('playing')
+    page({ type: 'position', positionMs: AT })
+    recording('live')
+    end()
+    expect(config()).not.toContain('initialSeekMs')
+  })
+
+  it('is left to a caller that puts it back itself', async () => {
+    await mount()
+    recording('playing')
+    page({ type: 'position', positionMs: AT })
+    end()
+    expect(config()).not.toContain('initialSeekMs')
+  })
+})
+
+describe('on Android', () => {
+  it('asks the page nothing after a return, and replaces none for its silence', async () => {
+    setTestPlatform('android')
+    await mount()
+    app('background')
+    later(HOURS)
+    app('active')
+    expect(question()).toBeNull()
+    later(PAGE_ANSWER_MS * 2)
+    expect(views()).toBe(1)
+  })
+
+  it('replaces a page whose process ended', async () => {
+    setTestPlatform('android')
+    await mount()
+    act(() => emitWebViewTermination())
+    expect(views()).toBe(2)
   })
 })

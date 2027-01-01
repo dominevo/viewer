@@ -79,7 +79,7 @@ export interface NativePictureController {
   pageLoading(): void
   /** The page is the hub's copy, of a version this side does not know: it plays alone, for the life of the player. */
   hubCopy(): void
-  /** The page's process ended. The picture goes on. */
+  /** The page's process ended. The picture on the screen goes on; one the page was drawing is not brought up. */
   pageGone(): void
   heardState(said: OfCamera<LivePictureState>): void
   heardAspect(said: OfCamera<LivePictureAspect>): void
@@ -288,6 +288,8 @@ export function createNativePicture(start: NativePictureStart, now: () => number
     pageGone: () => {
       isPageAsking = false
       clearTimeout(wantTimer)
+      // The page drew: that stands until the new page speaks, or live would show and dial under the rebuild.
+      if (by === 'page') return
       const wasOn = shot.isOn
       by = 'host'
       isPageMuted = false

@@ -227,7 +227,7 @@ export class ReadyView {
     const mode = raw.includes('"pipmode"') ? parsePipModeReport(raw) : null
     if (mode !== null) this.windowOpen = mode.mode === PIP_MODE_ACTIVE
     if (this.use.kind === 'held') return this.use.holder.onMessage(raw)
-    if (mode !== null && !this.windowOpen) this.windowClosed()
+    if (mode !== null && !this.windowOpen) this.windowClosed(mode.at)
   }
 
   /** The system ended the page's process: nothing more will come from it. */
@@ -258,7 +258,7 @@ export class ReadyView {
     const endedAway = endedWhileAway(this.windowEndedAwayAtMs, Date.now())
     this.windowEndedAwayAtMs = null
     // A camera page that has the page by now replaces it itself.
-    if (endedAway && this.use?.kind !== 'held') return this.replace('window ended away')
+    if (endedAway && this.snapshot.mounted && this.use?.kind !== 'held') return this.replace('window ended away')
     if (this.use?.kind === 'window') this.watchWindow()
     this.schedule()
   }
@@ -345,9 +345,13 @@ export class ReadyView {
 
   // ── Inside ────────────────────────────────────────────────────────────────
 
-  /** The window nobody holds closed. Closed with the app away, the page could not clean up after it. */
-  private windowClosed(): void {
-    if (this.backgroundAtMs !== null) this.windowEndedAwayAtMs = Date.now()
+  /**
+   * The window nobody holds closed, `at` the time the page saw it where it says one. Closed with the app away, the page
+   * could not clean up after it; that word may be heard only once the app is in front again.
+   */
+  private windowClosed(at: number = Date.now()): void {
+    if (this.backgroundAtMs !== null) this.windowEndedAwayAtMs = at
+    else if (endedWhileAway(at, Date.now())) return this.replace('window ended away')
     this.endWindow('closed')
   }
 

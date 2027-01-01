@@ -12,6 +12,7 @@ import {
   recordBootConfig,
   recordBootProp,
   recordInjectedScript,
+  recordReload,
   registerTestWebView,
   registerTestWebViewLoadStart,
   registerTestWebViewTermination,
@@ -74,7 +75,7 @@ export const WebView = React.forwardRef<WebViewHandle, StubViewProps>((props, re
     ref,
     () => ({
       injectJavaScript: (script: string) => recordInjectedScript(script),
-      reload: () => undefined,
+      reload: () => recordReload(),
       stopLoading: () => undefined,
     }),
     [],

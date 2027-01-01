@@ -94,9 +94,10 @@ export function assertionAfterPlayerChange(
 /**
  * The player's state, for the two rules above. A page on the hub's live connection says who tries again (`retry`), and
  * takes a command as soon as it speaks: it opens a clip without a picture before it, and also after one that is over.
+ * A page that is gone hears nothing.
  */
-export const playerHearing = ({ state, retry }: Pick<PlayerStatus, 'state' | 'retry'>): PlayerStatus['state'] =>
-  retry === undefined ? state : 'playing'
+export const playerHearing = ({ state, retry, isGone }: Pick<PlayerStatus, 'state' | 'retry' | 'isGone'>): PlayerStatus['state'] =>
+  retry === undefined || isGone === true ? state : 'playing'
 
 /** The clip a new page would open on, once a page has it: that one shows it, and waits for a press. */
 export const spentClip = (clip: InitialClip | undefined): InitialClip | undefined =>

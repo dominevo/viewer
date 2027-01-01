@@ -533,3 +533,48 @@ describe('the token', () => {
     expect(page.scripts).not.toContain('newer token')
   })
 })
+
+describe('a window that ended with the app away, on a page nobody holds', () => {
+  const inWindow = (open: boolean): string => JSON.stringify({ type: 'pipwindow', open })
+  const ended = (at: number): string => JSON.stringify({ type: 'pipmode', mode: 'inline', at })
+  function windowLeft(): void {
+    ready()
+    const lease = view.take({ config: config(1) }, new Holder())
+    view.hear(answer(page.last()))
+    view.hear(pip('picture-in-picture'))
+    lease?.giveBack()
+  }
+  const generation = (): number => view.getSnapshot().generation
+
+  it('is built again although the app was away long enough to unload it', () => {
+    windowLeft()
+    view.background()
+    view.hear(inWindow(false))
+    vi.advanceTimersByTime(READY_VIEW_BACKGROUND_MS + PIP_ENDED_AWAY_MS)
+    expect(view.getSnapshot().mounted).toBe(false)
+    view.foreground()
+    vi.advanceTimersByTime(READY_VIEW_BUILD_DELAY_MS)
+    expect(view.getSnapshot().mounted).toBe(true)
+  })
+
+  it('is judged by when the page saw it end, not by when it is heard', () => {
+    windowLeft()
+    view.background()
+    const at = Date.now()
+    vi.setSystemTime(at + PIP_ENDED_AWAY_MS * 2)
+    const before = generation()
+    view.hear(ended(at))
+    view.foreground()
+    vi.advanceTimersByTime(READY_VIEW_BUILD_DELAY_MS)
+    expect(generation()).toBe(before + 1)
+  })
+
+  it('is replaced when that old word is only heard in front', () => {
+    windowLeft()
+    const before = generation()
+    view.hear(ended(Date.now() - PIP_ENDED_AWAY_MS))
+    vi.advanceTimersByTime(READY_VIEW_BUILD_DELAY_MS)
+    expect(generation()).toBe(before + 1)
+  })
+})
+

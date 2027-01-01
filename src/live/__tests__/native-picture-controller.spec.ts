@@ -196,10 +196,26 @@ describe('asking again', () => {
 
   it('goes on when the page ends, with the picture and its sound', () => {
     const made = picture()
+    made.page(want())
+    made.pageGone()
+    expect(made.snapshot()).toMatchObject({ isOn: true, isPageMuted: false, isDrawing: true })
+  })
+
+  it('stays away when the page ends while it draws a recording, until the new page asks for it', () => {
+    const made = picture()
     made.page(want({ by: 'page', muted: true }))
     made.page(shows)
     made.pageGone()
+    expect(made.snapshot()).toMatchObject({ isOn: false, isDrawing: false })
+    made.page(want({ intent: 'glance' }))
     expect(made.snapshot()).toMatchObject({ isOn: true, isPageMuted: false, isDrawing: true, intent: 'glance' })
+  })
+
+  it('stays unheard when the page ends before its recording is drawn', () => {
+    const made = picture()
+    made.page(want({ by: 'page', muted: true }))
+    made.pageGone()
+    expect(made.snapshot()).toMatchObject({ isOn: true, isPageMuted: true, isDrawing: false })
   })
 })
 

@@ -71,6 +71,17 @@ export function recordBootConfig(script: string): void {
   booted = [...booted, script]
 }
 
+let reloads = 0
+
+/** Every `reload()` asked of a mounted WebView since the last reset. */
+export function webViewReloads(): number {
+  return reloads
+}
+
+export function recordReload(): void {
+  reloads += 1
+}
+
 const terminations = new Set<() => void>()
 let bootProps: string[] = []
 
@@ -106,6 +117,7 @@ export function emitWebViewMessage(payload: unknown): void {
 
 export function resetWebViewStub(): void {
   bootProps = []
+  reloads = 0
   terminations.clear()
   booted = []
   injected = []

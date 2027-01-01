@@ -15,7 +15,7 @@ import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { resetStubConnection } from '../../testing/connection-stub.js'
 import { hubCalls } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
-import { emitWebViewMessage, injectedWebViewScripts, resetWebViewStub } from '../../testing/webview-control.js'
+import { emitWebViewMessage, emitWebViewTermination, injectedWebViewScripts, resetWebViewStub } from '../../testing/webview-control.js'
 import { LiveViewWebView } from '../LiveViewWebView.js'
 import { type IntercomController, useIntercom } from '../use-intercom.js'
 
@@ -105,3 +105,16 @@ it('uses it in an answered call, whose sound is the system’s', async () => {
   expect(nativeSessions()).toBe(1)
   expect(micCommands()).toEqual([])
 })
+
+it('lets the talk go when the page gets a new web view, and does not open the microphone again', async () => {
+  await open('hub')
+  await press()
+  says({ type: 'micState', state: 'talking' })
+  act(() => emitWebViewTermination())
+  expect(talk.now).toMatchObject({ talking: false, busy: false })
+  expect(audioOwners.held()).not.toContain('intercom')
+  expect(session.steps).toEqual(['intercom', 'playback'])
+  says({ type: 'state', state: 'playing', deviceId: 101 })
+  expect(micCommands()).toEqual(['true'])
+})
+

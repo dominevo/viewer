@@ -394,6 +394,12 @@ function GridPage({
   // in front or at the next return, a bounded number of times.
   const [pageEndBound] = useState(() => createPageEndBound())
   const hasEndedPageRef = useRef(false)
+  /** The web view's page ended: it can be neither asked nor reloaded, only replaced. */
+  const isPageGoneRef = useRef(false)
+  useEffect(() => {
+    isPageGoneRef.current = false
+    hasEndedPageRef.current = false
+  }, [reloadNonce])
   const replaceEndedPage = useCallback((): void => {
     hasEndedPageRef.current = false
     if (!pageEndBound.mayReopen()) {
@@ -406,6 +412,7 @@ function GridPage({
   }, [pageEndBound, devices.length])
   const handlePageEnded = (): void => {
     log.warn('grid', 'the wall page process ended', { cameras: devices.length, appState: AppState.currentState })
+    isPageGoneRef.current = true
     if (AppState.currentState === 'background') hasEndedPageRef.current = true
     else replaceEndedPage()
   }
@@ -544,7 +551,8 @@ function GridPage({
   const handleRetry = useCallback((): void => {
     pageEndBound.reset()
     setState('connecting')
-    webViewRef.current?.reload()
+    if (isPageGoneRef.current) setReloadNonce((n) => n + 1)
+    else webViewRef.current?.reload()
   }, [pageEndBound])
 
   if (!source) {

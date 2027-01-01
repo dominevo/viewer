@@ -123,6 +123,7 @@ import { takeOf } from './ready-view/ready-view.js'
 import { HOST_PICTURE, parsePictureMessage } from './host-picture.js'
 import { useNativePicture } from './use-native-picture.js'
 import { useHeldBootScript } from './use-held-boot-script.js'
+import { usePageResume } from './use-page-resume.js'
 import { useReadyView, type PlayerSurface } from './ready-view/use-ready-view.js'
 import { useMediaCaptureGrant, useStayOnPage } from './web-view-page.js'
 
@@ -350,6 +351,7 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
     },
     onGaveUp: () => {
       setHasPlayed(false)
+      if (isPageGoneRef.current) return showPageGoneRef.current()
       setStatus({ state: 'connecting' })
       if (pageSaidRef.current !== null) tellState(pageSaidRef.current)
     },
@@ -357,6 +359,11 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
     style: videoStyle,
   })
   const picture = native.controller
+  const resume = usePageResume(onPeerReconnect === undefined && initialClip === undefined)
+  /** The system ended the page's process: its web view can be neither asked nor reloaded, only replaced. */
+  const isPageGoneRef = useRef(false)
+  /** The system ends pages to get memory back; one that is ended again and again is left ended. */
+  const [pageEndBound] = useState(() => createPageEndBound())
   const mountTsRef = useRef(Date.now())
   // The player's death certificate — the one thing the log did NOT say.
   //
@@ -590,6 +597,7 @@ go();})(); true;`
   // COLD START only. Once the embed has played, a reconnect keeps the last
   // decoded frame rather than reverting to a snapshot.
   const snapshotLink = useSnapshotLink(deviceId, undefined, !hasPlayed)
+  const seekMs = resume.point?.atMs ?? initialSeekMs
   const snapshot =
     !isDenied && serverUrl && snapshotLink.row?.url
       ? resolveSnapshotUri({
@@ -622,7 +630,7 @@ go();})(); true;`
         // Deep-link go-to-moment: read by the embed AT LOAD only (like the
         // whole injected config) — the host clears it once settled, so a
         // later reload never re-seeks to a stale instant.
-        ...(initialSeekMs !== undefined ? { initialSeekMs } : {}),
+        ...(seekMs !== undefined ? { initialSeekMs: seekMs } : {}),
         // The clip twin of the line above, and the reason a sleeping camera
         // can play one at all: the page opens ON the file and never dials
         // live. Read at load only, like the rest of this payload.
@@ -699,18 +707,8 @@ go();})(); true;`
     webViewRef.current?.injectJavaScript(playbackCommandToScript(cmd))
   }, [deviceId])
 
-  /** Rebuild the SURFACE: a full WebView reload (fresh page → fresh embed →
-   *  fresh session). Heavier than the embed's own in-page reconnect, and the
-   *  only cure for a page that failed to load or a script that wedged — the two
-   *  failures the in-embed retry loop can never recover from. */
-  const rebuildSurface = useCallback((byPerson: boolean): void => {
-    noteStepCommand(deviceId, 'webview-reload')
-    setPlaybackMode(null)
-    setStatus({ state: 'connecting' })
-    if (byPerson) openingPass.asked()
-    setOwnPage(({ reloads, view }) => ({ isUnasked: openingPass.isUsed(), reloads: reloads + 1, view }))
-  }, [deviceId, openingPass])
   const stopAwaitingRef = useRef<() => void>(() => undefined)
+  const micPageGoneRef = useRef<() => void>(() => undefined)
   /** The page in the web view has said something. One still loading cannot be asked for a word: the question is lost. */
   const hasSpokenRef = useRef(false)
   /**
@@ -724,6 +722,9 @@ go();})(); true;`
     noteStepCommand(deviceId, 'webview-reload')
     stopAwaitingRef.current()
     hasSpokenRef.current = false
+    isPageGoneRef.current = false
+    resume.keep()
+    micPageGoneRef.current()
     pipForegroundRef.current?.abandon()
     endPendingRef.current()
     setPlaybackMode(null)
@@ -737,7 +738,31 @@ go();})(); true;`
     // The ready page is replaced by its host, which tells this player to open its own.
     if (readyLeaseRef.current !== null) readyLeaseRef.current.abandon()
     else setOwnPage(({ reloads, view }) => ({ isUnasked: openingPass.isUsed(), reloads, view: view + 1 }))
-  }, [deviceId, openingPass, picture, readyLeaseRef])
+  }, [deviceId, openingPass, picture, readyLeaseRef, resume])
+  /** A person asks for a page that has ended: a new web view, and what ended before no longer counts. */
+  const reopenGonePage = useCallback((): void => {
+    pageEndBound.reset()
+    openingPass.asked()
+    freshView('asked for again')
+    onPeerReconnect?.()
+    if (picture?.snapshot().isDrawing === true) picture.retry()
+  }, [pageEndBound, openingPass, freshView, onPeerReconnect, picture])
+  /** Rebuild the SURFACE: a full WebView reload (fresh page → fresh embed →
+   *  fresh session). Heavier than the embed's own in-page reconnect, and the
+   *  only cure for a page that failed to load or a script that wedged — the two
+   *  failures the in-embed retry loop can never recover from. A page that ended
+   *  takes no reload: it is replaced, at once only when a person asks. */
+  const rebuildSurface = useCallback((byPerson: boolean): void => {
+    if (isPageGoneRef.current) {
+      if (byPerson) reopenGonePage()
+      return
+    }
+    noteStepCommand(deviceId, 'webview-reload')
+    setPlaybackMode(null)
+    setStatus({ state: 'connecting' })
+    if (byPerson) openingPass.asked()
+    setOwnPage(({ reloads, view }) => ({ isUnasked: openingPass.isUsed(), reloads: reloads + 1, view }))
+  }, [deviceId, openingPass, reopenGonePage])
   // After the commit: a page is loaded with the configuration its web view has by then.
   useEffect(() => {
     if (ownPage.reloads > 0) webViewRef.current?.reload()
@@ -774,6 +799,7 @@ go();})(); true;`
     if (shownDeviceRef.current === deviceId) return
     const from = shownDeviceRef.current
     shownDeviceRef.current = deviceId
+    resume.forget()
     openingPass.asked()
     pageSaidRef.current = null
     // The app's own picture of the camera before is gone with its source: the poster of this one stands meanwhile.
@@ -790,6 +816,10 @@ go();})(); true;`
       if (!swapped) openOwnRef.current()
       setPlaybackMode(null)
       setStatus({ state: 'connecting' })
+      return
+    }
+    if (isPageGoneRef.current) {
+      rebuildSurface(true)
       return
     }
     const needed = initialSeekMs === undefined ? PAGE_CAP_SET_DEVICE : PAGE_CAP_SET_DEVICE_AT
@@ -825,7 +855,7 @@ go();})(); true;`
     // of the stream starts over too.
     setPlaybackMode(null)
     setStatus({ state: 'connecting' })
-  }, [deviceId, initialSeekMs, muted, target, inject, rebuildSurface, offersMedia, openingPass, picture])
+  }, [deviceId, initialSeekMs, muted, target, inject, rebuildSurface, offersMedia, openingPass, picture, resume])
 
   // Fast reconnect WITHOUT reloading the WebView: the embed bumps the player's
   // reconnectSignal, so it tears down + reconnects while KEEPING its last
@@ -883,13 +913,12 @@ go();})(); true;`
   useLayoutEffect(() => {
     stopAwaitingRef.current = stopAwaiting
   }, [stopAwaiting])
-  /** The system ends pages to get memory back; one that is ended again and again is left ended. */
-  const [pageEndBound] = useState(() => createPageEndBound())
   const handleRetry = useCallback((): void => {
+    if (isPageGoneRef.current) return reopenGonePage()
     if (picture?.snapshot().isDrawing === true) openingPass.asked()
     pageEndBound.reset()
     retryNow()
-  }, [picture, retryNow, openingPass, pageEndBound])
+  }, [picture, retryNow, openingPass, pageEndBound, reopenGonePage])
 
   useImperativeHandle(
     ref,
@@ -1031,7 +1060,8 @@ go();})(); true;`
       warnIfForeignWindow(deviceId)
     },
     probe: () => {
-      if (!hasSpokenRef.current) return
+      // Only iOS leaves a page stopped or gone without saying so; Android reports its renderer.
+      if (Platform.OS !== 'ios' || !hasSpokenRef.current) return
       const question = awaitAnswer()
       webViewRef.current?.injectJavaScript(pageAliveScript(question))
     },
@@ -1044,13 +1074,24 @@ go();})(); true;`
     pipForegroundRef.current = pipForeground
   }, [pipForeground])
 
+  /** What is shown for a page that ended and is not opened again: nobody tries again by itself. */
+  const showPageGone = (): void => {
+    setStatus({ state: 'error', reason: t('v2.live.errorPageLoad'), retry: 'never', isGone: true })
+  }
+  const showPageGoneRef = useRef(showPageGone)
+  useLayoutEffect(() => {
+    showPageGoneRef.current = showPageGone
+  })
   /** A page that ended while the app was away is replaced at the next return. */
   const hasEndedPageRef = useRef(false)
   const replaceEndedPage = (): void => {
     hasEndedPageRef.current = false
     if (!pageEndBound.mayReopen()) {
       log.warn('live', 'the page keeps ending, given up', { tags: { deviceId } })
-      if (picture?.snapshot().isDrawing !== true) setStatus({ state: 'error', reason: t('v2.live.errorPageLoad') })
+      // Giving up is the end: no question already asked may bring a new page later.
+      stopAwaitingRef.current()
+      hasSpokenRef.current = false
+      if (picture?.snapshot().isDrawing !== true) showPageGone()
       return
     }
     freshView('page process ended')
@@ -1074,6 +1115,8 @@ go();})(); true;`
       appState: AppState.currentState,
     })
     // At once: nothing more comes from it, and the window it had is not open.
+    isPageGoneRef.current = true
+    micPageGoneRef.current()
     pipForeground.abandon()
     if (AppState.currentState === 'background') hasEndedPageRef.current = true
     else replaceEndedPage()
@@ -1222,12 +1265,15 @@ go();})(); true;`
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overlayKey, state, readyAnswers])
 
-  const heardMic = useEmbedMicChannel({
+  const { heard: heardMic, pageGone: micPageGone } = useEmbedMicChannel({
     deviceId,
     // A tile is never where the camera's talk goes.
     isOnMedia: offersMedia && !isTile,
     inject: (script) => webViewRef.current?.injectJavaScript(script),
   })
+  useLayoutEffect(() => {
+    micPageGoneRef.current = micPageGone
+  }, [micPageGone])
 
   const handleRaw = useCallback((raw: string): void => {
     // Any message is proof the page's own script is running — the only
@@ -1426,6 +1472,7 @@ go();})(); true;`
         return
       }
       if (rec && rec.type === 'position') {
+        resume.notePosition(rec.positionMs)
         onPosition?.(rec.positionMs)
         return
       }
@@ -1472,10 +1519,11 @@ go();})(); true;`
       const mode = parseRecState(raw)
       if (mode) {
         setPlaybackMode(mode)
+        if (resume.noteMode(mode)) inject({ kind: 'setRate', rate: 0 })
         onPlaybackState?.(mode)
       }
     }
-  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onClipAllows, onClipRate, onLiveCaptureError, onLiveCaptureEnded, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, openingPass, onLiveNotes, heardMic, picture, tellState, answered])
+  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onClipAllows, onClipRate, onLiveCaptureError, onLiveCaptureEnded, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, openingPass, onLiveNotes, heardMic, picture, tellState, answered, resume, inject])
   const handleMessage = useCallback((event: WebViewMessageEvent): void => handleRaw(event.nativeEvent.data), [handleRaw])
 
   useLayoutEffect(() => {

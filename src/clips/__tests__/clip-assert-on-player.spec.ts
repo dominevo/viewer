@@ -130,6 +130,7 @@ describe('CameraDetailScreen runs the re-assertion', () => {
 describe("a page on the hub's live connection (planning#1368)", () => {
   it('hears without a picture, also after an error; the other one does not', () => {
     expect(playerHearing({ state: 'error', retry: 'never' })).toBe('playing')
+    expect(playerHearing({ state: 'error', retry: 'never', isGone: true })).toBe('error')
     expect(playerHearing({ state: 'connecting', retry: 'page' })).toBe('playing')
     expect(playerHearing({ state: 'error' })).toBe('error')
   })

@@ -691,7 +691,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
   playerStateRef.current = playerStatus.state
   /** A page on the hub's live connection speaks here, and hears also without a picture: `playerHearing`. */
   const isOnMediaRef = useRef(false)
-  isOnMediaRef.current = playerStatus.retry !== undefined
+  isOnMediaRef.current = playerStatus.retry !== undefined && playerStatus.isGone !== true
   const clipHearing = playerHearing(playerStatus)
   // Toggles the RESOLVED value, so the first press on a battery camera's hold
   // is an unambiguous "play" rather than a flip of a state that was never
@@ -803,7 +803,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs, seekIsCarried = fa
       timelineMeasure.playerState(status.state)
       setPlayerStatus(status)
       // The page has the clip it was opened on: one built after it opens that clip for a new press only.
-      if (status.retry !== undefined) setEmbedInitialClip(spentClip)
+      if (status.retry !== undefined && status.isGone !== true) setEmbedInitialClip(spentClip)
     },
     [setPlayerStatus, timelineMeasure],
   )

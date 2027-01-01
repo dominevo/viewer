@@ -47,6 +47,8 @@ export interface PlayerStatus {
   readonly reason?: string
   /** Who tries again. Absent: the host does. */
   readonly retry?: PlayerRetrier
+  /** The system keeps ending the page and it is not opened again by itself: it hears nothing until a person asks. */
+  readonly isGone?: boolean
   /** Without a picture for long: the notice offers the live protocol of this device. */
   readonly offersProtocol?: boolean
   /** The person may not see this camera: nothing of it stays on the screen. */
