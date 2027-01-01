@@ -13,7 +13,7 @@ import Testing
 /// The two cells of a chosen value are named after it, as a device drawn more than once is.
 func valuesShownDevices(italian: Bool, named: Bool = true) throws -> [LevelDevice] {
   func words(_ text: String) -> [String: Any] { ["key": "vocab:test.\(text)", "params": [String: Any](), "text": text] }
-  let name = italian ? "Termostato del soggiorno" : "Living room thermostat"
+  let name = italian ? "Termostato principale" : "Living room thermostat"
   func thermostat(_ value: String, own: String?, named valueLabel: String? = nil) throws -> LevelDevice {
     let read = try levelDevice("climate", label: name) { tile in
       tile["value"] = words(value)
@@ -26,7 +26,7 @@ func valuesShownDevices(italian: Bool, named: Bool = true) throws -> [LevelDevic
   return [
     try thermostat("20.5°", own: nil), try thermostat("48%", own: "measurement:humidity", named: named ? (italian ? "Umidità" : "Humidity") : nil),
     try thermostat("21.0°", own: "control:setSetpoint", named: named ? (italian ? "Obiettivo" : "Target") : nil),
-    try levelDevice("sensor", label: italian ? "Sensore della veranda" : "Porch sensor"),
+    try levelDevice("sensor", label: italian ? "Sensore esterno" : "Porch sensor"),
   ]
 }
 
