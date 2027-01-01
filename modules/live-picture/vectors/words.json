@@ -1,0 +1,1349 @@
+{
+ "hubKinds": {
+  "read": [
+   "welcome",
+   "bye",
+   "opened",
+   "profile",
+   "refused",
+   "state",
+   "run",
+   "drop",
+   "ended",
+   "audio"
+  ],
+  "unread": [
+   "pong",
+   "attach",
+   "gap",
+   "clipInfo",
+   "talk.started",
+   "talk.refused",
+   "talk.ack",
+   "talk.ended"
+  ]
+ },
+ "pageKinds": {
+  "said": [
+   "hello",
+   "bye",
+   "open",
+   "close",
+   "ack",
+   "setProfile",
+   "accept",
+   "setAudio",
+   "keyframe"
+  ],
+  "unsaid": [
+   "ping",
+   "talk.start",
+   "talk.stop",
+   "warm",
+   "scrubStart",
+   "scrubTo",
+   "scrubCommit",
+   "seek",
+   "setRate",
+   "pause",
+   "resume",
+   "step",
+   "goLive"
+  ]
+ },
+ "hubText": [
+  {
+   "text": "{\"t\":\"welcome\",\"limits\":{\"streams\":1}}",
+   "word": {
+    "word": "welcome"
+   }
+  },
+  {
+   "text": "{\"t\":\"welcome\",\"limits\":{\"streams\":9007199254740991},\"features\":[],\"liveProtocolDefault\":\"hub\"}",
+   "word": {
+    "word": "welcome"
+   }
+  },
+  {
+   "text": "{\"t\":\"welcome\",\"limits\":{\"streams\":1},\"features\":[\"auto\",\"sound\",\"recorded\",\"talk\",\"clips\",\"sound-only\",\"a-later-word\",\"auto\",\"sound\",\"recorded\",\"talk\",\"clips\",\"sound-only\",\"a-later-word\",\"auto\",\"sound\",\"recorded\",\"talk\",\"clips\",\"sound-only\",\"a-later-word\",\"auto\",\"sound\",\"recorded\",\"talk\",\"clips\",\"sound-only\",\"a-later-word\",\"auto\",\"sound\",\"recorded\",\"talk\"],\"liveProtocolDefault\":\"webrtc\"}",
+   "word": {
+    "word": "welcome"
+   }
+  },
+  {
+   "text": "{\"t\":\"pong\",\"id\":0}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"pong\",\"id\":4294967295}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"bye\",\"reason\":\"normal\"}",
+   "word": {
+    "word": "bye",
+    "reason": "normal"
+   }
+  },
+  {
+   "text": "{\"t\":\"bye\",\"reason\":\"access-changed\"}",
+   "word": {
+    "word": "bye",
+    "reason": "access-changed"
+   }
+  },
+  {
+   "text": "{\"t\":\"bye\",\"reason\":\"signed-out\"}",
+   "word": {
+    "word": "bye",
+    "reason": "signed-out"
+   }
+  },
+  {
+   "text": "{\"t\":\"bye\",\"reason\":\"credential-expired\"}",
+   "word": {
+    "word": "bye",
+    "reason": "credential-expired"
+   }
+  },
+  {
+   "text": "{\"t\":\"bye\",\"reason\":\"hub-stopping\"}",
+   "word": {
+    "word": "bye",
+    "reason": "hub-stopping"
+   }
+  },
+  {
+   "text": "{\"t\":\"bye\",\"reason\":\"peer-stalled\"}",
+   "word": {
+    "word": "bye",
+    "reason": "peer-stalled"
+   }
+  },
+  {
+   "text": "{\"t\":\"bye\",\"reason\":\"protocol-error\"}",
+   "word": {
+    "word": "bye",
+    "reason": "protocol-error"
+   }
+  },
+  {
+   "text": "{\"t\":\"bye\",\"reason\":\"ids-used-up\"}",
+   "word": {
+    "word": "bye",
+    "reason": "ids-used-up"
+   }
+  },
+  {
+   "text": "{\"t\":\"bye\",\"reason\":\"x\"}",
+   "word": {
+    "word": "bye",
+    "reason": "x"
+   }
+  },
+  {
+   "text": "{\"t\":\"bye\",\"reason\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+   "word": {
+    "word": "bye",
+    "reason": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "text": "{\"t\":\"opened\",\"stream\":1,\"profiles\":[],\"served\":\"high\",\"codecPath\":\"as-is\",\"reduced\":\"detection-busy\",\"audio\":false,\"talk\":false,\"recorded\":false}",
+   "word": {
+    "word": "opened",
+    "stream": 1,
+    "served": {
+     "served": "high",
+     "codecPath": "as-is",
+     "reduced": "detection-busy",
+     "profiles": [],
+     "autoStep": null
+    },
+    "hasSound": false,
+    "unaskedCodec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"opened\",\"stream\":65535,\"profiles\":[\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\"],\"served\":\"mid\",\"codecPath\":\"lower-stream\",\"reduced\":\"conversion-starting\",\"auto\":{\"step\":\"high\",\"why\":\"start\"},\"audio\":true,\"talk\":true,\"recorded\":true}",
+   "word": {
+    "word": "opened",
+    "stream": 65535,
+    "served": {
+     "served": "mid",
+     "codecPath": "lower-stream",
+     "reduced": "conversion-starting",
+     "profiles": [
+      "high",
+      "mid",
+      "low"
+     ],
+     "autoStep": "high"
+    },
+    "hasSound": true,
+    "unaskedCodec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"opened\",\"stream\":1,\"profiles\":[],\"served\":\"low\",\"codecPath\":\"converted\",\"reduced\":\"conversion-failed\",\"auto\":{\"step\":\"mid\",\"why\":\"link-proven\",\"codec\":\"avc1.640028\"},\"audio\":false,\"talk\":false,\"recorded\":false}",
+   "word": {
+    "word": "opened",
+    "stream": 1,
+    "served": {
+     "served": "low",
+     "codecPath": "converted",
+     "reduced": "conversion-failed",
+     "profiles": [],
+     "autoStep": "mid"
+    },
+    "hasSound": false,
+    "unaskedCodec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"opened\",\"stream\":65535,\"profiles\":[\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\"],\"served\":\"x\",\"codecPath\":\"x\",\"reduced\":\"link-slow\",\"auto\":{\"step\":\"low\",\"why\":\"link-behind\",\"codec\":\"hvc1.1.6.L93.B0\"},\"audio\":true,\"talk\":true,\"recorded\":true}",
+   "word": {
+    "word": "opened",
+    "stream": 65535,
+    "served": {
+     "served": "x",
+     "codecPath": "x",
+     "reduced": "link-slow",
+     "profiles": [
+      "high",
+      "mid",
+      "low"
+     ],
+     "autoStep": "low"
+    },
+    "hasSound": true,
+    "unaskedCodec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"opened\",\"stream\":1,\"profiles\":[],\"served\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"codecPath\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"reduced\":\"x\",\"auto\":{\"step\":\"smallest\",\"why\":\"detection-busy\",\"codec\":\"!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\"},\"audio\":false,\"talk\":false,\"recorded\":false}",
+   "word": {
+    "word": "opened",
+    "stream": 1,
+    "served": {
+     "served": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "codecPath": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "reduced": "x",
+     "profiles": [],
+     "autoStep": "smallest"
+    },
+    "hasSound": false,
+    "unaskedCodec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"opened\",\"stream\":65535,\"profiles\":[\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\"],\"served\":null,\"codecPath\":\"as-is\",\"reduced\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"auto\":{\"step\":\"x\",\"why\":\"codec-unasked\",\"codec\":\"~\"},\"audio\":true,\"talk\":true,\"recorded\":true}",
+   "word": {
+    "word": "opened",
+    "stream": 65535,
+    "served": {
+     "served": null,
+     "codecPath": "as-is",
+     "reduced": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "profiles": [
+      "high",
+      "mid",
+      "low"
+     ],
+     "autoStep": "x"
+    },
+    "hasSound": true,
+    "unaskedCodec": "~"
+   }
+  },
+  {
+   "text": "{\"t\":\"opened\",\"stream\":1,\"profiles\":[],\"served\":\"high\",\"codecPath\":\"lower-stream\",\"reduced\":null,\"auto\":{\"step\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"why\":\"x\"},\"audio\":false,\"talk\":false,\"recorded\":false}",
+   "word": {
+    "word": "opened",
+    "stream": 1,
+    "served": {
+     "served": "high",
+     "codecPath": "lower-stream",
+     "reduced": null,
+     "profiles": [],
+     "autoStep": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "hasSound": false,
+    "unaskedCodec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"opened\",\"stream\":65535,\"profiles\":[\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\",\"high\",\"mid\",\"low\",\"a-later-word\"],\"served\":\"mid\",\"codecPath\":\"converted\",\"reduced\":\"detection-busy\",\"auto\":{\"step\":\"high\",\"why\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"codec\":\"avc1.640028\"},\"audio\":true,\"talk\":true,\"recorded\":true}",
+   "word": {
+    "word": "opened",
+    "stream": 65535,
+    "served": {
+     "served": "mid",
+     "codecPath": "converted",
+     "reduced": "detection-busy",
+     "profiles": [
+      "high",
+      "mid",
+      "low"
+     ],
+     "autoStep": "high"
+    },
+    "hasSound": true,
+    "unaskedCodec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":1,\"command\":\"x\",\"reason\":\"revoked\",\"fallback\":false}",
+   "word": {
+    "word": "refused",
+    "stream": 1,
+    "command": "x",
+    "reason": "revoked",
+    "codec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":65535,\"command\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"reason\":\"scope\",\"fallback\":true,\"codec\":\"avc1.640028\",\"cmd\":0,\"wakeable\":false,\"retryAfterS\":1}",
+   "word": {
+    "word": "refused",
+    "stream": 65535,
+    "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "reason": "scope",
+    "codec": "avc1.640028"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":1,\"command\":\"x\",\"reason\":\"invalid\",\"fallback\":false,\"codec\":\"hvc1.1.6.L93.B0\",\"cmd\":4294967295,\"wakeable\":true,\"retryAfterS\":9007199254740991}",
+   "word": {
+    "word": "refused",
+    "stream": 1,
+    "command": "x",
+    "reason": "invalid",
+    "codec": "hvc1.1.6.L93.B0"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":65535,\"command\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"reason\":\"expired\",\"fallback\":true,\"codec\":\"!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\"}",
+   "word": {
+    "word": "refused",
+    "stream": 65535,
+    "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "reason": "expired",
+    "codec": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":1,\"command\":\"x\",\"reason\":\"rotated\",\"fallback\":false,\"codec\":\"~\",\"cmd\":0,\"wakeable\":false,\"retryAfterS\":1}",
+   "word": {
+    "word": "refused",
+    "stream": 1,
+    "command": "x",
+    "reason": "rotated",
+    "codec": "~"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":65535,\"command\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"reason\":\"not-found\",\"fallback\":true,\"cmd\":4294967295,\"wakeable\":true,\"retryAfterS\":9007199254740991}",
+   "word": {
+    "word": "refused",
+    "stream": 65535,
+    "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "reason": "not-found",
+    "codec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":1,\"command\":\"x\",\"reason\":\"session-gone\",\"fallback\":false,\"codec\":\"avc1.640028\"}",
+   "word": {
+    "word": "refused",
+    "stream": 1,
+    "command": "x",
+    "reason": "session-gone",
+    "codec": "avc1.640028"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":65535,\"command\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"reason\":\"rate-limited\",\"fallback\":true,\"codec\":\"hvc1.1.6.L93.B0\",\"cmd\":0,\"wakeable\":false,\"retryAfterS\":1}",
+   "word": {
+    "word": "refused",
+    "stream": 65535,
+    "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "reason": "rate-limited",
+    "codec": "hvc1.1.6.L93.B0"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":1,\"command\":\"x\",\"reason\":\"battery-asleep\",\"fallback\":false,\"codec\":\"!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\",\"cmd\":4294967295,\"wakeable\":true,\"retryAfterS\":9007199254740991}",
+   "word": {
+    "word": "refused",
+    "stream": 1,
+    "command": "x",
+    "reason": "battery-asleep",
+    "codec": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":65535,\"command\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"reason\":\"battery-unavailable\",\"fallback\":true,\"codec\":\"~\"}",
+   "word": {
+    "word": "refused",
+    "stream": 65535,
+    "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "reason": "battery-unavailable",
+    "codec": "~"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":1,\"command\":\"x\",\"reason\":\"source-unavailable\",\"fallback\":false,\"cmd\":0,\"wakeable\":false,\"retryAfterS\":1}",
+   "word": {
+    "word": "refused",
+    "stream": 1,
+    "command": "x",
+    "reason": "source-unavailable",
+    "codec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":65535,\"command\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"reason\":\"producer-failed\",\"fallback\":true,\"codec\":\"avc1.640028\",\"cmd\":4294967295,\"wakeable\":true,\"retryAfterS\":9007199254740991}",
+   "word": {
+    "word": "refused",
+    "stream": 65535,
+    "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "reason": "producer-failed",
+    "codec": "avc1.640028"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":1,\"command\":\"x\",\"reason\":\"capacity\",\"fallback\":false,\"codec\":\"hvc1.1.6.L93.B0\"}",
+   "word": {
+    "word": "refused",
+    "stream": 1,
+    "command": "x",
+    "reason": "capacity",
+    "codec": "hvc1.1.6.L93.B0"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":65535,\"command\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"reason\":\"bad-request\",\"fallback\":true,\"codec\":\"!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\",\"cmd\":0,\"wakeable\":false,\"retryAfterS\":1}",
+   "word": {
+    "word": "refused",
+    "stream": 65535,
+    "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "reason": "bad-request",
+    "codec": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":1,\"command\":\"x\",\"reason\":\"busy\",\"fallback\":false,\"codec\":\"~\",\"cmd\":4294967295,\"wakeable\":true,\"retryAfterS\":9007199254740991}",
+   "word": {
+    "word": "refused",
+    "stream": 1,
+    "command": "x",
+    "reason": "busy",
+    "codec": "~"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":65535,\"command\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"reason\":\"talk-unsupported\",\"fallback\":true}",
+   "word": {
+    "word": "refused",
+    "stream": 65535,
+    "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "reason": "talk-unsupported",
+    "codec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":1,\"command\":\"x\",\"reason\":\"codec-unsupported\",\"fallback\":false,\"codec\":\"avc1.640028\",\"cmd\":0,\"wakeable\":false,\"retryAfterS\":1}",
+   "word": {
+    "word": "refused",
+    "stream": 1,
+    "command": "x",
+    "reason": "codec-unsupported",
+    "codec": "avc1.640028"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":65535,\"command\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"reason\":\"codec-unasked\",\"fallback\":true,\"codec\":\"hvc1.1.6.L93.B0\",\"cmd\":4294967295,\"wakeable\":true,\"retryAfterS\":9007199254740991}",
+   "word": {
+    "word": "refused",
+    "stream": 65535,
+    "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "reason": "codec-unasked",
+    "codec": "hvc1.1.6.L93.B0"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":1,\"command\":\"x\",\"reason\":\"command-unsupported\",\"fallback\":false,\"codec\":\"!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\"}",
+   "word": {
+    "word": "refused",
+    "stream": 1,
+    "command": "x",
+    "reason": "command-unsupported",
+    "codec": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":65535,\"command\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"reason\":\"x\",\"fallback\":true,\"codec\":\"~\",\"cmd\":0,\"wakeable\":false,\"retryAfterS\":1}",
+   "word": {
+    "word": "refused",
+    "stream": 65535,
+    "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "reason": "x",
+    "codec": "~"
+   }
+  },
+  {
+   "text": "{\"t\":\"refused\",\"stream\":1,\"command\":\"x\",\"reason\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"fallback\":false,\"cmd\":4294967295,\"wakeable\":true,\"retryAfterS\":9007199254740991}",
+   "word": {
+    "word": "refused",
+    "stream": 1,
+    "command": "x",
+    "reason": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "codec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"state\",\"stream\":1,\"state\":\"waking\"}",
+   "word": {
+    "word": "state",
+    "stream": 1,
+    "state": "waking"
+   }
+  },
+  {
+   "text": "{\"t\":\"state\",\"stream\":65535,\"state\":\"loading\",\"cmd\":0}",
+   "word": {
+    "word": "state",
+    "stream": 65535,
+    "state": "loading"
+   }
+  },
+  {
+   "text": "{\"t\":\"state\",\"stream\":1,\"state\":\"converting\",\"cmd\":4294967295}",
+   "word": {
+    "word": "state",
+    "stream": 1,
+    "state": "converting"
+   }
+  },
+  {
+   "text": "{\"t\":\"state\",\"stream\":65535,\"state\":\"live\"}",
+   "word": {
+    "word": "state",
+    "stream": 65535,
+    "state": "live"
+   }
+  },
+  {
+   "text": "{\"t\":\"state\",\"stream\":1,\"state\":\"playing\",\"cmd\":0}",
+   "word": {
+    "word": "state",
+    "stream": 1,
+    "state": "playing"
+   }
+  },
+  {
+   "text": "{\"t\":\"state\",\"stream\":65535,\"state\":\"paused\",\"cmd\":4294967295}",
+   "word": {
+    "word": "state",
+    "stream": 65535,
+    "state": "paused"
+   }
+  },
+  {
+   "text": "{\"t\":\"state\",\"stream\":1,\"state\":\"x\"}",
+   "word": {
+    "word": "state",
+    "stream": 1,
+    "state": "x"
+   }
+  },
+  {
+   "text": "{\"t\":\"state\",\"stream\":65535,\"state\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"cmd\":0}",
+   "word": {
+    "word": "state",
+    "stream": 65535,
+    "state": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "text": "{\"t\":\"attach\",\"stream\":1,\"burstMs\":0,\"burstBytes\":0,\"drainMs\":0,\"source\":\"current-gop\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"attach\",\"stream\":65535,\"burstMs\":9007199254740991,\"burstBytes\":9007199254740991,\"drainMs\":9007199254740991,\"source\":\"next-keyframe\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"attach\",\"stream\":1,\"burstMs\":0,\"burstBytes\":0,\"drainMs\":0,\"source\":\"recorded\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"attach\",\"stream\":65535,\"burstMs\":9007199254740991,\"burstBytes\":9007199254740991,\"drainMs\":9007199254740991,\"source\":\"clip\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"attach\",\"stream\":1,\"burstMs\":0,\"burstBytes\":0,\"drainMs\":0,\"source\":\"x\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"attach\",\"stream\":65535,\"burstMs\":9007199254740991,\"burstBytes\":9007199254740991,\"drainMs\":9007199254740991,\"source\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"run\",\"stream\":1,\"run\":0,\"source\":\"live\",\"atMs\":0,\"rate\":-64,\"ptsBase\":0}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"run\",\"stream\":65535,\"run\":65535,\"source\":\"recorded\",\"atMs\":8640000000000000,\"rate\":64,\"ptsBase\":4294967295,\"cmd\":0}",
+   "word": {
+    "word": "run",
+    "stream": 65535,
+    "run": 65535,
+    "atMs": 8640000000000000,
+    "rate": 64,
+    "ptsBase": 4294967295
+   }
+  },
+  {
+   "text": "{\"t\":\"run\",\"stream\":1,\"run\":0,\"source\":\"clip\",\"atMs\":0,\"rate\":-64,\"ptsBase\":0,\"cmd\":4294967295}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"run\",\"stream\":65535,\"run\":65535,\"source\":\"x\",\"atMs\":8640000000000000,\"rate\":64,\"ptsBase\":4294967295}",
+   "word": {
+    "word": "run",
+    "stream": 65535,
+    "run": 65535,
+    "atMs": 8640000000000000,
+    "rate": 64,
+    "ptsBase": 4294967295
+   }
+  },
+  {
+   "text": "{\"t\":\"run\",\"stream\":1,\"run\":0,\"source\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"atMs\":0,\"rate\":-64,\"ptsBase\":0,\"cmd\":0}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"profile\",\"stream\":1,\"served\":\"high\",\"codecPath\":\"as-is\",\"reduced\":\"detection-busy\"}",
+   "word": {
+    "word": "profile",
+    "stream": 1,
+    "served": {
+     "served": "high",
+     "codecPath": "as-is",
+     "reduced": "detection-busy",
+     "profiles": [],
+     "autoStep": null
+    },
+    "unaskedCodec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"profile\",\"stream\":65535,\"served\":\"mid\",\"codecPath\":\"lower-stream\",\"reduced\":\"conversion-starting\",\"auto\":{\"step\":\"high\",\"why\":\"start\"}}",
+   "word": {
+    "word": "profile",
+    "stream": 65535,
+    "served": {
+     "served": "mid",
+     "codecPath": "lower-stream",
+     "reduced": "conversion-starting",
+     "profiles": [],
+     "autoStep": "high"
+    },
+    "unaskedCodec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"profile\",\"stream\":1,\"served\":\"low\",\"codecPath\":\"converted\",\"reduced\":\"conversion-failed\",\"auto\":{\"step\":\"mid\",\"why\":\"link-proven\",\"codec\":\"avc1.640028\"}}",
+   "word": {
+    "word": "profile",
+    "stream": 1,
+    "served": {
+     "served": "low",
+     "codecPath": "converted",
+     "reduced": "conversion-failed",
+     "profiles": [],
+     "autoStep": "mid"
+    },
+    "unaskedCodec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"profile\",\"stream\":65535,\"served\":\"x\",\"codecPath\":\"x\",\"reduced\":\"link-slow\",\"auto\":{\"step\":\"low\",\"why\":\"link-behind\",\"codec\":\"hvc1.1.6.L93.B0\"}}",
+   "word": {
+    "word": "profile",
+    "stream": 65535,
+    "served": {
+     "served": "x",
+     "codecPath": "x",
+     "reduced": "link-slow",
+     "profiles": [],
+     "autoStep": "low"
+    },
+    "unaskedCodec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"profile\",\"stream\":1,\"served\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"codecPath\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"reduced\":\"x\",\"auto\":{\"step\":\"smallest\",\"why\":\"detection-busy\",\"codec\":\"!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\"}}",
+   "word": {
+    "word": "profile",
+    "stream": 1,
+    "served": {
+     "served": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "codecPath": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "reduced": "x",
+     "profiles": [],
+     "autoStep": "smallest"
+    },
+    "unaskedCodec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"profile\",\"stream\":65535,\"served\":null,\"codecPath\":\"as-is\",\"reduced\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"auto\":{\"step\":\"x\",\"why\":\"codec-unasked\",\"codec\":\"~\"}}",
+   "word": {
+    "word": "profile",
+    "stream": 65535,
+    "served": {
+     "served": null,
+     "codecPath": "as-is",
+     "reduced": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "profiles": [],
+     "autoStep": "x"
+    },
+    "unaskedCodec": "~"
+   }
+  },
+  {
+   "text": "{\"t\":\"profile\",\"stream\":1,\"served\":\"high\",\"codecPath\":\"lower-stream\",\"reduced\":null,\"auto\":{\"step\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"why\":\"x\"}}",
+   "word": {
+    "word": "profile",
+    "stream": 1,
+    "served": {
+     "served": "high",
+     "codecPath": "lower-stream",
+     "reduced": null,
+     "profiles": [],
+     "autoStep": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "unaskedCodec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"profile\",\"stream\":65535,\"served\":\"mid\",\"codecPath\":\"converted\",\"reduced\":\"detection-busy\",\"auto\":{\"step\":\"high\",\"why\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"codec\":\"avc1.640028\"}}",
+   "word": {
+    "word": "profile",
+    "stream": 65535,
+    "served": {
+     "served": "mid",
+     "codecPath": "converted",
+     "reduced": "detection-busy",
+     "profiles": [],
+     "autoStep": "high"
+    },
+    "unaskedCodec": null
+   }
+  },
+  {
+   "text": "{\"t\":\"drop\",\"stream\":1,\"pictures\":1,\"durationMs\":0}",
+   "word": {
+    "word": "drop",
+    "stream": 1,
+    "pictures": 1
+   }
+  },
+  {
+   "text": "{\"t\":\"drop\",\"stream\":65535,\"pictures\":9007199254740991,\"durationMs\":9007199254740991}",
+   "word": {
+    "word": "drop",
+    "stream": 65535,
+    "pictures": 9007199254740991
+   }
+  },
+  {
+   "text": "{\"t\":\"gap\",\"stream\":1,\"atMs\":0,\"nextAtMs\":0}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"gap\",\"stream\":65535,\"atMs\":8640000000000000,\"nextAtMs\":8640000000000000,\"cmd\":0}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"gap\",\"stream\":1,\"atMs\":0,\"nextAtMs\":null,\"cmd\":4294967295}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"ended\",\"stream\":1,\"reason\":\"closed\",\"fallback\":false}",
+   "word": {
+    "word": "ended",
+    "stream": 1,
+    "reason": "closed",
+    "fallback": false
+   }
+  },
+  {
+   "text": "{\"t\":\"ended\",\"stream\":65535,\"reason\":\"clip-end\",\"fallback\":true,\"cmd\":0}",
+   "word": {
+    "word": "ended",
+    "stream": 65535,
+    "reason": "clip-end",
+    "fallback": true
+   }
+  },
+  {
+   "text": "{\"t\":\"ended\",\"stream\":1,\"reason\":\"recording-end\",\"fallback\":false,\"cmd\":4294967295}",
+   "word": {
+    "word": "ended",
+    "stream": 1,
+    "reason": "recording-end",
+    "fallback": false
+   }
+  },
+  {
+   "text": "{\"t\":\"ended\",\"stream\":65535,\"reason\":\"source-lost\",\"fallback\":true}",
+   "word": {
+    "word": "ended",
+    "stream": 65535,
+    "reason": "source-lost",
+    "fallback": true
+   }
+  },
+  {
+   "text": "{\"t\":\"ended\",\"stream\":1,\"reason\":\"failed\",\"fallback\":false,\"cmd\":0}",
+   "word": {
+    "word": "ended",
+    "stream": 1,
+    "reason": "failed",
+    "fallback": false
+   }
+  },
+  {
+   "text": "{\"t\":\"ended\",\"stream\":65535,\"reason\":\"x\",\"fallback\":true,\"cmd\":4294967295}",
+   "word": {
+    "word": "ended",
+    "stream": 65535,
+    "reason": "x",
+    "fallback": true
+   }
+  },
+  {
+   "text": "{\"t\":\"ended\",\"stream\":1,\"reason\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"fallback\":false}",
+   "word": {
+    "word": "ended",
+    "stream": 1,
+    "reason": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "fallback": false
+   }
+  },
+  {
+   "text": "{\"t\":\"clipInfo\",\"stream\":1,\"durationMs\":1,\"audio\":false,\"audioReason\":\"not-asked\",\"incomplete\":\"stream-short\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"clipInfo\",\"stream\":65535,\"durationMs\":9007199254740991,\"audio\":true,\"audioReason\":\"no-track\",\"incomplete\":\"stream-empty\",\"seekBack\":false,\"drag\":false,\"rates\":[0.5]}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"clipInfo\",\"stream\":1,\"durationMs\":null,\"audio\":false,\"audioReason\":\"unsupported-codec\",\"incomplete\":\"x\",\"seekBack\":true,\"drag\":true,\"rates\":[0.5,1500000.5]}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"clipInfo\",\"stream\":65535,\"durationMs\":1,\"audio\":true,\"audioReason\":\"rate\",\"incomplete\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"clipInfo\",\"stream\":1,\"durationMs\":9007199254740991,\"audio\":false,\"audioReason\":\"failed\",\"incomplete\":null,\"seekBack\":false,\"drag\":false,\"rates\":[0.5]}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"clipInfo\",\"stream\":65535,\"durationMs\":null,\"audio\":true,\"audioReason\":\"x\",\"incomplete\":\"stream-short\",\"seekBack\":true,\"drag\":true,\"rates\":[0.5,1500000.5]}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"clipInfo\",\"stream\":1,\"durationMs\":1,\"audio\":false,\"audioReason\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"incomplete\":\"stream-empty\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"clipInfo\",\"stream\":65535,\"durationMs\":9007199254740991,\"audio\":true,\"audioReason\":null,\"incomplete\":\"x\",\"seekBack\":false,\"drag\":false,\"rates\":[0.5]}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"audio\",\"stream\":1,\"on\":false,\"reason\":\"not-asked\"}",
+   "word": {
+    "word": "audio",
+    "stream": 1,
+    "isOn": false,
+    "reason": "not-asked"
+   }
+  },
+  {
+   "text": "{\"t\":\"audio\",\"stream\":65535,\"on\":true,\"reason\":\"no-track\"}",
+   "word": {
+    "word": "audio",
+    "stream": 65535,
+    "isOn": true,
+    "reason": "no-track"
+   }
+  },
+  {
+   "text": "{\"t\":\"audio\",\"stream\":1,\"on\":false,\"reason\":\"unsupported-codec\"}",
+   "word": {
+    "word": "audio",
+    "stream": 1,
+    "isOn": false,
+    "reason": "unsupported-codec"
+   }
+  },
+  {
+   "text": "{\"t\":\"audio\",\"stream\":65535,\"on\":true,\"reason\":\"rate\"}",
+   "word": {
+    "word": "audio",
+    "stream": 65535,
+    "isOn": true,
+    "reason": "rate"
+   }
+  },
+  {
+   "text": "{\"t\":\"audio\",\"stream\":1,\"on\":false,\"reason\":\"failed\"}",
+   "word": {
+    "word": "audio",
+    "stream": 1,
+    "isOn": false,
+    "reason": "failed"
+   }
+  },
+  {
+   "text": "{\"t\":\"audio\",\"stream\":65535,\"on\":true,\"reason\":\"x\"}",
+   "word": {
+    "word": "audio",
+    "stream": 65535,
+    "isOn": true,
+    "reason": "x"
+   }
+  },
+  {
+   "text": "{\"t\":\"audio\",\"stream\":1,\"on\":false,\"reason\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+   "word": {
+    "word": "audio",
+    "stream": 1,
+    "isOn": false,
+    "reason": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "text": "{\"t\":\"audio\",\"stream\":65535,\"on\":true,\"reason\":null}",
+   "word": {
+    "word": "audio",
+    "stream": 65535,
+    "isOn": true,
+    "reason": null
+   }
+  },
+  {
+   "text": "{\"t\":\"talk.started\",\"stream\":1}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.started\",\"stream\":65535}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":1,\"reason\":\"revoked\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":65535,\"reason\":\"scope\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":1,\"reason\":\"invalid\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":65535,\"reason\":\"expired\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":1,\"reason\":\"rotated\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":65535,\"reason\":\"not-found\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":1,\"reason\":\"session-gone\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":65535,\"reason\":\"rate-limited\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":1,\"reason\":\"battery-asleep\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":65535,\"reason\":\"battery-unavailable\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":1,\"reason\":\"source-unavailable\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":65535,\"reason\":\"producer-failed\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":1,\"reason\":\"capacity\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":65535,\"reason\":\"bad-request\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":1,\"reason\":\"busy\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":65535,\"reason\":\"talk-unsupported\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":1,\"reason\":\"codec-unsupported\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":65535,\"reason\":\"codec-unasked\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":1,\"reason\":\"command-unsupported\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":65535,\"reason\":\"x\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.refused\",\"stream\":1,\"reason\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.ack\",\"stream\":1,\"seq\":0}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.ack\",\"stream\":65535,\"seq\":4294967295}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.ended\",\"stream\":1,\"reason\":\"stopped\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.ended\",\"stream\":65535,\"reason\":\"silence\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.ended\",\"stream\":1,\"reason\":\"time-limit\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.ended\",\"stream\":65535,\"reason\":\"session-gone\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.ended\",\"stream\":1,\"reason\":\"access-changed\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.ended\",\"stream\":65535,\"reason\":\"failed\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.ended\",\"stream\":1,\"reason\":\"x\"}",
+   "word": null
+  },
+  {
+   "text": "{\"t\":\"talk.ended\",\"stream\":65535,\"reason\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+   "word": null
+  }
+ ],
+ "pageText": [
+  {
+   "t": "hello",
+   "caps": []
+  },
+  {
+   "t": "bye",
+   "reason": "normal"
+  },
+  {
+   "t": "bye",
+   "reason": "access-changed"
+  },
+  {
+   "t": "bye",
+   "reason": "signed-out"
+  },
+  {
+   "t": "bye",
+   "reason": "credential-expired"
+  },
+  {
+   "t": "bye",
+   "reason": "hub-stopping"
+  },
+  {
+   "t": "bye",
+   "reason": "peer-stalled"
+  },
+  {
+   "t": "bye",
+   "reason": "protocol-error"
+  },
+  {
+   "t": "bye",
+   "reason": "ids-used-up"
+  },
+  {
+   "t": "open",
+   "stream": 1,
+   "camera": 1,
+   "start": {
+    "kind": "live",
+    "intent": "play"
+   },
+   "profile": "high",
+   "accept": {
+    "yes": [],
+    "no": []
+   },
+   "audio": false,
+   "talk": false,
+   "pictures": true
+  },
+  {
+   "t": "open",
+   "stream": 65535,
+   "camera": 9007199254740991,
+   "start": {
+    "kind": "live",
+    "intent": "glance"
+   },
+   "profile": "mid",
+   "accept": {
+    "yes": [
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~",
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~",
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~",
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~",
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~",
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~",
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~",
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~"
+    ],
+    "no": [
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~",
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~",
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~",
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~",
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~",
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~",
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~",
+     "avc1.640028",
+     "hvc1.1.6.L93.B0",
+     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+     "~"
+    ]
+   },
+   "audio": true,
+   "talk": false,
+   "pictures": true
+  },
+  {
+   "t": "close",
+   "stream": 1
+  },
+  {
+   "t": "close",
+   "stream": 65535
+  },
+  {
+   "t": "ack",
+   "stream": 1,
+   "seq": 0,
+   "bufferMs": 0
+  },
+  {
+   "t": "ack",
+   "stream": 65535,
+   "seq": 4294967295,
+   "bufferMs": 9007199254740991
+  },
+  {
+   "t": "setProfile",
+   "stream": 1,
+   "profile": "high"
+  },
+  {
+   "t": "setProfile",
+   "stream": 65535,
+   "profile": "mid"
+  },
+  {
+   "t": "setProfile",
+   "stream": 1,
+   "profile": "low"
+  },
+  {
+   "t": "setProfile",
+   "stream": 65535,
+   "profile": "auto"
+  },
+  {
+   "t": "accept",
+   "stream": 1,
+   "yes": [],
+   "no": []
+  },
+  {
+   "t": "accept",
+   "stream": 65535,
+   "yes": [
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~",
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~",
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~",
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~",
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~",
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~",
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~",
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~"
+   ],
+   "no": [
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~",
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~",
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~",
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~",
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~",
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~",
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~",
+    "avc1.640028",
+    "hvc1.1.6.L93.B0",
+    "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+    "~"
+   ]
+  },
+  {
+   "t": "setAudio",
+   "stream": 1,
+   "on": false
+  },
+  {
+   "t": "setAudio",
+   "stream": 65535,
+   "on": true
+  },
+  {
+   "t": "keyframe",
+   "stream": 1
+  },
+  {
+   "t": "keyframe",
+   "stream": 65535
+  }
+ ]
+}
