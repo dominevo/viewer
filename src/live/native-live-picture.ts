@@ -10,6 +10,18 @@ import type { LivePictureViewProps } from '../../modules/live-picture/src/index'
 
 export type LivePictureComponent = ComponentType<LivePictureViewProps>
 
+/** What the module of this binary says of itself. */
+interface LivePictureFacts {
+  readonly playsLateSound?: boolean
+}
+
+/**
+ * The native view can be heard. The binaries before this constant give the phone's sound renderer each frame too
+ * shortly before it is due, and it plays little or nothing of it (planning#1368): there the page plays the sound.
+ */
+export const nativePlaysSound = (): boolean =>
+  Platform.OS === 'ios' && requireOptionalNativeModule<LivePictureFacts>('DominevoLivePicture')?.playsLateSound === true
+
 let found: LivePictureComponent | null | undefined
 
 export function nativeLivePicture(): LivePictureComponent | null {

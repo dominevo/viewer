@@ -51,3 +51,30 @@ export function configureForIntercom(): Promise<void> {
   if (!fn) return Promise.resolve()
   return fn().then(() => undefined)
 }
+
+type VolumeModule = Partial<Record<'setCategory' | 'setActive', (...args: unknown[]) => void>>
+
+/**
+ * iOS: the volume module of the binary. It is made the first time it is asked for, and then sets the session to
+ * ambient and activates it by itself, so it is asked for BEFORE the category is set, never after. `undefined`: an older
+ * binary, where nothing but this file touches the session.
+ */
+const volumeModule = (): VolumeModule | undefined =>
+  Platform.OS === 'ios' ? (NativeModules.VolumeManager as VolumeModule | undefined) : undefined
+
+/**
+ * iOS: the camera's sound is heard with the phone on silent, beside other apps' music. The category that is in force
+ * without this, ambient, obeys the silent switch. `setCategory` failing is only in the phone's own log: the binary
+ * answers the same either way.
+ */
+export async function listenOnSilent(): Promise<void> {
+  const volume = volumeModule()
+  await configureForPlayback()
+  // An interruption (an alarm, a phone call) leaves the session inactive. Active, it mixes: no music stops.
+  volume?.setActive?.(true, false)
+}
+
+/** iOS: as the app starts: other apps' sound goes on, and the silent switch is obeyed. */
+export function listenNoMore(): void {
+  volumeModule()?.setCategory?.('Ambient', true)
+}

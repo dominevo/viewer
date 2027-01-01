@@ -41,6 +41,15 @@ describe('the native view', () => {
     expect(here.asked).toEqual(['DominevoLivePicture'])
   })
 
+  it('can be heard only where the module says so', async () => {
+    const { nativePlaysSound } = await import('../native-live-picture.js')
+    expect(nativePlaysSound()).toBe(false)
+    here.module = {}
+    expect(nativePlaysSound()).toBe(false)
+    here.module = { playsLateSound: true }
+    expect(nativePlaysSound()).toBe(true)
+  })
+
   /** Only a binary with the module reads the view: that read is what cannot run here. */
   it('is read only in a binary with the module', async () => {
     here.module = {}

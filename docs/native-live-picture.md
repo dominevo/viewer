@@ -238,17 +238,32 @@ While the app draws, the page keeps the boot script it loaded with (`src/live/us
 The player has none of its own. It never reads, sets, activates or releases the audio session; a test fails when one
 of its sources names it.
 
+- The binaries up to 0.1.264 cannot be heard. They place a frame of sound about 120 ms ahead and count on it arriving
+  with its picture; it arrives later, and the system's renderer takes a frame it gets under 100 ms before its moment
+  and plays silence (planning#1368). So the page plays the sound: when the person unmutes, the page's own player takes
+  the picture over, as it does for talk, and the native picture comes back when the sound is off. The module says that
+  it can be heard with the constant `playsLateSound`, and the app says it to the page with `pictureSound`. What follows
+  is for a module that says so.
 - Muted (`muted` is true, the default): no sound renderer exists, no frame of sound is placed, and nothing of the
   player reaches the audio hardware. The music of another app goes on.
 - Sound on: the player makes the system's sample-buffer sound renderer and gives it the camera's AAC. That plays
-  through the app's one session as it is at that moment. The app owns it: before it sets `muted` to false it sets the
-  category and activates the session through the claim it already has for a live view, and after it set `muted` to
-  true again (the renderer is then gone) it releases the claim.
+  through the app's one session as it is at that moment. The app owns it, in `src/audio/live-sound-session.ts`: before
+  it sets `muted` to false it asks for the playback category that mixes with other apps and for an active session, and
+  after it set `muted` to true again it goes back to ambient. Without that a phone on silent plays nothing: the volume
+  module (`react-native-volume-manager`) sets ambient when it is first asked for, which is when the app starts, and
+  ambient obeys the silent switch. The claim of `src/audio/audio-owners.ts` changes nothing of the phone: it is a note
+  of who is busy. While a call, the talk-back, the walkie or a video holds one, the session is left as it is, and it is
+  asked for when they are done and each time the app comes back to the front.
 - Another player of the app at the same time (a video component, an answered call of live-call): there is one session
   for the process and they share it. The player changes nothing of it, so a call's category, mode and route stay, and
   the camera's sound plays on the call's route. Who may release the session is decided by the app's claim, never here:
   releasing it for the view while a call is on would cut the call.
-- Picture in picture with sound needs the playback category from that same claim.
+- Picture in picture with sound needs the playback category from that same place.
+- The app unmutes the view only while the hub has the stream open (`onPictureQuality` came after the last
+  `connecting` or `reconnecting`). Binaries up to 0.1.264 send nothing for an unmute that comes between their own ask
+  and the hub's answer, and no sound would ever come.
+- The log: one `live:sound` line per unmute, 1 s after it, with how the session answered and when the hub said it sends
+  the sound, or why none can be heard. The binary does not tell the app's side whether the category was really set.
 
 ## End and recovery
 

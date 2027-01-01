@@ -8,8 +8,8 @@ const posted: PictureMessage[] = []
 const states: object[] = []
 const served: unknown[] = []
 
-function picture(opensInPage = false): HostPictureController {
-  const made = createHostPicture({ deviceId: 7, opensInPage, post: (m) => void posted.push(m), now: () => Date.now() })
+function picture(opensInPage = false, hasHostSound = true): HostPictureController {
+  const made = createHostPicture({ deviceId: 7, opensInPage, hasHostSound, post: (m) => void posted.push(m), now: () => Date.now() })
   made.listen({
     state: (report) => void states.push(report),
     served: (...args) => void served.push(args),
@@ -75,6 +75,40 @@ describe('what is asked of the host', () => {
     expect(made.snapshot().phase).toBe('page')
     made.pageShows()
     expect(posted.at(-1)).toEqual({ type: 'picture.pageShows', deviceId: 7 })
+  })
+})
+
+/** planning#1368 — a host whose picture cannot be heard. */
+describe('the sound of a host that plays none', () => {
+  const listens = { muted: false, quality: 'mid', isAsked: true } as const
+  const isMuted = { ...listens, muted: true }
+
+  it('is the page’s, with the host’s picture there until the page has its own, and back when it is off', () => {
+    const made = picture(false, false)
+    made.person(isMuted)
+    made.say({ ...state('playing'), of: lastSeq() })
+    expect(made.snapshot().phase).toBe('host')
+    made.person(listens)
+    expect(made.snapshot().phase).toBe('to-page')
+    expect(posted.at(-1)).toEqual({ ...want, by: 'page', muted: true })
+    made.pageShows()
+    expect(made.snapshot().phase).toBe('page')
+    made.person(isMuted)
+    expect(made.snapshot().phase).toBe('to-host')
+    expect(posted.at(-1)).toEqual({ ...want, muted: true })
+    made.say({ ...state('playing'), of: lastSeq() })
+    expect(made.snapshot().phase).toBe('host')
+  })
+
+  it('never asks the host to be heard, and keeps the page for a talk after the sound is off', () => {
+    const made = picture(false, false)
+    made.talking(true)
+    made.pageShows()
+    made.person(isMuted)
+    expect(made.snapshot().phase).toBe('page')
+    made.talking(false)
+    expect(made.snapshot().phase).toBe('to-host')
+    expect(posted.filter((m) => m.type === 'picture.want' && !m.muted)).toEqual([])
   })
 })
 

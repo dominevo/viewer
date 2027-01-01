@@ -1,6 +1,6 @@
 /**
  * picture-handoff: who draws the camera while a host can draw its live picture (planning#1794). The host draws what is
- * live; recordings, clips and talk are the page's own player. Between the two the picture that was there stays until the
+ * live; recordings, clips, talk and, for a host that cannot play it, the camera's sound are the page's own player. Between the two the picture that was there stays until the
  * other one is on the screen, and nobody is heard twice. Pure.
  */
 import type { PictureDrawer } from '../../../src/live/host-picture'

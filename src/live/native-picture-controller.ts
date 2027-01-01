@@ -25,6 +25,8 @@ import {
 } from './host-picture.js'
 import { isDeniedWord } from './live-refusal-text.js'
 import { LIVE_PICTURE_SCOPE, openNativePictureLine, type NativePictureOpening } from './native-picture-log.js'
+import { openNativeSoundLine, type NativeSoundLine } from './native-sound-log.js'
+import type { LiveSoundHold } from '../audio/live-sound-session.js'
 
 /** A page that is up says at once who is to draw: one that has said nothing for so long does not know the words. */
 export const PAGE_WANT_MS = 3_000
@@ -53,6 +55,11 @@ export interface NativePictureSnapshot {
   readonly intent: LivePictureIntent
   /** The picture on the screen is the host's, and its state is the player's. */
   readonly isDrawing: boolean
+  /**
+   * The hub has opened the stream of this dial. Before that the view has asked already, and what it is told of the
+   * sound reaches nobody: a shipped binary keeps it and never says it.
+   */
+  readonly isOpened: boolean
   /** The page says that nothing of the host's is to be heard. */
   readonly isPageMuted: boolean
   readonly quality: PictureQuality | null
@@ -86,6 +93,8 @@ export interface NativePictureController {
   heardServed(said: OfCamera<LivePictureServed>): void
   heardSound(said: OfCamera<LivePictureSound>): void
   heardPresented(said: OfCamera<LivePicturePresented>): void
+  /** The view is to be heard, with the audio session that was asked for it. The returned call: no more. */
+  sounds(hold: Pick<LiveSoundHold, 'ready'>): () => void
   /** The hub would not give a ticket or a channel: why the next end happens. */
   refused(word: string): void
   background(): void
@@ -128,16 +137,19 @@ export function createNativePicture(start: NativePictureStart, now: () => number
   let lastReport: string | null = null
   let served: 'high' | 'mid' | 'low' | null = null
   let isDrawn = false
+  let isOpened = false
   let pipWaiter: ((result: PipStartResult) => void) | null = null
   let pipTimer: ReturnType<typeof setTimeout> | undefined
   let isPipOn = false
   let line: NativePictureOpening = openNativePictureLine(camera, now)
+  let soundLine: NativeSoundLine | null = null
 
   const take = (): NativePictureSnapshot => ({
     camera,
     isOn: off === null && !isSuspended && !isDenied && !(by === 'page' && isLetGo),
     intent,
     isDrawing: off === null && by === 'host',
+    isOpened,
     isPageMuted,
     quality,
     hasEnded: words['picture.state']?.type === 'picture.state' && words['picture.state'].state === 'ended',
@@ -194,6 +206,7 @@ export function createNativePicture(start: NativePictureStart, now: () => number
   const opens = (next: LivePictureIntent): void => {
     intent = next
     isDrawn = false
+    isOpened = false
     lastRefusal = null
     served = null
     forget()
@@ -301,6 +314,8 @@ export function createNativePicture(start: NativePictureStart, now: () => number
       // Of a view that was let go, by us.
       if (said.state === 'ended' && said.reason === 'stopped') return
       if (isOfAnother(said)) return
+      // Another dial, or none: the next one is opened anew.
+      if (said.state === 'connecting' || said.state === 'reconnecting' || said.state === 'ended') isOpened = false
       // Whatever refused an earlier dial, this one brought a picture.
       if (said.state === 'playing') lastRefusal = null
       const reason = said.state === 'ended' ? (lastRefusal ?? said.reason) : null
@@ -333,12 +348,27 @@ export function createNativePicture(start: NativePictureStart, now: () => number
     heardServed: (said) => {
       if (isOfAnother(said)) return
       served = servedProfile(said.served)
+      // The first word of an opened stream.
+      isOpened = true
       line.served(said.served)
       const { camera: deviceId, ...news } = said
       tell({ type: 'picture.served', deviceId, ...news })
+      changed()
     },
     heardSound: (said) => {
-      if (!isOfAnother(said)) tell({ type: 'picture.sound', deviceId: camera, on: said.on, reason: said.reason })
+      if (isOfAnother(said)) return
+      soundLine?.hub(said.on, said.reason)
+      tell({ type: 'picture.sound', deviceId: camera, on: said.on, reason: said.reason })
+    },
+    sounds: (hold) => {
+      soundLine?.close()
+      const mine = openNativeSoundLine(camera, now)
+      soundLine = mine
+      void hold.ready.then(mine.session)
+      return () => {
+        mine.close()
+        if (soundLine === mine) soundLine = null
+      }
     },
     heardPresented: (said) => {
       if (isOfAnother(said)) return

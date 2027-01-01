@@ -60,7 +60,7 @@ beforeEach(() => {
 afterEach(removeBrowser)
 
 const hosted = (more: object = {}): object =>
-  config(A, { media: true, picture: 'host', target: { kind: 'profile', profile: 'mid' }, ...more })
+  config(A, { media: true, picture: 'host', pictureSound: 'host', target: { kind: 'profile', profile: 'mid' }, ...more })
 
 const controls = (): NonNullable<typeof window.__dominevoEmbed> => {
   if (window.__dominevoEmbed === undefined) throw new Error('no controls')
@@ -143,6 +143,21 @@ describe('a page over a picture of the host', () => {
     expect(messages('liveOpen').map((m) => Reflect.get(m, 'step'))).toEqual(['ready', 'transport', 'drawn'])
     hostSays({ type: 'picture.state', state: 'ended', reason: 'connection-lost' })
     expect(messages('state').at(-1)).toMatchObject({ state: 'error', message: 'connection-lost', retry: 'page', deviceId: A })
+  })
+
+  /** planning#1368 — today's binaries: their picture cannot be heard. */
+  it('plays the sound itself for a host that cannot, and lets the host draw again when the sound is off', async () => {
+    await openPage(hosted({ muted: false, pictureSound: undefined }))
+    await settle()
+    expect(lastWant()).toMatchObject({ by: 'page', muted: true })
+    hostPlays()
+    expect(isTransparent()).toBe(true)
+    await pagePlays()
+    expect(isTransparent()).toBe(false)
+    expect(player().isMuted).toBe(false)
+    act(() => controls().setMuted(true))
+    await settle()
+    expect(lastWant()).toMatchObject({ by: 'host', muted: true })
   })
 
   it('shows a recording with its own player, unseen and unheard until it has a picture, and goes back', async () => {
