@@ -105,7 +105,7 @@ describe('viewer-kit contract', () => {
   it('exports the 1178 building blocks, and the doc names each (host API 5, widened by API 6)', () => {
     const kit = read('../viewer-kit.ts')
     const doc = read('../../../docs/plugin-host-api.md')
-    const names = ['StatusPill', 'StatTile', 'KeyValueCard', 'Sparkline', 'SegmentedTabs', 'SearchField', 'FilterChips', 'LogView', 'JobProgress', 'FormSheet', 'SecretField', 'CodeBlock']
+    const names = ['StatusPill', 'StatTile', 'KeyValueCard', 'Sparkline', 'SegmentedTabs', 'SearchField', 'FilterChips', 'LogView', 'JobProgress', 'FormSheet', 'SecretField', 'CodeBlock', 'ReorderList']
     for (const name of names) {
       expect(kit).toMatch(new RegExp(`export \\{ ${name},`))
       expect(doc).toMatch(new RegExp(`${name}(<T>)?\\(`))

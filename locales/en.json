@@ -5874,6 +5874,9 @@
         "succeeded": "Done",
         "failed": "Failed"
       },
+      "reorder": {
+        "handle": "Reorder {{label}}"
+      },
       "secret": {
         "set": "Set",
         "not-set": "Not set",

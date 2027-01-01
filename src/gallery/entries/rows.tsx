@@ -10,6 +10,7 @@ import { GlassPanel } from '../../components/ui/GlassPanel.js'
 import { KeyValueCard } from '../../components/ui/KeyValueCard.js'
 import { LibraryTile } from '../../components/ui/LibraryTile.js'
 import { Badge } from '../../components/ui/Badge.js'
+import { ReorderList } from '../../components/ui/ReorderList.js'
 import { Row } from '../../components/ui/Row.js'
 import { Section } from '../../components/ui/Section.js'
 import { SectionLabel } from '../../components/ui/SectionLabel.js'
@@ -47,6 +48,9 @@ const settings: readonly GalleryEntry[] = [
   { file: `${F}Row.tsx`, component: 'Row', variant: 'icon-description', state: 'default', render: () => <Section><Row label="Wi-Fi only" description="Download clips on Wi-Fi" icon={Wifi} last /></Section> },
   { file: `${F}Row.tsx`, component: 'Row', variant: 'default', state: 'selected', render: () => <Section><Row label="Front door" icon={Camera} selected onPress={noop} last /></Section> },
   { file: `${F}Row.tsx`, component: 'Row', variant: 'danger', state: 'default', render: () => <Section><Row label="Remove server" icon={Trash2} danger onPress={noop} last /></Section> },
+  { file: `${F}ReorderList.tsx`, component: 'ReorderList', variant: 'precedence', state: 'default', render: () => (
+    <Section><ReorderList rows={[{ id: 'local', label: 'Local files', value: 'On', onPress: noop }, { id: 'first', label: 'First source', value: 'On', onPress: noop }, { id: 'other', label: 'Second source', value: 'Off', onPress: noop }]} onReorder={noop} /></Section>
+  ) },
   { file: `${F}ToggleRow.tsx`, component: 'ToggleRow', variant: 'switch', state: 'on', render: () => <Section><ToggleRow label="Push alerts" description="Tell me when a person is seen" icon={Bell} value onValueChange={noop} last /></Section> },
   { file: `${F}ToggleRow.tsx`, component: 'ToggleRow', variant: 'switch', state: 'off', render: () => <Section><ToggleRow label="Push alerts" value={false} onValueChange={noop} last /></Section> },
   { file: `${F}ToggleRow.tsx`, component: 'ToggleRow', variant: 'switch', state: 'disabled', render: () => <Section><ToggleRow label="Push alerts" value disabled onValueChange={noop} last /></Section> },
