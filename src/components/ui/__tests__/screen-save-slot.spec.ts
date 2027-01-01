@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import React, { cloneElement, createElement as h, useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { Dimensions, Keyboard, Pressable, Text, View, type KeyboardEvent } from 'react-native'
+import { Dimensions, Keyboard, Pressable, Text, TextInput, View, type KeyboardEvent, type LayoutChangeEvent } from 'react-native'
 
 import { BottomNavInsetProvider } from '../../../navigation/bottom-nav-inset.js'
 import { deliverLayoutTo } from '../../../testing/layout-control.js'
@@ -112,7 +112,7 @@ describe('the fixed Save / Discard slot', () => {
     expect(contentPadding()).toBe('16px')
   })
 
-  it('calls the latest callbacks, not the ones of the first render', () => {
+  it('calls the latest callbacks, not the ones of the first render', async () => {
     const said: number[] = []
     function Form(): React.ReactElement {
       const [count, setCount] = useState(0)
@@ -122,18 +122,21 @@ describe('the fixed Save / Discard slot', () => {
     fireEvent.click(screen.getByTestId('more'))
     fireEvent.click(screen.getByTestId('more'))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await settle()
     expect(said).toEqual([2])
   })
 
-  it('two bars share one: Save acts on every dirty one', () => {
+  it('two bars share one: Save acts on every dirty one', async () => {
     const saved: string[] = []
     mount(scroller([h(View, { key: 'a' }, bar({ onSave: () => saved.push('a') })), h(View, { key: 'b' }, bar({ onSave: () => saved.push('b') })), h(View, { key: 'c' }, bar({ dirty: false, onSave: () => saved.push('c') }))]))
     expect(screen.getAllByRole('button', { name: 'Save' })).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await settle()
     expect(saved).toEqual(['a', 'b'])
   })
 
   it('a bar in a hidden part of the page is not offered until that part shows', () => {
+    setTestPlatform('web')
     mount(scroller(h(View, { testID: 'part' }, bar())))
     const probe = within(screen.getByTestId('part')).getByTestId('save-slot-probe')
     deliverLayoutTo(probe, { width: 0, height: 0 })
@@ -160,6 +163,108 @@ describe('the fixed Save / Discard slot', () => {
     width = 390
     await contentChanged(900)
     expect(screen.queryByTestId('screen-save-slot')).not.toBeNull()
+  })
+})
+
+describe('a form hidden under `display: none` on a device', () => {
+  const probeOf = (part: string): HTMLElement => within(screen.getByTestId(part)).getByTestId('save-slot-probe')
+  const hide = (probe: HTMLElement): void => {
+    Object.defineProperty(probe, 'offsetWidth', { configurable: true, get: () => 0 })
+  }
+  const parts = (said: string[]): React.ReactNode =>
+    ['a', 'b'].map((id) => h(View, { key: id, testID: id }, bar({ onSave: () => said.push(`save:${id}`), onDiscard: () => said.push(`discard:${id}`) })))
+  /** Replaces the probe's measure with one the test answers by hand. */
+  const holdMeasure = (probe: HTMLElement): ((width: number) => void)[] => {
+    const asked: ((width: number) => void)[] = []
+    Object.assign(probe, { measure: (answer: (x: number, y: number, width: number) => void) => asked.push((width) => answer(0, 0, width)) })
+    return asked
+  }
+  const wait = async (ms: number): Promise<void> => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms))
+    })
+  }
+
+  it('is withdrawn when the form renders again, with the content the same height', async () => {
+    function Form(): React.ReactElement {
+      const [count, setCount] = useState(0)
+      return h(View, { testID: 'part' }, h(Pressable, { testID: 'more', onPress: () => setCount(count + 1) }, h(Text, null, 'more')), bar())
+    }
+    mount(scroller(h(Form)))
+    await settle()
+    hide(probeOf('part'))
+    fireEvent.click(screen.getByTestId('more'))
+    await settle()
+    expect(screen.queryByTestId('screen-save-slot')).toBeNull()
+  })
+
+  it.each(['Save', 'Discard'])('%s asks again at the press and leaves the hidden form alone', async (name) => {
+    const said: string[] = []
+    mount(scroller(parts(said)))
+    await settle()
+    hide(probeOf('b'))
+    fireEvent.click(screen.getByRole('button', { name }))
+    await settle()
+    expect(said).toEqual([`${name.toLowerCase()}:a`])
+  })
+
+  it('acts once on an answer that comes after the press, however often it was pressed', async () => {
+    const said: string[] = []
+    mount(scroller(parts(said)))
+    await settle()
+    const asked = holdMeasure(probeOf('a'))
+    hide(probeOf('b'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(said).toEqual([])
+    act(() => asked[0]?.(390))
+    expect(said).toEqual(['save:a'])
+    await wait(300)
+    expect(said).toEqual(['save:a'])
+  })
+
+  it('still acts, once, when the measure never answers, and a late answer adds nothing', async () => {
+    const said: string[] = []
+    mount(scroller(h(View, { testID: 'a' }, bar({ onSave: () => said.push('save') }))))
+    await settle()
+    const asked = holdMeasure(probeOf('a'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await wait(300)
+    expect(said).toEqual(['save'])
+    act(() => asked[0]?.(390))
+    expect(said).toEqual(['save'])
+  })
+
+  it('takes no width from the box around it, so a bar in one that shrinks to its content is still offered', () => {
+    mount(scroller(h(View, { testID: 'a', style: { alignItems: 'center' } }, bar())))
+    const style = getComputedStyle(probeOf('a'))
+    expect(style.width).toBe('1px')
+    expect(style.right).not.toBe('0px')
+  })
+})
+
+describe('a scroller that moves', () => {
+  const box = (): HTMLElement => screen.getByTestId('scroll').parentElement ?? document.body
+
+  it('tells the caller where its box is among its neighbours', () => {
+    const said = vi.fn()
+    mount(scroller(null, { onLayout: (event: LayoutChangeEvent) => said(event.nativeEvent.layout.y) }))
+    deliverLayoutTo(box(), { width: 390, height: 600, y: 40 })
+    expect(said).toHaveBeenLastCalledWith(40)
+  })
+
+  it('measures the keyboard overlap again', async () => {
+    // What a device has and the web stub lacks: no field has the focus here.
+    Object.assign(TextInput.State, { currentlyFocusedInput: () => null })
+    frameBottom = 500
+    mount(scroller(null))
+    await settle()
+    await emit('keyboardWillChangeFrame', keyboardEvent(500, 300))
+    expect(contentPadding()).toBe('16px')
+    frameBottom = 800
+    deliverLayoutTo(box(), { width: 390, height: 800, y: 40 })
+    await settle()
+    expect(contentPadding()).toBe('316px')
   })
 })
 
@@ -209,6 +314,17 @@ describe('the room under the content', () => {
 })
 
 describe('the scroller keeps its own props', () => {
+  it('pins the sticky child alone, not the whole content, and still offers the bar', () => {
+    mount(
+      h(KitScreenScroll, { testID: 'scroll', stickyHeaderIndices: [0] }, h(View, { testID: 'head' }, bar({ onSave: () => undefined })), h(View, { testID: 'rest' }, bar())),
+    )
+    const content = screen.getByTestId('scroll').firstElementChild
+    expect(content?.children).toHaveLength(2)
+    expect(content?.children[0]?.contains(screen.getByTestId('rest'))).toBe(false)
+    expect(within(screen.getByTestId('screen-save-slot')).getAllByRole('button', { name: 'Save' })).toHaveLength(1)
+    expect(within(screen.getByTestId('scroll')).queryByRole('button', { name: 'Save' })).toBeNull()
+  })
+
   it('puts the layout style on the box around and the look on the scroll view', () => {
     expect(splitScrollStyle({ flex: 2, marginTop: 4, backgroundColor: 'red', padding: 3 })).toEqual({ outer: { flex: 2, marginTop: 4 }, inner: { backgroundColor: 'red', padding: 3 } })
   })

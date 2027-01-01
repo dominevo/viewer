@@ -94,6 +94,8 @@ export function SettingsSchemaForm(props: SettingsSchemaFormProps): React.JSX.El
 }
 
 function SettingsForm({ addonId, cap, scope = 'cluster', nodeId, sectionIds, fieldKeys }: SettingsSchemaFormProps): React.JSX.Element {
+  // Its bar must render whenever it does: that is when the bar asks whether this form is still shown.
+  'use no memo'
   const { t } = useTranslation()
   const { controller, state } = useConnection()
   const queryClient = useQueryClient()

@@ -28,6 +28,8 @@ export interface SaveDiscardBarProps {
  * Inside a screen scroller (`KitScreenScroll`) it is drawn in the scroller's fixed place at the bottom instead.
  */
 export function SaveDiscardBar(props: SaveDiscardBarProps): React.JSX.Element {
+  // The entry under it asks at each render whether this place is still shown.
+  'use no memo'
   const slot = useSaveSlot()
   if (slot === null) return <SaveDiscardBarView {...props} />
   const { onSave, onDiscard, message, dirty = true, saving = false, saveDisabled = false, testID } = props

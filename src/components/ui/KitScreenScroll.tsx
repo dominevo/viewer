@@ -83,34 +83,42 @@ export function ScreenScroll({
   const box = useRef<ViewInstance>(null)
   const safeGap = useBottomSafeGap(box)
   return (
-    <View ref={box} style={[styles.box, outer]} onLayout={safeGap.measure}>
-      <ScrollView
-        {...rest}
-        ref={setRef}
-        style={inner}
-        scrollEnabled={scrollEnabled && !dragging}
-        scrollEventThrottle={scrollEventThrottle}
-        {...(automaticallyAdjustKeyboardInsets === undefined ? {} : { automaticallyAdjustKeyboardInsets })}
-        contentContainerStyle={screenScrollContentStyle(contentContainerStyle, inset, {
-          overlap: reveal.overlap,
-          bar,
-          nativeKeyboard: automaticallyAdjustKeyboardInsets === true && Platform.OS === 'ios',
-        })}
-        onLayout={(event) => {
-          reveal.onLayout(event)
-          onLayout?.(event)
-        }}
-        onContentSizeChange={(width, height) => {
-          store.remeasure()
-          onContentSizeChange?.(width, height)
-        }}
-        onScroll={(event) => {
-          reveal.onScroll(event)
-          onScroll?.(event)
-        }}
-      >
-        <SaveSlotContext.Provider value={inModal ? null : store}>{children}</SaveSlotContext.Provider>
-      </ScrollView>
+    <View
+      // The box stands where the scroll view stood: its layout is what the caller is told, and it hears of a move too.
+      ref={box}
+      style={[styles.box, outer]}
+      onLayout={(event) => {
+        safeGap.measure()
+        reveal.onLayout(event)
+        onLayout?.(event)
+      }}
+    >
+      {/* Around the scroll view, never inside: its children stay its children, for `stickyHeaderIndices`. */}
+      <SaveSlotContext.Provider value={inModal ? null : store}>
+        <ScrollView
+          {...rest}
+          ref={setRef}
+          style={inner}
+          scrollEnabled={scrollEnabled && !dragging}
+          scrollEventThrottle={scrollEventThrottle}
+          {...(automaticallyAdjustKeyboardInsets === undefined ? {} : { automaticallyAdjustKeyboardInsets })}
+          contentContainerStyle={screenScrollContentStyle(contentContainerStyle, inset, {
+            overlap: reveal.overlap,
+            bar,
+            nativeKeyboard: automaticallyAdjustKeyboardInsets === true && Platform.OS === 'ios',
+          })}
+          onContentSizeChange={(width, height) => {
+            store.remeasure()
+            onContentSizeChange?.(width, height)
+          }}
+          onScroll={(event) => {
+            reveal.onScroll(event)
+            onScroll?.(event)
+          }}
+        >
+          {children}
+        </ScrollView>
+      </SaveSlotContext.Provider>
       {entry === null ? null : (
         <SaveDock entry={entry} store={store} lift={Math.max(inset, reveal.overlap)} safeGap={safeGap.gap} onHeight={setBarHeight} />
       )}
