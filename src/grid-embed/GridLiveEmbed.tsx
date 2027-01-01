@@ -31,6 +31,7 @@ import NetInfo, { type NetInfoState } from '@react-native-community/netinfo'
 import { useTranslation } from 'react-i18next'
 import { RotateCw } from '../lib/icons.js'
 import { useServer } from '../app/ServerProvider.js'
+import { createPageEndBound } from '../apps/page-end.js'
 import { useLiveHubUrl } from '../connection/use-live-hub-url.js'
 import { useTheme } from '../theme/theme-provider.js'
 import type { OverlayPosition } from '../lib/overlay-position.js'
@@ -389,6 +390,26 @@ function GridPage({
     webViewRef.current?.injectJavaScript(gridCommandScript({ kind: 'reconnect' }))
   }, [])
 
+  // The system ended the page's process (planning#1777): a new web view, at once
+  // in front or at the next return, a bounded number of times.
+  const [pageEndBound] = useState(() => createPageEndBound())
+  const hasEndedPageRef = useRef(false)
+  const replaceEndedPage = useCallback((): void => {
+    hasEndedPageRef.current = false
+    if (!pageEndBound.mayReopen()) {
+      log.warn('grid', 'the wall page keeps ending, given up', { cameras: devices.length })
+      setState('error')
+      return
+    }
+    setState('connecting')
+    setReloadNonce((n) => n + 1)
+  }, [pageEndBound, devices.length])
+  const handlePageEnded = (): void => {
+    log.warn('grid', 'the wall page process ended', { cameras: devices.length, appState: AppState.currentState })
+    if (AppState.currentState === 'background') hasEndedPageRef.current = true
+    else replaceEndedPage()
+  }
+
   // Self-heal after backgrounding (iOS suspends the WKWebView + kills peers).
   // Reconnect (keep the last frame) rather than reload (blank) — the SPA itself
   // survives the suspend; only the WebRTC peers need re-establishing.
@@ -397,12 +418,13 @@ function GridPage({
     const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
       const prev = appStateRef.current
       appStateRef.current = next
-      if (next === 'active' && (prev === 'background' || prev === 'inactive')) {
+      if (next === 'active' && hasEndedPageRef.current) replaceEndedPage()
+      else if (next === 'active' && (prev === 'background' || prev === 'inactive')) {
         reconnect()
       }
     })
     return () => sub.remove()
-  }, [reconnect])
+  }, [reconnect, replaceEndedPage])
 
   // Self-heal on a network transition (Wi-Fi↔cellular, or offline→online): the
   // old ICE path is dead after the interface changes, so trigger a fast
@@ -520,9 +542,10 @@ function GridPage({
   }, [reportLoadFailure])
 
   const handleRetry = useCallback((): void => {
+    pageEndBound.reset()
     setState('connecting')
     webViewRef.current?.reload()
-  }, [])
+  }, [pageEndBound])
 
   if (!source) {
     return (
@@ -551,6 +574,8 @@ function GridPage({
         onLoadEnd={applyFrame}
         onError={handleLoadError}
         onHttpError={handleLoadError}
+        onContentProcessDidTerminate={handlePageEnded}
+        onRenderProcessGone={handlePageEnded}
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
         // Auto-grant the WebView's getUserMedia (mic) request for talk-back —

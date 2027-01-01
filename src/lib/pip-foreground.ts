@@ -117,6 +117,18 @@ export function needsReconnectAfterPipExit(playerState: string): boolean {
 }
 
 /**
+ * A floating window that had ended this long before the app was in front again
+ * ended while the app was away (planning#1777). Less than this is the system's
+ * own restore on the way back, which is left alone.
+ */
+export const PIP_ENDED_AWAY_MS = 2000
+
+/** Did the floating window end while the app was away? `endedAt` null: it did not end. */
+export function endedWhileAway(endedAt: number | null, returnedAt: number): boolean {
+  return endedAt !== null && returnedAt - endedAt >= PIP_ENDED_AWAY_MS
+}
+
+/**
  * Ask WebKit to bring the video back inline. Guarded, ES5, ends truthy. Posts
  * `{type:'pipexit', modeAtCall, called, ts}` back so the host can log whether
  * the request was still needed (`modeAtCall`) and whether it was made.

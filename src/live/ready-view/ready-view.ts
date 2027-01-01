@@ -47,7 +47,7 @@
 import type { EmbedConfig } from '../embed-player-config.js'
 import { log } from '../../lib/logger.js'
 import { PAGE_CAP_WAITING, pageCameraScript, parsePageCameraReport, type TakeCamera } from '../../lib/page-camera.js'
-import { PIP_MODE_ACTIVE } from '../../lib/pip-foreground.js'
+import { endedWhileAway, PIP_MODE_ACTIVE } from '../../lib/pip-foreground.js'
 import { parsePipModeReport, parsePipWindowReport, PIP_WINDOW_SCRIPT } from '../../lib/pip-request.js'
 import type { ReadyViewPlacement } from './ready-view-placement.js'
 
@@ -76,6 +76,8 @@ export type ReadyViewLoss =
   | 'refused'
   /** The borrower wants a new page. */
   | 'abandoned'
+  /** Its floating window ended while the app was away (planning#1777). */
+  | 'window ended away'
   /** The host went: logout, another server, the switch. */
   | 'closed'
 
@@ -153,6 +155,8 @@ export class ReadyView {
   private others = 0
   private unanswered = 0
   private backgroundAtMs: number | null = null
+  /** When a window nobody holds ended with the app away. */
+  private windowEndedAwayAtMs: number | null = null
 
   private answerTimer: Timer | null = null
   private windowTimer: Timer | null = null
@@ -217,13 +221,13 @@ export class ReadyView {
       // Asked of a page nobody holds; said late, it is not for the next holder either.
       if (this.use.kind !== 'window') return
       this.unanswered = 0
-      if (!inWindow.open) this.endWindow('closed')
+      if (!inWindow.open) this.windowClosed()
       return
     }
     const mode = raw.includes('"pipmode"') ? parsePipModeReport(raw) : null
     if (mode !== null) this.windowOpen = mode.mode === PIP_MODE_ACTIVE
     if (this.use.kind === 'held') return this.use.holder.onMessage(raw)
-    if (mode !== null && !this.windowOpen) this.endWindow('closed')
+    if (mode !== null && !this.windowOpen) this.windowClosed()
   }
 
   /** The system ended the page's process: nothing more will come from it. */
@@ -251,6 +255,10 @@ export class ReadyView {
     if (this.use === null && this.awayTooLong()) this.unload()
     this.backgroundAtMs = null
     this.backgroundTimer = stop(this.backgroundTimer)
+    const endedAway = endedWhileAway(this.windowEndedAwayAtMs, Date.now())
+    this.windowEndedAwayAtMs = null
+    // A camera page that has the page by now replaces it itself.
+    if (endedAway && this.use?.kind !== 'held') return this.replace('window ended away')
     if (this.use?.kind === 'window') this.watchWindow()
     this.schedule()
   }
@@ -336,6 +344,12 @@ export class ReadyView {
   }
 
   // ── Inside ────────────────────────────────────────────────────────────────
+
+  /** The window nobody holds closed. Closed with the app away, the page could not clean up after it. */
+  private windowClosed(): void {
+    if (this.backgroundAtMs !== null) this.windowEndedAwayAtMs = Date.now()
+    this.endWindow('closed')
+  }
 
   private giveBack(deviceId: number, muted: boolean): void {
     if (!this.windowOpen || this.others > 0) return this.release()

@@ -34,6 +34,11 @@ public final class DominevoMediaDeviceModule: Module {
       self.stopObservingRoute()
     }
 
+    // planning#1777. A probe for the logs; not part of the API an app's screen gets.
+    AsyncFunction("describeWindows") { () -> [[String: Any]] in
+      WindowProbe.describe()
+    }.runOnQueue(.main)
+
     AsyncFunction("getBrightness") { () -> Double in
       Double(UIScreen.main.brightness)
     }.runOnQueue(.main)

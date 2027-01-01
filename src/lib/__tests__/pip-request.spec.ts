@@ -273,7 +273,12 @@ describe('PIP_MODE_WATCH_SCRIPT', () => {
     w.inject()
     video.webkitPresentationMode = 'inline'
     fire(listeners, 'webkitpresentationmodechanged')
-    expect(w.posted.map((m) => parsePipModeReport(m))).toEqual([{ mode: 'inline' }])
+    expect(w.posted.map((m) => parsePipModeReport(m)?.mode)).toEqual(['inline'])
+  })
+
+  it('says when the page saw the change (planning#1777)', () => {
+    expect(parsePipModeReport('{"type":"pipmode","mode":"inline","at":12}')).toEqual({ mode: 'inline', at: 12 })
+    expect(PIP_MODE_WATCH_SCRIPT).toContain('at:Date.now()')
   })
 
   it('reports the ENTRY too, so the two timestamps bracket the window', () => {
@@ -287,9 +292,9 @@ describe('PIP_MODE_WATCH_SCRIPT', () => {
     fire(listeners, 'webkitpresentationmodechanged')
     video.webkitPresentationMode = 'inline'
     fire(listeners, 'webkitpresentationmodechanged')
-    expect(w.posted.map((m) => parsePipModeReport(m))).toEqual([
-      { mode: 'picture-in-picture' },
-      { mode: 'inline' },
+    expect(w.posted.map((m) => parsePipModeReport(m)?.mode)).toEqual([
+      'picture-in-picture',
+      'inline',
     ])
   })
 
@@ -315,9 +320,9 @@ describe('PIP_MODE_WATCH_SCRIPT', () => {
     w.inject()
     fire(listeners, 'enterpictureinpicture')
     fire(listeners, 'leavepictureinpicture')
-    expect(w.posted.map((m) => parsePipModeReport(m))).toEqual([
-      { mode: 'picture-in-picture' },
-      { mode: 'inline' },
+    expect(w.posted.map((m) => parsePipModeReport(m)?.mode)).toEqual([
+      'picture-in-picture',
+      'inline',
     ])
   })
 

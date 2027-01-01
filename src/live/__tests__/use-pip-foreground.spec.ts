@@ -35,12 +35,14 @@ function mount(playerState = 'connecting') {
   const reconnect = vi.fn()
   const exitPip = vi.fn()
   const peer1 = vi.fn()
+  const rebuild = vi.fn()
+  const probe = vi.fn()
   const hook = renderHook(
     (p: { onPeerReconnect: () => void; playerState: string }) =>
-      usePipForeground({ deviceId: 7, playerState: p.playerState, reconnect, onPeerReconnect: p.onPeerReconnect, exitPip }),
+      usePipForeground({ deviceId: 7, playerState: p.playerState, reconnect, onPeerReconnect: p.onPeerReconnect, exitPip, rebuild, probe }),
     { initialProps: { onPeerReconnect: peer1, playerState } },
   )
-  return { hook, reconnect, exitPip, peer1 }
+  return { hook, reconnect, exitPip, peer1, rebuild, probe }
 }
 
 const backgroundThenForeground = (): void => {

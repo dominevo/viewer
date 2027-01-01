@@ -8,12 +8,18 @@
  *    hand); the last kind leaves room for the two before it.
  * A second line goes with one only when its counts disagree. Module state only: nothing renders from it, nothing claims
  * a touch, no line per touch, no timer while the app is away. The callers keep it off the web.
+ *
+ * On iPhone the windows are read too (`window-probe.ts`): `WINDOWS_AFTER_RETURN_MS` after each return on a camera page,
+ * and with each census line. They are logged (`live:pip` `windows`) only when a window that is not the app's would take
+ * the touch, or when a census line counted none; at most `CENSUS_MAX_LINES` for one opening of a camera page.
  */
 import { log } from './logger.js'
 import { openModalNames } from './open-modals.js'
+import { describeWindows, foreignTakers } from './window-probe.js'
 
 export const CENSUS_AFTER_ACTIVE_MS = 20_000
 export const CENSUS_MAX_LINES = 5
+export const WINDOWS_AFTER_RETURN_MS = 1_500
 
 type Disagreement = 'no-responder-call' | 'gesture-without-raw-touch'
 
@@ -50,6 +56,8 @@ interface Census {
   /** That line is waiting for the departure that follows it. */
   departureDue: boolean
   timer: ReturnType<typeof setTimeout> | null
+  windowsTimer: ReturnType<typeof setTimeout> | null
+  windowLines: number
   screen: string | null
 }
 
@@ -68,6 +76,8 @@ const fresh = (): Census => ({
   timedLineWritten: false,
   departureDue: false,
   timer: null,
+  windowsTimer: null,
+  windowLines: 0,
   screen: null,
 })
 
@@ -98,6 +108,27 @@ export function noteTopScreen(pattern: string): void {
 function stopTimer(): void {
   if (census.timer !== null) clearTimeout(census.timer)
   census.timer = null
+}
+
+function stopWindowsTimer(): void {
+  if (census.windowsTimer !== null) clearTimeout(census.windowsTimer)
+  census.windowsTimer = null
+}
+
+/** Reads the windows; says them when one that is not the app's takes the touch, or no touch was counted. */
+function readWindows(deviceId: number, isWithoutTouch: boolean): void {
+  void describeWindows().then((windows) => {
+    if (windows === null || census.windowLines >= CENSUS_MAX_LINES) return
+    const takers = foreignTakers(windows)
+    if (takers.length === 0 && !isWithoutTouch) return
+    census.windowLines += 1
+    log.info('live:pip', 'windows', {
+      tags: { deviceId },
+      foreignTakers: takers.map((window) => window.className),
+      isWithoutTouch,
+      windows,
+    })
+  })
 }
 
 /** Whether this departure is worth one of the page's lines. */
@@ -140,6 +171,7 @@ function write(when: 'inactive' | '20s'): void {
     ...(counts.gesture > 0 && counts.raw === 0 ? (['gesture-without-raw-touch'] as const) : []),
   ]
   if (kinds.length > 0) log.info('live:pip', 'touch census disagreement', { tags, kinds })
+  readWindows(page.deviceId, counts.raw === 0)
 }
 
 function startVisit(): void {
@@ -164,9 +196,15 @@ export function appStateChanged(next: string): void {
     census.away = null
     census.activeAtMs = now
     startVisit()
+    const page = census.pages.at(-1)
+    if (away !== null && page !== undefined) {
+      stopWindowsTimer()
+      census.windowsTimer = setTimeout(() => readWindows(page.deviceId, false), WINDOWS_AFTER_RETURN_MS)
+    }
     return
   }
   if (next !== 'inactive' && next !== 'background') return
+  stopWindowsTimer()
   if (census.away === null) {
     write('inactive')
     census.away = { how: next, sinceMs: now }
@@ -183,15 +221,20 @@ export function openCameraVisit(deviceId: number): () => void {
   census.lines = 0
   census.lastLineAtMs = null
   census.timedLineWritten = false
+  census.windowLines = 0
   startVisit()
   return () => {
     census.pages = census.pages.filter((page) => page.id !== id)
-    if (census.pages.length === 0) stopTimer()
+    if (census.pages.length === 0) {
+      stopTimer()
+      stopWindowsTimer()
+    }
   }
 }
 
 /** For specs. */
 export function resetTouchCensus(): void {
   stopTimer()
+  stopWindowsTimer()
   census = fresh()
 }

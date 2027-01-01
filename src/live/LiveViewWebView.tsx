@@ -34,6 +34,7 @@ import {
   View,
   Text,
   ActivityIndicator,
+  AppState,
   Platform,
   Pressable,
   StyleSheet,
@@ -63,7 +64,9 @@ import {
   type PlayerStatus,
   type StreamStats,
 } from './live-view-types.js'
-import { useHostAutoRetry } from './use-host-auto-retry.js'
+import { pageAliveScript, parsePageAlive, useHostAutoRetry } from './use-host-auto-retry.js'
+import { createPageEndBound } from '../apps/page-end.js'
+import { warnIfForeignWindow } from '../lib/window-probe.js'
 import { buildPlayerEmbedConfig, clipConfigOf, type EmbedConfig } from './embed-player-config.js'
 import { playbackCommandToScript, type PlaybackCommand } from '../lib/live-control-map.js'
 import {
@@ -272,7 +275,7 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   const openingPass = useOpeningPass(deviceId)
   const target = useViewTarget({ deviceId, target: wantedTarget, targetChoice, offersMedia })
   /** What an own page is loaded with, and how often it was loaded again. */
-  const [ownPage, setOwnPage] = useState({ isUnasked: false, reloads: 0 })
+  const [ownPage, setOwnPage] = useState({ isUnasked: false, reloads: 0, view: 0 })
   // The page this player draws in: its own web view, or the app's ready one (`ready-view/`).
   const webViewRef = useRef<PlayerSurface | null>(null)
   const holdWebView = useCallback((view: React.ComponentRef<typeof WebView> | null): void => {
@@ -632,7 +635,7 @@ go();})(); true;`
   const injectedBefore = bootConfig === undefined ? undefined : buildBeforeContentScript(bootConfig)
 
   // Under the app's picture the page asks for things at any moment, so its bridge is not reset while it lives.
-  const bootScript = useHeldBootScript(injectedBefore, picture !== null, `${ownPage.reloads} ${source?.uri ?? ''}`)
+  const bootScript = useHeldBootScript(injectedBefore, picture !== null, `${ownPage.view} ${ownPage.reloads} ${source?.uri ?? ''}`)
   // The app's ready page, when the camera page offers it and it is free (`ready-view/ready-view.ts`). Everything below
   // speaks to `webViewRef` and hears through `handleRaw`, whichever page it is.
   const [readyAnswers, setReadyAnswers] = useState(0)
@@ -705,8 +708,36 @@ go();})(); true;`
     setPlaybackMode(null)
     setStatus({ state: 'connecting' })
     if (byPerson) openingPass.asked()
-    setOwnPage(({ reloads }) => ({ isUnasked: openingPass.isUsed(), reloads: reloads + 1 }))
+    setOwnPage(({ reloads, view }) => ({ isUnasked: openingPass.isUsed(), reloads: reloads + 1, view }))
   }, [deviceId, openingPass])
+  const stopAwaitingRef = useRef<() => void>(() => undefined)
+  /** The page in the web view has said something. One still loading cannot be asked for a word: the question is lost. */
+  const hasSpokenRef = useRef(false)
+  /**
+   * A NEW web view, not a reload: the old one is released with whatever it left
+   * on the screen (planning#1777). Camera, mute and recorded place come back with
+   * the boot configuration and the host's own reassert. Nobody asked, so a
+   * sleeping camera stays asleep.
+   */
+  const freshView = useCallback((why: string): void => {
+    log.warn('live:lifecycle', 'the player gets a new web view', { tags: { deviceId }, why })
+    noteStepCommand(deviceId, 'webview-reload')
+    stopAwaitingRef.current()
+    hasSpokenRef.current = false
+    pipForegroundRef.current?.abandon()
+    endPendingRef.current()
+    setPlaybackMode(null)
+    // Under the app's own picture the picture stays; only its page is new.
+    const isAppDrawing = picture?.snapshot().isDrawing === true
+    picture?.pageGone()
+    if (!isAppDrawing) {
+      setStatus({ state: 'connecting' })
+      setHasPlayed(false)
+    }
+    // The ready page is replaced by its host, which tells this player to open its own.
+    if (readyLeaseRef.current !== null) readyLeaseRef.current.abandon()
+    else setOwnPage(({ reloads, view }) => ({ isUnasked: openingPass.isUsed(), reloads, view: view + 1 }))
+  }, [deviceId, openingPass, picture, readyLeaseRef])
   // After the commit: a page is loaded with the configuration its web view has by then.
   useEffect(() => {
     if (ownPage.reloads > 0) webViewRef.current?.reload()
@@ -819,6 +850,11 @@ go();})(); true;`
     status,
     connection,
     dialsItself: native.isDrawing,
+    replaceSurface: () => {
+      liveOpen.pageRetried()
+      freshView('no word after a return')
+      onPeerReconnect?.()
+    },
     rebuild: (byPerson) => {
       // The app's own picture is asked for again; the page that only draws over it stays.
       if (picture?.snapshot().isDrawing === true) {
@@ -843,11 +879,17 @@ go();})(); true;`
   useEffect(() => {
     onPlayerState?.(shownStatus)
   }, [shownStatus, onPlayerState])
-  const { retryNow } = autoRetry
+  const { retryNow, awaitAnswer, answered, stopAwaiting } = autoRetry
+  useLayoutEffect(() => {
+    stopAwaitingRef.current = stopAwaiting
+  }, [stopAwaiting])
+  /** The system ends pages to get memory back; one that is ended again and again is left ended. */
+  const [pageEndBound] = useState(() => createPageEndBound())
   const handleRetry = useCallback((): void => {
     if (picture?.snapshot().isDrawing === true) openingPass.asked()
+    pageEndBound.reset()
     retryNow()
-  }, [picture, retryNow, openingPass])
+  }, [picture, retryNow, openingPass, pageEndBound])
 
   useImperativeHandle(
     ref,
@@ -984,6 +1026,15 @@ go();})(); true;`
     playerState: state,
     reconnect,
     onPeerReconnect,
+    rebuild: () => {
+      freshView('floating window ended while away')
+      warnIfForeignWindow(deviceId)
+    },
+    probe: () => {
+      if (!hasSpokenRef.current) return
+      const question = awaitAnswer()
+      webViewRef.current?.injectJavaScript(pageAliveScript(question))
+    },
     exitPip: () => webViewRef.current?.injectJavaScript(PIP_EXIT_SCRIPT),
     onReturn: () => {
       touchLoggedRef.current = false
@@ -992,6 +1043,41 @@ go();})(); true;`
   useLayoutEffect(() => {
     pipForegroundRef.current = pipForeground
   }, [pipForeground])
+
+  /** A page that ended while the app was away is replaced at the next return. */
+  const hasEndedPageRef = useRef(false)
+  const replaceEndedPage = (): void => {
+    hasEndedPageRef.current = false
+    if (!pageEndBound.mayReopen()) {
+      log.warn('live', 'the page keeps ending, given up', { tags: { deviceId } })
+      if (picture?.snapshot().isDrawing !== true) setStatus({ state: 'error', reason: t('v2.live.errorPageLoad') })
+      return
+    }
+    freshView('page process ended')
+    onPeerReconnect?.()
+  }
+  const replaceEndedPageRef = useRef(replaceEndedPage)
+  useLayoutEffect(() => {
+    replaceEndedPageRef.current = replaceEndedPage
+  })
+  // Declared after the return's own listener, so that its question to the page is withdrawn here.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active' && hasEndedPageRef.current) replaceEndedPageRef.current()
+    })
+    return () => sub.remove()
+  }, [])
+  const handlePageEnded = (): void => {
+    log.warn('live', 'the page process ended', {
+      tags: { deviceId },
+      underNativePicture: picture?.snapshot().isDrawing === true,
+      appState: AppState.currentState,
+    })
+    // At once: nothing more comes from it, and the window it had is not open.
+    pipForeground.abandon()
+    if (AppState.currentState === 'background') hasEndedPageRef.current = true
+    else replaceEndedPage()
+  }
 
   // Self-heal on a network transition (Wi-Fi↔cellular, or offline→online): the
   // old ICE path is dead once the interface changes, so trigger a fast
@@ -1147,9 +1233,15 @@ go();})(); true;`
     // Any message is proof the page's own script is running — the only
     // evidence there is when a WebView declines a load without reporting it.
     reportEmbedAlive()
+    hasSpokenRef.current = true
     const wanted = picture === null ? null : parsePictureMessage(raw)
     if (wanted !== null) {
       picture?.page(wanted)
+      return
+    }
+    const alive = parsePageAlive(raw)
+    if (alive !== null) {
+      answered(alive)
       return
     }
     // Stats reply (from getStats's injected probe) → resolve the pending promise.
@@ -1202,7 +1294,7 @@ go();})(); true;`
       typeof raw === 'string' && raw.includes('"pipmode"') ? parsePipModeReport(raw) : null
     if (modeReport !== null) {
       log.info('live:pip', 'presentation mode changed', { tags: { deviceId }, mode: modeReport.mode })
-      pipForeground.noteMode(modeReport.mode)
+      pipForeground.noteMode(modeReport.mode, modeReport.at)
       return
     }
     const exitReport =
@@ -1383,7 +1475,7 @@ go();})(); true;`
         onPlaybackState?.(mode)
       }
     }
-  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onClipAllows, onClipRate, onLiveCaptureError, onLiveCaptureEnded, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, openingPass, onLiveNotes, heardMic, picture, tellState])
+  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onClipAllows, onClipRate, onLiveCaptureError, onLiveCaptureEnded, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure, connection, openingPass, onLiveNotes, heardMic, picture, tellState, answered])
   const handleMessage = useCallback((event: WebViewMessageEvent): void => handleRaw(event.nativeEvent.data), [handleRaw])
 
   useLayoutEffect(() => {
@@ -1480,6 +1572,7 @@ go();})(); true;`
       {native.layer}
 
       {ready.borrowed ? null : (<WebView
+        key={ownPage.view}
         ref={holdWebView}
         source={source}
         // Grant the asset FOLDER, not the single file: `loadFileURL:` defaults to
@@ -1490,6 +1583,7 @@ go();})(); true;`
         injectedJavaScriptBeforeContentLoaded={bootScript}
         onMessage={handleMessage}
         onLoadStart={() => {
+          hasSpokenRef.current = false
           pageSaidRef.current = null
           picture?.pageLoading()
           liveOpen.pageStarted()
@@ -1515,13 +1609,8 @@ go();})(); true;`
         // before first paint (WKWebView inherits the view's bg color).
         style={[styles.web, { backgroundColor: pageBackground }, videoStyle]}
         containerStyle={[styles.web, { backgroundColor: pageBackground }]}
-        {...(picture === null ? {} : { onContentProcessDidTerminate: () => {
-          // The picture stays; the page is loaded again and asks for its words.
-          log.warn('live', 'the page ended under the native picture', { deviceId })
-          picture.pageGone()
-          // Counted as a reload, so that it boots with what the screen says now.
-          setOwnPage(({ reloads }) => ({ isUnasked: openingPass.isUsed(), reloads: reloads + 1 }))
-        } })}
+        onContentProcessDidTerminate={handlePageEnded}
+        onRenderProcessGone={handlePageEnded}
       />)}
 
       {(coverMounted || ready.borrowed) && (

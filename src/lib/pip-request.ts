@@ -156,6 +156,7 @@ export function awaitPipConfirmation(settle: (result: PipStartResult) => void): 
 export interface PipModeReport {
   /** `picture-in-picture` | `inline` | `fullscreen` — whatever the platform said. */
   readonly mode: string
+  readonly at?: number
 }
 
 /**
@@ -171,7 +172,7 @@ export const PIP_MODE_WATCH_SCRIPT: string =
   `v.__dominevoPipWatch=1;` +
   `var post=function(mode){` +
   `window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(` +
-  `JSON.stringify({type:'pipmode',mode:String(mode)}));};` +
+  `JSON.stringify({type:'pipmode',mode:String(mode),at:Date.now()}));};` +
   `if(typeof v.webkitSetPresentationMode==='function'){` +
   `v.addEventListener('webkitpresentationmodechanged',function(){post(v.webkitPresentationMode);});` +
   `return;}` +
@@ -189,7 +190,8 @@ export function parsePipModeReport(raw: string): PipModeReport | null {
   if (typeof data !== 'object' || data === null) return null
   const obj = data as Record<string, unknown>
   if (obj.type !== 'pipmode' || typeof obj.mode !== 'string') return null
-  return { mode: obj.mode }
+  // `at`: when the page saw the change, on the device's clock. A page of an older watcher says none.
+  return typeof obj.at === 'number' ? { mode: obj.mode, at: obj.at } : { mode: obj.mode }
 }
 
 /** Whether any video of the page is in the window, asked and answered while nobody watches the page. */

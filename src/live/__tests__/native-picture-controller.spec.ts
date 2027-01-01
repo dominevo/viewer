@@ -282,6 +282,18 @@ describe('the background', () => {
     expect(made.snapshot().isOn).toBe(false)
   })
 
+  it('opens afresh at the return after a window that ended with the app away', async () => {
+    const made = picture()
+    const answered = made.startPip()
+    made.heardPip({ state: 'started' })
+    await answered
+    made.background()
+    made.heardPip({ state: 'stopped' })
+    made.foreground()
+    expect(made.snapshot()).toMatchObject({ isOn: true, intent: 'glance' })
+    expect(asked).toEqual(['pip:start'])
+  })
+
   it('brings back the app from the window, and closes the window', async () => {
     const made = picture()
     const answered = made.startPip()

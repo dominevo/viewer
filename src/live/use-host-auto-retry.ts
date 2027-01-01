@@ -17,6 +17,10 @@
  * the page, and only a page that has said nothing for {@link PAGE_SILENT_MS} is rebuilt. Where another attempt would end
  * the same, nobody makes one until a person asks.
  *
+ * After a return to the front the page is also asked for one word (`awaitAnswer`): a page whose process is stopped or
+ * gone says none, whatever it said last, and {@link PAGE_SILENT_MS} neither runs while it was `playing` nor is short
+ * enough (planning#1777). Silent for {@link PAGE_ANSWER_MS}, it gets a new surface, once for each time it was asked.
+ *
  * A surface that `dialsItself` (the app's own live picture, planning#1794) makes its own attempts and says when they
  * ended. While it makes one, nothing here runs and no budget comes back; an end that can pass (`retry: 'page'`) is this
  * loop's, and its attempt is the surface's own `rebuild`.
@@ -48,6 +52,20 @@ const STUCK_CONNECTING_MS = 25_000
 /** The page says something at each of its attempts, and those are 40 seconds apart at the most. */
 export const PAGE_SILENT_MS = 120_000
 
+/** An alive page answers in under 100 ms. */
+export const PAGE_ANSWER_MS = 5_000
+
+/** Asks the page for a word that carries the number of the question, whatever its player is doing. */
+export function pageAliveScript(question: number): string {
+  return `window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'pagealive',n:${question}})); true;`
+}
+
+/** The number a `pagealive` word answers, or null for any other message. */
+export function parsePageAlive(raw: string): number | null {
+  const match = /^\{"type":"pagealive","n":(\d+)\}$/.exec(raw)
+  return match === null ? null : Number(match[1])
+}
+
 /** The part of the app's hub connection the loop is held on. */
 export type HostRetryConnection = Pick<ConnectionContextValue, 'state' | 'startingUp'>
 
@@ -74,6 +92,8 @@ export interface HostAutoRetryInput {
   readonly askPage: () => void
   /** The picture is the app's own: see above. */
   readonly dialsItself?: boolean
+  /** Replace a page that did not answer: a new surface, not a reload of this one. */
+  readonly replaceSurface?: () => void
 }
 
 export interface HostAutoRetry {
@@ -95,6 +115,12 @@ export interface HostAutoRetry {
    * does not come, so the hiding ends when it would have fired.
    */
   readonly settling: boolean
+  /** Start waiting for the page's word; returns the number the question carries. */
+  readonly awaitAnswer: () => number
+  /** The page said the word of this number. */
+  readonly answered: (question: number) => void
+  /** The surface is replaced: nothing is waited for. */
+  readonly stopAwaiting: () => void
 }
 
 /** One choke point: every line carries the camera, at a level that ships. */
@@ -114,6 +140,7 @@ export function useHostAutoRetry({
   rebuild,
   askPage,
   dialsItself = false,
+  replaceSurface,
 }: HostAutoRetryInput): HostAutoRetry {
   const { state, reason, retry } = status
   const hubAway = isHubAway(connection)
@@ -131,12 +158,14 @@ export function useHostAutoRetry({
   // first step forever.
   const rebuildRef = useRef(rebuild)
   const askPageRef = useRef(askPage)
+  const replaceRef = useRef(replaceSurface)
   const reasonRef = useRef(reason)
   useEffect(() => {
     rebuildRef.current = rebuild
     askPageRef.current = askPage
+    replaceRef.current = replaceSurface
     reasonRef.current = reason
-  }, [rebuild, askPage, reason])
+  }, [rebuild, askPage, replaceSurface, reason])
 
   const clearTimer = useCallback((): void => {
     if (timerRef.current !== null) {
@@ -269,6 +298,41 @@ export function useHostAutoRetry({
     return () => clearInterval(timer)
   }, [status, hubAway, deviceId, dialsItself])
 
+  const questionRef = useRef(0)
+  const answerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const stopAwaiting = useCallback((): void => {
+    if (answerTimerRef.current === null) return
+    clearTimeout(answerTimerRef.current)
+    answerTimerRef.current = null
+  }, [])
+  const awaitAnswer = useCallback((): number => {
+    stopAwaiting()
+    questionRef.current += 1
+    answerTimerRef.current = setTimeout(() => {
+      answerTimerRef.current = null
+      if (AppState.currentState !== 'active') return
+      logRetry('warn', deviceId, 'no word from the page after a return — new surface', { afterMs: PAGE_ANSWER_MS })
+      replaceRef.current?.()
+    }, PAGE_ANSWER_MS)
+    return questionRef.current
+  }, [deviceId, stopAwaiting])
+  const answered = useCallback(
+    (question: number): void => {
+      if (question === questionRef.current) stopAwaiting()
+    },
+    [stopAwaiting],
+  )
+  // A wait does not outlive the app's visit: on the next one it would fire before the page could speak.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'background') stopAwaiting()
+    })
+    return () => {
+      sub.remove()
+      stopAwaiting()
+    }
+  }, [stopAwaiting])
+
   const retryNow = useCallback((): void => {
     clearTimer()
     attemptsRef.current = 0
@@ -284,5 +348,5 @@ export function useHostAutoRetry({
     rebuildRef.current(true)
   }, [clearTimer, deviceId, retry, dialsItself])
 
-  return { retryNow, settling }
+  return { retryNow, settling, awaitAnswer, answered, stopAwaiting }
 }

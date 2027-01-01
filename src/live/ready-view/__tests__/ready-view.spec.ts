@@ -2,6 +2,7 @@
  * planning#1368 — the page that stays loaded between two cameras: who has it, whose words are passed on, and when it
  * is there at all.
  */
+import { PIP_ENDED_AWAY_MS } from '../../../lib/pip-foreground.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { log } from '../../../lib/logger.js'
@@ -400,6 +401,25 @@ describe('picture in picture', () => {
     expect(checks()).toBe(asked + 1)
     view.hear(inWindow(false))
     expect([kinds().at(-1), view.getSnapshot().windowSound]).toEqual(['giveBackCamera', false])
+  })
+
+  it('that ended long before the app came back takes the page with it (planning#1777)', () => {
+    windowLeft()
+    view.background()
+    view.hear(pip('inline'))
+    // The page takes the give-back, so that it is not replaced for being silent.
+    view.hear(answer(page.last()))
+    vi.advanceTimersByTime(PIP_ENDED_AWAY_MS)
+    view.foreground()
+    expect(mounted()).toBe(false)
+  })
+
+  it('that ended just as the app came back leaves the page', () => {
+    windowLeft()
+    view.background()
+    view.hear(pip('inline'))
+    view.foreground()
+    expect(mounted()).toBe(true)
   })
 
   it('the next camera takes the page, and the window closes', () => {
