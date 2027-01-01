@@ -5180,6 +5180,7 @@
           "fixed": "Fisso",
           "device": "Da un dispositivo",
           "noDevice": "Nessun valore scelto",
+          "otherQuantity": "I dispositivi che misurano altro non sono nell'elenco.",
           "done": "Fatto",
           "unset": "Non impostato"
         },

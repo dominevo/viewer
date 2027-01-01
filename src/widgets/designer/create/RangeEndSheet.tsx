@@ -13,7 +13,7 @@ import { SheetModal } from '../../../components/ui/SheetModal.js'
 import { TextField } from '../../../components/ui/TextField.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
-import { RANGE_END_REQUIRES, fittingEnds } from '../value-fit.js'
+import { RANGE_END_REQUIRES, endsAreFiltered, fittingEnds } from '../value-fit.js'
 import { bindingOf, pickedOf, type DraftRangeEnd } from '../widget-draft.js'
 
 export type EditableEnd = Exclude<DraftRangeEnd, { readonly kind: 'today' }>
@@ -92,6 +92,7 @@ export function RangeEndSheet({ visible, title, end, main, suffix, error, onChan
               }}
               testID="range-end-device"
             />
+            {endsAreFiltered(main) ? <Text style={[styles.note, { color: colors.foregroundSubtle }]}>{t('v2.widgets.create.end.otherQuantity')}</Text> : null}
             {error === undefined ? null : <Text style={[styles.error, { color: colors.danger }]}>{error}</Text>}
           </View>
         )}
@@ -108,4 +109,5 @@ const styles = StyleSheet.create({
   body: { gap: SPACING.lg },
   device: { gap: SPACING.sm },
   error: { fontSize: TYPOGRAPHY.size.sm },
+  note: { fontSize: TYPOGRAPHY.size.sm },
 })

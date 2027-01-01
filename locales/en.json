@@ -5180,6 +5180,7 @@
           "fixed": "Fixed",
           "device": "From a device",
           "noDevice": "No device value picked",
+          "otherQuantity": "Devices that measure something else are not listed.",
           "done": "Done",
           "unset": "Not set"
         },

@@ -1,6 +1,6 @@
 import { DeviceType, type DeviceSearchItem, type DeviceValueOption } from '@dominevo/types'
 import { describe, expect, it } from 'vitest'
-import { NUMERIC_VALUE_CAPS, STATE_VALUE_CAPS, fittingEnds, fittingItems, fits, isNumeric, rangeEndFits, readingNumber, searchRequiresFor } from '../value-fit.js'
+import { NUMERIC_VALUE_CAPS, STATE_VALUE_CAPS, endsAreFiltered, fittingEnds, fittingItems, fits, isNumeric, rangeEndFits, readingNumber, searchRequiresFor } from '../value-fit.js'
 
 const option = (reading: string | null, quantity?: DeviceValueOption['quantity']): DeviceValueOption => ({ cap: 'sensor', path: 'x', label: 'X', reading, ...(quantity === undefined ? {} : { quantity }) })
 const item = (id: number, values: DeviceValueOption[], compatible = true): DeviceSearchItem => ({ id, name: `d${String(id)}`, type: DeviceType.Sensor, location: null, integrationId: null, integrationLabel: null, online: true, disabled: false, compatible, values })
@@ -38,6 +38,14 @@ describe('range ends', () => {
     expect(rangeEndFits(option('5', 'temperature'), option('9', 'power'))).toBe(false)
     expect(rangeEndFits(option('5'), option('9', 'power'))).toBe(true)
     expect(rangeEndFits(option('On'), undefined)).toBe(false)
+  })
+
+  it('offers a number sensor whose quantity only points at the device, and hides none for such a gauge', () => {
+    expect(rangeEndFits(option('5.3', 'device'), option('9', 'temperature'))).toBe(true)
+    expect(rangeEndFits(option('5', 'power'), option('9', 'device'))).toBe(true)
+    expect(endsAreFiltered(option('9', 'temperature'))).toBe(true)
+    expect(endsAreFiltered(option('9', 'device'))).toBe(false)
+    expect(endsAreFiltered(undefined)).toBe(false)
   })
 
   it('keeps only the devices with an end that fits', () => {

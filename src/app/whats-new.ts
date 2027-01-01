@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.264',
+    date: '2027-01-01',
+    notes: {
+      en: [
+        'App settings: Save and Discard stay in view at the bottom, above the keyboard.',
+        'App pages: the keyboard no longer covers the field you are typing in.',
+        'Widgets: number sensors can be the ends of a gauge.',
+        'Media: languages are shown by name, not by code.',
+      ],
+      it: [
+        'Impostazioni delle app: Salva e Annulla restano visibili in basso, sopra la tastiera.',
+        'Pagine delle app: la tastiera non copre più il campo in cui scrivi.',
+        'Widget: i sensori numerici si possono usare come estremi dell’arco.',
+        'Media: le lingue compaiono col nome, non con la sigla.',
+      ],
+    },
+  },
+  {
     version: '0.1.263',
     date: '2027-01-01',
     notes: {

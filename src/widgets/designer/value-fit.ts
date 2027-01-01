@@ -88,14 +88,24 @@ export function fittingItems(type: WidgetType, items: readonly DeviceSearchItem[
   })
 }
 
+/** What a value says it measures. `'device'` only points at the device's own setting: the search does not say which. */
+function namedQuantity(option: DeviceValueOption | undefined): DeviceValueOption['quantity'] {
+  return option?.quantity === 'device' ? undefined : option?.quantity
+}
+
+/** Whether {@link fittingEnds} leaves out devices for what they measure. */
+export function endsAreFiltered(main: DeviceValueOption | undefined): boolean {
+  return namedQuantity(main) !== undefined
+}
+
 /**
  * Whether `option` can be an end or a threshold of a gauge over `main`: a number, in the same quantity when both name one
  * (a temperature is never the maximum of a power gauge).
  */
 export function rangeEndFits(option: DeviceValueOption, main: DeviceValueOption | undefined): boolean {
   if (!isNumeric(option)) return false
-  if (main?.quantity === undefined || option.quantity === undefined) return true
-  return main.quantity === option.quantity
+  const [ours, theirs] = [namedQuantity(main), namedQuantity(option)]
+  return ours === undefined || theirs === undefined || ours === theirs
 }
 
 /** The devices that still have a value that can be an end or a threshold of a gauge over `main`. */
