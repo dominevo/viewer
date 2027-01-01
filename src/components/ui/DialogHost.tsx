@@ -53,6 +53,7 @@ import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { remainingDismissMs } from '../../activity/present-after-dismiss.js'
+import { DIALOG_INPUT_HOLD_MS } from './dialog-input-hold.js'
 import { ROOT_HOST_DEPTH, type DialogQueue, type DialogRequest } from './dialog-queue.js'
 import { KeyboardInsetView } from './KeyboardInset.js'
 import { MODAL_ORIENTATIONS } from './modal-orientations.js'
@@ -61,14 +62,6 @@ import { AppModal } from './AppModal.js'
 
 /** Ties the multiline field to its UIKit keyboard bar (iOS only). */
 const KEYBOARD_ACCESSORY_ID = 'dominevo-prompt-keyboard'
-
-/**
- * How long a question drawn in the tree (iOS) ignores every answer, counted from
- * the moment it is on screen: per question, and again when it moves to another
- * host. Longer than a double tap, so a second tap of the gesture that raised or
- * answered the previous question never answers this one.
- */
-export const DIALOG_INPUT_HOLD_MS = 350
 
 /** The queue `ConfirmProvider` serves; `null` outside one. */
 export const DialogQueueContext = createContext<DialogQueue | null>(null)
@@ -283,7 +276,7 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
   }, [inTree, drawn, headId])
 
   if (!drawn) return null
-  const armed = !inTree || armedId === head.id
+  const armed = !inTree || DIALOG_INPUT_HOLD_MS <= 0 || armedId === head.id
   const answer = (accepted: boolean, text?: string): void => {
     if (armed) settle(head, accepted, text)
   }

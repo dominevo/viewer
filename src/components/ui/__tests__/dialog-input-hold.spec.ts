@@ -10,9 +10,13 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import { setTestPlatform } from '../../../testing/platform-control.js'
 import { ThemeProvider } from '../../../theme/theme-provider.js'
-import { DIALOG_INPUT_HOLD_MS, DialogHost, DialogQueueContext, DialogWindow } from '../DialogHost.js'
+import { DialogHost, DialogQueueContext, DialogWindow } from '../DialogHost.js'
+import { DIALOG_INPUT_HOLD_MS } from '../dialog-input-hold.js'
 import { createDialogQueue, type DialogQueue } from '../dialog-queue.js'
 import '../../../app/i18n.js'
+
+// Every other spec runs without the hold (`src/testing/no-dialog-hold.ts`).
+vi.unmock('../dialog-input-hold.js')
 
 const focused: string[] = []
 const escapes: (() => void)[] = []
@@ -86,6 +90,10 @@ function pass(ms: number): void {
 }
 
 describe('a question takes no answer for its first moment on screen', () => {
+  it('runs with the real hold, which outlasts a double tap', () => {
+    expect(DIALOG_INPUT_HOLD_MS).toBeGreaterThanOrEqual(300)
+  })
+
   it('ignores the buttons and the backdrop at t=0, and answers once the hold is over', async () => {
     const queue = createDialogQueue()
     const answers: string[] = []

@@ -69,7 +69,7 @@ export default defineConfig({
      * module-evaluation throw. Self-limits to jsdom (the mount specs); the node
      * specs keep node semantics. See `src/testing/hermes-globals.ts`.
      */
-    setupFiles: ['./src/testing/hermes-globals.ts', './src/testing/save-probe-layout.ts'],
+    setupFiles: ['./src/testing/hermes-globals.ts', './src/testing/save-probe-layout.ts', './src/testing/no-dialog-hold.ts'],
     server: {
       deps: {
         /**

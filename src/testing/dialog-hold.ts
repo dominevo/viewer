@@ -5,7 +5,7 @@
  */
 import { act } from '@testing-library/react'
 
-import { DIALOG_INPUT_HOLD_MS } from '../components/ui/DialogHost.js'
+import { DIALOG_INPUT_HOLD_MS } from '../components/ui/dialog-input-hold.js'
 
 export async function outwaitDialogHold(): Promise<void> {
   await act(async () => {
