@@ -22,6 +22,8 @@
  *  - **Power source**, between the two: one row, only when the camera has a
  *    power source linked — the switch's state and power on / power off /
  *    restart, for whoever can reach the camera (`PowerSourceRow`).
+ *  - **When the doorbell rings**, on a doorbell camera: what a press does on each
+ *    of the signed-in person's own phones (`DoorbellRingSection`).
  *  - **Camera functions** (D62): `CameraSwitchGroup`, which decides by itself who
  *    may operate what — this host does not touch that gate — with, for a
  *    non-admin, the `SwitchedOffBadge` that used to sit on the
@@ -53,6 +55,7 @@ import { useSwitchedOffMap } from '../../../data/use-camera-switches.js'
 import { CameraSwitchGroup } from '../CameraSwitchGroup.js'
 import { SwitchedOffBadge } from '../SwitchedOffBadge.js'
 import { AccessoryDeviceList } from './AccessoryDeviceList.js'
+import { DoorbellRingSection } from './DoorbellRingSection.js'
 import { PowerSourceRow } from './PowerSourceRow.js'
 
 export interface CameraAccessoryPanelProps {
@@ -194,6 +197,8 @@ export function CameraAccessoryPanel({
       />
       <View style={detail === null ? styles.panel : styles.hidden}>
       <PowerSourceRow deviceId={deviceId} />
+
+      <DoorbellRingSection key={deviceId} deviceId={deviceId} />
 
       <CameraSwitchGroup
         deviceId={deviceId}

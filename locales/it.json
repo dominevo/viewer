@@ -4937,6 +4937,37 @@
       "restartMessageDevice": "L'alimentazione viene tolta per qualche secondo e poi ripristinata. Quello che il dispositivo sta facendo si interrompe.",
       "powerOffMessageDevice": "Il dispositivo resta senza alimentazione finché qualcuno non la riaccende. Quello che sta facendo si interrompe."
     },
+    "doorbellRing": {
+      "title": "Quando suonano il campanello",
+      "ownOnly": "Solo per i tuoi telefoni: ognuno in casa sceglie per i propri.",
+      "unreadable": "Non è stato possibile leggere le tue scelte del campanello.",
+      "failed": "La scelta non è stata salvata.",
+      "choice": {
+        "off": "Niente",
+        "notification": "Notifica",
+        "call": "Chiamata",
+        "both": "Chiamata e notifica"
+      },
+      "detail": {
+        "off": "Restano gli avvisi delle tue regole.",
+        "notification": "Un avviso quando suonano, oltre alle tue regole.",
+        "call": "Squilla come una telefonata, anche bloccato. Rispondi e parli.",
+        "both": "Squilla, e l'avviso resta nell'elenco.",
+        "bothCallOnly": "Squilla. Questo telefono riceve solo chiamate: nessuna notifica arriva."
+      },
+      "blocked": {
+        "cannotBeCalled": "Questo telefono non può essere chiamato.",
+        "callsOnly": "Questo telefono riceve solo chiamate: una notifica non lo raggiunge.",
+        "noNotification": "Questo telefono riceve solo chiamate: nessuna notifica arriva."
+      },
+      "refused": {
+        "notYours": "Questo telefono non è più tra i tuoi.",
+        "noDoorbell": "Questa telecamera non ha un campanello che puoi vedere.",
+        "cannotBeCalled": "Questo telefono non può essere chiamato.",
+        "listFull": "L'elenco dei telefoni del campanello è pieno.",
+        "generic": "L'hub non ha accettato la scelta."
+      }
+    },
     "deviceValuePicker": {
       "title": "Scegli un dispositivo",
       "search": "Cerca nome, stanza, tipo o id",

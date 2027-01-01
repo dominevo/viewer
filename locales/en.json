@@ -4937,6 +4937,37 @@
       "restartMessageDevice": "Power is cut for a few seconds and then restored. What the device is doing stops.",
       "powerOffMessageDevice": "The device stays without power until someone turns it back on. What it is doing stops."
     },
+    "doorbellRing": {
+      "title": "When the doorbell rings",
+      "ownOnly": "Only for your own phones: everyone at home chooses for theirs.",
+      "unreadable": "Your doorbell choices could not be read.",
+      "failed": "The choice was not saved.",
+      "choice": {
+        "off": "Nothing",
+        "notification": "Notification",
+        "call": "Call",
+        "both": "Call and notification"
+      },
+      "detail": {
+        "off": "Your rules’ alerts still arrive.",
+        "notification": "An alert when someone rings, on top of your rules.",
+        "call": "Rings like a phone call, even when locked. Answer and talk.",
+        "both": "Rings, and the alert stays in the list.",
+        "bothCallOnly": "Rings. This phone takes calls only: no notification arrives."
+      },
+      "blocked": {
+        "cannotBeCalled": "This phone cannot be called.",
+        "callsOnly": "This phone takes calls only: a notification never reaches it.",
+        "noNotification": "This phone takes calls only: no notification arrives."
+      },
+      "refused": {
+        "notYours": "This phone is not one of yours any more.",
+        "noDoorbell": "This camera has no doorbell you can see.",
+        "cannotBeCalled": "This phone cannot be called.",
+        "listFull": "The doorbell’s list of phones is full.",
+        "generic": "The hub did not accept the choice."
+      }
+    },
     "deviceValuePicker": {
       "title": "Choose a device",
       "search": "Search name, room, type or id",
