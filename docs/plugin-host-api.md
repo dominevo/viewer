@@ -1,10 +1,10 @@
-# Plugin host API (version 39)
+# Plugin host API (version 40)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 39 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 39 and refuses 40 with
+Versions 2 to 19 and 21 to 40 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 40 and refuses 41 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
-built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`, and API 37 `react-native-svg`; API 38 and 39 add no module id.
+built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`, and API 37 `react-native-svg`; API 38, 39 and 40 add no module id.
 
 ## App entry
 
@@ -16,16 +16,16 @@ fetched once, then read from disk / the Cache API). A `hostApi` above the app's 
 ## Bundle
 
 Plain JS source, evaluated as `new Function('require', 'module', 'exports', source)`. It sets
-`module.exports.default` (the root component) and `module.exports.hostApi` (a number, `<= 39` here).
+`module.exports.default` (the root component) and `module.exports.hostApi` (a number, `<= 40` here).
 Root props: `{ appId: string, initialPath: string }`. The root is mounted inside
 `NavigationIndependentTree`: it brings its own navigator.
 
 `require(id)` returns the host's module, or throws
-`Error("module <id> is not provided by this app (host API 39)")`. Provided ids: `react`,
+`Error("module <id> is not provided by this app (host API 40)")`. Provided ids: `react`,
 `react-native`, `react-native-video`, `expo-image`, `react-native-safe-area-context`,
 `expo-linear-gradient`, `@tanstack/react-query` (the app's own client), `@react-navigation/native`,
 `@react-navigation/native-stack`, `@dominevo/viewer-kit`, and (API 2, native code already in the binary)
-`@react-native-async-storage/async-storage`, `expo-screen-orientation`, `react-native-volume-manager`, and (API 5) `react-native-webview` (native only: it has no web build and fails there with `module react-native-webview is not available in this build of the app (host API 39)`, so a plugin renders DOM on web and declares `hostApi: 5` when it requires it), and (API 37) `react-native-svg`
+`@react-native-async-storage/async-storage`, `expo-screen-orientation`, `react-native-volume-manager`, and (API 5) `react-native-webview` (native only: it has no web build and fails there with `module react-native-webview is not available in this build of the app (host API 40)`, so a plugin renders DOM on web and declares `hostApi: 5` when it requires it), and (API 37) `react-native-svg`
 (on web the volume manager is a no-op stub with the same API). Pure-JS dependencies (zustand, …) are bundled
 by the plugin; `expo-router` is not provided: a plugin navigates with `@react-navigation/native-stack` inside
 its own independent navigation tree. The server's plugin build (`scripts/build-rn-plugin.ts`, `RN_PLUGIN_HOST_MODULES`) must list `react-native-webview` and `react-native-svg` too, or a plugin bundles its own copy.
@@ -1340,3 +1340,9 @@ The settings screen is drawn by the kit (planning#1801). Nothing is removed, and
 - **`useSettingsDraft`** (kit export): `useSettingsDraft({ pending, invalid?, saving?, onSave, onDiscard })` hands a hand-written form's unsaved state to the scroller around it. `true`: the scroller draws the bar. `false`: nothing does, draw a `SaveDiscardBar`. `SettingsSchemaForm` needs no call.
 - **`settings.tabs`** on `AppSections`: the Settings page as tabs, in a `SettingsFrame`. It replaces `render` and `schema`, which stay for an older viewer. Without it the page is the same frame around `render` and `schema`.
 - **`TabOption.dot`** (`SegmentedTabs`): a dot after the label, for a tab holding something unsaved.
+
+## Host API 40
+
+No module id. One kit export, detected by presence (`typeof kit.KitEditGrid === 'function'`); a bundle that cannot work without it declares `hostApi: 40`.
+
+- **`KitEditGrid`**: `KitEditGrid({ height: number; items: KitEditGridItem[]; selectedId: string | null; onSelect: (id: string) => void; onHover?: (id, kind: 'move' | 'resize', offset: KitEditGridOffset | null) => void; onDrop: (id, offset) => void; onResize: (id, offset) => void; onStep: (id, step: KitEditGridStep) => void; ghost?: KitEditGridBox | null; renderItem: (id: string) => ReactNode })`, tiles a person arranges. An item is `{ id, label, left, top, width, height, resizable? }` in points from the grid's top left corner. The grid holds the gesture only: a tile is carried after a press held for `KIT_EDIT_GRID_HOLD_MS` (so the page under it still scrolls, and stands still during the carry) and the chosen tile is stretched from its corner. It reports how far the finger went, in points (`onHover` at each move and `null` at the end, `onDrop` / `onResize` at the release); the app turns that into cells with its own layout rules and hands back new boxes, and a `ghost` for where a release would land. While it is drawn no tile acts: a tap calls `onSelect`, and what `renderItem` draws takes no touch and is hidden from a screen reader, which reads `label` instead. Without a drag: eight accessibility actions (move left / right / up / down, wider / narrower / taller / shorter) and the arrow keys on the web (with Shift they stretch) call `onStep` with one whole step, `{ kind, dx, dy }` of -1, 0 or 1. It is controlled: it draws the `items` it is given.

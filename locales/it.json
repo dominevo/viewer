@@ -5879,6 +5879,17 @@
       "reorder": {
         "handle": "Riordina {{label}}"
       },
+      "editGrid": {
+        "hint": "Tieni premuto e trascina per spostarlo. Le azioni lo spostano e lo ridimensionano di una cella.",
+        "moveLeft": "Sposta a sinistra",
+        "moveRight": "Sposta a destra",
+        "moveUp": "Sposta su",
+        "moveDown": "Sposta giù",
+        "wider": "Più largo",
+        "narrower": "Più stretto",
+        "taller": "Più alto",
+        "shorter": "Più basso"
+      },
       "secret": {
         "set": "Impostato",
         "not-set": "Non impostato",

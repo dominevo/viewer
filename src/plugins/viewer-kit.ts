@@ -40,6 +40,8 @@ export { ScreenToolbar, type KitToolbarProps } from './kit-toolbar.js'
 export { GlassSurface } from '../components/ui/GlassSurface.js'
 export { Section } from '../components/ui/Section.js'
 export { ReorderList, type ReorderListProps, type ReorderRow } from '../components/ui/ReorderList.js'
+// Host API 40: tiles a person arranges, carried after a held press and stretched from a corner (planning#1695).
+export { EditGrid as KitEditGrid, EDIT_GRID_HOLD_MS as KIT_EDIT_GRID_HOLD_MS, type EditGridProps as KitEditGridProps, type EditGridItem as KitEditGridItem, type EditGridBox as KitEditGridBox, type EditGridOffset as KitEditGridOffset, type EditGridStep as KitEditGridStep } from '../components/ui/EditGrid.js'
 export { ToggleRow } from '../components/ui/ToggleRow.js'
 export { DataList, type DataListProps } from '../components/ui/DataList.js'
 export { DataListRow, type DataListRowProps, type DataListThumbnail, type DataListStatusTone, type DataListRowControl, type DataListRowBadge, type DataListRowSelection } from '../components/ui/DataListRow.js'

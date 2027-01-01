@@ -5879,6 +5879,17 @@
       "reorder": {
         "handle": "Reorder {{label}}"
       },
+      "editGrid": {
+        "hint": "Hold and drag to move it. The actions move and resize it by one cell.",
+        "moveLeft": "Move left",
+        "moveRight": "Move right",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "wider": "Wider",
+        "narrower": "Narrower",
+        "taller": "Taller",
+        "shorter": "Shorter"
+      },
       "secret": {
         "set": "Set",
         "not-set": "Not set",
