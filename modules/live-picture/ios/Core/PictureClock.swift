@@ -26,6 +26,27 @@ public struct PictureClock: Sendable {
   /// How often the timeline was moved since the start: a measure of an uneven way.
   public private(set) var moves = 0
 
+  /// The most the timeline runs faster or slower than its own clock: half a percent, which nobody hears or sees.
+  public static let trimMax = 0.005
+  /// A speed is told in steps of this, and changed once in so long at most: each change is one more for the sound.
+  static let trimStep = 0.0005
+  static let trimEveryMs = 2000
+  /// How strongly the speed answers to pictures that wait longer or shorter than the target: one part in this for
+  /// each ms, and as much again for each `2 * trimGainMs` the difference lasts, which is the part that learns a drift.
+  static let trimGainMs = 10_000.0
+  /// Over so long the waits are evened out, so that an uneven way is not taken for a drift.
+  static let trimSmoothMs = 2000.0
+
+  /// How fast the timeline should run now, 1 being the speed of its own clock. A camera whose clock runs steadily
+  /// fast or slow is followed by this, within `trimMax`, and the timeline is not moved for it.
+  public private(set) var rate = 1.0
+  /// How much longer than the target the pictures wait, evened out, in ms.
+  private var waitsOver = 0.0
+  /// The part of the speed that was learned: the drift of the camera's clock.
+  private var learned = 0.0
+  private var trimmedAtMs: Int?
+  private var rateAtMs: Int?
+
   public init() {}
 
   /// `moved`: the offset changed under a sound that may already be placed with the old one.
@@ -33,15 +54,20 @@ public struct PictureClock: Sendable {
     if let lastRun, unit.isAfterJump || unit.run != lastRun || unit.timeMs < lastTimeMs - Self.backMaxMs {
       offsetMs = nil
       lateSinceMs = nil
+      // The camera is the same one and so is its clock: what was learned of it stays.
+      waitsOver = 0
+      trimmedAtMs = nil
     }
     lastRun = unit.run
     lastTimeMs = unit.timeMs
     guard !unit.isBurst else { return (.decodeOnly, false) }
     guard let offset = offsetMs else {
       offsetMs = now + Self.targetMs - unit.timeMs
+      trimmedAtMs = now
       return (.show(atMs: now + Self.targetMs), false)
     }
     let aheadMs = unit.timeMs + offset - now
+    trim(aheadMs: aheadMs, now: now)
     if aheadMs < 0 {
       let since = lateSinceMs ?? now
       lateSinceMs = since
@@ -58,9 +84,24 @@ public struct PictureClock: Sendable {
 
   public mutating func clear() { self = PictureClock() }
 
+  /// Pictures that wait longer than the target: the camera's clock is ahead, and the timeline runs a little faster
+  /// until they do not. Shorter: slower. The learned part holds the speed once the waits are at the target again.
+  private mutating func trim(aheadMs: Int, now: Int) {
+    let passedMs = Double(min(1000, max(0, now - (trimmedAtMs ?? now))))
+    trimmedAtMs = now
+    waitsOver += (Double(aheadMs - Self.targetMs) - waitsOver) * min(1, passedMs / Self.trimSmoothMs)
+    let bound = -Self.trimMax...Self.trimMax
+    learned = (learned + waitsOver * passedMs / (2 * Self.trimGainMs * Self.trimGainMs)).clamped(to: bound)
+    let wanted = ((waitsOver / Self.trimGainMs + learned).clamped(to: bound) / Self.trimStep).rounded() * Self.trimStep
+    guard abs(1 + wanted - rate) >= Self.trimStep / 2, rateAtMs.map({ now - $0 >= Self.trimEveryMs }) ?? true else { return }
+    rate = 1 + wanted
+    rateAtMs = now
+  }
+
   private mutating func move(to unit: PictureUnit, now: Int) -> Placement {
     offsetMs = now + Self.targetMs - unit.timeMs
     lateSinceMs = nil
+    waitsOver = 0
     moves += 1
     return .show(atMs: now + Self.targetMs)
   }
@@ -182,4 +223,8 @@ public enum RetryPace {
   public static let waitsMs = [300, 1000, 2000, 4000, 4000]
 
   public static func waitMs(attempt: Int) -> Int? { waitsMs.indices.contains(attempt) ? waitsMs[attempt] : nil }
+}
+
+extension Double {
+  fileprivate func clamped(to range: ClosedRange<Double>) -> Double { Swift.min(range.upperBound, Swift.max(range.lowerBound, self)) }
 }

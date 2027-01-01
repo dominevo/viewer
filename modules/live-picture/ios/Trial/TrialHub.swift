@@ -21,6 +21,8 @@ public final class TrialHub: Carrier {
     /// The pictures before the newest keyframe are sent at once, to be decoded unseen.
     public var burstPictures = 0
     public var pieceBytes = LiveProtocol.messageMaxBytes
+    /// The camera's clock against this device's: 0.004 counts 1004 ms in a second.
+    public var drift = 0.0
 
     public init() {}
   }
@@ -88,7 +90,7 @@ public final class TrialHub: Carrier {
     let startedAt = paceStartedAt ?? DispatchTime.now()
     paceStartedAt = startedAt
     paced += 1
-    queue.asyncAfter(deadline: startedAt + .milliseconds(paced * 1000 / footage.framesPerSecond)) { [weak self] in
+    queue.asyncAfter(deadline: startedAt + .microseconds(Int(Double(paced) * 1_000_000 / Double(footage.framesPerSecond) / (1 + way.drift)))) { [weak self] in
       guard let self, !self.isOver else { return }
       let holdMs = self.way.jitterMs > 0 ? Int.random(in: 0...self.way.jitterMs) : 0
       if holdMs == 0 { self.picture(isBurst: false) } else {

@@ -34,6 +34,15 @@ public final class PictureSurface {
   /// The timeline, in ms since this surface was made.
   public var nowMs: Int { Int((CMTimebaseGetTime(synchronizer.timebase).seconds * 1000).rounded()) }
 
+  /// How fast the timeline runs against its clock, the sound's or the host's. Picture and sound are on it together,
+  /// so they stay together at any speed.
+  public var rate: Double { Double(synchronizer.rate) }
+
+  public func setRate(_ rate: Double) {
+    guard abs(Double(synchronizer.rate) - rate) > 1e-6 else { return }
+    synchronizer.rate = Float(rate)
+  }
+
   /// The layer cannot go on with what it has: flush it and give it a keyframe.
   public var isLost: Bool { layer.status == .failed || layer.requiresFlushToResumeDecoding }
 

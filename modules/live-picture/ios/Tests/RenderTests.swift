@@ -84,3 +84,17 @@ final class RenderTests: XCTestCase {
     XCTAssertFalse(measured.isLayerLost)
   }
 }
+
+final class SurfaceRateTests: XCTestCase {
+  func testTheTimelineRunsAtTheSpeedItIsTold() {
+    let surface = PictureSurface()
+    XCTAssertEqual(surface.rate, 1)
+    surface.setRate(1.004)
+    XCTAssertEqual(surface.rate, 1.004, accuracy: 0.00001)
+    let before = surface.nowMs
+    usleep(200_000)
+    XCTAssertGreaterThan(surface.nowMs - before, 150, "it goes on")
+    surface.setRate(1)
+    XCTAssertEqual(surface.rate, 1)
+  }
+}

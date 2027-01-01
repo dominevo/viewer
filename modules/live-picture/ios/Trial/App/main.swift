@@ -16,6 +16,7 @@ final class TrialDelegate: NSObject, UIApplicationDelegate {
     var way = TrialHub.Way()
     way.jitterMs = Int(ProcessInfo.processInfo.environment["TRIAL_JITTER_MS"] ?? "") ?? 0
     way.burstPictures = 20
+    way.drift = Double(ProcessInfo.processInfo.environment["TRIAL_DRIFT"] ?? "") ?? 0
     view(codecs: [.h264, .h265], seconds: seconds, way: way)
     return true
   }

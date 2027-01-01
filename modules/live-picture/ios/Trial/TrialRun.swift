@@ -32,6 +32,8 @@ public struct TrialResult: Sendable {
   public var acks = 0
   public var keyframeAsks = 0
   public var clockMoves = 0
+  /// The speed the timeline runs at in the end, as the synchronizer says it.
+  public var clockRate = 1.0
   public var isLayerLost = false
   public var aspect = ""
   /// Every event of the view by its kind, in order; the `presented` ones only once in a row.
@@ -44,7 +46,7 @@ public struct TrialResult: Sendable {
     let ready = layerReadyMs.map(String.init) ?? "not-said"
     return "live-picture trial codec=\(codec) aspect=\(aspect) firstPictureMs=\(first) layerReadyMs=\(ready) sent=\(sentPictures) "
       + "enqueued=\(enqueued) presentedPictures=\(presentedPictures) presentedEvents=\(presentedEvents) longestGapMs=\(longestGapMs) "
-      + "acks=\(acks) keyframeAsks=\(keyframeAsks) clockMoves=\(clockMoves) layerLost=\(isLayerLost) "
+      + "acks=\(acks) keyframeAsks=\(keyframeAsks) clockMoves=\(clockMoves) clockRate=\(String(format: "%.4f", clockRate)) layerLost=\(isLayerLost) "
       + String(format: "memoryBeforeMb=%.1f memoryPeakMb=%.1f", memoryBeforeMb, memoryPeakMb)
   }
 }
@@ -104,6 +106,7 @@ public final class TrialRun {
       result.keyframeAsks = hub?.keyframeAsks ?? 0
       result.enqueued = surface.enqueued
       result.clockMoves = picture?.clockMoves ?? 0
+      result.clockRate = surface.rate
       result.isLayerLost = surface.isLost
       picture?.stop()
       return done(result)

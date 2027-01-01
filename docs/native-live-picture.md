@@ -98,9 +98,25 @@ what evens out an uneven way.
   sound placed with the old offset.
 - A burst (the pictures from the last keyframe, sent at once on attach) is decoded and not shown, and does not set the
   timeline.
-- Open: a camera whose clock runs steadily fast or slow is corrected by such a move every few seconds, a visible step.
-  The browser player changes its speed by a few percent instead; the synchronizer's rate can do the same. Measure on real
-  cameras first.
+
+## A camera whose clock drifts
+
+A camera that counts a little more or less than a second in a second makes its pictures wait ever longer, or ever
+shorter. That is followed by the speed of the timeline, not by a move:
+
+- The waits of the shown pictures are evened out over 2 s and compared with the 120 ms target. The timeline runs faster
+  by one part in 10 000 for each ms they are over it, plus a part that is learned while the difference lasts and that
+  holds the speed once the waits are back at the target.
+- The speed stays within half a percent of the clock's own (`PictureClock.trimMax`), is told in steps of 0.05 % and
+  changed at most once in 2 s. Picture and sound are on the one timeline, so they stay together at any speed.
+- A step remains for what a speed cannot follow, at the limits above: pictures more than 400 ms ahead, or nothing but
+  late pictures for 200 ms. A drift past half a percent is therefore still stepped, but seldomer (a clock 3 % fast:
+  at most every 11 s, where it was every 9 s).
+- A new run keeps what was learned of the camera's clock; a new dial starts at the clock's own speed.
+
+Tested with a generated camera that drifts (`DriftTests`): 0.03 % to 0.4 % either way for five minutes gives no move,
+no picture too late to show, waits between 60 and 200 ms, and a timeline at the camera's speed in the end. The trial
+app takes `TRIAL_DRIFT` and prints the speed the system's synchronizer runs at.
 
 ## Config, H.264 and H.265
 

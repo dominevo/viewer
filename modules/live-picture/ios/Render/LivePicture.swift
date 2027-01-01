@@ -85,6 +85,7 @@ public final class LivePicture {
   deinit { carrier?.close(code: LiveProtocol.CloseCode.normal) }
 
   public var clockMoves: Int { line?.clockMoves ?? 0 }
+  public var clockRate: Double { line?.clockRate ?? 1 }
 
   public func start(access: PictureAccess, ask: PictureAsk) {
     halt()
@@ -156,6 +157,8 @@ public final class LivePicture {
     // Nobody asked for the dial that follows a lost one: it wakes no camera.
     let again = PictureAsk(camera: ask.camera, quality: ask.quality, wantsSound: ask.wantsSound, rule: ask.rule, intent: attempt == 0 ? ask.intent : .glance)
     line = PictureLine(ask: again)
+    // A new line has learned nothing of the camera's clock yet.
+    surface.setRate(1)
     self.carrier = carrier
     carrier.open { [weak self] event in self?.heard(event, dial: number) }
   }
@@ -189,6 +192,7 @@ public final class LivePicture {
       case .soundConfig(let config): surface.soundConfig(config)
       case .sound(let frame, let atMs): surface.sound(frame, atMs: atMs)
       case .flushSound: surface.flushSound()
+      case .rate(let rate): surface.setRate(rate)
       case .close(let code):
         carrier?.close(code: code)
         carrier = nil

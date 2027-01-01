@@ -84,6 +84,8 @@ public enum PictureEffect: Equatable, Sendable {
   case sound(Data, atMs: Int)
   /// What was placed is no longer true: the timeline moved, the sound was turned off, or the source starts again.
   case flushSound
+  /// How fast the timeline runs from now on, 1 being its own clock: a camera whose clock drifts is followed by it.
+  case rate(Double)
   case event(PictureEvent)
   case close(code: Int)
 }
@@ -119,12 +121,16 @@ public struct PictureLine: Sendable {
   private var presentedAtMs: Int?
   private var askedKeyframeAtMs: Int?
   private var hasSoundConfig = false
+  /// The speed the timeline was told last.
+  private var rate = 1.0
 
   public init(ask: PictureAsk) { self.ask = ask }
 
   public var isOver: Bool { if case .ended = state { return true } else { return false } }
   /// How often the timeline had to move: a measure of an uneven way.
   public var clockMoves: Int { clock.moves }
+  /// The speed of the timeline this line asked for last.
+  public var clockRate: Double { rate }
 
   public var nextMs: Int? {
     guard !isOver else { return nil }
@@ -286,6 +292,10 @@ public struct PictureLine: Sendable {
       case .decode(let unit):
         let (placement, moved) = clock.place(unit, now: now)
         if moved { effects.append(.flushSound) }
+        if clock.rate != rate {
+          rate = clock.rate
+          effects.append(.rate(rate))
+        }
         guard case .show(let atMs) = placement else {
           effects.append(.picture(unit, showAtMs: nil))
           continue
