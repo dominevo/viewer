@@ -39,7 +39,7 @@ export interface LivePictureSound {
   readonly reason: string | null
 }
 
-/** Which picture is on the screen, told on every change and every 100 ms at most. */
+/** Which picture is on the screen, told on every change, and every 100 ms while the same one stays. */
 export interface LivePicturePresented {
   /** When the camera took it, epoch ms; `null` while the hub has not said. */
   readonly momentMs: number | null

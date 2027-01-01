@@ -97,7 +97,7 @@ All are events of the view (`src/index.ts`); the app forwards them over its brid
 | `onPictureAspect` | `width`, `height` of the coded picture | each new decoder |
 | `onPictureState` | `connecting`, `waking`, `loading`, `converting`, `playing`, `stalled`, `reconnecting`, `ended` + `reason` | each change |
 | `onPictureQuality` | `served`, `codecPath`, `reduced`, `profiles`, `autoStep` | `opened` and each change |
-| `onPicturePresented` | `momentMs` (when the camera took the picture on the screen, epoch ms), `streamMs`, `sentAtMs` | each new picture, 10 a second at most |
+| `onPicturePresented` | `momentMs` (when the camera took the picture on the screen, epoch ms), `streamMs`, `sentAtMs` | each new picture, and every 100 ms while the same one stays |
 | `onPictureSound` | `on`, `reason` | each change |
 
 Boxes follow `momentMs`. The player cannot be told by the layer which picture is on the glass, so it derives it: the
@@ -168,13 +168,24 @@ the 50 ms to the camera's next picture and the 120 ms target. To compare with to
 phone and camera: from the tap to the first picture, and the footprint of the app process plus, for the page, of its
 web content process.
 
+## In the app's own project
+
+The pod is found by `pod install` through `expo-module.config.json` and built with the app: the whole app was built for
+the simulator (Release, no signing) and the view mounted on a screen made for the trial, fed by the generated camera
+through the seam `LivePictureView.carriers` (the app never sets it). Seen there: the moving picture, `playing`, the
+aspect, the served quality, one ticket asked and handed back over the bridge, and the `presented` events.
+
+The pod has no Swift module name of its own: the list of Expo modules the app generates imports a pod under its name
+(`dominevo_live_picture`), and with another name the app does not build.
+
+Not proven by that build: signing, the device architecture's own slice, and everything under "Needs a phone".
+
 ## Needs a phone
 
 - The hardware decoders, their limits and what a lost decoder looks like (background, another app's video).
 - Sound: the AAC through the sound renderer, lip sync, routes, interruptions, the mute switch.
 - Picture in picture: start, automatic start, restore, the window's size, with and without sound.
 - The transparent page over the layer: touches, zoom and rotation in step, battery.
-- The Expo view (`ios/Module`): it is type-checked only by the app's build, which this work did not run.
 
 ## Later
 

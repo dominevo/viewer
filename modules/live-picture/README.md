@@ -1,7 +1,7 @@
 # live-picture
 
 The native live picture of a camera over the Dominevo live protocol, for iPhone: the pod `dominevo-live-picture`
-(module `DominevoLivePicture`), which depends on `dominevo-live-call` for the protocol, the carriers and the check of the
+(Swift module `dominevo_live_picture`, the pod's own name, which the app's generated list of Expo modules imports), which depends on `dominevo-live-call` for the protocol, the carriers and the check of the
 hub's certificate. Design, bounds and measured numbers: `docs/native-live-picture.md`.
 
 | Part | Where |
@@ -25,4 +25,4 @@ node modules/live-picture/scripts/check-swift.mjs                    # swift tes
 node modules/live-picture/scripts/build-trial-app.mjs --out <dir>    # the trial app of the simulator
 ```
 
-`ios/Module` needs ExpoModulesCore and is checked by the app's build.
+`ios/Module` needs ExpoModulesCore and is compiled by the app's build (`docs/native-live-picture.md`, "In the app's own project").

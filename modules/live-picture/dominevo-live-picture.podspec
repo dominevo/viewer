@@ -4,7 +4,7 @@ package = JSON.parse(File.read(File.join(__dir__, "package.json")))
 
 Pod::Spec.new do |s|
   s.name           = 'dominevo-live-picture'
-  s.module_name    = 'DominevoLivePicture'
+  # No module name of its own: the list of Expo modules the app generates imports a pod under its name.
   s.version        = package['version']
   s.summary        = 'The native live picture of a camera over the hub live protocol'
   s.description    = 'Rules, display layer, sound on one timeline, picture in picture and the Expo view of a native live picture.'

@@ -19,7 +19,11 @@ final class LivePictureView: ExpoView {
   private static let ticketMaxMs = 5000
   private let queue = DispatchQueue(label: "dominevo.live-picture")
   private let surface = PictureSurface()
-  private lazy var picture = LivePicture(queue: queue, surface: surface) { [weak self] news in self?.heard(news) }
+  /// What makes the carrier of each dial. The app leaves it as it is; a trial build puts a generated camera here.
+  static var carriers: PictureCarrierMaker = PictureCarriers.system
+  private lazy var picture = LivePicture(queue: queue, surface: surface, makeCarrier: { LivePictureView.carriers($0, $1, $2) }) { [weak self] news in
+    self?.heard(news)
+  }
   private lazy var pip = PicturePip(layer: surface.layer) { [weak self] news in self?.heard(news) }
   private var source: LivePictureSource?
   private var isMuted = true
