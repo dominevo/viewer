@@ -5527,15 +5527,6 @@
       "saveFailed": "The settings were not saved",
       "pending_one": "{{count}} change",
       "pending_other": "{{count}} changes",
-      "secretSet": "Set",
-      "secretNotSet": "Not set",
-      "secretWillChange": "Replaced on save",
-      "secretWillClear": "Removed on save",
-      "secretSetAction": "Set",
-      "secretReplaceAction": "Replace",
-      "secretClearAction": "Remove",
-      "secretUndoAction": "Undo",
-      "secretNewValue": "New value",
       "unsupported": "Edit in the admin UI",
       "invalidNumber": "Enter a valid number",
       "moveUp": "Move up",
@@ -5892,7 +5883,9 @@
         "show": "Show",
         "hide": "Hide",
         "clear": "Clear",
-        "undo": "Undo"
+        "undo": "Undo",
+        "revealForbidden": "Only an administrator can see this value.",
+        "revealFailed": "The value could not be shown. Try again."
       },
       "form": {
         "required": "Required"

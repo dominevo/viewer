@@ -16,6 +16,7 @@ const stub = (name: string): string =>
  */
 const nativeAliases = [
   { find: /^react-native$/, replacement: stub('react-native.tsx') },
+  { find: /^@react-navigation\/native$/, replacement: stub('react-navigation-native.tsx') },
   { find: /^expo-router$/, replacement: stub('expo-router.tsx') },
   { find: /^expo-router\/ui$/, replacement: stub('expo-router-ui.tsx') },
   { find: /^expo-router\/react-navigation$/, replacement: stub('expo-router-react-navigation.ts') },

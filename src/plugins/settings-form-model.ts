@@ -455,6 +455,13 @@ export function isSecretClear(value: unknown): boolean {
   return isRecord(value) && value['$secretClear'] === true
 }
 
+/** What a stored value can be asked for by, from its view; `null` for none or a value from before the keychain. */
+export function secretRef(view: unknown): { readonly ref: string; readonly version: string } | null {
+  if (!isRecord(view) || view['set'] !== true) return null
+  const ref = view['$secret']
+  return typeof ref === 'string' && ref !== '' ? { ref, version: String(view['v']) } : null
+}
+
 export type SecretState = 'set' | 'not-set' | 'will-change' | 'will-clear'
 
 /** What a secret cell says about itself. The stored value never reaches the form, only whether one is set. */

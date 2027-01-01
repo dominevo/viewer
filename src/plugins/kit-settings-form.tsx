@@ -2,7 +2,7 @@
  * kit-settings-form — `SettingsSchemaForm` (planning#945): an addon's settings, drawn from the schema
  * the hub serves for them (`addonSettings.getScopedSettings`, the same one the admin UI derives its
  * form from), so one definition has two renderers. Edits stay in a local draft until Save; Discard
- * puts the served values back. A secret is write-only: set / not set, set, replace, remove, never read.
+ * puts the served values back. A secret is set / not set, replaced or removed; an administrator may ask to see it (`use-secret-reveal`).
  *
  * The hub refuses `updateScopedSettings` to a non-admin, so a caller shows this only behind
  * `useKitIsAdmin()`; the refusal is still surfaced, never swallowed.
@@ -23,6 +23,7 @@ import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { useSettingsActions } from './kit-settings-action-cell.js'
 import { FieldCell } from './kit-settings-fields.js'
+import { useKitSessionKey } from './kit-session-key.js'
 import { buildPatch, fieldVisible, initialValues, parseSettingsSchema, sameValue, type SettingsSchema, type SettingsSection, type SettingsValues } from './settings-form-model.js'
 import { commandErrorText, commandErrorTitle } from '../lib/command-error-text.js'
 
@@ -64,7 +65,13 @@ function Note({ text, tone }: { readonly text: string; readonly tone?: 'danger' 
   return <Text style={[styles.note, { color: tone === 'danger' ? colors.danger : colors.foregroundSubtle }]}>{text}</Text>
 }
 
-export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, sectionIds, fieldKeys }: SettingsSchemaFormProps): React.JSX.Element {
+/** One draft per addon, node, person and hub: what was typed for one is never shown, or saved, for another. */
+export function SettingsSchemaForm(props: SettingsSchemaFormProps): React.JSX.Element {
+  const session = useKitSessionKey()
+  return <SettingsForm key={JSON.stringify([props.addonId, props.cap, props.scope ?? 'cluster', props.nodeId ?? null, session])} {...props} />
+}
+
+function SettingsForm({ addonId, cap, scope = 'cluster', nodeId, sectionIds, fieldKeys }: SettingsSchemaFormProps): React.JSX.Element {
   const { t } = useTranslation()
   const { controller, state } = useConnection()
   const queryClient = useQueryClient()

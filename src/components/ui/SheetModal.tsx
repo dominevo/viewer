@@ -73,6 +73,7 @@ import {
   isSheetDragTouch,
   shouldCloseOnRelease,
 } from './sheet-drag.js'
+import { SheetOpenContext, useSheetOpen } from './sheet-open.js'
 import { MODAL_ORIENTATIONS } from './modal-orientations.js'
 import { AppModal } from './AppModal.js'
 
@@ -228,6 +229,7 @@ export function SheetModal({
   dialogLabel,
   onClosed,
 }: SheetModalProps): React.JSX.Element {
+  const isOpenAbove = useSheetOpen()
   const presentation = centered ? 'dialog' : sheetPresentation(Platform.OS)
   const isDialog = presentation === 'dialog'
   const { height: windowHeight } = useWindowDimensions()
@@ -351,7 +353,12 @@ export function SheetModal({
     })
 
   // A sheet covers the bottom bar, so nothing inside it clears the bar's footprint.
-  const insetFreeChildren = <BottomNavInsetProvider inset={0}>{children}</BottomNavInsetProvider>
+  // A retained or closing sheet keeps its content mounted: the content is told it is not open.
+  const insetFreeChildren = (
+    <SheetOpenContext.Provider value={isOpenAbove && visible}>
+      <BottomNavInsetProvider inset={0}>{children}</BottomNavInsetProvider>
+    </SheetOpenContext.Provider>
+  )
   const card = isDialog ? (
     <View ref={dialogRef} testID={testID} role="dialog" aria-modal aria-label={dialogLabel} tabIndex={focusDialog ? -1 : undefined} style={[sheetStyle, DIALOG_FRAME]}>
       {insetFreeChildren}

@@ -237,9 +237,14 @@ row),
 device picker) is a read-only "Edit in the admin UI" row, never a crash. Edits stay in a local draft;
 the Save bar appears with the number of changes and sends ONE `updateScopedSettings` patch of the keys
 that differ (Discard restores the served values; Save is blocked while a typed number is invalid). A
-`password` field is write-only: the hub sends a view (`{ $secret, v, set }`) or `null`, the form shows
-"Set" / "Not set", and offers set, replace and remove (`{ $secretClear: true }`); a stored secret is never
-shown, and an emptied box means keep. The hub refuses the write to a non-admin whatever the app draws:
+`password` field arrives as a view (`{ $secret, v, set }`) or `null`, never a value: the form shows one box
+with "Set" / "Not set"; typing replaces, and for a stored secret with a reference an administrator has an
+eye (planning#1785): the press asks `keychainAdmin.reveal`, the value is shown in that box only and is
+never in the draft, a cache or a log, and it is masked again on a second press, when the sheet or the page
+is left, when the app leaves the front and when the person or hub changes. Saving without a change sends
+nothing; emptying a box that showed a value removes it (`{ $secretClear: true }`), and a stored value that
+cannot be shown has a "Clear" button instead. The eye needs nothing from the app and an older viewer simply
+has none. The hub refuses the write to a non-admin whatever the app draws:
 `useKitIsAdmin()` only decides whether the section is shown. Added to host API 2 without a bump; a plugin
 guards both like `DeviceControls` (`typeof kit.SettingsSchemaForm === 'function' && typeof
 kit.useKitIsAdmin === 'function'`, evaluated once at module level so the hook is never called when absent)
@@ -1314,7 +1319,7 @@ useKitDeviceChanges(tileIds, (changedIds) => changedIds.forEach((id) => void que
 
 The settings form, for an app that splits its settings into small pages (planning#1785). An app built for 37 keeps working: nothing is removed.
 
-- **`fieldKeys`** on `SettingsSchemaForm` and on `settings.schema` of `AppSections`, beside `sectionIds`: a field is drawn when its section AND its key pass, and a section with nothing to draw is left out. Only a drawn field can be changed and sent (a Save is a patch of the changed keys, so the rest of the stored settings is untouched); a `showWhen` that names a field that is not drawn follows the stored value. A key the schema does not have draws nothing and is logged once. An older app ignores the prop and draws every field of the picked sections, so an app that depends on it declares `hostApi: 38`.
+- **`fieldKeys`** on `SettingsSchemaForm` and on `settings.schema` of `AppSections`, beside `sectionIds`: a field is drawn when its section AND its key pass, and a section with nothing to draw is left out. Only a drawn field can be changed and sent (a Save is a patch of the changed keys, so the rest of the stored settings is untouched); a `showWhen` that names a field that is not drawn follows the stored value. A key the schema does not have draws nothing and is logged once. The form's unsaved values belong to one addon, capability, scope, node, person and hub: changing any of them starts from what the hub serves. An older app ignores the prop and draws every field of the picked sections, so an app that depends on it declares `hostApi: 38`.
 - **A time of day** is a `text` field whose `pattern` admits HH:MM and nothing else (as `^([01]\d|2[0-3]):[0-5]\d$`; `placeholder` alone does not make one). It is a row with the value and the rules' clock; a field that is not `required` can be emptied, which writes `''`.
 - **A choice** says its `description` under the label.
 - **`addon-action-button`** is a row that runs the addon's action through `addons.custom` with `paramsStatic`, `paramsFromForm` (the values on the form, unsaved ones included) and what `prompt` asks for. It asks first when the field has a `confirmMessage` or `variant: 'danger'`, says `successMessage` or the error as text, and `assignResult` fills drawn fields of the draft. The schema has no preview step: a preview is a button of its own. A button inside a list row, `device-action-button` and a rule's form stay "Edit in the admin UI".

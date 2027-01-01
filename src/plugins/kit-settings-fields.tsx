@@ -2,7 +2,7 @@
  * kit-settings-fields — one cell per field kind of `SettingsSchemaForm` (planning#945), drawn with the
  * viewer's own rows (`ToggleRow`, `SelectRow`, `Row`, `TextField`, `ChipMultiselect`, `Button`). A cell holds no state of
  * the document: it shows the draft value it is given and reports a change; the form owns the draft
- * and the Save. A secret cell never shows a stored value, only whether one is set.
+ * and the Save. A secret has its own cell (`kit-settings-secret-cell`).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
@@ -21,6 +21,8 @@ import { TextField } from '../components/ui/TextField.js'
 import { ToggleRow } from '../components/ui/ToggleRow.js'
 import { ActionCell, type SettingsActions } from './kit-settings-action-cell.js'
 import { TimeCell } from './kit-settings-time-cell.js'
+import { Frame } from './kit-settings-frame.js'
+import { SecretCell } from './kit-settings-secret-cell.js'
 import { kitPathSource, PathBrowseUnavailableError, type PathBrowseCall } from './kit-path-source.js'
 import { useCapClient } from './kit-cap-client.js'
 import {
@@ -35,8 +37,6 @@ import {
   rowsOf,
   rowTitle,
   sameValue,
-  SECRET_CLEAR,
-  secretState,
   stripHtml,
   type SettingsField,
   type SettingsRow,
@@ -64,29 +64,15 @@ export interface CellProps {
   readonly actions?: SettingsActions
 }
 
-function Frame({ label, description, last, children }: { readonly label?: string; readonly description?: string | undefined; readonly last: boolean; readonly children?: React.ReactNode }): React.JSX.Element {
-  const { colors } = useTheme()
-  return (
-    <View style={[styles.frame, { borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.borderSubtle }]}>
-      {label !== undefined ? <Text style={[styles.label, { color: colors.foreground }]}>{label}</Text> : null}
-      {description !== undefined && description !== '' ? <Text style={[styles.hint, { color: colors.foregroundSubtle }]}>{description}</Text> : null}
-      {children}
-    </View>
-  )
-}
-
-function Input({ value, onChangeText, label, secure = false, multiline = false, keyboard, autoFocus = false }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly label: string; readonly secure?: boolean; readonly multiline?: boolean; readonly keyboard?: 'default' | 'numeric' | 'url'; readonly autoFocus?: boolean }): React.JSX.Element {
+function Input({ value, onChangeText, label, multiline = false }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly label: string; readonly multiline?: boolean }): React.JSX.Element {
   const { colors } = useTheme()
   return (
     <TextInput
       value={value}
       onChangeText={onChangeText}
-      secureTextEntry={secure}
       multiline={multiline}
       autoCapitalize="none"
       autoCorrect={false}
-      autoFocus={autoFocus}
-      {...(keyboard !== undefined ? { keyboardType: keyboard === 'numeric' ? 'numeric' : keyboard === 'url' ? 'url' : 'default' } : {})}
       accessibilityLabel={label}
       style={[styles.input, multiline ? styles.multiline : null, { color: colors.foreground, backgroundColor: colors.surface, borderColor: colors.border }]}
     />
@@ -128,38 +114,6 @@ function NumberCell({ field, value, original, onChange, onRevert, onValidity, id
           else onRevert(Object.is(began.current.original, original) ? began.current.value : original)
         }}
       />
-    </Frame>
-  )
-}
-
-function SecretCell({ field, value, original, onChange, last }: CellProps): React.JSX.Element {
-  const { t } = useTranslation()
-  const { colors } = useTheme()
-  const [typing, setTyping] = useState(false)
-  const state = secretState(original, value)
-  const stateLabel = { set: t('v2.kitSettings.secretSet'), 'not-set': t('v2.kitSettings.secretNotSet'), 'will-change': t('v2.kitSettings.secretWillChange'), 'will-clear': t('v2.kitSettings.secretWillClear') }[state]
-  const stateColor = state === 'set' ? colors.success : state === 'not-set' ? colors.foregroundSubtle : colors.warning
-  const undo = (): void => {
-    setTyping(false)
-    onChange(original)
-  }
-  return (
-    <Frame label={field.label} description={field.description} last={last}>
-      <Text style={[styles.hint, { color: stateColor }]}>{stateLabel}</Text>
-      {typing ? (
-        <Input
-          value={typeof value === 'string' ? value : ''}
-          label={`${field.label} — ${t('v2.kitSettings.secretNewValue')}`}
-          secure
-          autoFocus
-          onChangeText={(next) => onChange(next === '' ? original : next)}
-        />
-      ) : null}
-      <View style={styles.actions}>
-        {!typing && state !== 'will-clear' ? <MiniButton label={state === 'not-set' ? t('v2.kitSettings.secretSetAction') : t('v2.kitSettings.secretReplaceAction')} onPress={() => setTyping(true)} /> : null}
-        {state === 'set' && !typing ? <MiniButton kind="danger" label={t('v2.kitSettings.secretClearAction')} onPress={() => onChange(SECRET_CLEAR)} /> : null}
-        {state === 'will-change' || state === 'will-clear' || typing ? <MiniButton label={t('v2.kitSettings.secretUndoAction')} onPress={undo} /> : null}
-      </View>
     </Frame>
   )
 }
@@ -361,7 +315,6 @@ export function FieldCell(props: CellProps): React.JSX.Element | null {
 }
 
 const styles = StyleSheet.create({
-  frame: { paddingHorizontal: SPACING.xl, paddingVertical: SPACING.lg, gap: SPACING.sm },
   label: { fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.medium },
   hint: { fontSize: TYPOGRAPHY.size.md },
   input: { borderWidth: 1, borderRadius: RADIUS.md, paddingHorizontal: SPACING.md, paddingVertical: SPACING.md, fontSize: TYPOGRAPHY.size.lg },
