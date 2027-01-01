@@ -454,7 +454,7 @@ export type { PdfFailure as KitPdfFailure } from '../components/pdf/pdf-view-mod
 
 // Host API 33: a forgiving search, the bar of a choice and a row that is swiped; `DataListRow` gains `selection` and `swipeActions` (planning#1602).
 export { fuzzyScore, fuzzySearch } from '../components/ui/fuzzy-search-model.js'
-export { SelectionBar, type SelectionBarAction, type SelectionBarProps } from '../components/ui/SelectionBar.js'
+export { SelectionBar, type SelectionBarAction, type SelectionBarLook, type SelectionBarProps } from '../components/ui/SelectionBar.js'
 export { SwipeRow, type SwipeRowProps } from '../components/ui/SwipeRow.js'
 export { swipeAccessibility, type SwipeAccessibilityEvent, type SwipeAccessibilityProps } from '../components/ui/swipe-row-model.js'
 

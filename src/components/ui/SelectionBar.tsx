@@ -3,10 +3,11 @@
  * edge, above the section bar when there is one (host API 33). It wraps the page, so it can reserve its own room: every
  * scroller inside that reads the bottom inset (`KitScreenScroll`, `DataList`, `useBottomNavInset`) ends above the panel.
  * The page stays mounted while `visible` changes, so a list keeps its place. What `AppSections.persistent` draws is above the
- * page and this bar and is not counted: the app hides or lifts it while choosing.
+ * page and this bar and is not counted: the app hides or lifts it while choosing. `look="soft"` (host API 40) draws each
+ * action as an icon over its word, with no box of its own, for what is done to the one chosen thing.
  */
 import React, { useState } from 'react'
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { BottomNavInsetProvider, useBottomNavInset } from '../../navigation/bottom-nav-inset.js'
@@ -37,14 +38,55 @@ export interface SelectionBarProps {
   readonly note?: string
   /** Default true. Without actions there is no bar either. */
   readonly visible?: boolean
+  /** `soft`: an icon over each word, no boxes inside the panel, and no button as wide as the bar for a single action. Default `boxed`. */
+  readonly look?: SelectionBarLook
   /** The page the bar floats over. */
   readonly children: React.ReactNode
   readonly testID?: string
 }
 
+export type SelectionBarLook = 'boxed' | 'soft'
+
+const SOFT_GLYPH = 20
+/** The height of a soft action: a finger lands on it. */
+const SOFT_ENTRY = 56
+
+interface SoftActionProps {
+  readonly action: SelectionBarAction
+  readonly testID?: string
+}
+
+/** An action of the soft look: the glyph over its word. */
+function SoftAction({ action, testID }: SoftActionProps): React.JSX.Element {
+  const { colors } = useTheme()
+  const busy = action.busy === true
+  const disabled = action.disabled === true
+  const inert = disabled || busy
+  const ink = disabled ? colors.foregroundDisabled : action.destructive === true ? colors.danger : colors.foreground
+  const Glyph = kitIconFor(action.icon)
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={action.label}
+      accessibilityState={busy ? { disabled: inert, busy } : { disabled }}
+      aria-disabled={inert}
+      {...(busy ? { 'aria-busy': true } : {})}
+      {...(testID === undefined ? {} : { testID })}
+      disabled={inert}
+      onPress={action.onPress}
+      style={styles.soft}
+    >
+      {busy ? <ActivityIndicator size="small" color={ink} /> : <Glyph size={SOFT_GLYPH} color={ink} />}
+      <Text numberOfLines={1} style={[styles.softLabel, { color: ink }]}>
+        {action.label}
+      </Text>
+    </Pressable>
+  )
+}
+
 const isDev = (): boolean => typeof __DEV__ !== 'undefined' && __DEV__
 
-export function SelectionBar({ actions, note, visible = true, children, testID }: SelectionBarProps): React.JSX.Element {
+export function SelectionBar({ actions, note, visible = true, look = 'boxed', children, testID }: SelectionBarProps): React.JSX.Element {
   const { colors } = useTheme()
   const { width: windowWidth } = useWindowDimensions()
   const insets = useSafeAreaInsets()
@@ -53,6 +95,7 @@ export function SelectionBar({ actions, note, visible = true, children, testID }
   const place = selectionBarPlace({ navInset, safeBottom: insets.bottom, height, windowWidth })
   const shown = visible ? checkSelectionActions(actions, isDev()) : []
   const drawn = shown.length > 0
+  const soft = look === 'soft'
   return (
     <View style={styles.root}>
       <BottomNavInsetProvider inset={drawn ? place.reserved : navInset}>{children}</BottomNavInsetProvider>
@@ -62,10 +105,12 @@ export function SelectionBar({ actions, note, visible = true, children, testID }
             testID={testID}
             accessibilityRole="toolbar"
             onLayout={(e) => setHeight(Math.max(SELECTION_BAR_MIN_HEIGHT, e.nativeEvent.layout.height))}
-            style={[styles.panel, { backgroundColor: colors.backgroundElevated, borderColor: colors.border }]}
+            style={[styles.panel, soft ? styles.panelSoft : null, { backgroundColor: colors.backgroundElevated, borderColor: colors.border }]}
           >
-            <View style={styles.actions}>
-              {shown.map((action) => (
+            <View style={soft ? styles.actionsSoft : styles.actions}>
+              {shown.map((action) => soft ? (
+                <SoftAction key={action.id} action={action} {...(testID === undefined ? {} : { testID: `${testID}-${action.id}` })} />
+              ) : (
                 <ActionButton
                   key={action.id}
                   {...(testID === undefined ? {} : { testID: `${testID}-${action.id}` })}
@@ -97,7 +142,11 @@ const styles = StyleSheet.create({
   place: { position: 'absolute', left: BOTTOM_NAV_SIDE_MARGIN, right: BOTTOM_NAV_SIDE_MARGIN, alignItems: 'center' },
   placeWide: { left: SPACING['2xl'], right: SPACING['2xl'], alignItems: 'flex-end' },
   panel: { width: '100%', maxWidth: BOTTOM_NAV_MAX_WIDTH, borderWidth: 1, borderRadius: RADIUS.xl, padding: SPACING.lg, gap: SPACING.md },
+  panelSoft: { borderWidth: 0, padding: SPACING.sm },
   actions: { flexDirection: 'row', gap: SPACING.md },
+  actionsSoft: { flexDirection: 'row' },
+  soft: { flex: 1, minWidth: 0, minHeight: SOFT_ENTRY, alignItems: 'center', justifyContent: 'center', gap: SPACING.xs },
+  softLabel: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
   // The glyphs stay on one line when only some of the labels take two.
   tile: { justifyContent: 'flex-start' },
   note: { fontSize: TYPOGRAPHY.size.sm, textAlign: 'center' },

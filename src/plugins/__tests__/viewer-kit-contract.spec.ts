@@ -982,4 +982,10 @@ describe('host API 40 (planning#1695)', () => {
   it('the doc names what an app gives and is told', () => {
     for (const name of ['KitEditGrid', 'KIT_EDIT_GRID_HOLD_MS', 'onHover', 'onDrop', 'onResize', 'onStep', 'ghost']) expect(doc).toContain(name)
   })
+
+  it('the bar of a choice has a soft look, typed and documented', () => {
+    expect(read('../viewer-kit.ts')).toContain('type SelectionBarLook')
+    expect(read('../../components/ui/SelectionBar.tsx')).toMatch(/readonly look\?: SelectionBarLook/)
+    expect(doc).toContain('`look` of `SelectionBar`')
+  })
 })

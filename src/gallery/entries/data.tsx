@@ -114,6 +114,24 @@ export const DATA_ENTRIES: readonly GalleryEntry[] = [
       </View>
     ),
   },
+  {
+    file: `${F}SelectionBar.tsx`, component: 'SelectionBar', variant: 'soft', state: 'default',
+    render: () => (
+      <View style={styles.page}>
+        <SelectionBar
+          look="soft"
+          actions={[
+            { id: 'style', label: 'Style', icon: 'star', onPress: noop },
+            { id: 'name', label: 'Name', icon: 'pencil', onPress: noop },
+            { id: 'when', label: 'When', icon: 'eye', onPress: noop },
+            { id: 'remove', label: 'Remove', icon: 'x', onPress: noop },
+          ]}
+        >
+          {null}
+        </SelectionBar>
+      </View>
+    ),
+  },
   { file: `${F}ScopeBar.tsx`, component: 'ScopeBar', variant: 'glass', state: 'default', render: () => <ScopeBar safeArea={false} options={NAV_OPTIONS} value="events" onChange={noop} /> },
   {
     file: `${F}SegmentedTabs.tsx`, component: 'SegmentedTabs', variant: 'counts', state: 'default',
