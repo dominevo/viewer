@@ -3,12 +3,14 @@
  * with the choice in force; a row opens the sheet of choices (`DoorbellRingSheet`).
  *
  * Drawn only for a camera with a doorbell and a hub that answers with phones. A read that FAILED is a line saying so,
- * never "no phones". While a change is being saved its row shows it and takes no second one; a refusal or failure keeps
- * the old value and is said under the row.
+ * never "no phones"; rows already read stay under it. While a change is being saved its row shows it and takes no second
+ * one; a refusal or failure keeps the old value and is said under the row, or on its own line when the phone has left the
+ * list. A sheet whose phone can no longer be vouched for closes and does not come back by itself.
  */
 import React, { useState } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 
 import { ringRefusalKey, ringShortfall, type RingPhone } from '../../../data/doorbell-ring.js'
 import { useDoorbellRing, type RingWrite } from '../../../data/use-doorbell-ring.js'
@@ -35,19 +37,24 @@ export function DoorbellRingSection({ deviceId }: DoorbellRingSectionProps): Rea
   const [shown, setShown] = useState<RingPhone | null>(null)
   const current = ring.state === 'listed' ? ring.phones.find((phone) => phone.deviceId === sheet?.phoneId) : undefined
   if (current !== undefined && current !== shown) setShown(current)
+  const [wasStale, setWasStale] = useState(ring.stale)
+  if (ring.stale !== wasStale) setWasStale(ring.stale)
 
-  if (ring.state === 'hidden' && shown === null) return null
+  const drawn = ring.state !== 'hidden' || ring.lost.length > 0
+  if (!drawn && shown === null) return null
 
   const close = (): void => setSheet((before) => (before === null ? null : { ...before, open: false }))
+  if (sheet?.open === true && (current === undefined || (ring.stale && !wasStale))) close()
 
   return (
     <View>
-      {ring.state === 'hidden' ? null : (
+      {drawn ? (
         <View testID="doorbell-ring-section">
           <Text style={[styles.sectionLabel, { color: colors.foregroundMuted }]}>{t('v2.doorbellRing.title')}</Text>
-          {ring.state === 'failed' ? (
+          {ring.state === 'failed' || ring.stale ? (
             <Text style={[styles.note, { color: colors.foregroundMuted }]}>{t('v2.doorbellRing.unreadable')}</Text>
-          ) : (
+          ) : null}
+          {ring.state === 'listed' ? (
             <View style={styles.list}>
               <Section sunken>
                 {ring.phones.map((phone, index) => (
@@ -58,6 +65,7 @@ export function DoorbellRingSection({ deviceId }: DoorbellRingSectionProps): Rea
                     last={index === ring.phones.length - 1}
                     onOpen={() => {
                       hapticTap()
+                      ring.dismiss(phone.deviceId)
                       setSheet({ phoneId: phone.deviceId, open: true })
                     }}
                   />
@@ -65,19 +73,30 @@ export function DoorbellRingSection({ deviceId }: DoorbellRingSectionProps): Rea
               </Section>
               <Text style={[styles.note, { color: colors.foregroundMuted }]}>{t('v2.doorbellRing.ownOnly')}</Text>
             </View>
-          )}
+          ) : null}
+          {ring.lost.map((write) => (
+            <Text key={write.phoneId} style={[styles.note, { color: colors.danger }]}>
+              {t('v2.doorbellRing.lost', { phone: write.label, problem: problemText(t, write) })}
+            </Text>
+          ))}
         </View>
-      )}
+      ) : null}
       {shown === null ? null : (
         <DoorbellRingSheet
           visible={sheet?.open === true && current !== undefined}
           phone={shown}
-          onChoose={(mode) => ring.choose({ phoneId: shown.deviceId, mode })}
+          onChoose={(mode) => ring.choose({ phoneId: shown.deviceId, label: shown.label, mode })}
           onClose={close}
         />
       )}
     </View>
   )
+}
+
+/** What is said of a change that did not go through; `undefined` for one that did. */
+function problemText(t: TFunction, write: RingWrite): string | undefined {
+  if (write.refusal !== null) return t(ringRefusalKey(write.refusal))
+  return write.error === null ? undefined : commandErrorText(t, write.error, t('v2.doorbellRing.failed'))
 }
 
 interface PhoneRowProps {
@@ -93,14 +112,7 @@ function PhoneRow({ phone, write, last, onOpen }: PhoneRowProps): React.JSX.Elem
   const pending = write?.pending === true
   const value = t(RING_CHOICE_KEYS[phone.mode].label)
   const shortfall = ringShortfall(phone)
-  const problem =
-    write === undefined || pending
-      ? undefined
-      : write.refusal !== null
-        ? t(ringRefusalKey(write.refusal))
-        : write.error !== null
-          ? commandErrorText(t, write.error, t('v2.doorbellRing.failed'))
-          : undefined
+  const problem = write === undefined || pending ? undefined : problemText(t, write)
   return (
     <Row
       label={phone.label}
@@ -109,7 +121,15 @@ function PhoneRow({ phone, write, last, onOpen }: PhoneRowProps): React.JSX.Elem
       onPress={pending ? undefined : onOpen}
       right={
         pending ? (
-          <View style={styles.saving} testID={`doorbell-ring-saving-${phone.deviceId}`}>
+          <View
+            style={styles.saving}
+            accessible
+            accessibilityLabel={t('v2.doorbellRing.saving', { phone: phone.label, choice: value })}
+            accessibilityState={{ busy: true }}
+            aria-busy
+            accessibilityLiveRegion="polite"
+            testID={`doorbell-ring-saving-${phone.deviceId}`}
+          >
             <Text style={[styles.savingValue, { color: colors.foregroundMuted }]}>{value}</Text>
             <ActivityIndicator size="small" color={colors.foregroundMuted} />
           </View>

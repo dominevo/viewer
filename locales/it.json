@@ -4942,6 +4942,8 @@
       "ownOnly": "Solo per i tuoi telefoni: ognuno in casa sceglie per i propri.",
       "unreadable": "Non è stato possibile leggere le tue scelte del campanello.",
       "failed": "La scelta non è stata salvata.",
+      "saving": "Salvataggio della scelta per {{phone}}. Ancora {{choice}}.",
+      "lost": "{{phone}}: {{problem}}",
       "choice": {
         "off": "Niente",
         "notification": "Notifica",

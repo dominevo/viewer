@@ -4942,6 +4942,8 @@
       "ownOnly": "Only for your own phones: everyone at home chooses for theirs.",
       "unreadable": "Your doorbell choices could not be read.",
       "failed": "The choice was not saved.",
+      "saving": "Saving the choice for {{phone}}. Still {{choice}}.",
+      "lost": "{{phone}}: {{problem}}",
       "choice": {
         "off": "Nothing",
         "notification": "Notification",

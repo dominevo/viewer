@@ -38,15 +38,21 @@ export function parseRingSetAnswer(raw: unknown): RingSetAnswer | null {
   return list === null ? null : { refused: false, list }
 }
 
-const ChangeSchema = z.object({ phoneId: z.number() })
+const ChangeSchema = z.object({ phoneId: z.number(), label: z.string() })
 const RefusedSchema = z.object({ refused: z.literal(true), reason: z.string() })
 
+interface RingWriteRead {
+  readonly phoneId: number
+  readonly label: string
+  readonly refusal: string | null
+}
+
 /** A change as the mutation cache holds it (untyped there): which phone, and the hub's refusal if it gave one. */
-export function ringWriteOf(variables: unknown, answer: unknown): { readonly phoneId: number; readonly refusal: string | null } | null {
+export function ringWriteOf(variables: unknown, answer: unknown): RingWriteRead | null {
   const change = ChangeSchema.safeParse(variables)
   if (!change.success) return null
   const refused = RefusedSchema.safeParse(answer)
-  return { phoneId: change.data.phoneId, refusal: refused.success ? refused.data.reason : null }
+  return { phoneId: change.data.phoneId, label: change.data.label, refusal: refused.success ? refused.data.reason : null }
 }
 
 export type RingBlock = 'cannot-be-called' | 'calls-only'
