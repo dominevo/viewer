@@ -147,7 +147,7 @@ export function ClipStageView({
 
   return (
     <AppModal name="clip-stage" visible={shows} animationType="slide" transparent={false} supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={onClose}>
-      {/* Dialogs raised while this modal is open are presented from ITS window. */}
+      {/* Dialogs raised while this modal is open are drawn in ITS window. */}
       <DialogWindow>
         <View
           testID={CLIP_STAGE_TEST_ID}

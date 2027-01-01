@@ -458,9 +458,9 @@ export function SheetModal({
     >
       {/* A Modal is a separate native window outside the app's gesture root…
           and the window a confirm / notice / prompt raised while this sheet is
-          open must be presented FROM: on iOS the root view controller, already
-          presenting this sheet, refuses a second modal — the dialog never
-          appears and the awaited answer never comes. */}
+          open must be drawn IN: the root window is under this one, so a dialog
+          drawn there (iOS) is hidden by the sheet and its answer never comes,
+          and on Android a second modal presented from the root can be refused. */}
       <DialogWindow>{shell}</DialogWindow>
     </AppModal>
   )

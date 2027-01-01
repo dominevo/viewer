@@ -31,6 +31,7 @@ import React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Alert, Pressable, Text } from 'react-native'
 
+import { outwaitDialogHold } from '../../../testing/dialog-hold.js'
 import { setTestPlatform } from '../../../testing/platform-control.js'
 import { ThemeProvider } from '../../../theme/theme-provider.js'
 import { ConfirmProvider, useConfirm, useNotice } from '../confirm.js'
@@ -232,6 +233,7 @@ describe.each(['ios', 'android'] as const)('the confirmation surface on a phone 
     await waitFor(() => {
       expect(screen.getByText(CANCEL_LABEL)).toBeTruthy()
     })
+    await outwaitDialogHold()
     press(CANCEL_LABEL)
 
     await act(async () => {
@@ -250,6 +252,7 @@ describe.each(['ios', 'android'] as const)('the confirmation surface on a phone 
     await waitFor(() => {
       expect(screen.getByText(CONFIRM_LABEL)).toBeTruthy()
     })
+    await outwaitDialogHold()
     press(CONFIRM_LABEL)
 
     await waitFor(() => {
@@ -289,12 +292,14 @@ describe('two confirmations requested together', () => {
     })
     expect(screen.queryByText('Second?')).toBeNull()
 
+    await outwaitDialogHold()
     press('Cancel')
     await waitFor(() => {
       expect(screen.getByText('Second?')).toBeTruthy()
     })
     expect(screen.queryByText('First?')).toBeNull()
 
+    await outwaitDialogHold()
     press('Confirm')
     await waitFor(() => {
       expect(answers).toEqual(['first:false', 'second:true'])
@@ -342,6 +347,7 @@ describe('a confirmation raised while a sheet is open', () => {
     await waitFor(() => {
       expect(screen.getAllByText(TITLE)).toHaveLength(1)
     })
+    await outwaitDialogHold()
     press(CONFIRM_LABEL)
     await waitFor(() => {
       expect(run).toHaveBeenCalledTimes(1)
@@ -404,6 +410,7 @@ describe('a confirmation raised while a sheet is open', () => {
     })
     expect(answers).toEqual([])
 
+    await outwaitDialogHold()
     press(CONFIRM_LABEL)
     await waitFor(() => {
       expect(answers).toEqual([true])

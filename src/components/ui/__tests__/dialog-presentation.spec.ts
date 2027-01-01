@@ -28,6 +28,7 @@ import React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Modal, Pressable, Text } from 'react-native'
 
+import { outwaitDialogHold } from '../../../testing/dialog-hold.js'
 import { setTestPlatform } from '../../../testing/platform-control.js'
 import { ThemeProvider } from '../../../theme/theme-provider.js'
 import { ConfirmProvider, useNotice } from '../confirm.js'
@@ -470,13 +471,14 @@ describe('iOS draws the question in the tree, never as a native modal', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('a second question follows the first without waiting out a dismissal', () => {
+  it('a second question follows the first without waiting out a dismissal', async () => {
     const queue = createDialogQueue()
     mountHost('ios', queue)
     raiseNotice(queue)
     act(() => {
       queue.notice({ title: LATER, dismissLabel: 'OK' })
     })
+    await outwaitDialogHold()
     press('OK')
     expect(screen.getByText(LATER)).toBeTruthy()
   })

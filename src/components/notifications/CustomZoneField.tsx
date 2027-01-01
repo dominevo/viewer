@@ -175,7 +175,7 @@ export function CustomZoneField({ value, onChange }: CustomZoneFieldProps) {
         supportedOrientations={MODAL_ORIENTATIONS}
         onRequestClose={() => setDrawing(false)}
       >
-        {/* Dialogs raised while this modal is open are presented from ITS window. */}
+        {/* Dialogs raised while this modal is open are drawn in ITS window. */}
         <DialogWindow>
           {drawing && effectiveId !== null ? (
             <CustomZoneDrawOverlay

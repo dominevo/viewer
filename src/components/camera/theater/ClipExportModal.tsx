@@ -84,7 +84,7 @@ export const ClipExportModal = memo(function ClipExportModal({
 
   return (
     <AppModal name="clip-export" visible={visible} animationType="fade" transparent supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={onClose}>
-      {/* Dialogs raised while this modal is open are presented from ITS window. */}
+      {/* Dialogs raised while this modal is open are drawn in ITS window. */}
       <DialogWindow>
         <View style={styles.backdrop}>
           <Pressable style={styles.scrim} onPress={onClose} />

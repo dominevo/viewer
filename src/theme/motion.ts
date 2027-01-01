@@ -130,6 +130,13 @@ function fadeFor(inMs: number, outMs: number): Transitions {
 const CONTROLS_FADE = fadeFor(MOTION.controls.fadeInMs, MOTION.controls.fadeOutMs)
 const DOCK_FADE = fadeFor(MOTION.dock.fadeMs, MOTION.dock.fadeMs)
 
+const APPEAR: Transitions = { entering: fadeFor(MOTION.appear.ms, MOTION.disappear.ms).entering }
+
+/** Something that was not there fading in. No exit: a view that stays to fade out would stay to take touches. */
+export function appearTransitions(reduced: boolean): Transitions {
+  return reduced ? NONE : APPEAR
+}
+
 /** Overlay controls auto-hiding / showing. */
 export function controlsTransitions(reduced: boolean): Transitions {
   return reduced ? NONE : CONTROLS_FADE

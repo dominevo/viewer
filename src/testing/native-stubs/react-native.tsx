@@ -25,6 +25,7 @@ import {
   Text as WebText,
   Image as WebImage,
   StyleSheet as WebStyleSheet,
+  AccessibilityInfo as WebAccessibilityInfo,
 } from 'react-native-web'
 
 import { countRender } from '../render-tally.js'
@@ -104,6 +105,16 @@ export const AppState = {
     return { remove: unsubscribe }
   },
 }
+
+/** react-native-web has no way to move the screen reader; a spec reads what was asked for. */
+export const AccessibilityInfo = {
+  ...(WebAccessibilityInfo as Record<string, unknown>),
+  sendAccessibilityEvent: (node: unknown, event: string): void => {
+    accessibilityEvents.push({ node, event })
+  },
+}
+
+export const accessibilityEvents: { readonly node: unknown; readonly event: string }[] = []
 
 /**
  * The invariant react-native-web does NOT have.

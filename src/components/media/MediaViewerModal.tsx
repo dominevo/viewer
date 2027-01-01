@@ -88,7 +88,7 @@ export const MediaViewerModal = memo(function MediaViewerModal(props: MediaViewe
           window has (0 when it is presented over a sheet), so the close control sat under the status
           bar. The provider inside the Modal measures THIS window, as the library prescribes. */}
       <SafeAreaProvider>
-        {/* Dialogs raised while this modal is open are presented from ITS window. */}
+        {/* Dialogs raised while this modal is open are drawn in ITS window. */}
         <DialogWindow>
           {props.visible ? <MediaViewerBody {...props} /> : null}
         </DialogWindow>

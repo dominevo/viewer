@@ -36,6 +36,8 @@
  * mounts the root host, `SheetModal` mounts one in its own window, and the
  * top-most host shows the dialog — so a question asked from inside a sheet
  * opens over that sheet, whichever component the `confirm` function came from.
+ * On iOS the host draws it as a view of its window, not as a native modal, and
+ * takes no answer for its first moment (`DialogHost`).
  *
  * Requests are QUEUED, not replaced: the common sequence is a confirm whose
  * success handler raises a notice, and both can be in flight within the same

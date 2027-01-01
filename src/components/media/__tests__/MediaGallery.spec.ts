@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { outwaitDialogHold } from '../../../testing/dialog-hold.js'
 
 import { ThemeProvider } from '../../../theme/theme-provider.js'
 import { ConfirmProvider } from '../../ui/confirm.js'
@@ -71,6 +72,7 @@ describe('MediaGallery failures', () => {
     fireEvent.click(action('delete'))
     const confirmDelete = (await screen.findAllByText('Delete')).at(-1)
     expect(confirmDelete).toBeDefined()
+    await outwaitDialogHold()
     if (confirmDelete !== undefined) fireEvent.click(confirmDelete)
     expect(await screen.findByText('Could not delete this Snapshot')).toBeTruthy()
     expect(h.onDelete).toHaveBeenCalledTimes(1)

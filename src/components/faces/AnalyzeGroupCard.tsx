@@ -227,7 +227,7 @@ export const AnalyzeGroupCard = memo(function AnalyzeGroupCard({
         supportedOrientations={MODAL_ORIENTATIONS}
         onRequestClose={closeDetail}
       >
-        {/* Dialogs raised while this modal is open are presented from ITS window. */}
+        {/* Dialogs raised while this modal is open are drawn in ITS window. */}
         <DialogWindow>
           <View style={styles.detailBackdrop}>
             <Pressable

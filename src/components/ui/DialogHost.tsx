@@ -7,7 +7,7 @@
  * A host is mounted at the app root (`ConfirmProvider`) and inside every modal
  * window (`DialogWindow`: `SheetModal` wraps its content in one, and so does a
  * raw `<Modal>` with content). Only the TOP-MOST host renders — see `dialog-queue.ts` for why that is
- * a correctness rule on iOS and not a matter of stacking order. The queue comes
+ * a correctness rule and not a matter of stacking order. The queue comes
  * from context, so a host in a modal window serves the provider above it.
  *
  * ON iOS IT IS A VIEW OF THE HOST'S OWN WINDOW, never a native modal
@@ -16,6 +16,11 @@
  * or a presented controller with no content, when a dialog was presented from a
  * window that was itself still being presented. A view that is not on screen
  * takes no touches, so a dialog drawn in the tree cannot do either.
+ *
+ * A view appears at once, under a finger that may be aimed at something else, so
+ * on iOS a question takes no answer for its first `DIALOG_INPUT_HOLD_MS`: the
+ * overlay is there and absorbs touches, the buttons, the backdrop, the keyboard's
+ * submit and the VoiceOver escape do nothing.
  *
  * Android and the web keep `Modal`: a window above the host's own there, and
  * react-native-web portals it to the document.
@@ -33,6 +38,7 @@ import React, {
   useSyncExternalStore,
 } from 'react'
 import {
+  AccessibilityInfo,
   InputAccessoryView,
   Keyboard,
   Platform,
@@ -42,8 +48,10 @@ import {
   TextInput,
   View,
 } from 'react-native'
+import Animated from 'react-native-reanimated'
 import { useTranslation } from 'react-i18next'
 
+import { appearTransitions, useReducedMotion } from '../../theme/motion.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { remainingDismissMs } from '../../activity/present-after-dismiss.js'
@@ -55,6 +63,14 @@ import { AppModal } from './AppModal.js'
 
 /** Ties the multiline field to its UIKit keyboard bar (iOS only). */
 const KEYBOARD_ACCESSORY_ID = 'dominevo-prompt-keyboard'
+
+/**
+ * How long a question drawn in the tree (iOS) ignores every answer, counted from
+ * the moment it is on screen: per question, and again when it moves to another
+ * host. Longer than a double tap, so a second tap of the gesture that raised or
+ * answered the previous question never answers this one.
+ */
+export const DIALOG_INPUT_HOLD_MS = 350
 
 /** The queue `ConfirmProvider` serves; `null` outside one. */
 export const DialogQueueContext = createContext<DialogQueue | null>(null)
@@ -251,7 +267,29 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
     shown(head)
   }, [inTree, drawn, head, shown])
 
+  // The hold (see the header). The cleanup disarms, so a question that leaves
+  // this host and comes back is held again. VoiceOver is moved to the title only
+  // once the fade is over: it does not land on a view that is still transparent.
+  const reducedMotion = useReducedMotion()
+  const titleRef = useRef<React.ComponentRef<typeof Text>>(null)
+  const [armedId, setArmedId] = useState<number | null>(null)
+  useEffect(() => {
+    if (!inTree || !drawn) return undefined
+    const timer = setTimeout(() => {
+      setArmedId(headId)
+      if (titleRef.current !== null) AccessibilityInfo.sendAccessibilityEvent(titleRef.current, 'focus')
+    }, DIALOG_INPUT_HOLD_MS)
+    return () => {
+      clearTimeout(timer)
+      setArmedId(null)
+    }
+  }, [inTree, drawn, headId])
+
   if (!drawn) return null
+  const armed = !inTree || armedId === head.id
+  const answer = (accepted: boolean, text?: string): void => {
+    if (armed) settle(head, accepted, text)
+  }
   const dialog = (
     <KeyboardInsetView
       style={styles.backdrop}
@@ -276,11 +314,12 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
         accessibilityRole="button"
         accessibilityLabel={head.kind === 'notice' ? head.dismissLabel : head.cancelLabel}
         onPress={() => {
+          if (!armed) return
           if (keyboardUp) {
             Keyboard.dismiss()
             return
           }
-          settle(head, false)
+          answer(false)
         }}
       />
       <View
@@ -293,7 +332,9 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
           },
         ]}
       >
-        <Text style={[styles.title, { color: colors.foreground }]}>{head.title}</Text>
+        <Text ref={titleRef} accessibilityRole="header" style={[styles.title, { color: colors.foreground }]}>
+          {head.title}
+        </Text>
         {head.message !== undefined && head.message.length > 0 ? (
           <Text style={[styles.message, { color: colors.foregroundMuted }]}>{head.message}</Text>
         ) : null}
@@ -344,7 +385,7 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
             autoFocus
             accessibilityLabel={head.title}
             onSubmitEditing={() => {
-              if (!head.multiline) settle(head, true, draft)
+              if (!head.multiline) answer(true, draft)
             }}
             style={[
               styles.input,
@@ -358,7 +399,7 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
             <Pressable
               accessibilityRole="button"
               style={[styles.button, { borderColor: colors.border }]}
-              onPress={() => settle(head, false)}
+              onPress={() => answer(false)}
             >
               <Text style={[styles.buttonLabel, { color: colors.foregroundMuted }]}>
                 {head.cancelLabel}
@@ -375,7 +416,7 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
                   head.kind === 'confirm' && head.destructive ? colors.dangerFill : colors.primary,
               },
             ]}
-            onPress={() => settle(head, true, draft)}
+            onPress={() => answer(true, draft)}
           >
             <Text
               style={[
@@ -418,9 +459,17 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
   )
   if (inTree) {
     return (
-      <View key={head.id} testID="dialog-overlay" accessibilityViewIsModal style={styles.overlay}>
+      <Animated.View
+        key={head.id}
+        testID="dialog-overlay"
+        accessibilityViewIsModal
+        // The two-finger scrub: a cancel, and a notice is dismissed.
+        onAccessibilityEscape={() => answer(false)}
+        style={styles.overlay}
+        {...appearTransitions(reducedMotion)}
+      >
         {dialog}
-      </View>
+      </Animated.View>
     )
   }
   return (

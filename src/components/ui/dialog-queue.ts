@@ -8,17 +8,16 @@
  * - A request is never tied to the component that raised it. A screen takes
  *   `confirm` from its hook and a button inside one of its sheets calls it; the
  *   dialog must open over that sheet, not under it.
- * - A host is a place a dialog can be presented from: the app root, and every
+ * - A host is a place a dialog can be drawn: the app root, and every
  *   modal window (`SheetModal` mounts one). The TOP-MOST host draws the head:
  *   the DEEPEST window, the latest of two equally deep ones, the root only
  *   when there is no window. Depth is the nesting of windows in the tree, not
  *   the order hosts registered in — effects run children-first, so a window
  *   mounted in the same commit as its parent registers BEFORE it.
- *   On iOS this is a correctness rule, not styling: a view controller that is
- *   already presenting a modal refuses a second presentation, so a dialog
- *   drawn by the root host while a sheet is open never appears.
- *   iOS presents nothing — the host draws the dialog in its own window (see
- *   `DialogHost`) — so what follows about refusals is Android's.
+ *   This is a correctness rule, not styling: a modal window is above the root
+ *   one, so a dialog drawn by the root host while a sheet is open is not seen.
+ *   iOS presents nothing — the host draws the dialog as a view of its own
+ *   window (see `DialogHost`) — so what follows about refusals is Android's.
  * - A presentation can still be refused: a menu that closes in the same tick
  *   it raises a dialog is a modal being dismissed while the dialog's is being
  *   presented. So the head is not assumed shown: the host reports it
