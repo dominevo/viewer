@@ -5,6 +5,8 @@
  */
 import { SelectedTrackType } from 'react-native-video'
 
+import { tableLanguageName } from './language-names.js'
+
 /** One embedded track as the player reports it on load. */
 export interface PlayerTrack {
   readonly index: number
@@ -59,7 +61,7 @@ export function normalizeLanguage(code: string | null | undefined): string | nul
   return THREE_TO_TWO[base] ?? base
 }
 
-/** The language written in the app's language; the code itself when the runtime cannot name it. */
+/** The language written in the app's language; the code itself when neither the runtime nor the table can name it. */
 export function languageName(code: string | null | undefined, locale: string): string | null {
   const norm = normalizeLanguage(code)
   if (norm === null) return null
@@ -67,9 +69,9 @@ export function languageName(code: string | null | undefined, locale: string): s
     const name = new Intl.DisplayNames([locale], { type: 'language' }).of(norm)
     if (name !== undefined && name.toLowerCase() !== norm) return name.charAt(0).toUpperCase() + name.slice(1)
   } catch {
-    // the runtime has no display names: the code stands in
+    // the runtime has no display names: the table stands in
   }
-  return norm.toUpperCase()
+  return tableLanguageName(norm, locale) ?? norm.toUpperCase()
 }
 
 /** "Italiano", "Italiano · Commentary", or "Track 2" when the file says nothing. */

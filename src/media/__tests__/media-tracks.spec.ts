@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SelectedTrackType } from 'react-native-video'
 import {
   applyPreferences,
@@ -8,6 +8,7 @@ import {
   normalizeLanguage,
   pipAvailable,
   pipOnLeave,
+  PREFERRED_LANGUAGES,
   SPEED_OPTIONS,
   speedLabel,
   subtitleStyleFor,
@@ -155,5 +156,26 @@ describe('subtitleStyleFor', () => {
     expect(subtitleStyleFor('android', 'small')?.fontSize).toBeLessThan(subtitleStyleFor('android', 'large')?.fontSize ?? 0)
     expect(subtitleStyleFor('ios', 'large')).toBeUndefined()
     expect(subtitleStyleFor('web', 'large')).toBeUndefined()
+  })
+})
+
+// The phone's JS engine has no `Intl.DisplayNames`: the offered languages are named from a table.
+describe('languageName with no Intl.DisplayNames', () => {
+  beforeEach(() => {
+    vi.stubGlobal('Intl', { ...Intl, DisplayNames: undefined })
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+  it('names every offered language, in English and in Italian', () => {
+    for (const code of [...PREFERRED_LANGUAGES, 'pl', 'tr', 'sv', 'el', 'hi', 'id', 'th', 'uk', 'vi']) {
+      for (const locale of ['en', 'it']) expect(languageName(code, locale)).not.toBe(code.toUpperCase())
+    }
+    expect(languageName('jpn', 'it-IT')).toBe('Giapponese')
+    expect(languageName('ja', 'en-US')).toBe('Japanese')
+  })
+  it('reads another app language in English, and keeps an unlisted code as the code', () => {
+    expect(languageName('ja', 'fr')).toBe('Japanese')
+    expect(languageName('qq', 'en')).toBe('QQ')
   })
 })
