@@ -4,6 +4,7 @@ import WidgetKit
 /// "Values shown" of the Devices widgets (planning#1640): one row of the Edit Widget sheet whose list has a section per picked
 /// device, each with Automatic and the values the hub offers for that device (`getOwnTileChoiceOptions`). A key and its label
 /// are the hub's; nothing here names a value. What is ticked is sent back as the person's own choice on every read and run.
+/// A picked container's section goes on with its other children, "Child · value": such an entry draws the child's own cell.
 
 /// One entry of the list. Its id is `DeviceValuePick.id`: the picked device (with its hub) and the hub's value key.
 struct DeviceValueEntity: AppEntity {
@@ -27,12 +28,12 @@ struct DeviceValueEntity: AppEntity {
     return DisplayRepresentation(title: "\(label)", subtitle: subtitle)
   }
 
-  init(entry: DeviceValuePick, label: String?, device: String?, now: String?) {
-    id = entry.id
-    self.label = label
-    hubLabel = label
+  init(row: DeviceValueRow, device: String?) {
+    id = row.entry.id
+    label = row.title
+    hubLabel = row.hubLabel
     self.device = device
-    self.now = now
+    now = row.now
   }
 
   /// An entry no list names keeps its id and shows its key, so a configuration is never silently emptied.
@@ -62,14 +63,51 @@ enum DeviceValueCatalog {
     return options
   }
 
-  /// The entries of one device: Automatic first, then the hub's values in its order.
-  static func entities(of pick: DevicePick, name: String?, trace: String) async -> [DeviceValueEntity] {
-    let options = await options(of: pick, trace: trace)
-    let automatic = DeviceValueEntity(entry: DeviceValuePick(pick: pick, valueKey: nil), label: nil, device: name, now: options?.automatic)
-    return [automatic]
-      + (options?.values ?? []).map {
-        DeviceValueEntity(entry: DeviceValuePick(pick: pick, valueKey: $0.key), label: $0.label, device: name, now: $0.display)
+  /// The containers of a hub, read once per window; a hub that cannot be read has none to offer (a container's section is then
+  /// the primary child's values only, as before).
+  static func containers(slot: String, trace: String) async -> [WatchContainer] {
+    let now = Date()
+    if let held = memo.containers(slot, now: now) { return held }
+    let credentials = DevicePicker.askingCredentials(slot: slot, trace: trace)
+    let found = await HubLookup.bounded(HubLookup.bound) {
+      await DeviceValueOptionsWire.containers(credentials: credentials, http: URLSessionHTTP(), log: DesignHub.log)
+    } ?? nil
+    memo.remember(containers: found ?? [], slot: slot, until: now.addingTimeInterval(found == nil ? HubLookup.retryWindow : keep))
+    return found ?? []
+  }
+
+  /// The names of devices of one hub, from the list the device picker holds (read for the ones it does not know).
+  static func names(of ids: [Int], slot: String, trace: String) async -> [Int: String] {
+    guard !ids.isEmpty else { return [:] }
+    let known = await DevicePickerCatalog.resolve(
+      picked: ids.map { DevicePick(slot: slot, deviceId: $0).id }, credentials: DevicePicker.askingCredentials(slot: slot, trace: trace),
+      slot: slot, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(), log: DesignHub.log, memo: DevicePicker.memo)
+    return Dictionary(known.map { ($0.key.deviceId, $0.value.name) }, uniquingKeysWith: { first, _ in first })
+  }
+
+  /// The other children of a picked container with what the hub offers for each, read together.
+  static func others(of pick: DevicePick, trace: String) async -> [DeviceValueSection.Child] {
+    let ids = DeviceValueSection.otherChildren(of: pick.deviceId, containers: await containers(slot: pick.slot, trace: trace))
+    guard !ids.isEmpty else { return [] }
+    let names = await names(of: ids, slot: pick.slot, trace: trace)
+    let read = await withTaskGroup(of: (Int, DeviceValueOptions?).self) { group -> [Int: DeviceValueOptions] in
+      for id in ids {
+        group.addTask { (id, await options(of: DevicePick(slot: pick.slot, deviceId: id), trace: trace)) }
       }
+      var found: [Int: DeviceValueOptions] = [:]
+      for await (id, options) in group { found[id] = options }
+      return found
+    }
+    return ids.map { id in
+      DeviceValueSection.Child(id: id, name: names[id] ?? DevicePick.fallbackName(id: DevicePick(slot: pick.slot, deviceId: id).id), options: read[id])
+    }
+  }
+
+  /// The entries of one device (`DeviceValueSection.rows`).
+  static func entities(of pick: DevicePick, name: String?, trace: String) async -> [DeviceValueEntity] {
+    async let own = options(of: pick, trace: trace)
+    async let others = others(of: pick, trace: trace)
+    return DeviceValueSection.rows(pick: pick, own: await own, others: await others).map { DeviceValueEntity(row: $0, device: name) }
   }
 }
 
@@ -81,6 +119,20 @@ final class DeviceValueMemo: @unchecked Sendable {
 
   private let lock = NSLock()
   private var held: [DevicePick: Held] = [:]
+  private var containers: [String: (list: [WatchContainer], until: Date)] = [:]
+
+  func containers(_ slot: String, now: Date) -> [WatchContainer]? {
+    lock.lock()
+    defer { lock.unlock() }
+    guard let found = containers[slot], now < found.until else { return nil }
+    return found.list
+  }
+
+  func remember(containers list: [WatchContainer], slot: String, until: Date) {
+    lock.lock()
+    containers[slot] = (list, until)
+    lock.unlock()
+  }
 
   func held(_ pick: DevicePick, now: Date) -> Held? {
     lock.lock()
@@ -104,8 +156,9 @@ struct DeviceValueQuery: EntityQuery {
 
   private var devices: [DeviceEntity] { grid?.devices ?? list?.devices ?? single.map { [$0.device] } ?? [] }
 
-  /// Asked before every timeline of a configured widget. Each entry is named from the options of its device; a key the device
-  /// no longer offers is logged (the hub then draws the automatic value) and keeps its id.
+  /// Asked before every timeline of a configured widget. Each entry is named from the options of its device (for an entry of
+  /// a container's other child: of that child); a key the device no longer offers is logged (the hub then draws the automatic
+  /// value) and keeps its id.
   func entities(for identifiers: [String]) async throws -> [DeviceValueEntity] {
     var stale = 0
     var found: [DeviceValueEntity] = []
@@ -114,13 +167,22 @@ struct DeviceValueQuery: EntityQuery {
         found.append(DeviceValueEntity(id: id))
         continue
       }
-      let options = await DeviceValueCatalog.options(of: entry.pick, trace: "values shown lookup")
+      let options = await DeviceValueCatalog.options(of: entry.cell, trace: "values shown lookup")
       guard let key = entry.valueKey else {
-        found.append(DeviceValueEntity(entry: entry, label: nil, device: nil, now: options?.automatic))
+        found.append(DeviceValueEntity(row: DeviceValueRow(entry: entry, title: nil, hubLabel: nil, now: options?.automatic), device: nil))
         continue
       }
-      if let options, options.label(of: key) == nil { stale += 1 }
-      found.append(options?.label(of: key).map { DeviceValueEntity(entry: entry, label: $0, device: nil, now: nil) } ?? DeviceValueEntity(id: id))
+      guard let label = options?.label(of: key) else {
+        if options != nil { stale += 1 }
+        found.append(DeviceValueEntity(id: id))
+        continue
+      }
+      var title = label
+      if let child = entry.childId {
+        let name = await DeviceValueCatalog.names(of: [child], slot: entry.pick.slot, trace: "values shown lookup")[child]
+        title = DeviceValueSection.title(child: name ?? DevicePick.fallbackName(id: entry.cell.id), value: label)
+      }
+      found.append(DeviceValueEntity(row: DeviceValueRow(entry: entry, title: title, hubLabel: label, now: nil), device: nil))
     }
     if stale > 0 {
       DesignHub.log.warning("values shown stale key", ["entries": identifiers.count, "stale": stale])
