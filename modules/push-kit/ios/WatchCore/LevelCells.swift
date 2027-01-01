@@ -174,7 +174,7 @@ enum LevelTapCell {
     let cell = WidgetDraw.stack(
       axis: .column, space: .xs, align: .center, box: box,
       children: [LevelDraw.tile(parts, side: tileSide, size: .xs, look: look), LevelDraw.name(device, size: .label)])
-    if let run = LevelData.primaryCommand(device.tile, slot: device.slot) { return .button(run.action, run.command, cell) }
+    if let run = LevelData.primaryCommand(device.tile, slot: device.slot) { return .button(run.action, run.command.valuing(device.ownValue), cell) }
     // An unknown state offers two directions and the cell is one target: it opens the device, where both are (planning#1465).
     guard device.tile.primary == nil, !device.tile.pair.isEmpty, !device.tile.primaryGated, case .device(let id) = device.tile.ref else { return cell }
     return .button(.deviceOpen, WidgetCommand(ref: .device(id), action: LevelData.openAction, slot: device.slot, choiceFrom: device.tile.choiceFrom), cell)

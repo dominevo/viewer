@@ -562,6 +562,11 @@ const DEVICES_WIDGET_KEYS = [
   "devicesIntentName",
   "devicesParamDevices",
   "devicesParamDensity",
+  // "Values shown" (planning#1640): the row of the grid and the list, the single device's, and the entry's type name.
+  "devicesParamValues",
+  "devicesParamValuesDescription",
+  "devicesParamValue",
+  "devicesValueType",
   "devicesDensityCompact",
   "devicesDensityExtended",
   "devicesDensitySquares",

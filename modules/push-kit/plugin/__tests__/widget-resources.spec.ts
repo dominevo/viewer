@@ -84,7 +84,7 @@ describe('the watch widget resources', () => {
   it('translates every literal of the devices intents, keyed by its English text', () => {
     const strings = devicesWidgetLocalizedStrings(catalogs)
     // The command intents and the three widgets (their names, descriptions, parameters and enum cases) share one table.
-    const source = ['DominevoDevicesWidget.swift', 'DominevoDevicesWidgets.swift', 'DominevoGridLayout.swift']
+    const source = ['DominevoDevicesWidget.swift', 'DominevoDevicesWidgets.swift', 'DominevoGridLayout.swift', 'DominevoDeviceValues.swift']
       .map((file) => fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets', file), 'utf8'))
       .join('\n')
     const literalSite =
@@ -96,7 +96,7 @@ describe('the watch widget resources', () => {
       Object.keys(strings.en).sort(),
     )
     expect([...literals].filter((literal) => !(literal in strings.en))).toEqual(["Background"])
-    for (const word of ['Devices grid', 'Devices list', 'Compact', 'Extended', 'Squares', 'Automatic']) {
+    for (const word of ['Devices grid', 'Devices list', 'Compact', 'Extended', 'Squares', 'Automatic', 'Values shown', 'Value shown', 'Value']) {
       expect(strings.it[word]).not.toBe(word)
     }
     // A density's case name is what a placed widget has stored (planning#1572): it keeps its value, and only its title says the

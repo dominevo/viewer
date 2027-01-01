@@ -51,11 +51,12 @@ public enum WidgetPrimaryAction {
   }
 
   /// The device's tile as the hub shows it to this credential; nil when it cannot be read or is not visible.
-  public static func tile(deviceId: Int, credentials: ApiCredentials, http: HTTPSending) async -> WatchTile? {
+  /// `ownValue` is the value a Devices widget cell was drawn with (planning#1640): the tile read at tap time is that same tile.
+  public static func tile(deviceId: Int, ownValue: String? = nil, credentials: ApiCredentials, http: HTTPSending) async -> WatchTile? {
     guard
       let read = WatchTilesWire.batchRequest(
         hub: credentials.endpoint, token: credentials.token, deviceIds: [deviceId], locale: WatchTilesWire.locale(),
-        ifChangedSince: nil),
+        ifChangedSince: nil, choices: ownValue.map { [deviceId: $0] } ?? [:]),
       let answer = try? await http.exchange(read),
       case .tiles(let tiles, _) = WatchTilesWire.decodeBatch(status: answer.status, data: answer.body, expected: 1)
     else { return nil }

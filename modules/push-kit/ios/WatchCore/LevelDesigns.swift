@@ -15,6 +15,9 @@ public struct LevelDesign {
   /// The child device this design was read for when the pick is a container whose tile stands in for that child
   /// (planning#1507); nil when it was read for the pick itself. A design is drawn only beside a tile that agrees.
   public let standIn: Int?
+  /// The value of the person's own this design was read under ("Values shown", planning#1640); nil for the automatic one. A
+  /// design is drawn only in a cell that asks for that same value.
+  public let ownValue: String?
   public let version: String
   public let design: WidgetDesign
   public let commands: [String: WidgetCommand]
@@ -26,8 +29,22 @@ public struct LevelDesign {
   func standing(for pick: Int, in child: Int?) -> LevelDesign {
     var entry = raw
     if let child { entry["standIn"] = child } else { entry["standIn"] = nil }
-    return LevelDesign(deviceId: pick, standIn: child, version: version, design: design, commands: commands, controls: controls, raw: entry)
+    return LevelDesign(
+      deviceId: pick, standIn: child, ownValue: ownValue, version: version, design: design, commands: commands, controls: controls,
+      raw: entry)
   }
+
+  /// The same design as read under `value` (nil: the automatic one).
+  func valued(_ value: String?) -> LevelDesign {
+    var entry = raw
+    if let value { entry[Self.ownValueKey] = value } else { entry[Self.ownValueKey] = nil }
+    return LevelDesign(
+      deviceId: deviceId, standIn: standIn, ownValue: value, version: version, design: design, commands: commands, controls: controls,
+      raw: entry)
+  }
+
+  /// The field of a cached entry that says which value it was read under; the hub never sends it.
+  static let ownValueKey = "ownValue"
 }
 
 /// What one `getDeviceDesigns` answer says, per device.
@@ -55,7 +72,7 @@ public enum LevelDesignsWire {
   /// to the container whose tile it stands in for (planning#1420); an empty map is not sent either.
   public static func request(
     hub: URL, token: String, deviceIds: [Int], known: [Int: String], locale: String, choiceFrom: [Int: Int] = [:],
-    timeout: TimeInterval = 10
+    choices: [Int: String] = [:], timeout: TimeInterval = 10
   ) -> URLRequest? {
     guard !deviceIds.isEmpty, deviceIds.count <= batchLimit, deviceIds.allSatisfy({ $0 >= 0 }) else { return nil }
     var input: [String: Any] = ["deviceIds": deviceIds, "locale": locale]
@@ -63,6 +80,7 @@ public enum LevelDesignsWire {
     if !held.isEmpty { input["known"] = Dictionary(uniqueKeysWithValues: held.map { (String($0.key), $0.value) }) }
     let chosen = choiceFrom.filter { deviceIds.contains($0.key) }
     if !chosen.isEmpty { input["choiceFrom"] = Dictionary(uniqueKeysWithValues: chosen.map { (String($0.key), $0.value) }) }
+    if let own = WatchTilesWire.ownChoices(choices, among: deviceIds) { input["choices"] = own }
     return WatchTilesWire.query(hub: hub, token: token, procedure: "getDeviceDesigns", input: input, timeout: timeout)
   }
 
@@ -97,7 +115,7 @@ public enum LevelDesignsWire {
       let controls = part("controls").flatMap({ try? JSONDecoder().decode([String: WidgetControl].self, from: $0) })
     else { return nil }
     return LevelDesign(
-      deviceId: id, standIn: entry["standIn"] as? Int, version: version, design: design, commands: commands, controls: controls, raw: entry)
+      deviceId: id, standIn: entry["standIn"] as? Int, ownValue: entry[LevelDesign.ownValueKey] as? String, version: version, design: design, commands: commands, controls: controls, raw: entry)
   }
 }
 
@@ -161,13 +179,13 @@ public enum LevelDesignsRead {
   /// separate calls, and its two designs never meet.
   public static func read(
     credentials: ApiCredentials?, deviceIds: [Int], slot: String, cache: LevelDesignCache?, http: HTTPSending = URLSessionHTTP(),
-    languages: [String] = Locale.preferredLanguages, log: PushKitLog? = nil, standIn: [Int: Int]? = nil
+    languages: [String] = Locale.preferredLanguages, log: PushKitLog? = nil, standIn: [Int: Int]? = nil, ownValues: [Int: String] = [:]
   ) async -> [Int: LevelDesign] {
     let readAt = Date()
     var held = cache?.load(slot: slot) ?? [:]
     let want = (standIn ?? held.compactMapValues(\.standIn)).filter { $0.key != $0.value }
     func current(_ held: [Int: LevelDesign]) -> [Int: LevelDesign] {
-      held.filter { deviceIds.contains($0.key) && $0.value.standIn == want[$0.key] }
+      held.filter { deviceIds.contains($0.key) && $0.value.standIn == want[$0.key] && $0.value.ownValue == ownValues[$0.key] }
     }
     guard let credentials, !credentials.isExpired(at: Date()) else { return current(held) }
     let locale = WatchTilesWire.locale(preferredLanguages: languages)
@@ -175,16 +193,21 @@ public enum LevelDesignsRead {
     for chunk in rounds(LevelDesignsWire.batches(deviceIds).flatMap { $0 }, want) {
       var known: [Int: String] = [:]
       var choice: [Int: Int] = [:]
+      // The person's own value of a pick, under the id this call asks for.
+      var own: [Int: String] = [:]
       for ask in chunk {
-        if let design = held[ask.pick], design.standIn == want[ask.pick] { known[ask.device] = design.version }
+        if let design = held[ask.pick], design.standIn == want[ask.pick], design.ownValue == ownValues[ask.pick] {
+          known[ask.device] = design.version
+        }
         if ask.device != ask.pick { choice[ask.device] = ask.pick }
+        if let value = ownValues[ask.pick] { own[ask.device] = value }
       }
       let devices = chunk.map(\.device)
-      guard let answer = await ask(credentials, devices, known, choice, locale, http, log) else { continue }
+      guard let answer = await ask(credentials, devices, known, choice, own, locale, http, log) else { continue }
       let byDevice = Dictionary(uniqueKeysWithValues: chunk.map { ($0.device, $0) })
       for design in answer.designs {
         guard let asked = byDevice[design.deviceId] else { continue }
-        held[asked.pick] = design.standing(for: asked.pick, in: asked.device == asked.pick ? nil : asked.device)
+        held[asked.pick] = design.standing(for: asked.pick, in: asked.device == asked.pick ? nil : asked.device).valued(ownValues[asked.pick])
       }
       for id in answer.unavailable {
         guard let asked = byDevice[id] else { continue }
@@ -218,12 +241,13 @@ public enum LevelDesignsRead {
 
   /// The answer of one batch, or nil with the reason on the record (the status or the failure kind; no host, no device name).
   private static func ask(
-    _ credentials: ApiCredentials, _ batch: [Int], _ known: [Int: String], _ choice: [Int: Int], _ locale: String,
+    _ credentials: ApiCredentials, _ batch: [Int], _ known: [Int: String], _ choice: [Int: Int], _ own: [Int: String], _ locale: String,
     _ http: HTTPSending, _ log: PushKitLog?
   ) async -> LevelDesignAnswer? {
     guard
       let request = LevelDesignsWire.request(
-        hub: credentials.endpoint, token: credentials.token, deviceIds: batch, known: known, locale: locale, choiceFrom: choice)
+        hub: credentials.endpoint, token: credentials.token, deviceIds: batch, known: known, locale: locale, choiceFrom: choice,
+        choices: own)
     else {
       log?.warning("level designs not asked", ["reason": "no-request", "devices": String(batch.count)])
       return nil
