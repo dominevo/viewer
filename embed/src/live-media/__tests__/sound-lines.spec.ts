@@ -2,7 +2,7 @@ import type { SoundNews } from '@dominevo/ui-library/media-player'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createSoundLines } from '../sound-lines'
 
-const REPORT = { askedMs: 5, heardAfterMs: null, offsetMs: null, restarts: 0, stalls: 2, stalledMs: 700, longestStallMs: 500, holes: 1 }
+const REPORT = { askedMs: 5, heardAfterMs: null, offsetMs: null, restarts: 0, stalls: 2, stalledMs: 700, longestStallMs: 500, holes: 1, heldMs: null, lateBunches: 0, longestLateMs: 0 }
 const news = (state: SoundNews['state'], reason: string | null = null): SoundNews => ({
   state, reason, isThere: true, isServed: true, report: REPORT,
 })
@@ -54,4 +54,13 @@ it('carries how often and how long the sound stood still', () => {
   createSoundLines((data) => void (said = data)).news(news('heard'))
   vi.advanceTimersByTime(2_100)
   expect(said).toMatchObject({ stalls: 2, stalledMs: 700, longestStallMs: 500, holes: 1 })
+})
+
+it('says the same state again when the clock brings a new report', () => {
+  const sound = createSoundLines(post)
+  sound.news(news('heard'))
+  vi.advanceTimersByTime(2_100)
+  sound.news(news('heard'))
+  sound.news({ ...news('heard'), isAgain: true })
+  expect(lines).toEqual([['heard', null], ['heard', null]])
 })
