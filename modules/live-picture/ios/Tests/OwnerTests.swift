@@ -88,6 +88,18 @@ final class OwnerTests: XCTestCase {
     XCTAssertEqual(channel.keyframeAsks, 0)
   }
 
+  func testMutingOpensNoOtherConnection() {
+    let owner = Owner()
+    owner.start("https://hub.invalid")
+    owner.greet()
+    owner.run { $0.setSound(true) }
+    owner.run { $0.setSound(false) }
+    owner.run { $0.setSound(true) }
+    XCTAssertEqual(owner.made.count, 1)
+    XCTAssertEqual(owner.tickets, 1)
+    owner.run { $0.stop() }
+  }
+
   func testAnOfferTheHubDoesNotAnswerIsALostConnectionAndTheNextDialAsksAgain() throws {
     guard let footage = TrialFootage.make(codec: .h264, width: 640, height: 360, seconds: 1) else { throw XCTSkip("no encoder for it here") }
     var owner: Owner!

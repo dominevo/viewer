@@ -197,6 +197,16 @@ final class LineTests: XCTestCase {
     XCTAssertEqual(bench.line.bytes(frame, now: 110), [])
   }
 
+  func testMutedAndUnmutedItStaysOnTheSameStreamAndKeyframe() {
+    var bench = Bench(sound: true)
+    bench.open()
+    XCTAssertEqual(shownAt(bench.picture(1000, flags: TrialWire.keyframe, now: 100)).count, 1)
+    XCTAssertEqual(bench.line.setSound(false), [.send(.setAudio(stream: 1, isOn: false)), .flushSound])
+    XCTAssertEqual(shownAt(bench.picture(1040, now: 140)).count, 1, "the next picture still follows the first keyframe")
+    XCTAssertEqual(bench.line.setSound(true), [.send(.setAudio(stream: 1, isOn: true))])
+    XCTAssertEqual(shownAt(bench.picture(1080, now: 180)).count, 1)
+  }
+
   func testQualityIsAskedOfTheOpenStream() {
     var bench = Bench()
     XCTAssertEqual(bench.line.setQuality(.high), [], "kept for the open")
