@@ -181,6 +181,26 @@ picture: it is transparent, and the host's view lies under it. Types and parsers
   heard at each step).
 - The web view has to be non-opaque for the view under it to be seen.
 
+## In the app
+
+The app draws the picture on iPhone, with the hub's protocol, in a binary that has the module, in a camera's player
+(not a tile, a wall or the ready page). `src/live/use-native-picture.ts` puts the view under the player page in the
+same box, `native-picture-controller.ts` holds what it is to do.
+
+- The view starts with the camera, without waiting for the page. The page's wants are followed once it is there; a
+  page that ends is loaded again and asks for its words while the picture goes on.
+- While the app's picture is the one on the screen, the player's state comes from the view's words and the page's
+  state messages are not read. While the page draws (a recording, a clip, a talk), it comes from the page.
+- Directly from the view: the state, the poster (it goes at `playing`), the refusal of a camera that may not be seen,
+  the `live:open` line's drawn picture, picture in picture, "Try again". From the page, which follows the view's
+  words: the notes, the overlays and everything of recordings and clips.
+- What cannot be done with the app's picture: a snapshot and a recording of the live picture (the page has no picture
+  to read, and says so), and the stats beyond the picture's size.
+- The view starts the system's window by itself when the app is left; today's player does not, so the app closes a
+  window it did not ask for. A prop of the view to switch the automatic start off would avoid the window showing.
+- One line per opening, scope `live:picture`: first picture and page ready (ms from the opening), the usual and worst
+  delay of the bridge, the served quality, why it ended.
+
 ## Background and picture in picture
 
 - The picture in picture controller is made on the display layer itself, so the system's window shows the picture and

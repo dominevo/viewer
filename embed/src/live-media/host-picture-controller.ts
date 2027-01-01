@@ -4,6 +4,7 @@
  * Made once per player. No React.
  */
 import {
+  hostPictureReport,
   parseHostPictureWord,
   type PictureMessage,
   type PicturePresentedSaid,
@@ -71,17 +72,6 @@ export interface HostPictureController {
   /** The moment of the host's picture now. `null`: not known. */
   momentMs(): number | null
   dispose(): void
-}
-
-const NEVER_BY_ITSELF: ReadonlySet<string> = new Set(['source-lost', 'no-source'])
-
-function reportOf(said: PictureStateSaid): PlayerStateReport {
-  if (said.state === 'playing') return { state: 'playing' }
-  if (said.state !== 'ended') {
-    return { state: 'connecting', retry: 'page', ...(said.state === 'waking' ? { isWaking: true } : {}) }
-  }
-  const isLong = NEVER_BY_ITSELF.has(said.reason) ? {} : { isLong: true }
-  return { state: 'error', message: said.reason, retry: 'never', ...isLong }
 }
 
 export function createHostPicture({ deviceId, opensInPage, post, now }: HostPictureInput): HostPictureController {
@@ -158,7 +148,7 @@ export function createHostPicture({ deviceId, opensInPage, post, now }: HostPict
     }
     send()
     // Back before the page had a picture: the host's was there all along, and is said again.
-    if (from === 'to-page' && phase === 'host' && state !== null) hears?.state(reportOf(state))
+    if (from === 'to-page' && phase === 'host' && state !== null) hears?.state(hostPictureReport(state))
   }
 
   const needs = (): void => step({ kind: 'needs-page', needs: isRecorded || isTalking })
@@ -169,7 +159,7 @@ export function createHostPicture({ deviceId, opensInPage, post, now }: HostPict
     state = said
     if (said.state !== 'playing') stops()
     if (said.state === 'playing' || said.state === 'ended') step({ kind: 'host-shows' })
-    hears?.state(reportOf(said))
+    hears?.state(hostPictureReport(said))
   }
 
   const heardPresented = (said: PicturePresentedSaid): void => {

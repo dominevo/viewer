@@ -15,10 +15,11 @@ import { cameraPageLive } from '../camera-proof/camera-page-measures.js'
 import { networkPathOf, type RouteDescription } from '../connection/route-channel.js'
 import { log } from '../lib/logger.js'
 import { takeLiveOpen } from './live-open-intent.js'
-import { liveProfileOf, type LiveOpenReport } from './live-open-report.js'
+import { liveProfileOf, type LiveOpenReport, type LiveProfile } from './live-open-report.js'
 import {
   beginLiveOpen,
   hasPicture,
+  hostDrawn,
   liveOpenLine,
   openFailed,
   pageLoaded,
@@ -62,6 +63,8 @@ export interface LiveOpenMarks {
   /** The host is rebuilding the page to recover. */
   readonly pageRetried: () => void
   readonly pageReported: (report: LiveOpenReport) => void
+  /** The app drew the first picture itself (planning#1794). */
+  readonly hostDrawn: (served: LiveProfile | null) => void
   /** The player's cover is over the picture, or no longer is (from when it starts to fade). */
   readonly covered: (covered: boolean) => void
 }
@@ -161,6 +164,7 @@ export function useLiveOpen(input: LiveOpenInput): LiveOpenMarks {
       pageLoadFailed: () => update(pageLoadFailed),
       pageRetried: () => update(pageRetried),
       pageReported: (report) => update((opening) => pageReported(opening, report, Date.now())),
+      hostDrawn: (served) => update((opening) => hostDrawn(opening, served, Date.now())),
       covered: (covered) => {
         uncoveredAtRef.current = covered ? null : (uncoveredAtRef.current ?? Date.now())
         writeIfShown()

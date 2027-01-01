@@ -4,6 +4,8 @@
  * draw, and when its own picture is on the screen. Both sides refuse what they do not know. Pure.
  */
 
+import type { PlayerStateMessage } from './embed-player-messages.js'
+
 /** In the page's configuration: the host draws the live picture. */
 export const HOST_PICTURE = 'host'
 /** Where the page takes the host's words, while it shows a picture of the host. */
@@ -91,6 +93,20 @@ export type HostPictureNews =
 
 /** A piece of news with the number of the last want the host had when it said it; 0 before any. */
 export type HostPictureWord = HostPictureNews & { readonly of: number }
+
+export type HostPictureReport = Pick<PlayerStateMessage, 'state' | 'message' | 'retry' | 'isLong' | 'isWaking'>
+
+const NEVER_BY_ITSELF: ReadonlySet<string> = new Set(['source-lost', 'no-source'])
+
+/** The host's state of its picture as the player state both the page and the app tell. */
+export function hostPictureReport(said: PictureStateSaid): HostPictureReport {
+  if (said.state === 'playing') return { state: 'playing' }
+  if (said.state !== 'ended') {
+    return { state: 'connecting', retry: 'page', ...(said.state === 'waking' ? { isWaking: true } : {}) }
+  }
+  const isLong = NEVER_BY_ITSELF.has(said.reason) ? {} : { isLong: true }
+  return { state: 'error', message: said.reason, retry: 'never', ...isLong }
+}
 
 type Fields = Readonly<Record<string, unknown>>
 
