@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.267',
+    date: '2027-01-01',
+    notes: {
+      en: [
+        'Lock-screen calendar: easier to read, one line per event.',
+        'Settings > Widgets: choose compact or large text, with a preview of your events.',
+      ],
+      it: [
+        'Calendario sul blocco schermo: più leggibile, una riga per appuntamento.',
+        'Impostazioni > Widget: scegli testo compatto o grande, con l’anteprima dei tuoi eventi.',
+      ],
+    },
+  },
+  {
     version: '0.1.266',
     date: '2027-01-01',
     notes: {
