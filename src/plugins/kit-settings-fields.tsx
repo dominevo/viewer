@@ -4,7 +4,7 @@
  * the document: it shows the draft value it is given and reports a change; the form owns the draft
  * and the Save. A secret cell never shows a stored value, only whether one is set.
  */
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -19,7 +19,7 @@ import { FolderSheet } from '../components/ui/FolderSheet.js'
 import { SelectRow } from '../components/ui/SelectRow.js'
 import { TextField } from '../components/ui/TextField.js'
 import { ToggleRow } from '../components/ui/ToggleRow.js'
-import { ActionCell } from './kit-settings-action-cell.js'
+import { ActionCell, type SettingsActions } from './kit-settings-action-cell.js'
 import { TimeCell } from './kit-settings-time-cell.js'
 import { kitPathSource, PathBrowseUnavailableError, type PathBrowseCall } from './kit-path-source.js'
 import { useCapClient } from './kit-cap-client.js'
@@ -34,6 +34,7 @@ import {
   replaceRow,
   rowsOf,
   rowTitle,
+  sameValue,
   SECRET_CLEAR,
   secretState,
   stripHtml,
@@ -49,6 +50,8 @@ export interface CellProps {
   /** What the hub served: a secret reverts to it. A cell holds typed text, so the form remounts it on Discard and Save. */
   readonly original: unknown
   readonly onChange: (value: unknown) => void
+  /** The typed text stopped being a value: the draft goes back to `before`, what it held when that edit began. */
+  readonly onRevert: (before: unknown) => void
   /** A cell whose typed text is not a valid value says so; the form then blocks Save. */
   readonly onValidity: (id: string, valid: boolean) => void
   readonly id: string
@@ -57,6 +60,8 @@ export interface CellProps {
   readonly values?: SettingsValues
   /** An action's result fills these fields of the draft. Absent where an action is not run. */
   readonly onAssign?: (assigned: Readonly<Record<string, string>>) => void
+  /** The form's action runner. Absent where an action is not run. */
+  readonly actions?: SettingsActions
 }
 
 function Frame({ label, description, last, children }: { readonly label?: string; readonly description?: string | undefined; readonly last: boolean; readonly children?: React.ReactNode }): React.JSX.Element {
@@ -92,9 +97,11 @@ function MiniButton({ label, onPress, kind = 'secondary' }: { readonly label: st
   return <Button label={label} onPress={onPress} kind={kind} />
 }
 
-function NumberCell({ field, value, onChange, onValidity, id, last }: CellProps & { readonly field: Extract<SettingsField, { kind: 'number' }> }): React.JSX.Element {
+function NumberCell({ field, value, original, onChange, onRevert, onValidity, id, last }: CellProps & { readonly field: Extract<SettingsField, { kind: 'number' }> }): React.JSX.Element {
   const { t } = useTranslation()
   const [textValue, setTextValue] = useState<string | null>(null)
+  /** What the key held at the first keystroke, and what the hub served then. */
+  const began = useRef({ value, original })
   const shown = textValue ?? (typeof value === 'number' ? String(value) : '')
   const bounds = { required: field.required, ...(field.min !== undefined ? { min: field.min } : {}), ...(field.max !== undefined ? { max: field.max } : {}), ...(field.step !== undefined ? { step: field.step } : {}) }
   const parsed = parseNumberInput(shown, bounds)
@@ -111,10 +118,14 @@ function NumberCell({ field, value, onChange, onValidity, id, last }: CellProps 
         autoCapitalize="none"
         {...(invalid ? { error: t('v2.kitSettings.invalidNumber') } : {})}
         onChangeText={(next) => {
+          if (textValue === null) began.current = { value, original }
           setTextValue(next)
           const result = parseNumberInput(next, bounds)
           onValidity(id, result.ok)
+          // A valid beginning of an invalid number ("1" of "15") is not kept: a hidden cell would have it sent.
+          // Served values that moved since (a Save while typing) are what the key holds now.
           if (result.ok) onChange(result.value)
+          else onRevert(Object.is(began.current.original, original) ? began.current.value : original)
         }}
       />
     </Frame>
@@ -189,7 +200,7 @@ function IconButton({ label, onPress, children }: { readonly label: string; read
   )
 }
 
-function ArrayCell({ field, value, original, onChange, onValidity, id, last }: CellProps & { readonly field: Extract<SettingsField, { kind: 'array' }> }): React.JSX.Element {
+function ArrayCell({ field, value, original, onChange, onRevert, onValidity, id, last }: CellProps & { readonly field: Extract<SettingsField, { kind: 'array' }> }): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const rows = rowsOf(value)
@@ -223,6 +234,11 @@ function ArrayCell({ field, value, original, onChange, onValidity, id, last }: C
                 last={at === visible.length - 1}
                 onValidity={onValidity}
                 onChange={(next) => set(replaceRow(rows, index, { ...row, [item.key]: next }))}
+                onRevert={(before) => {
+                  const next = replaceRow(rows, index, { ...row, [item.key]: before })
+                  if (sameValue(next, originals)) onRevert(original)
+                  else set(next)
+                }}
                 values={row}
               />
             ))}
@@ -319,8 +335,8 @@ export function FieldCell(props: CellProps): React.JSX.Element | null {
       )
     case 'action':
       // A row of a list has no params of its own to give an action.
-      if (props.id.includes('.')) return <Frame label={field.label} last={last}><Text style={[styles.hint, { color: colors.foregroundSubtle }]}>{t('v2.kitSettings.unsupported')}</Text></Frame>
-      return <ActionCell {...props} field={field} />
+      if (props.id.includes('.') || props.actions === undefined) return <Frame label={field.label} last={last}><Text style={[styles.hint, { color: colors.foregroundSubtle }]}>{t('v2.kitSettings.unsupported')}</Text></Frame>
+      return <ActionCell {...props} field={field} actions={props.actions} />
     case 'textarea':
       return <Frame label={field.label} description={field.description} last={last}><Input value={typeof value === 'string' ? value : ''} label={field.label} multiline onChangeText={onChange} /></Frame>
     case 'path':

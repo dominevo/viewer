@@ -26,6 +26,8 @@ export function TimeCell({ field, value, onChange, last }: CellProps & { readonl
       {open ? (
         <ClockSheet
           title={field.label}
+          // Any minute can be typed in such a box on the web form, so any can be chosen here.
+          step={1}
           minute={minuteOfHhmm(stored) ?? 0}
           onClose={() => setOpen(false)}
           onDone={(minute) => pick(formatClock(minute))}

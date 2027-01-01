@@ -7,7 +7,7 @@
  * The hub refuses `updateScopedSettings` to a non-admin, so a caller shows this only behind
  * `useKitIsAdmin()`; the refusal is still surfaced, never swallowed.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -21,8 +21,9 @@ import { capMutateOrThrow, capQuery, isCapClient } from '../data/cap-query.js'
 import { log } from '../lib/logger.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
+import { useSettingsActions } from './kit-settings-action-cell.js'
 import { FieldCell } from './kit-settings-fields.js'
-import { buildPatch, fieldVisible, initialValues, parseSettingsSchema, type SettingsSchema, type SettingsSection, type SettingsValues } from './settings-form-model.js'
+import { buildPatch, fieldVisible, initialValues, parseSettingsSchema, sameValue, type SettingsSchema, type SettingsSection, type SettingsValues } from './settings-form-model.js'
 import { commandErrorText, commandErrorTitle } from '../lib/command-error-text.js'
 
 export type SettingsScope = 'cluster' | 'device-defaults' | 'node'
@@ -40,6 +41,12 @@ export interface SettingsSchemaFormProps {
   readonly sectionIds?: readonly string[]
   /** Show only these fields (by key); default all. With `sectionIds`, a field must pass both. */
   readonly fieldKeys?: readonly string[]
+}
+
+/** One Save: what it sends, and how often each of those keys had been edited by then. */
+interface SentPatch {
+  readonly patch: SettingsValues
+  readonly edits: ReadonlyMap<string, number>
 }
 
 /** Keys an app asked for that its schema does not have, already said. */
@@ -77,8 +84,11 @@ export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, se
   })
 
   const [draft, setDraft] = useState<SettingsValues>({})
-  /** Bumped on Discard and Save: a cell keeps typed text of its own, so every cell is remounted from the values. */
-  const [epoch, setEpoch] = useState(0)
+  /** By field key, bumped when Discard or a Save clears it: a cell keeps typed text of its own, so it is remounted from the values. */
+  const [remounts, setRemounts] = useState<Readonly<Record<string, number>>>({})
+  /** By field key, how often the draft was edited: a Save clears no key edited again while it ran. */
+  const edits = useRef(new Map<string, number>())
+  const actions = useSettingsActions()
   const [invalid, setInvalid] = useState<ReadonlySet<string>>(new Set())
   const schema = served.data ?? null
   const initial = useMemo(() => (schema === null ? {} : initialValues(schema)), [schema])
@@ -89,16 +99,37 @@ export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, se
   const patch = useMemo(() => (schema === null ? {} : buildPatch(schema, initial, values)), [schema, initial, values])
   const pending = Object.keys(patch).length
 
+  const touch = useCallback((keys: readonly string[]) => {
+    for (const key of keys) edits.current.set(key, (edits.current.get(key) ?? 0) + 1)
+  }, [])
+  const change = useCallback(
+    (changed: SettingsValues) => {
+      touch(Object.keys(changed))
+      setDraft((current) => ({ ...current, ...changed }))
+    },
+    [touch],
+  )
+  const drop = (keys: readonly string[]): void => setDraft((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !keys.includes(key))))
+  /** A cell whose text stopped being a value puts back what its key held before: the served value is no draft at all. */
+  const revert = (key: string, before: unknown): void => {
+    if (!sameValue(before, initial[key])) return change({ [key]: before })
+    touch([key])
+    drop([key])
+  }
+  /** The cells of these keys give up their draft and the text typed in them. What is not named here keeps both. */
+  const clear = (keys: readonly string[]): void => {
+    drop(keys)
+    setRemounts((current) => ({ ...current, ...Object.fromEntries(keys.map((key) => [key, (current[key] ?? 0) + 1])) }))
+  }
+
   const save = useMutation({
-    mutationFn: async (): Promise<void> => {
+    mutationFn: async ({ patch: sent }: SentPatch): Promise<void> => {
       const client = controller.getSystem()?.trpcClient
       if (!isCapClient(client)) throw new Error('not connected')
-      await capMutateOrThrow(client, 'addonSettings', 'updateScopedSettings', { ...target, patch })
+      await capMutateOrThrow(client, 'addonSettings', 'updateScopedSettings', { ...target, patch: sent })
     },
-    onSuccess: async () => {
-      setDraft({})
-      setInvalid(new Set())
-      setEpoch((n) => n + 1)
+    onSuccess: async (_answer, sent) => {
+      clear(Object.keys(sent.patch).filter((key) => edits.current.get(key) === sent.edits.get(key)))
       await queryClient.invalidateQueries({ queryKey })
     },
     onError: (error: Error) => {
@@ -121,9 +152,9 @@ export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, se
       const kept = Object.entries(assigned).filter(([key]) => drawn.has(key))
       const left = Object.keys(assigned).filter((key) => !drawn.has(key))
       if (left.length > 0) log.warn('plugin:settings-form', 'action result not assigned', { addonId, cap, keys: left })
-      if (kept.length > 0) setDraft((current) => ({ ...current, ...Object.fromEntries(kept) }))
+      if (kept.length > 0) change(Object.fromEntries(kept))
     },
-    [drawn, addonId, cap],
+    [drawn, change, addonId, cap],
   )
 
   const onValidity = useCallback((id: string, valid: boolean) => {
@@ -135,12 +166,6 @@ export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, se
       return next
     })
   }, [])
-
-  const discard = (): void => {
-    setDraft({})
-    setInvalid(new Set())
-    setEpoch((n) => n + 1)
-  }
 
   if (served.isError) return <Note tone="danger" text={t('v2.kitSettings.unavailable')} />
   if (served.data === undefined) return served.isPending ? <SkeletonBox style={styles.skeleton} /> : <Note text={t('v2.kitSettings.unavailable')} />
@@ -156,16 +181,18 @@ export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, se
             {section.description !== undefined ? <Note text={section.description} /> : null}
             {visible.map((field, index) => (
               <FieldCell
-                key={`${epoch}:${field.key}`}
+                key={`${remounts[field.key] ?? 0}:${field.key}`}
                 id={field.key}
                 field={field}
                 value={values[field.key]}
                 original={initial[field.key]}
                 last={index === visible.length - 1}
                 onValidity={onValidity}
-                onChange={(next) => setDraft((current) => ({ ...current, [field.key]: next }))}
+                onChange={(next) => change({ [field.key]: next })}
+                onRevert={(before) => revert(field.key, before)}
                 values={values}
                 onAssign={assign}
+                actions={actions}
               />
             ))}
           </Section>
@@ -174,8 +201,8 @@ export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, se
       {pending > 0 || invalid.size > 0 ? (
         <SaveDiscardBar
           message={pending > 0 ? t('v2.kitSettings.pending', { count: pending }) : t('v2.kitSettings.invalidNumber')}
-          onDiscard={discard}
-          onSave={() => save.mutate()}
+          onDiscard={() => clear([...drawn])}
+          onSave={() => save.mutate({ patch, edits: new Map(edits.current) })}
           saving={save.isPending}
           saveDisabled={invalid.size > 0}
         />

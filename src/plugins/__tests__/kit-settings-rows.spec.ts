@@ -191,7 +191,8 @@ describe('SettingsSchemaForm: a time of day', () => {
     await screen.findByRole('button', { name: /From.*01:00/ })
     expect(screen.queryByLabelText('From')).toBeNull()
     press(/From.*01:00/)
-    fireEvent.click(await screen.findByRole('button', { name: '23' }))
+    // The hour strip comes first; the minute strip has a 23 of its own.
+    fireEvent.click((await screen.findAllByRole('button', { name: '23' }))[0]!)
     fireEvent.click(screen.getByRole('button', { name: '30' }))
     press('Done')
     await screen.findByRole('button', { name: /From.*23:30/ })

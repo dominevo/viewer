@@ -400,7 +400,7 @@ describe('host API 21 (planning#1468)', () => {
   it('is advertised: the host says 21, the doc has the section and the new bounds', () => {
     expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38)/)
     expect(doc).toContain('# Plugin host API (version 38)')
-    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 37 and refuses 38 with')
+    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 38 and refuses 39 with')
     expect(doc).toContain('## Host API 21')
   })
 
@@ -429,7 +429,7 @@ describe('host API 22 (planning#1468)', () => {
   it('is advertised: the host says 22, the doc has the section and the new bounds', () => {
     expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38)/)
     expect(doc).toContain('# Plugin host API (version 38)')
-    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 37 and refuses 38 with')
+    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 38 and refuses 39 with')
     expect(doc).toContain('## Host API 22')
   })
 
@@ -447,7 +447,7 @@ describe('host API 23 (planning#1466)', () => {
   it('is advertised: the host says 23, the doc has the section and the new bounds', () => {
     expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38)/)
     expect(doc).toContain('# Plugin host API (version 38)')
-    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 37 and refuses 38 with')
+    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 38 and refuses 39 with')
     expect(doc).toContain('## Host API 23')
   })
 
@@ -545,7 +545,7 @@ describe('host API 25 (planning#1475)', () => {
   it('is advertised: the host says 25 or later, the doc has the section and the new bounds', () => {
     expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (25|26|27|28|29|30|31|32|33|34|35|36|37|38)\b/)
     expect(doc).toContain('# Plugin host API (version 38)')
-    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 37 and refuses 38 with')
+    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 38 and refuses 39 with')
     expect(doc).toContain('## Host API 25')
   })
 
@@ -570,7 +570,7 @@ describe('host API 26 (planning#1518)', () => {
   it('is advertised: the host says 26 or later, the doc has the section and the new bounds', () => {
     expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (26|27|28|29|30|31|32|33|34|35|36|37|38)\b/)
     expect(doc).toContain('# Plugin host API (version 38)')
-    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 37 and refuses 38 with')
+    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 38 and refuses 39 with')
     expect(doc).toContain('## Host API 26')
   })
 
@@ -600,7 +600,7 @@ describe('host API 27 (planning#1520)', () => {
   it('is advertised: the host says 27 or later, the doc has the section and the new bounds', () => {
     expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (27|28|29|30|31|32|33|34|35|36|37|38)\b/)
     expect(doc).toContain('# Plugin host API (version 38)')
-    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 37 and refuses 38 with')
+    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 38 and refuses 39 with')
     expect(doc).toContain('## Host API 27')
   })
 
@@ -652,7 +652,7 @@ describe('host API 28 (planning#1522)', () => {
   it('is advertised: the host says 28 or later, the doc has the section and the new bounds', () => {
     expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (28|29|30|31|32|33|34|35|36|37|38)\b/)
     expect(doc).toContain('# Plugin host API (version 38)')
-    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 37 and refuses 38 with')
+    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 38 and refuses 39 with')
     expect(doc).toContain('## Host API 28')
   })
 
@@ -706,7 +706,7 @@ describe('host API 29 (planning#1504)', () => {
   it('is advertised: the host offers it, the doc has the section and the new bounds', () => {
     expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (29|30|31|32|33|34|35|36|37|38)\b/)
     expect(doc).toContain('# Plugin host API (version 38)')
-    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 37 and refuses 38 with')
+    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 38 and refuses 39 with')
     expect(doc).toContain('## Host API 29')
   })
 
@@ -746,7 +746,7 @@ describe('host API 30 (planning#1504)', () => {
   it('is advertised: the host is at 30 or later, and the doc has the section', () => {
     expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (30|31|32|33|34|35|36|37|38)\b/)
     expect(doc).toContain('# Plugin host API (version 38)')
-    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 37 and refuses 38 with')
+    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 38 and refuses 39 with')
     expect(doc).toContain('## Host API 30')
   })
 
@@ -769,7 +769,7 @@ describe('host API 31 (planning#1577)', () => {
   it('is advertised: the host says 31 or later, the doc has the section and the new bounds', () => {
     expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (31|32|33|34|35|36|37|38)\b/)
     expect(doc).toContain('# Plugin host API (version 38)')
-    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 37 and refuses 38 with')
+    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 38 and refuses 39 with')
     expect(doc).toContain('## Host API 31')
   })
 

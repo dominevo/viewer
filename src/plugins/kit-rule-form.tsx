@@ -35,7 +35,7 @@ import {
 } from './app-rules-model.js'
 import { RuleField } from './kit-rule-field.js'
 import { ruleSheetStyles, useRuleSheetStyle } from './kit-rule-times-sheet.js'
-import { fieldVisible } from './settings-form-model.js'
+import { fieldVisible, sameValue } from './settings-form-model.js'
 
 /** What an app says about a field of its own kind: the form's schema cannot. */
 export interface RuleFieldHint {
@@ -166,6 +166,13 @@ function OpenRuleForm({ kind, rule, targetOptions, onSave, onDelete, onTest, onC
     forget(key)
   }
 
+  /** A typed value stopped being one: the key goes back, and the value it opened with is no change at all. */
+  const revert = (key: string, before: unknown): void => {
+    if (!sameValue(before, initial[key])) return change(key, before)
+    setDraft((current) => Object.fromEntries(Object.entries(current).filter(([held]) => held !== key)))
+    forget(key)
+  }
+
   /** Runs one change at a time and says what came of it. */
   const run = async (command: () => Promise<RuleOutcome>): Promise<RuleOutcome | null> => {
     if (sending.current) return null
@@ -237,6 +244,7 @@ function OpenRuleForm({ kind, rule, targetOptions, onSave, onDelete, onTest, onC
                   original={initial[entry.key]}
                   values={values}
                   onChange={(next) => change(entry.key, next)}
+                  onRevert={(before) => revert(entry.key, before)}
                   onValidity={onValidity}
                   last={index === section.fields.length - 1}
                   emptyText={hint?.emptyText}

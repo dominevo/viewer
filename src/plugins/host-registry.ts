@@ -10,7 +10,7 @@
 /** The contract version this build of the viewer implements. A bundle built for a newer one is refused. */
 export const HOST_API = 38
 
-/** The ids a plugin may require at host API 2 to 37 (API 1 bundles use the first ten; API 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35 and 36 add no id, only kit exports; API 5 adds `react-native-webview`, native only, and API 37 `react-native-svg`; `dominevo-media-device` came without a bump: a plugin only ever loads it with `import()`). */
+/** The ids a plugin may require at host API 2 to 38 (API 1 bundles use the first ten; API 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36 and 38 add no id, only kit exports and props; API 5 adds `react-native-webview`, native only, and API 37 `react-native-svg`; `dominevo-media-device` came without a bump: a plugin only ever loads it with `import()`). */
 export const HOST_MODULE_IDS = [
   'react',
   'react-native',

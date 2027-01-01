@@ -3,6 +3,7 @@
  * command, not a settings write: it runs `addons.custom` with what the button declares (static params, the draft's
  * values, the value it prompts for), asks first when the schema gives a `confirmMessage` or marks it dangerous, and
  * says the result or the error as text. Params, result text and assigned fields follow the admin UI's rules (the headless settings form).
+ * The form runs it (`useSettingsActions`): Save, Discard and a change of the drawn fields remount the row while it runs.
  */
 import React, { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,24 +16,37 @@ import { capMutateOrThrow, isCapClient } from '../data/cap-query.js'
 import { commandErrorText, commandErrorTitle } from '../lib/command-error-text.js'
 import { log } from '../lib/logger.js'
 import type { CellProps } from './kit-settings-fields.js'
-import type { SettingsField } from './settings-form-model.js'
+import type { SettingsAction, SettingsField, SettingsValues } from './settings-form-model.js'
 
-export function ActionCell({ field, values, onAssign, last }: CellProps & { readonly field: Extract<SettingsField, { kind: 'action' }> }): React.JSX.Element {
+/** One press of an action row: the button, the draft it reads and the fields its result may fill. */
+export interface ActionRequest {
+  readonly button: SettingsAction
+  readonly values: SettingsValues
+  readonly onAssign?: ((assigned: Readonly<Record<string, string>>) => void) | undefined
+}
+
+export interface SettingsActions {
+  /** The keys of the buttons whose command is on its way. */
+  readonly running: ReadonlySet<string>
+  readonly press: (request: ActionRequest) => void
+}
+
+/** Held by the form, not by the row: a row is remounted while its action runs, and a second press must still do nothing. */
+export function useSettingsActions(): SettingsActions {
   const { t } = useTranslation()
   const { controller } = useConnection()
   const confirm = useConfirm()
   const prompt = usePrompt()
   const notice = useNotice()
-  const [running, setRunning] = useState(false)
+  const [running, setRunning] = useState<ReadonlySet<string>>(new Set())
   // A second press while the question or the command is open does nothing.
-  const busy = useRef(false)
-  const { button } = field
+  const busy = useRef(new Set<string>())
 
-  const send = async (promptValue: string | undefined): Promise<void> => {
+  const send = async ({ button, values, onAssign }: ActionRequest, promptValue: string | undefined): Promise<void> => {
     const params = resolveActionParams(button, values ?? {})
     if (button.prompt !== undefined && promptValue !== undefined) params[button.prompt.param] = promptValue
     const client = controller.getSystem()?.trpcClient
-    setRunning(true)
+    setRunning((current) => new Set([...current, button.key]))
     try {
       if (!isCapClient(client)) throw new Error('not connected')
       const result: unknown = await capMutateOrThrow(client, 'addons', 'custom', { addonId: button.addonId, action: button.action, input: params })
@@ -45,11 +59,12 @@ export function ActionCell({ field, values, onAssign, last }: CellProps & { read
       log.warn('plugin:settings-form', 'action failed', { addonId: button.addonId, action: button.action, message })
       notice({ title: commandErrorTitle(t, error, t('v2.kitSettings.actionFailed')), message: commandErrorText(t, error, message) })
     } finally {
-      setRunning(false)
+      setRunning((current) => new Set([...current].filter((key) => key !== button.key)))
     }
   }
 
-  const run = async (): Promise<void> => {
+  const run = async (request: ActionRequest): Promise<void> => {
+    const { button } = request
     let promptValue: string | undefined
     if (button.prompt !== undefined) {
       const { title, message, placeholder } = button.prompt
@@ -62,16 +77,25 @@ export function ActionCell({ field, values, onAssign, last }: CellProps & { read
       const agreed = await confirm({ title: button.label, ...(button.confirmMessage !== undefined ? { message: button.confirmMessage } : {}), confirmLabel: button.buttonLabel, destructive })
       if (!agreed) return
     }
-    await send(promptValue)
+    await send(request, promptValue)
   }
 
-  const press = (): void => {
-    if (busy.current) return
-    busy.current = true
-    void run().finally(() => {
-      busy.current = false
+  const press = (request: ActionRequest): void => {
+    const { key } = request.button
+    if (busy.current.has(key)) return
+    busy.current.add(key)
+    void run(request).finally(() => {
+      busy.current.delete(key)
     })
   }
+
+  return { running, press }
+}
+
+export function ActionCell({ field, values, onAssign, actions, last }: CellProps & { readonly field: Extract<SettingsField, { kind: 'action' }>; readonly actions: SettingsActions }): React.JSX.Element {
+  const { t } = useTranslation()
+  const { button } = field
+  const running = actions.running.has(button.key)
 
   return (
     <Row
@@ -80,7 +104,7 @@ export function ActionCell({ field, values, onAssign, last }: CellProps & { read
       {...(running ? { value: t('v2.kitSettings.actionRunning') } : {})}
       disabled={running}
       danger={button.variant === 'danger'}
-      onPress={press}
+      onPress={() => actions.press({ button, values: values ?? {}, onAssign })}
       wrap
       last={last}
     />
