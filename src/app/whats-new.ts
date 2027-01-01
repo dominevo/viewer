@@ -35,11 +35,13 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     date: '2027-01-01',
     notes: {
       en: [
+        'Camera page: the player restarts when the floating window closed outside the app.',
         'iPhone: with the Dominevo protocol the live picture starts faster.',
         'Doorbell: choose in the camera panel what it does on your phones.',
         'Long sheets leave more room under the clock.',
       ],
       it: [
+        'Pagina telecamera: il video riparte se la finestra mobile si è chiusa fuori dall’app.',
         'iPhone: con il protocollo Dominevo il dal vivo parte prima.',
         'Campanello: nel pannello della telecamera scegli cosa fa sui tuoi telefoni.',
         'I fogli lunghi lasciano più spazio sotto l’orologio.',
