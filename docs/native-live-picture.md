@@ -201,6 +201,8 @@ same box, `native-picture-controller.ts` holds what it is to do.
 - One line per opening, scope `live:picture`: first picture and page ready (ms from the opening), the usual and worst
   delay of the bridge, the served quality, why it ended.
 
+While the app draws, the page keeps the boot script it loaded with (`src/live/use-held-boot-script.ts`): a new one resets the web view's bridge, and what the page says meanwhile (its ticket question for a recording) is lost.
+
 ## Background and picture in picture
 
 - The picture in picture controller is made on the display layer itself, so the system's window shows the picture and

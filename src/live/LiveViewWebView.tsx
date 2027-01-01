@@ -119,6 +119,7 @@ import { useLiveOpen } from './use-live-open.js'
 import { takeOf } from './ready-view/ready-view.js'
 import { HOST_PICTURE, parsePictureMessage } from './host-picture.js'
 import { useNativePicture } from './use-native-picture.js'
+import { useHeldBootScript } from './use-held-boot-script.js'
 import { useReadyView, type PlayerSurface } from './ready-view/use-ready-view.js'
 import { useMediaCaptureGrant, useStayOnPage } from './web-view-page.js'
 
@@ -622,6 +623,8 @@ go();})(); true;`
     : undefined
   const injectedBefore = bootConfig === undefined ? undefined : buildBeforeContentScript(bootConfig)
 
+  // Under the app's picture the page asks for things at any moment, so its bridge is not reset while it lives.
+  const bootScript = useHeldBootScript(injectedBefore, picture !== null, `${ownPage.reloads} ${source?.uri ?? ''}`)
   // The app's ready page, when the camera page offers it and it is free (`ready-view/ready-view.ts`). Everything below
   // speaks to `webViewRef` and hears through `handleRaw`, whichever page it is.
   const [readyAnswers, setReadyAnswers] = useState(0)
@@ -1469,7 +1472,7 @@ go();})(); true;`
         {...(readAccessUri === null ? {} : { allowingReadAccessToURL: readAccessUri })}
         originWhitelist={['*']}
         {...confinement}
-        injectedJavaScriptBeforeContentLoaded={injectedBefore}
+        injectedJavaScriptBeforeContentLoaded={bootScript}
         onMessage={handleMessage}
         onLoadStart={() => {
           liveOpen.pageStarted()
@@ -1499,7 +1502,8 @@ go();})(); true;`
           // The picture stays; the page is loaded again and asks for its words.
           log.warn('live', 'the page ended under the native picture', { deviceId })
           picture.pageGone()
-          webViewRef.current?.reload()
+          // Counted as a reload, so that it boots with what the screen says now.
+          setOwnPage(({ reloads }) => ({ isUnasked: openingPass.isUsed(), reloads: reloads + 1 }))
         } })}
       />)}
 

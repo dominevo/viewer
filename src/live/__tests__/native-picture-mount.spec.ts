@@ -14,7 +14,13 @@ import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { emitAppState } from '../../testing/app-state-control.js'
 import { mountScreen } from '../../testing/mount.js'
 import { resetStubConnection } from '../../testing/connection-stub.js'
-import { bootedWebViewConfigs, emitWebViewMessage, injectedWebViewScripts } from '../../testing/webview-control.js'
+import {
+  bootedWebViewConfigs,
+  emitWebViewMessage,
+  emitWebViewTermination,
+  injectedWebViewScripts,
+  webViewBootProps,
+} from '../../testing/webview-control.js'
 import { readyView } from '../ready-view/ready-view.js'
 import type { LiveViewHandle, LiveViewProps } from '../live-view-types.js'
 import { LiveViewWebView } from '../LiveViewWebView.js'
@@ -233,5 +239,35 @@ describe('the background', () => {
     expect(mounted.states.at(-1)).toBe('connecting')
     act(() => emitAppState('active'))
     expect(view().source).toMatchObject({ camera: 101, intent: 'glance' })
+  })
+})
+
+describe('the script the page booted with', () => {
+  /** A new one makes the web view reset its bridge, and what the page says meanwhile is lost: its ticket question. */
+  const newScripts = (before: number): readonly string[] => webViewBootProps().slice(before)
+
+  it('is the same while the page lives under the app’s picture, whatever the screen changes', async () => {
+    const screen = await mount()
+    const before = webViewBootProps().length
+    screen.set({ muted: false })
+    screen.set({ target: { kind: 'profile', profile: 'low' } })
+    expect(newScripts(before)).toEqual([])
+  })
+
+  it('follows the screen where the app draws nothing, as it did', async () => {
+    choose('webrtc')
+    const screen = await mount()
+    const before = webViewBootProps().length
+    screen.set({ muted: false })
+    expect(newScripts(before)).toHaveLength(1)
+  })
+
+  it('is the current one for a page loaded again', async () => {
+    const screen = await mount()
+    screen.set({ muted: false })
+    const before = webViewBootProps().length
+    act(() => emitWebViewTermination())
+    expect(newScripts(before)).toHaveLength(1)
+    expect(newScripts(before)[0]).toContain('"muted":false')
   })
 })
