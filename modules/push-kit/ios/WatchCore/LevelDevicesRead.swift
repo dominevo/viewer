@@ -71,7 +71,13 @@ public enum LevelDevicesRead {
         drawn[index] = read.first { $0.pick == id }?.device
       }
     }
-    return cells.indices.compactMap { drawn[$0] }
+    // A device drawn more than once: each cell of a value the hub named is named after it. A device drawn once keeps its name.
+    var times: [String: Int] = [:]
+    for index in drawn.keys { times[cells[index].pick, default: 0] += 1 }
+    return cells.indices.compactMap { index in
+      guard let device = drawn[index] else { return nil }
+      return (times[cells[index].pick] ?? 0) > 1 && device.ownValue != nil ? device.named(after: cells[index].label) : device
+    }
   }
 
   /// One read in which no device is twice; `ownValues` is the person's own value per picked device id.

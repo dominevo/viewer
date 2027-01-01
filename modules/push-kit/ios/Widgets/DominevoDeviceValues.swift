@@ -17,6 +17,8 @@ struct DeviceValueEntity: AppEntity {
   let device: String?
   /// What the value reads now (for Automatic: the value the rules pick now).
   let now: String?
+  /// The hub's own name of the value, which a cell may be named after; nil for Automatic and where `label` is only the key.
+  let hubLabel: String?
 
   var displayRepresentation: DisplayRepresentation {
     let detail = [device, now].compactMap { $0 }.joined(separator: " · ")
@@ -28,6 +30,7 @@ struct DeviceValueEntity: AppEntity {
   init(entry: DeviceValuePick, label: String?, device: String?, now: String?) {
     id = entry.id
     self.label = label
+    hubLabel = label
     self.device = device
     self.now = now
   }
@@ -36,6 +39,7 @@ struct DeviceValueEntity: AppEntity {
   init(id: String) {
     self.id = id
     label = DeviceValuePick(id: id).map { $0.valueKey } ?? id
+    hubLabel = nil
     device = nil
     now = nil
   }

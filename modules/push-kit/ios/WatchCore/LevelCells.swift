@@ -24,7 +24,8 @@ enum LevelRowCell {
     let head = LevelDraw.row([
       LevelDraw.tile(parts, side: tileSide, size: .label, look: look), LevelDraw.column([LevelDraw.name(device, lines: lines)]),
     ], height: even?.head)
-    let foot = Self.foot(parts, room: room, thermal: device.tile.isThermal, on: isOn(device.tile.state), stateOnly: style == .narrow)
+    let foot = Self.foot(
+      parts, room: room, thermal: device.tile.isThermal, on: isOn(device.tile.state), stateOnly: style == .narrow, chosen: device.chosenValue)
     let buttons = LevelActions.icons(foot.actions, room: room, width: foot.width, metrics, lit: look.fill).buttons
     let last = LevelDraw.row([state(parts, text: foot.text, height: metrics.buttonHeight)] + buttons, space: LevelInterpreter.gap)
     guard let even else { return LevelDraw.cell([head, .spacer, last], metrics) }
@@ -64,8 +65,10 @@ enum LevelRowCell {
   ///
   /// `stateOnly` is the narrow row of the Devices grid: beside its controls the state word stands alone at every width, so a phone a
   /// few points wider does not grow a reading the others lack. A tile with no controls (a weather station, a sensor) has the whole
-  /// line for its reading and keeps it when it fits; one with no state word says its reading.
-  static func foot(_ parts: LevelParts, room: Double, thermal: Bool, on: Bool?, stateOnly: Bool = false) -> Foot {
+  /// line for its reading and keeps it when it fits; one with no state word says its reading. `chosen` is the value the person
+  /// picked for the cell ("Values shown", planning#1640): beside the controls of a narrow row it stands where the state word
+  /// would, since that row draws no value and the cell was asked for one. nil draws the row as it always was.
+  static func foot(_ parts: LevelParts, room: Double, thermal: Bool, on: Bool?, stateOnly: Bool = false, chosen: String? = nil) -> Foot {
     let gap = WidgetScaleMetrics.space(LevelInterpreter.gap)
     func count(_ actions: [LevelAction]) -> Int { actions.reduce(0) { $0 + 1 + $1.companion.count } }
     func span(_ actions: [LevelAction], _ width: Double) -> Double { Double(count(actions)) * width + gap * Double(max(count(actions) - 1, 0)) }
@@ -79,6 +82,9 @@ enum LevelRowCell {
       return Foot(text: "", actions: actions, width: width)
     }
     let free = actions.isEmpty ? room : beside - span(actions, buttonWidth)
+    if stateOnly, !parts.actions.isEmpty, let chosen, LevelFit.textWidth(chosen, points: WidgetScaleMetrics.text(.label)) <= free {
+      return Foot(text: chosen, actions: actions, width: buttonWidth)
+    }
     let word = LevelFit.textWidth(parts.stateText, points: WidgetScaleMetrics.text(.label))
     let line = stateOnly && !parts.actions.isEmpty && !parts.stateText.isEmpty ? parts.stateText : subtitle(parts, room: free)
     let text = word <= free ? line : word * stateScale <= free ? parts.stateText : ""
@@ -161,6 +167,8 @@ enum LevelTapCell {
 
   /// The compact cell: the icon tile ABOVE the centred name on up to two lines; the whole cell runs the primary, when the tile
   /// has one. The state is the tile alone (solid, ringed or dashed), so the cell says the name, the state and the value aloud.
+  /// A value the person chose for the cell ("Values shown", planning#1640) takes the name's second line: the cell was asked for
+  /// it, and the icons of a row of cells stay level.
   static func draw(_ device: LevelDevice, _ parts: LevelParts, look: LevelLook, _ metrics: LevelMetrics) -> WidgetDraw {
     var box = DrawBox()
     box.pad = metrics.pad
@@ -173,11 +181,21 @@ enum LevelTapCell {
     box.accessibility = [device.name, LevelDraw.spoken(parts)].filter { !$0.isEmpty }.joined(separator: ", ")
     let cell = WidgetDraw.stack(
       axis: .column, space: .xs, align: .center, box: box,
-      children: [LevelDraw.tile(parts, side: tileSide, size: .xs, look: look), LevelDraw.name(device, size: .label)])
+      children: [LevelDraw.tile(parts, side: tileSide, size: .xs, look: look)] + words(device))
     if let run = LevelData.primaryCommand(device.tile, slot: device.slot) { return .button(run.action, run.command.valuing(device.ownValue), cell) }
     // An unknown state offers two directions and the cell is one target: it opens the device, where both are (planning#1465).
     guard device.tile.primary == nil, !device.tile.pair.isEmpty, !device.tile.primaryGated, case .device(let id) = device.tile.ref else { return cell }
     return .button(.deviceOpen, WidgetCommand(ref: .device(id), action: LevelData.openAction, slot: device.slot, choiceFrom: device.tile.choiceFrom), cell)
+  }
+}
+
+extension LevelTapCell {
+  /// The name on two lines; on one above the chosen value when the cell has one.
+  static func words(_ device: LevelDevice) -> [WidgetDraw] {
+    guard let chosen = device.chosenValue else { return [LevelDraw.name(device, size: .label)] }
+    return [
+      LevelDraw.name(device, size: .label, lines: 1), .text(chosen, size: .label, weight: .regular, ink: .muted, lines: 1, shrink: true),
+    ]
   }
 }
 

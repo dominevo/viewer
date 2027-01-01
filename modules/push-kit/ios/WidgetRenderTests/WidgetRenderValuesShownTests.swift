@@ -10,20 +10,22 @@ import Testing
 // the value the hub answered under that key. Invented devices and readings. Skipped unless `WIDGET_RENDER_OUT` names a directory.
 
 /// One thermostat as three cells (its automatic value, the room's humidity, the target) and a sensor, in the words of `italian`.
-func valuesShownDevices(italian: Bool) throws -> [LevelDevice] {
+/// The two cells of a chosen value are named after it, as a device drawn more than once is.
+func valuesShownDevices(italian: Bool, named: Bool = true) throws -> [LevelDevice] {
   func words(_ text: String) -> [String: Any] { ["key": "vocab:test.\(text)", "params": [String: Any](), "text": text] }
   let name = italian ? "Termostato del soggiorno" : "Living room thermostat"
-  func thermostat(_ value: String, own: String?) throws -> LevelDevice {
+  func thermostat(_ value: String, own: String?, named valueLabel: String? = nil) throws -> LevelDevice {
     let read = try levelDevice("climate", label: name) { tile in
       tile["value"] = words(value)
       if italian { tile["stateText"] = words("Riscaldamento") }
     }
     return LevelDevice(
       design: read.design, tile: read.tile, values: read.values, commands: read.commands, controls: read.controls, label: read.label,
-      slot: "hub-a", ownValue: own)
+      slot: "hub-a", ownValue: own, valueLabel: valueLabel)
   }
   return [
-    try thermostat("20.5°", own: nil), try thermostat("48%", own: "measurement:humidity"), try thermostat("21.0°", own: "control:setSetpoint"),
+    try thermostat("20.5°", own: nil), try thermostat("48%", own: "measurement:humidity", named: named ? (italian ? "Umidità" : "Humidity") : nil),
+    try thermostat("21.0°", own: "control:setSetpoint", named: named ? (italian ? "Obiettivo" : "Target") : nil),
     try levelDevice("sensor", label: italian ? "Sensore della veranda" : "Porch sensor"),
   ]
 }
@@ -45,8 +47,8 @@ func valuesShownDevices(italian: Bool) throws -> [LevelDevice] {
             .environment(\.colorScheme, scheme)
           try writePNG(framed, to: directory.appendingPathComponent("\(name)-\(language)-\(tag).png"))
         }
-        // The single Device widget under "Value shown": the humidity cell alone.
-        try write(devicesWidget(.device, .small, frame: small, devices: [devices[1]]), "device-small")
+        // The single Device widget under "Value shown": the humidity cell alone, under its own name (it is drawn once).
+        try write(devicesWidget(.device, .small, frame: small, devices: [try valuesShownDevices(italian: italian, named: false)[1]]), "device-small")
         for (sizeName, size, frame) in [("medium", LevelWidgetSize.medium, LevelFrame.phone390.medium), ("large", .large, LevelFrame.phone390.large)] {
           for format in DevicesGridFormat.allCases {
             try write(devicesWidget(.grid, size, format: format, frame: frame, devices: devices), "grid-\(sizeName)-\(format)")

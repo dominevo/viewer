@@ -314,7 +314,7 @@ enum DevicesTimeline {
   /// are read (a pick of another hub is refused and logged, nothing is asked of the hub for it) and every command is stamped with
   /// that hub. An empty widget says why in words, and the reason is logged (counts only).
   static func build(
-    kind: LevelWidgetKind, server: String?, picks: [String], values: [String], format: DevicesGridFormat, background: CalendarTint?, family: WidgetFamily,
+    kind: LevelWidgetKind, server: String?, picks: [String], values: [DeviceValueEntity], format: DevicesGridFormat, background: CalendarTint?, family: WidgetFamily,
     frame: CGSize
   ) async -> Timeline<LevelEntry> {
     let now = Date()
@@ -326,7 +326,9 @@ enum DevicesTimeline {
       if access == nil {
         DesignHub.log.warning("devices widget no credential", ["kind": kind.rawValue, "server": server == nil ? "active" : "picked"])
       }
-      let plan = DeviceValueCells.cells(picks: picks, values: values)
+      // The hub's name of each ticked value, for the cells of a device drawn more than once.
+      let labels = Dictionary(values.compactMap { entry in entry.hubLabel.map { (entry.id, $0) } }, uniquingKeysWith: { first, _ in first })
+      let plan = DeviceValueCells.cells(picks: picks, values: values.map(\.id), labels: labels)
       if plan.orphaned > 0 {
         DesignHub.log.warning("values shown entries without a device", ["entries": values.count, "orphaned": plan.orphaned])
       }
@@ -361,7 +363,7 @@ struct DevicesGridProvider: AppIntentTimelineProvider {
     }
     return await DevicesTimeline.build(
       kind: .grid, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [],
-      values: configuration.values?.map(\.id) ?? [], format: configuration.density.format,
+      values: configuration.values ?? [], format: configuration.density.format,
       background: configuration.background.tint, family: context.family, frame: context.displaySize)
   }
 }
@@ -376,7 +378,7 @@ struct DevicesListProvider: AppIntentTimelineProvider {
   func timeline(for configuration: DevicesListWidgetIntent, in context: Context) async -> Timeline<LevelEntry> {
     await DevicesTimeline.build(
       kind: .list, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [],
-      values: configuration.values?.map(\.id) ?? [], format: .narrow,
+      values: configuration.values ?? [], format: .narrow,
       background: configuration.background.tint, family: context.family, frame: context.displaySize)
   }
 }
@@ -391,7 +393,7 @@ struct DeviceProvider: AppIntentTimelineProvider {
   func timeline(for configuration: DeviceWidgetIntent, in context: Context) async -> Timeline<LevelEntry> {
     await DevicesTimeline.build(
       kind: .device, server: configuration.server?.id, picks: configuration.device.map { [$0.id] } ?? [],
-      values: configuration.value.map { [$0.id] } ?? [], format: .narrow,
+      values: configuration.value.map { [$0] } ?? [], format: .narrow,
       background: configuration.background.tint, family: context.family, frame: context.displaySize)
   }
 }

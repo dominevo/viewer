@@ -25,12 +25,16 @@ public struct LevelDevice {
   /// The value of the person's own the tile and the design were read under ("Values shown", planning#1640); nil for the automatic
   /// one. Every command of the cell carries it, so a tap runs on the tile that was drawn.
   public let ownValue: String?
+  /// The hub's name of that value ("Humidity"), set only where the widget draws the same device more than once: it leads the
+  /// cell's name, so two cells of one device can be told apart. nil everywhere else.
+  public let valueLabel: String?
 
   public init(
     design: WidgetDesign, tile: WatchTile, values: [String: WidgetValue] = [:], commands: [String: WidgetCommand] = [:],
-    controls: [String: WidgetControl] = [:], label: String? = nil, slot: String? = nil, ownValue: String? = nil
+    controls: [String: WidgetControl] = [:], label: String? = nil, slot: String? = nil, ownValue: String? = nil, valueLabel: String? = nil
   ) {
     self.ownValue = ownValue
+    self.valueLabel = valueLabel
     self.design = design
     self.tile = tile
     self.values = values
@@ -41,13 +45,27 @@ public struct LevelDevice {
   }
 
   /// The name the cell shows.
-  public var name: String { label ?? design.name }
+  public var name: String {
+    let own = label ?? design.name
+    return valueLabel.map { "\($0) · \(own)" } ?? own
+  }
+
+  /// What the tile reads under the value the person chose; nil for an automatic cell and for a value the hub did not answer.
+  /// A cell that draws no value of its own (the square one, the narrow row beside a stepper) draws this one.
+  var chosenValue: String? { ownValue == nil ? nil : tile.value.flatMap { $0.isEmpty ? nil : $0 } }
 
   /// The same device under a placement's own label (a saved grid's cell); nil keeps the name it has.
   public func labelled(_ label: String?) -> LevelDevice {
     LevelDevice(
       design: design, tile: tile, values: values, commands: commands, controls: controls, label: label ?? self.label, slot: slot,
-      ownValue: ownValue)
+      ownValue: ownValue, valueLabel: valueLabel)
+  }
+
+  /// The same cell named after its value (nil: by its own name alone).
+  func named(after valueLabel: String?) -> LevelDevice {
+    LevelDevice(
+      design: design, tile: tile, values: values, commands: commands, controls: controls, label: label, slot: slot, ownValue: ownValue,
+      valueLabel: valueLabel)
   }
 }
 

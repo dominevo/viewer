@@ -35,10 +35,13 @@ public struct DeviceValuePick: Equatable, Hashable, Sendable {
 public struct DeviceCellAsk: Equatable, Sendable {
   public let pick: String
   public let valueKey: String?
+  /// The hub's name of the value, when the widget knows it; never of an automatic cell.
+  public let label: String?
 
-  public init(pick: String, valueKey: String?) {
+  public init(pick: String, valueKey: String?, label: String? = nil) {
     self.pick = pick
     self.valueKey = valueKey
+    self.label = valueKey == nil ? nil : label.flatMap { $0.isEmpty ? nil : $0 }
   }
 }
 
@@ -50,8 +53,9 @@ public struct DeviceValueCellPlan: Equatable, Sendable {
 
 public enum DeviceValueCells {
   /// The cells in the order of the DEVICES; a device's own entries in the order ticked, each once. A device with no entry is one
-  /// automatic cell, so a widget configured before the setting existed draws what it drew.
-  public static func cells(picks: [String], values: [String]) -> DeviceValueCellPlan {
+  /// automatic cell, so a widget configured before the setting existed draws what it drew. `labels` is the hub's name of a
+  /// ticked value, by entry id.
+  public static func cells(picks: [String], values: [String], labels: [String: String] = [:]) -> DeviceValueCellPlan {
     let entries = values.compactMap(DeviceValuePick.init(id:))
     let picked = Set(picks)
     var used = 0
@@ -59,7 +63,7 @@ public enum DeviceValueCells {
       var seen = Set<String?>()
       let own = entries.filter { $0.pick.id == pick && seen.insert($0.valueKey).inserted }
       used += entries.filter { $0.pick.id == pick }.count
-      return own.isEmpty ? [DeviceCellAsk(pick: pick, valueKey: nil)] : own.map { DeviceCellAsk(pick: pick, valueKey: $0.valueKey) }
+      return own.isEmpty ? [DeviceCellAsk(pick: pick, valueKey: nil)] : own.map { DeviceCellAsk(pick: pick, valueKey: $0.valueKey, label: labels[$0.id]) }
     }
     let known = entries.filter { picked.contains($0.pick.id) }.count
     return DeviceValueCellPlan(cells: cells, orphaned: values.count - min(known, used))
