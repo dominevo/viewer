@@ -5096,7 +5096,8 @@
     },
     "saveBar": {
       "save": "Save",
-      "discard": "Discard"
+      "discard": "Discard",
+      "invalid": "There is something to fix before saving"
     },
     "catalogIconPicker": {
       "hint": "Opens the icon list",
@@ -5899,7 +5900,8 @@
       },
       "tabs": {
         "close": "Close {{label}}",
-        "add": "Add tab"
+        "add": "Add tab",
+        "unsaved": "{{label}}, unsaved changes"
       },
       "gallery": {
         "kind": {

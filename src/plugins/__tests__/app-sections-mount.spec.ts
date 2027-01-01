@@ -440,3 +440,24 @@ describe('AppSections persistent slot (host API 9)', () => {
     expect(screen.queryByTestId('app-sections-persistent')).toBeNull()
   })
 })
+
+describe('AppSections Settings as tabs (host API 39)', () => {
+  it('draws `tabs` in the settings frame and ignores `render` and `schema`', () => {
+    admin = true
+    sections({
+      sections: [sec('a'), sec('b')],
+      settings: { tabs: [{ id: 'you', label: 'You', render: () => text('tab-you') }, { id: 'more', label: 'More', render: () => text('tab-more') }], render: () => text('old-rows'), schema: { addonId: 'x', cap: 'y' } },
+    })
+    fireEvent.click(screen.getByTestId('app-section-settings'))
+    expect(screen.getByText('tab-you')).toBeTruthy()
+    expect(screen.queryByText('old-rows')).toBeNull()
+    expect(screen.queryByText('schema-form')).toBeNull()
+    fireEvent.click(screen.getByText('More'))
+    expect(screen.getByText('tab-more')).toBeTruthy()
+  })
+
+  it('has a Settings entry for tabs alone', () => {
+    sections({ sections: [sec('a'), sec('b')], settings: { tabs: [{ id: 'you', label: 'You', render: () => text('tab-you') }] } })
+    expect(screen.getByTestId('app-section-settings')).toBeTruthy()
+  })
+})

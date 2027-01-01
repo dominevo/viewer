@@ -211,10 +211,10 @@ export interface KeyboardReveal {
 /**
  * Scroll the focused field into the strip above the keyboard whenever the
  * keyboard appears or changes, or the scroll view's frame changes under it (a
- * sheet lifted). A field outside this scroll is left alone — the screen
+ * sheet lifted). `covered` px above the keyboard are taken too (a fixed bar). A field outside this scroll is left alone — the screen
  * behind an open sheet must not scroll for the sheet's field.
  */
-export function useKeyboardReveal(scroller: () => RevealScroller | null): KeyboardReveal {
+export function useKeyboardReveal(scroller: () => RevealScroller | null, covered = 0): KeyboardReveal {
   // The scroll view's own frame: padding its CONTENT never moves it.
   const frame = useMemo<React.RefObject<WindowMeasurable | null>>(
     () => ({
@@ -245,7 +245,7 @@ export function useKeyboardReveal(scroller: () => RevealScroller | null): Keyboa
               fieldTop,
               fieldBottom: fieldTop + fieldHeight,
               visibleTop: viewTop,
-              visibleBottom: Math.min(viewTop + viewHeight, kb.top),
+              visibleBottom: Math.min(viewTop + viewHeight, kb.top) - covered,
             })
             if (delta !== 0) target.scrollToY(Math.max(0, offset.current + delta))
           })
@@ -254,7 +254,7 @@ export function useKeyboardReveal(scroller: () => RevealScroller | null): Keyboa
       // Not a descendant of this scroll: someone else's field.
       () => undefined,
     )
-  }, [scroller])
+  }, [scroller, covered])
 
   useEffect(() => {
     if (keyboard === null) return undefined

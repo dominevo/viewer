@@ -7,6 +7,8 @@ export interface TabOption<T extends string = string> {
   readonly disabled?: boolean
   /** Host API 6: a glyph before the label, any key of the icon catalog (`users`, `server`, …). */
   readonly icon?: string
+  /** Host API 39: a dot after the label, for a tab holding something unsaved. */
+  readonly dot?: boolean
 }
 
 /** A press changes the tab only for an enabled tab that is not already the active one. */
@@ -35,6 +37,8 @@ const TAB_ICON_PX = 16
 const TAB_GAP_PX = 8
 const TAB_PAD_X_PX = 24
 const TRACK_INSET_PX = 6
+/** The unsaved dot's side. */
+export const TAB_DOT_PX = 6
 
 /** Gap between two tabs in the track (`SPACING.xs`). */
 const TAB_BETWEEN_PX = 2
@@ -46,6 +50,7 @@ export function tabNeedPx(option: TabOption, withIcon: boolean): number {
     TAB_PAD_X_PX +
     option.label.length * LABEL_CHAR_PX +
     (count !== null ? TAB_GAP_PX + count.length * COUNT_CHAR_PX : 0) +
+    (option.dot === true ? TAB_GAP_PX + TAB_DOT_PX : 0) +
     (withIcon && option.icon !== undefined ? TAB_ICON_PX + TAB_GAP_PX : 0)
   )
 }

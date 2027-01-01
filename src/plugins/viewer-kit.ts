@@ -50,6 +50,8 @@ export type { KitTableController, KitTableFilter, KitTableFilterOption, KitTable
 export { SelectRow } from '../components/ui/SelectRow.js'
 export { DeviceControls, DeviceEvents, type DeviceControlsProps, type DeviceEventsProps } from './kit-device.js'
 export { SettingsSchemaForm, type SettingsSchemaFormProps, type SettingsScope } from './kit-settings-form.js'
+// Host API 39: the frame of a settings screen, and the hand-over of a form's unsaved state to it (planning#1801).
+export { SettingsFrame, useSettingsDraft, type SettingsDraft, type SettingsFrameProps, type SettingsFrameTab } from './settings-frame.js'
 // Host API 5 (unshipped, with the webview module): the shared building blocks of an admin-style plugin (planning#1178).
 export { StatusPill, type StatusPillProps } from '../components/ui/StatusPill.js'
 export { STATUS_KINDS, toStatusKind, type StatusKind } from '../components/ui/status-pill-model.js'

@@ -55,6 +55,7 @@ export const GALLERY_ALLOWLIST: Readonly<Record<string, string>> = {
   'src/components/ui/LibraryFilterBar.tsx': 'the Library tab filter bar over hub facets, built from FilterChip and Selector',
   'src/components/ui/RowsMenu.tsx': 'the menu of rows, a sheet or an anchored card by the window; its row is MenuRow, which is drawn',
   'src/components/ui/RenderErrorBoundary.tsx': 'an error boundary; it draws nothing until a render throws',
+  'src/components/ui/save-slot.tsx': 'the hand-over of a bar to the screen scroller; it draws nothing, the bar is SaveDiscardBar',
   'src/components/ui/ScreenToolbar.tsx': 'a screen header slot with no look of its own',
   'src/components/ui/SlidingGlassPill.tsx': 'the sliding mark inside SegmentedControl and the tab bar',
   'src/components/ui/SnapSheet.tsx': 'a draggable panel that fills a full-screen host',

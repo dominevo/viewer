@@ -20,6 +20,7 @@ import { LogView } from '../../components/ui/LogView.js'
 import { SearchField } from '../../components/ui/SearchField.js'
 import { SecretField } from '../../components/ui/SecretField.js'
 import { SegmentedTabs } from '../../components/ui/SegmentedTabs.js'
+import { SettingsFrame } from '../settings-frame.js'
 import { Sparkline } from '../../components/ui/Sparkline.js'
 import { StatTile } from '../../components/ui/StatTile.js'
 import { StatusPill } from '../../components/ui/StatusPill.js'
@@ -90,6 +91,11 @@ function Block({ title, children }: { readonly title: string; readonly children:
 }
 
 const RICH_SAMPLE = 'A <b>person</b> was seen at the <i>front door</i>.<br>See <a href="https://example.test/clip">the clip</a> or **markdown** with `code`.\n\n- first item\n- second item\n\n<ol><li>one</li><li>two</li></ol><script>run()</script>'
+
+const SHOWROOM_TABS = [
+  { id: 'you', label: 'You', render: () => <SaveDiscardBar message="1 change" onSave={() => undefined} onDiscard={() => undefined} /> },
+  { id: 'library', label: 'Library', render: () => <View /> },
+]
 
 export function KitShowroomScreen(): React.JSX.Element {
   const clipboard = useKitClipboard()
@@ -280,6 +286,12 @@ export function KitShowroomScreen(): React.JSX.Element {
         <SaveDiscardBar message="2 changes" onSave={() => undefined} onDiscard={() => undefined} />
       </Block>
 
+      <Block title="SettingsFrame">
+        <View style={styles.frame}>
+          <SettingsFrame tabs={SHOWROOM_TABS} />
+        </View>
+      </Block>
+
       <Block title="Category colours and larger type">
         <View style={styles.wrap}>
           {([['A', colors.categoryA], ['B', colors.categoryB], ['C', colors.categoryC]] as const).map(([name, color]) => (
@@ -315,6 +327,7 @@ export function KitShowroomScreen(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
+  frame: { height: 220 },
   page: { paddingHorizontal: SCREEN_GUTTER, paddingBottom: SPACING['3xl'], gap: SPACING['2xl'] },
   block: { gap: SPACING.lg },
   heading: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.bold, textTransform: 'uppercase' },

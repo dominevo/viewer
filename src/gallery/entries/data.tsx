@@ -22,6 +22,7 @@ import { SelectionBar } from '../../components/ui/SelectionBar.js'
 import { SecretField } from '../../components/ui/SecretField.js'
 import { SegmentedControl } from '../../components/ui/SegmentedControl.js'
 import { SegmentedTabs } from '../../components/ui/SegmentedTabs.js'
+import { SettingsFrame, type SettingsFrameTab } from '../../plugins/settings-frame.js'
 import { Sparkline } from '../../components/ui/Sparkline.js'
 import { StatTile } from '../../components/ui/StatTile.js'
 import { ThumbnailImage } from '../../components/ui/ThumbnailImage.js'
@@ -29,6 +30,10 @@ import type { GalleryEntry } from '../gallery-types.js'
 
 const noop = (): void => undefined
 const F = 'src/components/ui/'
+const FRAME_TABS: readonly SettingsFrameTab[] = [
+  { id: 'you', label: 'You', render: () => <SaveDiscardBar message="1 change" onSave={noop} onDiscard={noop} /> },
+  { id: 'library', label: 'Library', render: () => <View /> },
+]
 
 const THUMB_PX = 48
 const THUMB_URI = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill-opacity="0.5"/></svg>')}`
@@ -113,6 +118,14 @@ export const DATA_ENTRIES: readonly GalleryEntry[] = [
   {
     file: `${F}SegmentedTabs.tsx`, component: 'SegmentedTabs', variant: 'counts', state: 'default',
     render: () => <SegmentedTabs options={[{ id: 'nodes', label: 'Nodes' }, { id: 'addons', label: 'Addons', count: 12 }, { id: 'logs', label: 'Logs', disabled: true }]} value="addons" onChange={noop} />,
+  },
+  {
+    file: `${F}SegmentedTabs.tsx`, component: 'SegmentedTabs', variant: 'unsaved', state: 'default',
+    render: () => <SegmentedTabs options={[{ id: 'you', label: 'You', dot: true }, { id: 'library', label: 'Library', dot: true }, { id: 'people', label: 'People' }]} value="library" onChange={noop} />,
+  },
+  {
+    file: 'src/plugins/settings-frame.tsx', component: 'SettingsFrame', variant: 'tabs', state: 'default',
+    render: () => <View style={styles.page}><SettingsFrame tabs={FRAME_TABS} /></View>,
   },
   {
     file: `${F}SegmentedTabs.tsx`, component: 'SegmentedTabs', variant: 'scrolling', state: 'default',

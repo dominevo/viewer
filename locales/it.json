@@ -5096,7 +5096,8 @@
     },
     "saveBar": {
       "save": "Salva",
-      "discard": "Annulla"
+      "discard": "Annulla",
+      "invalid": "C’è qualcosa da correggere prima di salvare"
     },
     "catalogIconPicker": {
       "hint": "Apre l'elenco delle icone",
@@ -5899,7 +5900,8 @@
       },
       "tabs": {
         "close": "Chiudi {{label}}",
-        "add": "Aggiungi scheda"
+        "add": "Aggiungi scheda",
+        "unsaved": "{{label}}, modifiche non salvate"
       },
       "gallery": {
         "kind": {

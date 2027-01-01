@@ -11,7 +11,7 @@ import { kitIconFor } from '../../plugins/kit-shell.js'
 import { Plus, X } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { CONTROL, RADIUS, SPACING, TABULAR, TYPOGRAPHY } from '../../theme/tokens.js'
-import { shouldEmitTab, tabCountText, tabGrow, tabsEqualFit, tabsScrollAt, tabsShowIcons, type TabOption } from './segmented-tabs-model.js'
+import { shouldEmitTab, TAB_DOT_PX, tabCountText, tabGrow, tabsEqualFit, tabsScrollAt, tabsShowIcons, type TabOption } from './segmented-tabs-model.js'
 
 export interface SegmentedTabsProps<T extends string> {
   readonly options: readonly TabOption<T>[]
@@ -54,13 +54,14 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
     const disabled = option.disabled === true
     const count = tabCountText(option.count)
     const ink = active ? colors.primaryForeground : disabled ? colors.foregroundDisabled : colors.foregroundMuted
+    const spoken = count !== null ? `${option.label}, ${count}` : option.label
     const closeLabel = t('v2.kit.tabs.close', { label: option.label, defaultValue: 'Close {{label}}' })
     const tab = (
       <Pressable
         key={closable ? undefined : option.id}
         testID={testID !== undefined ? `${testID}-${option.id}` : undefined}
         accessibilityRole="tab"
-        accessibilityLabel={count !== null ? `${option.label}, ${count}` : option.label}
+        accessibilityLabel={option.dot === true ? t('v2.kit.tabs.unsaved', { label: spoken }) : spoken}
         accessibilityState={{ selected: active, disabled }}
         disabled={disabled}
         onLayout={closable ? undefined : onTabLayout(option.id)}
@@ -75,6 +76,7 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
         <Text numberOfLines={1} style={[styles.label, { color: ink, fontWeight: active ? TYPOGRAPHY.weight.bold : TYPOGRAPHY.weight.regular }]}>
           {option.label}
         </Text>
+        {option.dot === true ? <View testID={testID !== undefined ? `${testID}-${option.id}-dot` : undefined} style={[styles.dot, { backgroundColor: active ? ink : colors.primary }]} /> : null}
         {count === null ? null : closable ? (
           // A closable tab sits beside its ×: the count is a pill so it never reads as part of the label.
           <View style={[styles.countPill, { backgroundColor: active ? colors.background : colors.surface }]}>
@@ -168,6 +170,7 @@ const styles = StyleSheet.create({
   tabShare: { flexBasis: 0, flexShrink: 1 },
   tabScroll: { flexShrink: 0 },
   label: { fontSize: TYPOGRAPHY.size.md },
+  dot: { width: TAB_DOT_PX, height: TAB_DOT_PX, borderRadius: RADIUS.pill },
   countPill: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs, borderRadius: RADIUS.pill },
   count: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.bold },
 })

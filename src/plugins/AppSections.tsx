@@ -9,7 +9,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
 
-import { KitScreenScroll } from '../components/ui/KitScreenScroll.js'
 import { hapticTap } from '../lib/haptics.js'
 import { log } from '../lib/logger.js'
 import { BottomNavInsetProvider } from '../navigation/bottom-nav-inset.js'
@@ -39,6 +38,7 @@ import { SectionScopeContext } from './app-sections-scope.js'
 import { registerHostBack } from './host-back.js'
 import { useFrameVisible } from './kit-frame.js'
 import { kitIconFor, type KitHeaderAction, type KitIconName } from './kit-shell.js'
+import { SettingsFrame, type SettingsFrameTab } from './settings-frame.js'
 import { SettingsSchemaForm } from './kit-settings-form.js'
 import { ScreenToolbar } from './kit-toolbar.js'
 import { RestoreGuard, useProvedOpening } from './restore-guard.js'
@@ -64,6 +64,8 @@ export interface KitAppSettings {
   readonly schema?: { readonly addonId: string; readonly cap: string; readonly sectionIds?: readonly string[]; readonly fieldKeys?: readonly string[] }
   /** App-specific rows above the schema form (a hub picker, per-user preferences). */
   readonly render?: () => React.ReactElement
+  /** Host API 39: the Settings page as tabs, drawn in a `SettingsFrame`. It replaces `render` and `schema`, which stay for an older host. */
+  readonly tabs?: readonly SettingsFrameTab[]
 }
 
 export interface AppSectionsProps {
@@ -139,7 +141,7 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
     if (checked.problems.length > 0) log.warn('plugin', 'AppSections refused part of its sections', { problems: checked.problems })
   }, [checked.problems])
   const kept = checked.sections
-  const settingsVisible = settingsEntryVisible({ hasRender: settings?.render !== undefined, hasSchema: settings?.schema !== undefined, isAdmin })
+  const settingsVisible = settingsEntryVisible({ hasRender: settings?.render !== undefined || (settings?.tabs?.length ?? 0) > 0, hasSchema: settings?.schema !== undefined, isAdmin })
   const placementInput = useMemo(() => ({ sectionCount: kept.length, settingsVisible }), [kept.length, settingsVisible])
   const placement = settingsPlacement(placementInput)
   const settingsIsEntry = placement === 'entry'
@@ -285,10 +287,14 @@ function SettingsView({ settings, isAdmin, onBack }: { readonly settings: KitApp
   return (
     <View style={styles.content}>
       <ScreenToolbar title={t('v2.appSections.settings')} {...(onBack === undefined ? {} : { onBack })} />
-      <KitScreenScroll contentContainerStyle={styles.settingsBody} keyboardShouldPersistTaps="handled">
-        {settings?.render?.()}
-        {settings?.schema !== undefined && isAdmin ? <SettingsSchemaForm addonId={settings.schema.addonId} cap={settings.schema.cap} {...(settings.schema.sectionIds === undefined ? {} : { sectionIds: settings.schema.sectionIds })} {...(settings.schema.fieldKeys === undefined ? {} : { fieldKeys: settings.schema.fieldKeys })} /> : null}
-      </KitScreenScroll>
+      {settings?.tabs !== undefined && settings.tabs.length > 0 ? (
+        <SettingsFrame tabs={settings.tabs} />
+      ) : (
+        <SettingsFrame>
+          {settings?.render?.()}
+          {settings?.schema !== undefined && isAdmin ? <SettingsSchemaForm addonId={settings.schema.addonId} cap={settings.schema.cap} {...(settings.schema.sectionIds === undefined ? {} : { sectionIds: settings.schema.sectionIds })} {...(settings.schema.fieldKeys === undefined ? {} : { fieldKeys: settings.schema.fieldKeys })} /> : null}
+        </SettingsFrame>
+      )}
     </View>
   )
 }
@@ -349,7 +355,6 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { flex: 1 },
   persistent: { ...StyleSheet.absoluteFill },
-  settingsBody: { padding: SPACING.lg, gap: SPACING.lg },
   badge: { position: 'absolute', top: SPACING.xs, right: '28%', minWidth: 8, height: 8, borderRadius: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
   badgeText: { fontSize: 9 },
 })

@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { SaveDiscardBar } from '../components/ui/SaveDiscardBar.js'
+import { SaveBarEntry, useSaveSlot, type SaveSlotStore } from '../components/ui/save-slot.js'
 import { Section } from '../components/ui/Section.js'
 import { SkeletonBox } from '../components/ui/SkeletonBox.js'
 import { useNotice } from '../components/ui/confirm.js'
@@ -66,6 +67,23 @@ function Note({ text, tone }: { readonly text: string; readonly tone?: 'danger' 
   return <Text style={[styles.note, { color: tone === 'danger' ? colors.danger : colors.foregroundSubtle }]}>{text}</Text>
 }
 
+interface FormBarProps {
+  readonly slot: SaveSlotStore | null
+  readonly pending: number
+  readonly message: string
+  readonly saving: boolean
+  readonly invalid: boolean
+  readonly onSave: () => void
+  readonly onDiscard: () => void
+}
+
+/** The form's bar: handed to the scroller around with its count, so several forms share one; drawn here with none. */
+function FormBar({ slot, pending, message, saving, invalid, onSave, onDiscard }: FormBarProps): React.JSX.Element {
+  if (slot === null) return <SaveDiscardBar message={message} onSave={onSave} onDiscard={onDiscard} saving={saving} saveDisabled={invalid} />
+  // One form says its own line; the bar counts across several.
+  return <SaveBarEntry store={slot} pending={pending} message={message} dirty saving={saving} invalid={invalid} onSave={onSave} onDiscard={onDiscard} />
+}
+
 /**
  * One draft per addon, node, hub and person: what was typed for one is never shown, or saved, for another. A new session
  * of the same person keeps it.
@@ -80,6 +98,7 @@ function SettingsForm({ addonId, cap, scope = 'cluster', nodeId, sectionIds, fie
   const { controller, state } = useConnection()
   const queryClient = useQueryClient()
   const notice = useNotice()
+  const slot = useSaveSlot()
   const target = useMemo(() => ({ addonId, cap, scope, ...(nodeId !== undefined ? { nodeId } : {}) }), [addonId, cap, scope, nodeId])
   const queryKey = useMemo(() => ['plugin', 'kit-settings-form', target] as const, [target])
 
@@ -214,12 +233,14 @@ function SettingsForm({ addonId, cap, scope = 'cluster', nodeId, sectionIds, fie
         )
       })}
       {pending > 0 || invalid.size > 0 ? (
-        <SaveDiscardBar
+        <FormBar
+          slot={slot}
+          pending={pending}
           message={pending > 0 ? t('v2.kitSettings.pending', { count: pending }) : t('v2.kitSettings.invalidNumber')}
           onDiscard={() => clear([...drawn])}
           onSave={() => save.mutate({ patch, edits: new Map(edits.current) })}
           saving={save.isPending}
-          saveDisabled={invalid.size > 0}
+          invalid={invalid.size > 0}
         />
       ) : null}
     </View>

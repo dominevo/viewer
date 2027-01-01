@@ -11,6 +11,7 @@ import { Modal, Platform, type ModalProps } from 'react-native'
 
 import { log } from '../../lib/logger.js'
 import { useClosedSignal } from './modal-close.js'
+import { ModalSurface } from './save-slot.js'
 
 /**
  * How long a closing host waits for iOS. Longer than `MODAL_DISMISS_SETTLE_MS`: a real dismissal was reported after
@@ -24,7 +25,7 @@ export interface AppModalProps extends ModalProps {
   readonly name: string
 }
 
-export function AppModal({ name, visible = true, onDismiss, ...rest }: AppModalProps): React.ReactElement | null {
+export function AppModal({ name, visible = true, onDismiss, children, ...rest }: AppModalProps): React.ReactElement | null {
   const ios = Platform.OS === 'ios'
   const [dropped, setDropped] = useState(false)
   if (dropped && visible) setDropped(false)
@@ -36,5 +37,9 @@ export function AppModal({ name, visible = true, onDismiss, ...rest }: AppModalP
     onDismiss?.()
   }, MODAL_HOST_DROP_MS)
   if (dropped && !visible) return null
-  return <Modal {...rest} visible={visible} onDismiss={ios ? dismissed : onDismiss} />
+  return (
+    <Modal {...rest} visible={visible} onDismiss={ios ? dismissed : onDismiss}>
+      <ModalSurface>{children}</ModalSurface>
+    </Modal>
+  )
 }
