@@ -108,6 +108,8 @@ interface PushKitNative {
   readLockCalendarSelection?(): Promise<string>
   writeLockCalendarSelection?(json: string): Promise<void>
   listPhoneCalendars?(): Promise<PhoneCalendarListed[]>
+  /** Absent on a binary built before the preview of the lock-screen calendar read the phone's events. */
+  listPhoneCalendarEvents?(startMs: number, endMs: number, calendarIds: readonly string[]): Promise<unknown>
   writeRegistration(registration: PushRegistration & { hubKey?: string }): Promise<void>
   /** Absent on a binary built before the hub extension credential existed. */
   readCredentialExpiry?(options?: { hubKey?: string }): Promise<number | null>
@@ -533,7 +535,10 @@ export async function readLockCalendarSelection(): Promise<string | null> {
   return native.readLockCalendarSelection()
 }
 
-/** Stores the choice, reloads the lock-screen widget and queues it for the watch. A binary without it does nothing. */
+/**
+ * Stores the choice, reloads the lock-screen widget and offers it to the watch, which is queued it only when the hub
+ * calendars in it changed. A binary without it does nothing.
+ */
 export async function writeLockCalendarSelection(json: string): Promise<void> {
   if (native === null || typeof native.writeLockCalendarSelection !== 'function') return
   await native.writeLockCalendarSelection(json)
@@ -543,6 +548,47 @@ export async function writeLockCalendarSelection(json: string): Promise<void> {
 export async function listPhoneCalendars(): Promise<readonly PhoneCalendarListed[]> {
   if (native === null || typeof native.listPhoneCalendars !== 'function') return []
   return native.listPhoneCalendars()
+}
+
+/**
+ * One event of the iPhone's own calendars, on the phone's local clock. An all-day event is a run of LOCAL midnights
+ * (`endMs` the midnight after its last day), unlike the hub's, which are UTC midnights.
+ */
+export interface PhoneCalendarEvent {
+  readonly id: string
+  readonly calendarId: string
+  readonly title: string
+  readonly startMs: number
+  readonly endMs: number
+  readonly allDay: boolean
+}
+
+function isPhoneCalendarEvent(value: unknown): value is PhoneCalendarEvent {
+  if (typeof value !== 'object' || value === null) return false
+  const row = value as Record<string, unknown>
+  return (
+    typeof row['id'] === 'string' &&
+    typeof row['calendarId'] === 'string' &&
+    typeof row['title'] === 'string' &&
+    typeof row['startMs'] === 'number' &&
+    typeof row['endMs'] === 'number' &&
+    typeof row['allDay'] === 'boolean'
+  )
+}
+
+/**
+ * The iPhone's own events of the calendars named, between two instants at most 31 days apart (planning#1729). It never
+ * asks for access: without full access to the calendars the answer is empty. NULL means this binary was built before
+ * the call existed, which is not "no events". It rejects when the binary refused the read. The events are for the app's
+ * own screen: the caller never sends or logs them.
+ */
+export async function listPhoneCalendarEvents(startMs: number, endMs: number, calendarIds: readonly string[]): Promise<readonly PhoneCalendarEvent[] | null> {
+  if (native === null || typeof native.listPhoneCalendarEvents !== 'function') return null
+  if (calendarIds.length === 0) return []
+  const answer = await native.listPhoneCalendarEvents(startMs, endMs, [...calendarIds])
+  // An answer that is no list is a read that failed, never an empty calendar.
+  if (!Array.isArray(answer)) throw new Error('ERR_CALENDAR_ANSWER')
+  return answer.filter(isPhoneCalendarEvent)
 }
 
 // ── The watch diagnostics probe (planning#1242) ──────────────────────

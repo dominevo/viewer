@@ -5309,9 +5309,12 @@
         "preview": {
           "own": "I tuoi prossimi eventi. La schermata di blocco disegna i widget in un solo colore.",
           "ownHubOnly": "I tuoi prossimi eventi dall'hub. I calendari di questo telefono non possono comparire in questa anteprima.",
+          "ownNoPhone": "I tuoi prossimi eventi dall'hub. Non è stato possibile leggere i calendari di questo telefono.",
+          "ownNoHub": "I tuoi prossimi eventi da questo telefono. L'hub non è raggiungibile.",
           "loading": "Caricamento dei tuoi eventi",
-          "sample": "Eventi di esempio. Scegli un calendario dell'hub per vedere i tuoi.",
+          "sample": "Eventi di esempio. Scegli un calendario per vedere i tuoi.",
           "samplePhone": "Eventi di esempio. I calendari di questo telefono non possono comparire in questa anteprima.",
+          "samplePhoneFailed": "Eventi di esempio. Non è stato possibile leggere i calendari di questo telefono.",
           "sampleEmpty": "Eventi di esempio. Nei tuoi calendari non c'è nulla in programma.",
           "sampleOffline": "Eventi di esempio. L'hub non è raggiungibile."
         },

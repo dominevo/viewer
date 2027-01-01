@@ -52,21 +52,23 @@ describe('the lock calendar agenda', () => {
 describe('what the preview says it draws', () => {
   const some = { timed: [{ time: 'now', title: 'Shift', now: true, later: false }], allDay: [] }
   const nothing = { timed: [], allDay: [] }
+  const none = { kind: 'none' } as const
+  const answered = { kind: 'answered', events: [] } as const
 
   it('draws the person\u2019s own events when the hub gave some', () => {
-    expect(previewShown({ kind: 'answered', events: [] }, some, false)).toBe('own')
-    expect(previewShown({ kind: 'answered', events: [] }, some, true)).toBe('ownHubOnly')
+    expect(previewShown({ hub: answered, phone: none }, some)).toBe('own')
+    expect(previewShown({ hub: answered, phone: { kind: 'unsupported' } }, some)).toBe('ownHubOnly')
   })
 
   it('draws samples, and says why, when there is nothing of the person\u2019s to draw', () => {
-    expect(previewShown({ kind: 'none' }, null, false)).toBe('sample')
-    expect(previewShown({ kind: 'none' }, null, true)).toBe('samplePhone')
-    expect(previewShown({ kind: 'answered', events: [] }, nothing, false)).toBe('sampleEmpty')
-    expect(previewShown({ kind: 'answered', events: [] }, nothing, true)).toBe('samplePhone')
-    expect(previewShown({ kind: 'unreachable' }, null, false)).toBe('sampleOffline')
+    expect(previewShown({ hub: none, phone: none }, null)).toBe('sample')
+    expect(previewShown({ hub: none, phone: { kind: 'unsupported' } }, null)).toBe('samplePhone')
+    expect(previewShown({ hub: answered, phone: none }, nothing)).toBe('sampleEmpty')
+    expect(previewShown({ hub: answered, phone: { kind: 'unsupported' } }, nothing)).toBe('samplePhone')
+    expect(previewShown({ hub: { kind: 'unreachable' }, phone: none }, null)).toBe('sampleOffline')
   })
 
   it('draws neither while the hub has not answered', () => {
-    expect(previewShown({ kind: 'loading' }, null, true)).toBe('loading')
+    expect(previewShown({ hub: { kind: 'loading' }, phone: { kind: 'unsupported' } }, null)).toBe('loading')
   })
 })

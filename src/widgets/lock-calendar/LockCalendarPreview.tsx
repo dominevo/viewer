@@ -1,10 +1,10 @@
 /**
  * The lock-screen calendar widget as it is written with one choice of lines (planning#1729), on the ground the widget
- * designer previews a lock-screen design on. It draws the person's own next events of the hub calendars ticked
- * (`lockAgenda`), and sample events only when there is none to draw: nothing ticked, nothing coming up, or a hub that
- * did not answer. The caption says which, and a sample is always called one. The rows are decided by `lockRows`, the
- * sizes are `LINES`: both repeat `DrawSchedule` in `modules/push-kit/ios/Core/WidgetSchedule.swift`, and
- * `ScheduleLeaf.swift` is what this draws like.
+ * designer previews a lock-screen design on. It draws the person's own next events of the calendars ticked, the hub's
+ * and the iPhone's own together (`lockAgenda`), and sample events only when there is none to draw: nothing ticked,
+ * nothing coming up, or no source that answered. A source that did not answer never hides the other. The caption says
+ * which, and a sample is always called one. The rows are decided by `lockRows`, the sizes are `LINES`: both repeat
+ * `DrawSchedule` in `modules/push-kit/ios/Core/WidgetSchedule.swift`, and `ScheduleLeaf.swift` is what this draws like.
  */
 import React, { useMemo, useState } from 'react'
 import { Platform, StyleSheet, Text, View } from 'react-native'
@@ -17,7 +17,7 @@ import { PreviewFace, stageScale } from '../designer/create/PreviewStage.js'
 import { previewSize } from '../designer/WidgetFamilyPreview.js'
 import { lockAgenda, type AgendaWords, type LockAgenda } from './lock-calendar-agenda.js'
 import { LEAST_TIME_SCALE, LINES, lockRows, timeColumn, timePoints, type LockCalendarLines } from './lock-calendar-model.js'
-import type { LockPreviewEvents } from './use-lock-calendar-events.js'
+import { ownEvents, type LockPreviewEvents } from './lock-calendar-sources.js'
 
 /** The widget's size on a current phone, when the designer's table does not say. */
 const FALLBACK_SIZE = { width: 172, height: 76 } as const
@@ -30,40 +30,61 @@ const TIME_GAP = 4
 const TIME_OPACITY = 0.8
 const LATER_OPACITY = 0.75
 
-/** What the preview draws and the sentence under it. `loading` draws no row: the hub has not said yet. */
-export type PreviewShown = 'own' | 'ownHubOnly' | 'loading' | 'sample' | 'samplePhone' | 'sampleEmpty' | 'sampleOffline'
+/**
+ * What the preview draws and the sentence under it. `loading` draws no row: a ticked source has not said yet.
+ * `ownHubOnly` and `samplePhone` are a binary built before the app could read the phone's events; `ownNoPhone` and
+ * `samplePhoneFailed` a read of the phone that failed; `ownNoHub` and `sampleOffline` a hub that did not answer.
+ */
+export type PreviewShown =
+  | 'own'
+  | 'ownHubOnly'
+  | 'ownNoPhone'
+  | 'ownNoHub'
+  | 'loading'
+  | 'sample'
+  | 'samplePhone'
+  | 'samplePhoneFailed'
+  | 'sampleEmpty'
+  | 'sampleOffline'
 
 const CAPTION: Readonly<Record<PreviewShown, string>> = {
   own: 'v2.widgets.lock.preview.own',
   ownHubOnly: 'v2.widgets.lock.preview.ownHubOnly',
+  ownNoPhone: 'v2.widgets.lock.preview.ownNoPhone',
+  ownNoHub: 'v2.widgets.lock.preview.ownNoHub',
   loading: 'v2.widgets.lock.preview.loading',
   sample: 'v2.widgets.lock.preview.sample',
   samplePhone: 'v2.widgets.lock.preview.samplePhone',
+  samplePhoneFailed: 'v2.widgets.lock.preview.samplePhoneFailed',
   sampleEmpty: 'v2.widgets.lock.preview.sampleEmpty',
   sampleOffline: 'v2.widgets.lock.preview.sampleOffline',
 }
 
-/**
- * Which of them it is. `agenda` is the person's own, null when the hub gave none to read; `phonePicked` is whether a
- * calendar of the phone is ticked, whose events this preview cannot read.
- */
-export function previewShown(events: LockPreviewEvents, agenda: LockAgenda | null, phonePicked: boolean): PreviewShown {
-  if (events.kind === 'loading') return 'loading'
-  if (events.kind === 'unreachable') return 'sampleOffline'
-  if (events.kind === 'none') return phonePicked ? 'samplePhone' : 'sample'
-  if (agenda === null || (agenda.timed.length === 0 && agenda.allDay.length === 0)) return phonePicked ? 'samplePhone' : 'sampleEmpty'
-  return phonePicked ? 'ownHubOnly' : 'own'
+/** Which of them it is. `agenda` is the person's own, of the sources that answered; null when none did. */
+export function previewShown(events: LockPreviewEvents, agenda: LockAgenda | null): PreviewShown {
+  const { hub, phone } = events
+  if (hub.kind === 'loading' || phone.kind === 'loading') return 'loading'
+  if (agenda !== null && (agenda.timed.length > 0 || agenda.allDay.length > 0)) {
+    if (phone.kind === 'unsupported') return 'ownHubOnly'
+    if (phone.kind === 'unreachable') return 'ownNoPhone'
+    return hub.kind === 'unreachable' ? 'ownNoHub' : 'own'
+  }
+  if (hub.kind === 'unreachable') return 'sampleOffline'
+  if (phone.kind === 'unsupported') return 'samplePhone'
+  if (phone.kind === 'unreachable') return 'samplePhoneFailed'
+  return hub.kind === 'none' && phone.kind === 'none' ? 'sample' : 'sampleEmpty'
 }
+
+const DRAWS_OWN: ReadonlySet<PreviewShown> = new Set<PreviewShown>(['own', 'ownHubOnly', 'ownNoPhone', 'ownNoHub'])
 
 export interface LockCalendarPreviewProps {
   readonly lines: LockCalendarLines
   readonly events: LockPreviewEvents
-  readonly phonePicked: boolean
   /** The moment the events are read from: what runs then is written "now". */
   readonly nowMs: number
 }
 
-export function LockCalendarPreview({ lines, events, phonePicked, nowMs }: LockCalendarPreviewProps): React.JSX.Element {
+export function LockCalendarPreview({ lines, events, nowMs }: LockCalendarPreviewProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const locale = useDateLocale()
@@ -76,11 +97,14 @@ export function LockCalendarPreview({ lines, events, phonePicked, nowMs }: LockC
     const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' })
     return { now: t('v2.widgets.lock.words.now'), today: t('v2.widgets.lock.words.today'), time: (ms) => clock.format(ms), weekday: (ms) => weekday.format(ms) }
   }, [t, locale])
-  const own = useMemo(() => (events.kind === 'answered' ? lockAgenda(events.events, nowMs, words) : null), [events, nowMs, words])
-  const shown = previewShown(events, own, phonePicked)
+  const own = useMemo(() => {
+    const given = ownEvents(events)
+    return given === null ? null : lockAgenda(given, nowMs, words)
+  }, [events, nowMs, words])
+  const shown = previewShown(events, own)
   const rows = useMemo(() => {
     if (shown === 'loading') return []
-    if (own !== null && (shown === 'own' || shown === 'ownHubOnly')) return lockRows(own.timed, own.allDay, lines, words.today)
+    if (own !== null && DRAWS_OWN.has(shown)) return lockRows(own.timed, own.allDay, lines, words.today)
     const at = (hour: number, minute: number): string => words.time(new Date(2027, 0, 4, hour, minute).getTime())
     const timed = [
       { time: words.now, title: t('v2.widgets.lock.sample.first'), now: true, later: false },

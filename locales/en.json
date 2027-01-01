@@ -5309,9 +5309,12 @@
         "preview": {
           "own": "Your next events. The lock screen draws widgets in one colour.",
           "ownHubOnly": "Your next events from the hub. This phone's calendars can't be shown in this preview.",
+          "ownNoPhone": "Your next events from the hub. This phone's calendars couldn't be read.",
+          "ownNoHub": "Your next events from this phone. The hub can't be reached.",
           "loading": "Loading your events",
-          "sample": "Sample events. Choose a hub calendar to see your own.",
+          "sample": "Sample events. Choose a calendar to see your own.",
           "samplePhone": "Sample events. This phone's calendars can't be shown in this preview.",
+          "samplePhoneFailed": "Sample events. This phone's calendars couldn't be read.",
           "sampleEmpty": "Sample events. Your calendars have nothing coming up.",
           "sampleOffline": "Sample events. The hub can't be reached."
         },
