@@ -6,7 +6,7 @@
 // presents it, and leaving the route parks the document instead of destroying
 // it. router.back() closes it.
 import { useEffect, useRef } from "react";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { parseDeviceConfirm } from "../../../../../src/device-embed/device-confirm";
 import { armDeviceCardConfirm, parkDeviceCard, presentDeviceCard } from "../../../../../src/device-embed/device-card-session";
 
@@ -32,17 +32,7 @@ export default function DeviceRoute() {
     if (word !== null) armDeviceCardConfirm(deviceId, word);
     router.setParams({ confirm: undefined });
   }, [confirm, deviceId, known, router]);
-  if (!known) return null;
-  return (
-    <Stack.Screen
-      options={{
-        // Contained: stays IN the stack (OverCurrentContext) like camera/[id];
-        // `transparentModal` would be a separate iOS view controller.
-        presentation: "containedTransparentModal",
-        animation: "none",
-        gestureEnabled: false,
-        contentStyle: { backgroundColor: "transparent" },
-      }}
-    />
-  );
+  // Nothing of its own to draw: the card is the session's. How the route sits over the stack is declared on the stack
+  // (`stacked-route-options.ts`), so that it holds on the first render.
+  return null;
 }

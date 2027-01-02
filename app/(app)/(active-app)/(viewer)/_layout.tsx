@@ -4,6 +4,7 @@
 import { Stack } from "expo-router";
 import { useTheme } from "../../../../src/theme/theme-provider";
 import { themeStatusBarStyle } from "../../../../src/app/status-bar-options";
+import { STACKED_ROUTE_OPTIONS, stackedRouteNames } from "../../../../src/navigation/stacked-route-options";
 
 export default function ViewerLayout() {
   const { mode } = useTheme();
@@ -18,6 +19,12 @@ export default function ViewerLayout() {
         // The default bar for every route under the tabs follows the theme; the wall and the camera fill mode override it.
         statusBarStyle: themeStatusBarStyle(mode),
       }}
-    />
+    >
+      {/* Declared HERE, so a route has its presentation on its first render: set from inside the page it arrived one
+          render late, and a camera opened over another was a sheet of the system (`stacked-route-options.ts`). */}
+      {stackedRouteNames().map((name) => (
+        <Stack.Screen key={name} name={name} options={STACKED_ROUTE_OPTIONS[name]} />
+      ))}
+    </Stack>
   );
 }

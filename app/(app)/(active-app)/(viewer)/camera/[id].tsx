@@ -2,7 +2,7 @@
 // tabs via the parent (app)/_layout.tsx Stack — reached with
 // `router.push('/camera/<id>')` from the cameras list. Not a tab (not registered
 // in TabsNavigator's TabList); router.back() pops back to the tabs.
-import { Stack, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useViewerVisitPage } from "../../../../../src/apps/use-viewer-visit";
 import { BuiltInCameraMeasured } from "../../../../../src/camera-proof/CameraPageMeasured";
 import { CameraProofScreen, useCameraProof } from "../../../../../src/camera-proof/CameraProofScreen";
@@ -26,24 +26,10 @@ export default function CameraDetailRoute() {
   //
   // `router.replace('/camera/<id>')`, what a switch from inside the screen does, is NOT that case: the stack router makes a
   // new route with a new key, so this page is mounted again. Nothing of this page may assume it lives as long as a visit.
+  // How this route sits over the stack (contained, transparent, no system gesture) is declared on the stack itself
+  // (`src/navigation/stacked-route-options.ts`): set from here it reached the stack one render late.
   return (
     <>
-      <Stack.Screen
-        options={{
-          gestureEnabled: false,
-          fullScreenGestureEnabled: false,
-          // Contained-transparent from FIRST mount, never flipped later.
-          // Changing `presentation` on an already-pushed native screen remounts
-          // it and renegotiates WebRTC (operator-visible error, 2026-08-23), so
-          // this value is FIXED here rather than derived from any screen state.
-          // `transparentModal` would be a separate iOS UIViewController whose
-          // root view eats every touch; contained stays IN the stack
-          // (OverCurrentContext).
-          presentation: "containedTransparentModal",
-          animation: "slide_from_right",
-          contentStyle: { backgroundColor: "transparent" },
-        }}
-      />
       {proof ? (
         <CameraProofScreen camera={{ deviceId, atMs: Number.isFinite(atMs) && atMs > 0 ? atMs : null, carried: carried !== undefined }} />
       ) : (

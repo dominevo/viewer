@@ -7,7 +7,7 @@
 // Presented like the camera route (contained, transparent) so it stacks ABOVE
 // a camera that is mounted under it: a plain push is placed UNDER the camera's
 // modal chain on iOS, which left this grid's own back button untouchable.
-import { Stack, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useMemo } from "react";
 import { GridViewScreen } from "../../../../../src/screens/GridViewScreen";
 import { parseAdhocDeviceIds } from "../../../../../src/grid/adhoc-devices";
@@ -18,18 +18,5 @@ export default function AdhocGridRoute() {
   const ids = useMemo(() => parseAdhocDeviceIds(devices), [devices]);
   const origin = useMemo(() => parseAdhocOrigin(from), [from]);
   if (ids.length === 0) return null;
-  return (
-    <>
-      <Stack.Screen
-        options={{
-          gestureEnabled: false,
-          fullScreenGestureEnabled: false,
-          presentation: "containedTransparentModal",
-          animation: "slide_from_right",
-          contentStyle: { backgroundColor: "transparent" },
-        }}
-      />
-      <GridViewScreen gridId={null} adhocCameraIds={ids} originDeviceId={origin} />
-    </>
-  );
+  return <GridViewScreen gridId={null} adhocCameraIds={ids} originDeviceId={origin} />;
 }
