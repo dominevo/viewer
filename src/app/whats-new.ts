@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.271',
+    date: '2027-01-02',
+    notes: {
+      en: [
+        'New home widgets: "Shortcut" opens one app, "My apps" opens four.',
+        '"Shortcut" is also on the lock screen, as a circle.',
+        'An opened practice reminder is one card, with the next word inside it.',
+      ],
+      it: [
+        'Nuovi widget: "Scorciatoia" apre una app, "Le mie app" ne apre quattro.',
+        '"Scorciatoia" c\'è anche sul blocco schermo, come cerchio.',
+        'Il promemoria di ripasso aperto è una scheda sola, con la parola successiva dentro.',
+      ],
+    },
+  },
+  {
     version: '0.1.270',
     date: '2027-01-02',
     notes: {
