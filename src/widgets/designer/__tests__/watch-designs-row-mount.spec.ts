@@ -36,6 +36,7 @@ vi.mock('../../../components/device-value-picker/use-device-search.js', () => ({
 vi.mock('../../grid-presets/GridPresetsSection.js', () => ({ GridPresetsSection: () => null }))
 vi.mock('../../grid-presets/GridPresetsPage.js', () => ({ GridPresetsPage: () => null }))
 vi.mock('../../lock-calendar/LockCalendarSection.js', () => ({ LockCalendarSection: () => null }))
+vi.mock('../../app-shortcuts/AppShortcutSection.js', () => ({ AppShortcutSection: () => null }))
 vi.mock('../../lock-calendar/LockCalendarPage.js', () => ({ LockCalendarPage: () => null }))
 
 const state = (status: string, sentAt: number): Record<string, unknown> => ({ kind: 'watch-designs-state', status, sentAt, count: 1 })

@@ -5279,6 +5279,13 @@
         "notReadyTitle": "Caricamento dei widget",
         "notReadyBody": "L'elenco dei widget non è ancora arrivato dall'hub. Salvare ora lo sostituirebbe, quindi Crea attende."
       },
+      "shortcut": {
+        "section": "Scorciatoie alle app",
+        "note": "Aggiungi \"Scorciatoia\" o \"Le mie app\" dalla galleria dei widget, poi tieni premuto il widget per scegliere l'app.",
+        "open": "Apri",
+        "mine": "Le mie app",
+        "unknown": "L'elenco delle app non è ancora noto."
+      },
       "lock": {
         "section": "Blocco schermo e Watch",
         "calendarRow": "Calendario",
@@ -7690,7 +7697,27 @@
         "attentionPercent25": "25%",
         "attentionPercent30": "30%",
         "attentionPercent40": "40%",
-        "attentionPercent50": "50%"
+        "attentionPercent50": "50%",
+        "shortcutName": "Scorciatoia",
+        "shortcutDescription": "Un tocco apre una delle tue app.",
+        "shortcutIntentName": "Widget Scorciatoia",
+        "shortcutParamApp": "App",
+        "shortcutBackgroundApp": "Colore dell'app",
+        "shortcutsName": "Le mie app",
+        "shortcutsDescription": "Quattro delle tue app, ognuna con il suo tocco.",
+        "shortcutsIntentName": "Widget Le mie app",
+        "shortcutParamApp1": "App 1",
+        "shortcutParamApp2": "App 2",
+        "shortcutParamApp3": "App 3",
+        "shortcutParamApp4": "App 4"
+      },
+      "shortcut": {
+        "open": "Apri",
+        "gone": "Non più disponibile",
+        "goneHint": "Tieni premuto per cambiarla",
+        "choose": "Scegli un'app",
+        "chooseHint": "Tieni premuto, poi \"Modifica widget\"",
+        "mine": "Le mie app"
       },
       "devices": {
         "pick": "Scegli i dispositivi nelle impostazioni del widget",

@@ -26,6 +26,7 @@ vi.mock('../../../components/device-value-picker/use-device-search.js', () => ({
 vi.mock('../../grid-presets/GridPresetsSection.js', () => ({ GridPresetsSection: () => null }))
 vi.mock('../../grid-presets/GridPresetsPage.js', () => ({ GridPresetsPage: () => null }))
 vi.mock('../../lock-calendar/LockCalendarSection.js', () => ({ LockCalendarSection: () => null }))
+vi.mock('../../app-shortcuts/AppShortcutSection.js', () => ({ AppShortcutSection: () => null }))
 vi.mock('../../lock-calendar/LockCalendarPage.js', () => ({ LockCalendarPage: () => null }))
 
 const refusedEntry = (id: string, extra: Record<string, unknown> = {}) => ({ version: 2, id, name: `Old ${id}`, families: ['small'], sizes: {}, sources: [], ...extra })

@@ -1,6 +1,7 @@
 import ExpoModulesCore
 import ExpoNotifications
 import Foundation
+import UIKit
 import WidgetKit
 
 /// Why the widget designs were not written; the JS side receives the code as the exception name.
@@ -48,6 +49,22 @@ struct SlotOptions: Record {
 struct ControlIconsRecord: Record {
   @Field var hubKey: String?
   @Field var picks: [String: [String: String]] = [:]
+}
+
+/// One server's apps for the shortcut widget (planning#1824), as the shell lists them. `pictureUrl` is where the hub serves
+/// an image icon; `pictureHeaders` is what that request needs.
+struct AppShortcutsRecord: Record {
+  @Field var hubKey: String?
+  @Field var apps: [AppShortcutRecord] = []
+  @Field var pictureHeaders: [String: String] = [:]
+}
+
+struct AppShortcutRecord: Record {
+  @Field var id: String = ""
+  @Field var label: String = ""
+  @Field var icon: String?
+  @Field var tone: String?
+  @Field var pictureUrl: String?
 }
 
 struct ResetOptions: Record {
@@ -115,6 +132,31 @@ public final class PushKitModule: Module {
     // The phone's own icon picks for the notification's control chips (planning#1297): camera -> device -> key.
     AsyncFunction("writeControlIcons") { (record: ControlIconsRecord) throws in
       ControlIconPicks(config: try Self.config())?.replace(slot: Self.slot(record.hubKey), with: record.picks)
+    }
+
+    // The apps the shortcut widget offers and draws (planning#1824): ONE server's list replaces what the app group kept for
+    // it, with the pictures of the apps whose icon is an image. Called only with a list the hub answered.
+    AsyncFunction("writeAppShortcuts") { (record: AppShortcutsRecord) async throws in
+      let config = try Self.config()
+      guard let catalog = AppShortcutCatalog(config: config) else { throw WidgetDesignWriteError.noAppGroup.exception }
+      let slot = Self.slot(record.hubKey)
+      let apps = record.apps.map {
+        AppShortcutApp(id: $0.id, label: $0.label, icon: $0.icon, tone: $0.tone.flatMap(AppShortcutTone.init(rawValue:)))
+      }
+      let before = catalog.apps(slot: slot)
+      catalog.replace(slot: slot, with: apps)
+      let pictured = record.apps.compactMap { app in app.pictureUrl.flatMap(URL.init(string:)).map { (app.id, $0) } }
+      var changed = catalog.apps(slot: slot) != before
+      if let pictures = AppShortcutPictures(config: config) {
+        pictures.keep(slot: slot, only: Set(pictured.map(\.0)))
+        for (appId, url) in pictured where !pictures.isFresh(slot: slot, appId: appId) {
+          // A picture that cannot be had leaves the glyph: it never fails the list.
+          if let png = await AppShortcutPictureFetch.png(url, headers: record.pictureHeaders), pictures.write(slot: slot, appId: appId, data: png) {
+            changed = true
+          }
+        }
+      }
+      if changed { AppShortcutKinds.all.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) } }
     }
 
     // What one source (app, nse or nce) logged after `afterSeq`, in seq order.
@@ -229,6 +271,8 @@ public final class PushKitModule: Module {
       let config = try Self.config()
       // Also after a failure: the answers are gone then too.
       defer { WidgetCenter.shared.reloadAllTimelines() }
+      // The apps listed are the ones the person before may open.
+      Self.clearAppShortcuts(Self.slot(options?.hubKey), config: config)
       try RegistrationStore(config: config, slot: Self.slot(options?.hubKey)).forgetPerson()
     }
 
@@ -297,6 +341,7 @@ public final class PushKitModule: Module {
         try RegistrationStore.clearAll(config: config, store: KeychainSecretStore(config: config))
         try Self.clearLive(slots, config: config)
         ControlIconPicks(config: config)?.clearAll()
+        Self.clearAppShortcuts(nil, config: config)
         // Signed out of the device: the widget has no designs and no credential, it asks to pick again.
         if WidgetDesignStore.appGroup()?.save(WidgetDesignList(designs: [])) == true {
           WidgetCenter.shared.reloadAllTimelines()
@@ -310,6 +355,7 @@ public final class PushKitModule: Module {
         try RegistrationStore(config: config, slot: Self.slot(options?.hubKey)).clear()
         try Self.clearLive([Self.slot(options?.hubKey)], config: config)
         ControlIconPicks(config: config)?.clear(slot: Self.slot(options?.hubKey))
+        Self.clearAppShortcuts(Self.slot(options?.hubKey), config: config)
         // The designs written for this hub go with its credential; another hub's list is left alone.
         let slot = Self.slot(options?.hubKey)
         if let store = WidgetDesignStore.appGroup(), store.load().slot == slot.id {
@@ -341,6 +387,18 @@ public final class PushKitModule: Module {
   }
 
   private static func slot(_ hubKey: String?) -> PushSlot { hubKey.map { PushSlot.hub(key: $0) } ?? .legacy }
+
+  /// The shortcut widget's apps and pictures of one server, or of every server (`nil`): they go with the credential.
+  private static func clearAppShortcuts(_ slot: PushSlot?, config: PushKitConfig) {
+    if let slot {
+      AppShortcutCatalog(config: config)?.clear(slot: slot)
+      AppShortcutPictures(config: config)?.clear(slot: slot)
+    } else {
+      AppShortcutCatalog(config: config)?.clearAll()
+      AppShortcutPictures(config: config)?.clearAll()
+    }
+    AppShortcutKinds.all.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
+  }
 
   /// The Live Activity half of a sign-out: no session for the relay, and no card nobody can open any more.
   private static func clearLive(_ slots: [PushSlot], config: PushKitConfig) throws {
@@ -376,5 +434,24 @@ public final class PushKitModule: Module {
     do { return try PushKitConfig.load() } catch {
       throw Exception(name: "ERR_PUSH_KIT_CONFIG", description: "\(error)")
     }
+  }
+}
+
+/// The picture of an app whose icon is an image: fetched from the hub once a day at most, and stored small.
+enum AppShortcutPictureFetch {
+  static func png(_ url: URL, headers: [String: String]) async -> Data? {
+    guard url.scheme == "https" || url.scheme == "http" else { return nil }
+    var request = URLRequest(url: url, timeoutInterval: 10)
+    headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+    guard let (data, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
+      data.count <= 4 * AppShortcutPictures.maxBytes, let image = UIImage(data: data), image.size.width > 0, image.size.height > 0
+    else { return nil }
+    let side = CGFloat(AppShortcutPictures.side)
+    let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+    let scale = min(side / pixels.width, side / pixels.height, 1)
+    let bounded = CGSize(width: (pixels.width * scale).rounded(), height: (pixels.height * scale).rounded())
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    return UIGraphicsImageRenderer(size: bounded, format: format).pngData { _ in image.draw(in: CGRect(origin: .zero, size: bounded)) }
   }
 }

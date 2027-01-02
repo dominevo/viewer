@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { attentionWidgetLocalizedStrings, calendarUsageInfoPlist, calendarWidgetLocalizedStrings, designWidgetLocalizedStrings, devicesWidgetLocalizedStrings, iosWidgetLocalizedStrings, resolveOptions, weatherWidgetLocalizedStrings, widgetLocalizedStrings, widgetSpecs } from '../options'
+import { shortcutWidgetLocalizedStrings, attentionWidgetLocalizedStrings, calendarUsageInfoPlist, calendarWidgetLocalizedStrings, designWidgetLocalizedStrings, devicesWidgetLocalizedStrings, iosWidgetLocalizedStrings, resolveOptions, weatherWidgetLocalizedStrings, widgetLocalizedStrings, widgetSpecs } from '../options'
 
 const { writeWidgetStrings } = createRequire(import.meta.url)('../index')
 
@@ -134,6 +134,28 @@ describe('the watch widget resources', () => {
     const all = iosWidgetLocalizedStrings(catalogs)
     for (const [english, italian] of Object.entries(strings.it)) expect(all.it[english]).toBe(italian)
     expect(() => attentionWidgetLocalizedStrings({ en: {}, it: {} })).toThrow(/native\.widget\.intent/)
+  })
+
+  it('translates every literal of the app shortcut widgets, keyed by its English text', () => {
+    const strings = shortcutWidgetLocalizedStrings(catalogs)
+    const source = fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets/DominevoAppShortcutWidget.swift'), 'utf8')
+    const literalSite =
+      /(?:@Parameter\(title: |title: |description: |TypeDisplayRepresentation = |LocalizedStringResource = |IntentDescription\(|configurationDisplayName\(|\.description\(|\.\w+: )"([A-Za-z0-9][^"\\]*)"/g
+    const literals = new Set([...source.matchAll(literalSite)].map((m) => m[1]))
+    expect([...literals].filter((literal) => literal in strings.en).sort()).toEqual(Object.keys(strings.en).sort())
+    // "Server" with its description, "Background" and "System" are the devices' and the calendar's, translated by their tables.
+    expect([...literals].filter((literal) => !(literal in strings.en)).sort()).toEqual(
+      ['Background', 'Server', 'System', 'Which server the widget reads. Unset: the one the app uses.'].sort(),
+    )
+    expect(strings.it.Shortcut).toBe('Scorciatoia')
+    expect(strings.it['My apps']).toBe('Le mie app')
+    expect(strings.it['App colour']).not.toBe('App colour')
+    // A case name is what a placed widget has stored.
+    expect(source).toContain('case system, app')
+    const all = iosWidgetLocalizedStrings(catalogs)
+    for (const [english, italian] of Object.entries(strings.it)) expect(all.it[english]).toBe(italian)
+    for (const shared of ['Background', 'Server', 'System']) expect(all.it[shared]).toBeTruthy()
+    expect(() => shortcutWidgetLocalizedStrings({ en: {}, it: {} })).toThrow(/native\.widget\.intent/)
   })
 
   it('translates every literal of the widgets that show the weather, keyed by its English text', () => {

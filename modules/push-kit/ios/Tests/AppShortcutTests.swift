@@ -91,4 +91,53 @@ final class AppShortcutTests: XCTestCase {
     XCTAssertEqual(unknown, .app(AppShortcutApp(id: "language-practice", label: "Lingue", icon: nil)), "no list is not a withdrawal")
     XCTAssertEqual(unknown.url(scheme: "dominevo")?.absoluteString, "dominevo://landing/language-practice")
   }
+  func testAToneIsKeptWithItsAppAndAnUnknownKeyIsNoTone() {
+    catalog.replace(slot: home, with: [AppShortcutApp(id: "media", label: "Media", icon: "film", tone: .heat)])
+    XCTAssertEqual(catalog.apps(slot: home)?.first?.tone, .heat)
+    XCTAssertNil(AppShortcutTone(rawValue: "purple"), "a key a newer app wrote draws the neutral tile")
+    XCTAssertEqual(Set(AppShortcutTone.allCases.map(\.role)).count, AppShortcutTone.allCases.count, "each tone is its own palette role")
+  }
+
+  private static let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3])
+
+  private func pictures() -> (AppShortcutPictures, URL) {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("app-shortcut-\(UUID().uuidString)", isDirectory: true)
+    return (AppShortcutPictures(directory: directory), directory)
+  }
+
+  func testAPictureIsKeptPerServerAndGoesWithTheAppOrTheServer() {
+    let (store, directory) = pictures()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    XCTAssertTrue(store.write(slot: home, appId: "media", data: Self.png))
+    XCTAssertTrue(store.write(slot: home, appId: "language-practice", data: Self.png))
+    XCTAssertTrue(store.write(slot: office, appId: "media", data: Self.png))
+    XCTAssertEqual(store.data(slot: home, appId: "media"), Self.png)
+    XCTAssertTrue(store.isFresh(slot: home, appId: "media"))
+    XCTAssertFalse(store.isFresh(slot: home, appId: "media", now: Date().addingTimeInterval(AppShortcutPictures.freshFor + 60)))
+    store.keep(slot: home, only: ["media"])
+    XCTAssertNil(store.data(slot: home, appId: "language-practice"), "an app that left the list takes its picture")
+    XCTAssertNotNil(store.data(slot: home, appId: "media"))
+    store.clear(slot: home)
+    XCTAssertNil(store.data(slot: home, appId: "media"))
+    XCTAssertNotNil(store.data(slot: office, appId: "media"), "another server keeps its own")
+    store.clearAll()
+    XCTAssertNil(store.data(slot: office, appId: "media"))
+  }
+
+  func testWhatIsNotABoundedPictureOrNotAnAppIdIsRefused() {
+    let (store, directory) = pictures()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    XCTAssertFalse(store.write(slot: home, appId: "media", data: Data("<svg/>".utf8)))
+    XCTAssertFalse(store.write(slot: home, appId: "media", data: Self.png + Data(count: AppShortcutPictures.maxBytes)))
+    XCTAssertFalse(store.write(slot: home, appId: "../media", data: Self.png))
+    XCTAssertFalse(store.write(slot: home, appId: "a/b", data: Self.png))
+    XCTAssertNil(store.data(slot: home, appId: "media"))
+  }
+
+  func testAPickKeepsTheNameTheAppHadThroughTheStoredIdentifier() {
+    let pick = AppShortcutPick(id: "language-practice", label: "Lingue | parole")
+    XCTAssertEqual(AppShortcutPick(stored: pick.stored), pick)
+    XCTAssertEqual(AppShortcutPick(stored: "media"), AppShortcutPick(id: "media", label: "media"))
+    XCTAssertNil(AppShortcutPick(stored: "|Media"))
+  }
 }

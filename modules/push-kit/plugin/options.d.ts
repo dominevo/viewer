@@ -136,6 +136,8 @@ export function devicesWidgetLocalizedStrings(catalogs: Record<string, unknown>)
 export function weatherWidgetLocalizedStrings(catalogs: Record<string, unknown>): Record<string, Record<string, string>>
 /** The rows of the "To fix" widget (`Widgets/DominevoAttentionWidget.swift`), keyed by the English text of each literal. */
 export function attentionWidgetLocalizedStrings(catalogs: Record<string, unknown>): Record<string, Record<string, string>>
+/** The literals of the app shortcut widgets, keyed by their English text. */
+export function shortcutWidgetLocalizedStrings(catalogs: Record<string, unknown>): Record<string, Record<string, string>>
 export function iosWidgetLocalizedStrings(catalogs: Record<string, unknown>): Record<string, Record<string, string>>
 export function calendarUsageInfoPlist(catalogs: Record<string, unknown>): Record<string, string>
 export function watchEntitlements(options: PushKitOptions): Entitlements

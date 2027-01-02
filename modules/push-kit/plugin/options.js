@@ -652,6 +652,38 @@ function attentionWidgetLocalizedStrings(catalogs) {
   );
 }
 
+/** The literals of the app shortcut widgets (`Widgets/DominevoAppShortcutWidget.swift`), by their `native.widget.intent.*` key. */
+const SHORTCUT_WIDGET_KEYS = [
+  "shortcutName",
+  "shortcutDescription",
+  "shortcutIntentName",
+  "shortcutParamApp",
+  "shortcutBackgroundApp",
+  "shortcutsName",
+  "shortcutsDescription",
+  "shortcutsIntentName",
+  "shortcutParamApp1",
+  "shortcutParamApp2",
+  "shortcutParamApp3",
+  "shortcutParamApp4",
+];
+
+/** Their rows of the iOS widget extension's `Localizable.strings`, keyed by the English text of each literal. */
+function shortcutWidgetLocalizedStrings(catalogs) {
+  const text = (language, key) => {
+    const value = catalogs[language]?.native?.widget?.intent?.[key];
+    if (typeof value !== "string" || value === "") throw new Error(`push-kit: locales/${language}.json has no native.widget.intent.${key}`);
+    return value;
+  };
+  if (!catalogs.en) throw new Error("push-kit: locales/en.json is required");
+  return Object.fromEntries(
+    Object.keys(catalogs).map((language) => [
+      language,
+      Object.fromEntries(SHORTCUT_WIDGET_KEYS.map((key) => [text("en", key), text(language, key)])),
+    ]),
+  );
+}
+
 /** The widgets of the iOS extension, one table per language. */
 function iosWidgetLocalizedStrings(catalogs) {
   const design = designWidgetLocalizedStrings(catalogs);
@@ -659,10 +691,11 @@ function iosWidgetLocalizedStrings(catalogs) {
   const devices = devicesWidgetLocalizedStrings(catalogs);
   const weather = weatherWidgetLocalizedStrings(catalogs);
   const attention = attentionWidgetLocalizedStrings(catalogs);
+  const shortcut = shortcutWidgetLocalizedStrings(catalogs);
   return Object.fromEntries(
     Object.keys(design).map((language) => [
       language,
-      { ...design[language], ...calendar[language], ...devices[language], ...weather[language], ...attention[language] },
+      { ...design[language], ...calendar[language], ...devices[language], ...weather[language], ...attention[language], ...shortcut[language] },
     ]),
   );
 }
@@ -785,6 +818,7 @@ module.exports = {
   calendarWidgetLocalizedStrings,
   weatherWidgetLocalizedStrings,
   attentionWidgetLocalizedStrings,
+  shortcutWidgetLocalizedStrings,
   devicesWidgetLocalizedStrings,
   iosWidgetLocalizedStrings,
   calendarUsageInfoPlist,

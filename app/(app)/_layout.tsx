@@ -43,6 +43,7 @@ import { ShareIntakeBridge } from "../../src/share/ShareIntakeBridge";
 import { useActivityHost } from '../../src/activity/use-activity-host';
 import { useWatchFavouritesSync } from '../../src/watch-probe/use-watch-favourites-sync';
 import { useWatchAutoPair } from '../../src/watch-probe/use-watch-auto-pair';
+import { AppShortcutsBridge } from '../../src/widgets/app-shortcuts/AppShortcutsBridge';
 
 /**
  * Renders nothing; it exists so the hub's device events drive the query cache
@@ -196,6 +197,7 @@ export default function AppLayout() {
       <ActivityHostBridge />
       <WatchFavouritesBridge />
       <WatchPairingBridge />
+      <AppShortcutsBridge />
       <LivePlaneBridge />
       <PushHubClientBridge />
       {/* A doorbell call's pass is asked over this connection (planning#1756). */}

@@ -28,6 +28,7 @@ import { GridPresetsPage } from '../grid-presets/GridPresetsPage.js'
 import { GridPresetsSection } from '../grid-presets/GridPresetsSection.js'
 import { LockCalendarPage } from '../lock-calendar/LockCalendarPage.js'
 import { LockCalendarSection } from '../lock-calendar/LockCalendarSection.js'
+import { AppShortcutSection } from '../app-shortcuts/AppShortcutSection.js'
 import { CreateFlow } from './create/CreateFlow.js'
 import { WatchDesignsRow } from './WatchDesignsRow.js'
 import { SystemFlow } from '../system/SystemFlow.js'
@@ -195,6 +196,7 @@ export function WidgetsPage(): React.JSX.Element {
       )}
       <GridPresetsSection onOpen={() => setGridPresetsOpen(true)} />
       <LockCalendarSection onOpen={() => setLockCalendarOpen(true)} />
+      <AppShortcutSection />
     </KitScreenScroll>
   )
 }

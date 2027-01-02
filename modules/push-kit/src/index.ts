@@ -95,6 +95,8 @@ interface PushKitNative {
   consumePendingIntent?(): Promise<PendingIntent | null>
   /** Absent on a binary built before the control icon picks existed. */
   writeControlIcons?(record: { hubKey: string; picks: ControlIconPicks }): Promise<void>
+  /** Absent on a binary built before the app shortcut widget existed. */
+  writeAppShortcuts?(record: { hubKey?: string; apps: readonly AppShortcutListed[]; pictureHeaders: Readonly<Record<string, string>> }): Promise<void>
   /** Absent on a binary built before the design widget existed. */
   writeWidgetDesigns?(json: string, hubKey: string | null): Promise<void>
   /** Absent on a binary built before the design widget existed. */
@@ -511,6 +513,33 @@ export async function requestCalendarAccess(): Promise<PhoneCalendarStatus | nul
 export async function chooseCalendarHubOnly(): Promise<void> {
   if (native === null || typeof native.chooseCalendarHubOnly !== 'function') return
   await native.chooseCalendarHubOnly()
+}
+
+/** The tone of an app's tile in the shortcut widget: the filled roles the native palette has. */
+export type AppShortcutToneKey = 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'heat'
+
+/** One app of a server as the shortcut widget keeps it: `icon` is an icon-catalog key, `pictureUrl` where an image icon is served. */
+export interface AppShortcutListed {
+  readonly id: string
+  readonly label: string
+  readonly icon?: string
+  readonly tone?: AppShortcutToneKey
+  readonly pictureUrl?: string
+}
+
+/**
+ * Replaces ONE server's app list, the one the shortcut widget offers and draws (planning#1824). `hubKey` is the slot the
+ * credential was registered in (`null`: the legacy slot). Only for a list the hub ANSWERED: an empty list says the person
+ * may open nothing. `clearRegistration` and `purgeWidgetAnswers` drop a server's list with its slot. A binary without it
+ * does nothing.
+ */
+export async function writeAppShortcuts(
+  hubKey: string | null,
+  apps: readonly AppShortcutListed[],
+  pictureHeaders: Readonly<Record<string, string>> = {},
+): Promise<void> {
+  if (native === null || typeof native.writeAppShortcuts !== 'function') return
+  await native.writeAppShortcuts({ ...(hubKey === null ? {} : { hubKey }), apps, pictureHeaders })
 }
 
 /** The hub the calendar widget reads with (its credential slot); another hub's cached events are dropped. */
