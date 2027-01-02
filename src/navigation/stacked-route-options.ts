@@ -41,3 +41,40 @@ export const STACKED_ROUTE_OPTIONS: Readonly<Record<StackedRouteName, StackedRou
 export function stackedRouteNames(): readonly StackedRouteName[] {
   return ['camera/[id]', 'device/[id]', 'grid/adhoc']
 }
+
+/** What the rule below reads of a stack: its routes, lowest first. */
+export interface StackOfRoutes {
+  readonly routes: readonly { readonly key: string; readonly name: string }[]
+}
+
+export interface PageOverStackedOptions extends Omit<StackedRouteOptions, 'contentStyle'> {
+  /** The page is opaque: only the routes of the table let the one below show. */
+  readonly contentStyle: { readonly backgroundColor: string }
+}
+
+const isStacked = (name: string): boolean => stackedRouteNames().some((stacked) => stacked === name)
+
+/**
+ * Is a route of the table under this one? Such a page would be given the system's `modal`, whatever page it is. On the
+ * page's FIRST render the stack still answers with the state before it was opened: a route it does not name yet is the
+ * one being put on top of all the others.
+ */
+export function isOverStackedRoute(state: StackOfRoutes, key: string): boolean {
+  const at = state.routes.findIndex((route) => route.key === key)
+  return (at === -1 ? state.routes : state.routes.slice(0, at)).some((route) => isStacked(route.name))
+}
+
+/**
+ * The options of every OTHER page of the stack (an alert, the notification settings, an app, a rule): none, so it is
+ * pushed as always, unless it was opened over a route of the table. Then it stays in the stack too, for the same
+ * reason. What a page got is kept for as long as it lives: a new presentation on a page that is up mounts it again.
+ */
+export function createPageOptions(): (state: StackOfRoutes, key: string | undefined, background: string) => PageOverStackedOptions | null {
+  const over = new Map<string, boolean>()
+  return (state, key, background) => {
+    if (key === undefined) return null
+    const isOver = over.get(key) ?? isOverStackedRoute(state, key)
+    over.set(key, isOver)
+    return isOver ? { ...OVER_THE_TABS, animation: 'slide_from_right', contentStyle: { backgroundColor: background } } : null
+  }
+}
