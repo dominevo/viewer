@@ -208,21 +208,26 @@ struct AskBlockView: View {
             if index > 0 { Rectangle().fill(palette.neutralFill.swiftUI).frame(height: 1) }
             endRow(row)
           }
+          if let open = end.openLabel, joined { openButton(open, fill: palette.surface, corner: Self.rowCorner).padding(.top, Self.gap) }
         }
       }
-      if let open = end.openLabel {
-        Button(action: onOpen) {
-          Text(open).font(font(16, .bold)).foregroundStyle(palette.foreground.swiftUI)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, Self.padding)
-            .frame(maxWidth: .infinity, minHeight: pt(44))
-            .background(palette.surfaceHover.swiftUI)
-            .clipShape(RoundedRectangle(cornerRadius: NotificationContentView.cardCorner, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-      }
+      if let open = end.openLabel, !joined { openButton(open, fill: palette.surfaceHover, corner: NotificationContentView.cardCorner) }
     }
+  }
+
+  /// The way into the app after the last step. On the header's card it is a row of that card, like a choice; on its own
+  /// it is a card under the result.
+  private func openButton(_ label: String, fill: PaletteColor, corner: CGFloat) -> some View {
+    Button(action: onOpen) {
+      Text(label).font(font(16, .bold)).foregroundStyle(palette.foreground.swiftUI)
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, Self.padding)
+        .frame(maxWidth: .infinity, minHeight: pt(44))
+        .background(fill.swiftUI)
+        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
   }
 
   private func endRow(_ row: AskState.Row) -> some View {

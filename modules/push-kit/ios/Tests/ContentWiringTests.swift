@@ -177,7 +177,7 @@ final class ContentWiringTests: XCTestCase {
     XCTAssertLessThan(asked.lowerBound, header.lowerBound)
     XCTAssertLessThan(header.lowerBound, measured.lowerBound)
     XCTAssertTrue(code.contains("stack.setCustomSpacing(headerGap, after: header)"))
-    XCTAssertTrue(code.contains("ContentSizing.totalHeight(states: others + [mediaState], waited: waited, joins: isOneCard ? 1 : 0)"))
+    XCTAssertTrue(code.contains("ContentSizing.totalHeight(states: others + [mediaState], waited: waited, joins: isOneCard ? 1 : 0, flushEnd: endsInCard)"))
     let shown = try XCTUnwrap(code.range(of: "header.showSummary(area.summary)"))
     let cleared = try XCTUnwrap(code.range(of: "header.showSummary(nil)"))
     XCTAssertLessThan(shown.lowerBound, cleared.lowerBound)

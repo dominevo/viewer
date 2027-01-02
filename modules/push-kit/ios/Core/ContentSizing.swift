@@ -74,17 +74,19 @@ public enum ContentSizing {
   }
 
   /// Total height of the parts by state when `joins` pairs of them share a card (the header and the question).
-  public static func totalHeight(states: [PartState], waited: Double, joins: Int) -> Double {
-    totalHeight(parts: states.map { height(of: $0, waited: waited) }, joins: joins)
+  /// `flushEnd`: the last part's own card ends the notification, edge to edge.
+  public static func totalHeight(states: [PartState], waited: Double, joins: Int, flushEnd: Bool = false) -> Double {
+    totalHeight(parts: states.map { height(of: $0, waited: waited) }, joins: joins, flushEnd: flushEnd)
   }
 
   /// Total height of the stacked parts. A hidden part passes `nil` and takes no space and no gap. `joins` is how many
-  /// neighbours stand on one card, with no gap between them (never more than the gaps there are).
-  public static func totalHeight(parts: [Double?], joins: Int = 0) -> Double {
+  /// neighbours stand on one card, with no gap between them (never more than the gaps there are). With `flushEnd` the
+  /// room under the last part is left out: under a card as wide as the notification it shows as a strip of another colour.
+  public static func totalHeight(parts: [Double?], joins: Int = 0, flushEnd: Bool = false) -> Double {
     let shown = parts.compactMap { $0 }.filter { $0 > 0 }
     guard !shown.isEmpty else { return 0 }
     let gaps = max(0, shown.count - 1 - max(0, joins))
-    return shown.reduce(0, +) + spacing * Double(gaps) + bottomPadding
+    return shown.reduce(0, +) + spacing * Double(gaps) + (flushEnd ? 0 : bottomPadding)
   }
 
   /// The header and the question are one card (planning#1818) when the question is there and no part stands between

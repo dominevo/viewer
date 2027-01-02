@@ -366,7 +366,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let media = reviewShown ? nil : ContentSizing.height(of: mediaState, waited: waited)
     if mediaHeight?.constant != CGFloat(media ?? 0) { mediaHeight?.constant = CGFloat(media ?? 0) }
     mediaView.isHidden = media == nil
-    let total = ContentSizing.totalHeight(states: others + [mediaState], waited: waited, joins: isOneCard ? 1 : 0)
+    // The one card is as wide as the notification: when nothing stands under it, it is also where the notification ends.
+    let endsInCard = isOneCard && [alarmState, panelState, chips].allSatisfy { (ContentSizing.height(of: $0, waited: waited) ?? 0) <= 0 }
+    let total = ContentSizing.totalHeight(states: others + [mediaState], waited: waited, joins: isOneCard ? 1 : 0, flushEnd: endsInCard)
     let size = CGSize(width: width, height: CGFloat(total))
     if preferredContentSize != size { preferredContentSize = size }
   }

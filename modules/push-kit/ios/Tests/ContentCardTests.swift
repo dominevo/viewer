@@ -58,6 +58,7 @@ final class ContentCardTests: XCTestCase {
     XCTAssertEqual(ContentSizing.totalHeight(parts: [60, nil, 300, 40], joins: 1), 400 + 8 + 8)
     XCTAssertEqual(ContentSizing.totalHeight(parts: [60, nil, 300]), 360 + 8 + 8, "apart, as before")
     XCTAssertEqual(ContentSizing.totalHeight(parts: [60], joins: 1), 60 + 8, "nothing to join: never under the parts")
+    XCTAssertEqual(ContentSizing.totalHeight(parts: [60, nil, 300], joins: 1, flushEnd: true), 360, "the card ends the notification")
   }
 
   func testTheCardIsJoinedOnlyWhenNothingStandsBetweenHeaderAndQuestion() {
