@@ -55,7 +55,10 @@ struct AppShortcutTile: View {
         .frame(width: side, height: side)
     case .app(let app):
       if let image = Self.image(place.picture) {
-        image.resizable().scaledToFit().frame(width: side, height: side).clipShape(shape)
+        // As the shell's own tile wears it: the neutral tile, the icon inside at the same share of it.
+        shape.fill(palette.surfaceHover.swiftUI)
+          .overlay(image.resizable().scaledToFit().frame(width: side * Self.pictureShare, height: side * Self.pictureShare))
+          .frame(width: side, height: side)
       } else {
         let pair = app.tone.map { $0.role.fillPair(in: palette) } ?? (palette.neutralFill, palette.neutralOn)
         shape.fill(pair.0.swiftUI)
@@ -64,6 +67,9 @@ struct AppShortcutTile: View {
       }
     }
   }
+
+  /// The shell's tile draws an image icon at 24 of its 34 points (`ShellAppTile`).
+  static let pictureShare: CGFloat = 24 / 34
 
   static func image(_ data: Data?) -> Image? {
     guard let data else { return nil }
@@ -169,7 +175,7 @@ struct AppShortcutsMediumView: View {
       AppShortcutTile(place: place, side: 52, palette: palette)
       Text(label(place.face)).font(.system(size: 12, weight: .semibold))
         .foregroundStyle((isGone(place.face) ? palette.foregroundMuted : palette.foreground).swiftUI)
-        .lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, 3)
+        .lineLimit(1).padding(.horizontal, 3)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(isGone(place.face) ? "\(label(place.face)), \(word("gone"))" : place.face == .choose ? word("choose") : label(place.face))
@@ -191,10 +197,10 @@ struct AppShortcutsMediumView: View {
   }
 }
 
-/// The Lock Screen circle: the glyph alone, in the one colour the system paints it.
+/// The Lock Screen circle: the app's picture or glyph alone, in the one colour the system paints it.
 @available(iOS 16.0, macOS 13.0, watchOS 9.0, *)
 struct AppShortcutCircularView: View {
-  let face: AppShortcutFace
+  let place: AppShortcutPlace
   var languages: [String] = Locale.preferredLanguages
 
   var body: some View {
@@ -202,13 +208,20 @@ struct AppShortcutCircularView: View {
       AccessoryWidgetBackground()
       switch face {
       case .choose: CatalogIconView(key: "plus", side: 24)
-      case .app: CatalogIconView(key: face.icon ?? AppShortcutFace.fallbackIcon, side: 24)
+      case .app:
+        if let image = AppShortcutTile.image(place.picture) {
+          image.resizable().scaledToFit().frame(width: 32, height: 32)
+        } else {
+          CatalogIconView(key: face.icon ?? AppShortcutFace.fallbackIcon, side: 24)
+        }
       case .gone: GoneMark().stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round)).frame(width: 40, height: 40).opacity(0.6)
       }
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(spoken)
   }
+
+  private var face: AppShortcutFace { place.face }
 
   private var spoken: String {
     switch face {

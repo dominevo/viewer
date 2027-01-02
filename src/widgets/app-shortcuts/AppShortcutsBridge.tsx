@@ -9,6 +9,7 @@ import { Platform } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { AppLabel } from '@dominevo/types'
 
+import type { AppIconRequest } from '../../apps/app-icons.js'
 import { useServer } from '../../app/ServerProvider.js'
 import { useAppCatalog } from '../../data/use-apps.js'
 import { log } from '../../lib/logger.js'
@@ -16,6 +17,20 @@ import { useRegisteredSlotHubKey } from '../../notifications/registration/use-re
 import { useAppPrefsStore } from '../../store/app-prefs-store.js'
 import { useActiveServerId } from '../../store/server-scope.js'
 import { appShortcutHandOver } from './app-shortcuts.js'
+
+type WritePicture = typeof import('dominevo-push-kit').writeAppShortcutPicture
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+/** One app's picture, drawn by the loader that draws it in the menu. One that cannot be had leaves the glyph: it never stops the others. */
+async function handOverPicture(write: WritePicture, hubKey: string | null, appId: string, request: AppIconRequest): Promise<void> {
+  try {
+    const { Image } = await import('expo-image')
+    await write(hubKey, appId, await Image.loadAsync({ uri: request.uri, headers: request.headers }))
+  } catch (error: unknown) {
+    log.warn('widgets', 'an app picture was not written for the shortcut widget', { appId, error: messageOf(error) }) // i18n-ok: log detail
+  }
+}
 
 export function AppShortcutsBridge(): null {
   const { t } = useTranslation()
@@ -35,14 +50,24 @@ export function AppShortcutsBridge(): null {
 
   useEffect(() => {
     if (Platform.OS !== 'ios' || handOver === null || slotHubKey === undefined) return
+    let left = false
     void (async () => {
       try {
-        await (await import('dominevo-push-kit')).writeAppShortcuts(slotHubKey, handOver.apps, handOver.pictureHeaders)
+        const kit = await import('dominevo-push-kit')
+        const wanted = await kit.writeAppShortcuts(slotHubKey, handOver.apps)
+        for (const appId of wanted) {
+          const request = handOver.pictures.get(appId)
+          if (left || request === undefined) continue
+          await handOverPicture(kit.writeAppShortcutPicture, slotHubKey, appId, request)
+        }
       } catch (error: unknown) {
         // The widget keeps the list it had; the next answer of the hub writes again.
-        log.warn('widgets', 'the app list was not written for the shortcut widget', { error: error instanceof Error ? error.message : String(error) }) // i18n-ok: log detail
+        log.warn('widgets', 'the app list was not written for the shortcut widget', { error: messageOf(error) }) // i18n-ok: log detail
       }
     })()
+    return () => {
+      left = true
+    }
   }, [handOver, slotHubKey])
 
   return null

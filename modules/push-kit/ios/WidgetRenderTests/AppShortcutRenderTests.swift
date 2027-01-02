@@ -73,7 +73,7 @@ struct AppShortcutRenderTests {
       }
       for (name, face) in [("app", AppShortcutFace.app(Self.languages)), ("gone", .gone(label: "Lingue")), ("choose", .choose)] {
         try writePNG(
-          AppShortcutCircularView(face: face, languages: ["it"]).foregroundStyle(.white).frame(width: 72, height: 72)
+          AppShortcutCircularView(place: AppShortcutPlace(face: face), languages: ["it"]).foregroundStyle(.white).frame(width: 72, height: 72)
             .background(Color(white: 0.35)).clipShape(Circle()).padding(8).background(Color(white: 0.2)).environment(\.colorScheme, scheme),
           to: directory.appendingPathComponent("shortcut-circular-\(name)-\(tag).png"))
       }

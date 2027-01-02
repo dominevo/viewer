@@ -51,12 +51,11 @@ struct ControlIconsRecord: Record {
   @Field var picks: [String: [String: String]] = [:]
 }
 
-/// One server's apps for the shortcut widget (planning#1824), as the shell lists them. `pictureUrl` is where the hub serves
-/// an image icon; `pictureHeaders` is what that request needs.
+/// One server's apps for the shortcut widget (planning#1824), as the shell lists them. `picture`: the icon is an image,
+/// which the app draws and hands over on its own (`writeAppShortcutPicture`).
 struct AppShortcutsRecord: Record {
   @Field var hubKey: String?
   @Field var apps: [AppShortcutRecord] = []
-  @Field var pictureHeaders: [String: String] = [:]
 }
 
 struct AppShortcutRecord: Record {
@@ -64,7 +63,7 @@ struct AppShortcutRecord: Record {
   @Field var label: String = ""
   @Field var icon: String?
   @Field var tone: String?
-  @Field var pictureUrl: String?
+  @Field var picture: Bool = false
 }
 
 struct ResetOptions: Record {
@@ -135,29 +134,35 @@ public final class PushKitModule: Module {
     }
 
     // The apps the shortcut widget offers and draws (planning#1824): ONE server's list replaces what the app group kept for
-    // it, with the pictures of the apps whose icon is an image. Called only with a list the hub answered.
-    AsyncFunction("writeAppShortcuts") { (record: AppShortcutsRecord) async throws in
+    // it. Called only with a list the hub answered. Returns the apps whose picture is missing or old.
+    AsyncFunction("writeAppShortcuts") { (record: AppShortcutsRecord) throws -> [String] in
       let config = try Self.config()
       guard let catalog = AppShortcutCatalog(config: config) else { throw WidgetDesignWriteError.noAppGroup.exception }
       let slot = Self.slot(record.hubKey)
-      let apps = record.apps.map {
-        AppShortcutApp(id: $0.id, label: $0.label, icon: $0.icon, tone: $0.tone.flatMap(AppShortcutTone.init(rawValue:)))
-      }
       let before = catalog.apps(slot: slot)
-      catalog.replace(slot: slot, with: apps)
-      let pictured = record.apps.compactMap { app in app.pictureUrl.flatMap(URL.init(string:)).map { (app.id, $0) } }
-      var changed = catalog.apps(slot: slot) != before
-      if let pictures = AppShortcutPictures(config: config) {
-        pictures.keep(slot: slot, only: Set(pictured.map(\.0)))
-        for (appId, url) in pictured where !pictures.isFresh(slot: slot, appId: appId) {
-          // A picture that cannot be had leaves the glyph: it never fails the list.
-          if let png = await AppShortcutPictureFetch.png(url, headers: record.pictureHeaders), pictures.write(slot: slot, appId: appId, data: png) {
-            changed = true
-          }
-        }
-      }
-      if changed { AppShortcutKinds.all.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) } }
+      catalog.replace(slot: slot, with: record.apps.map {
+        AppShortcutApp(id: $0.id, label: $0.label, icon: $0.icon, tone: $0.tone.flatMap(AppShortcutTone.init(rawValue:)))
+      })
+      if catalog.apps(slot: slot) != before { Self.reloadAppShortcuts() }
+      guard let pictures = AppShortcutPictures(config: config) else { return [] }
+      let pictured = record.apps.filter(\.picture).map(\.id)
+      pictures.keep(slot: slot, only: Set(pictured))
+      return pictured.filter { !pictures.isFresh(slot: slot, appId: $0) }
     }
+
+    // One app's picture, as the app's own image loader decoded it: the icons addons ship are SVG, which the system does not
+    // open, and the loader is the one that reaches the hub. Kept only while the server's list still has the app, so a
+    // picture that arrives after a sign-out is dropped.
+    AsyncFunction("writeAppShortcutPicture") { (hubKey: String?, appId: String, image: SharedRef<UIImage>) throws -> Bool in
+      let config = try Self.config()
+      let slot = Self.slot(hubKey)
+      guard AppShortcutCatalog(config: config)?.apps(slot: slot)?.contains(where: { $0.id == appId }) == true,
+        let png = AppShortcutPicture.png(image.ref),
+        AppShortcutPictures(config: config)?.write(slot: slot, appId: appId, data: png) == true
+      else { return false }
+      Self.reloadAppShortcuts()
+      return true
+    }.runOnQueue(.main)
 
     // What one source (app, nse or nce) logged after `afterSeq`, in seq order.
     AsyncFunction("readLogs") { (source: String, afterSeq: Double, limit: Int?) throws -> [[String: Any]] in
@@ -397,8 +402,10 @@ public final class PushKitModule: Module {
       AppShortcutCatalog(config: config)?.clearAll()
       AppShortcutPictures(config: config)?.clearAll()
     }
-    AppShortcutKinds.all.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
+    reloadAppShortcuts()
   }
+
+  private static func reloadAppShortcuts() { AppShortcutKinds.all.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) } }
 
   /// The Live Activity half of a sign-out: no session for the relay, and no card nobody can open any more.
   private static func clearLive(_ slots: [PushSlot], config: PushKitConfig) throws {
@@ -437,21 +444,19 @@ public final class PushKitModule: Module {
   }
 }
 
-/// The picture of an app whose icon is an image: fetched from the hub once a day at most, and stored small.
-enum AppShortcutPictureFetch {
-  static func png(_ url: URL, headers: [String: String]) async -> Data? {
-    guard url.scheme == "https" || url.scheme == "http" else { return nil }
-    var request = URLRequest(url: url, timeoutInterval: 10)
-    headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
-    guard let (data, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
-      data.count <= 4 * AppShortcutPictures.maxBytes, let image = UIImage(data: data), image.size.width > 0, image.size.height > 0
-    else { return nil }
+/// The picture of an app whose icon is an image, drawn into the square the widget stores.
+enum AppShortcutPicture {
+  static func png(_ image: UIImage) -> Data? {
+    guard image.size.width > 0, image.size.height > 0 else { return nil }
     let side = CGFloat(AppShortcutPictures.side)
-    let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
-    let scale = min(side / pixels.width, side / pixels.height, 1)
-    let bounded = CGSize(width: (pixels.width * scale).rounded(), height: (pixels.height * scale).rounded())
+    // A vector is drawn at the size asked for, so the scale has no upper bound.
+    let scale = min(side / image.size.width, side / image.size.height)
+    let drawn = CGSize(width: image.size.width * scale, height: image.size.height * scale)
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
-    return UIGraphicsImageRenderer(size: bounded, format: format).pngData { _ in image.draw(in: CGRect(origin: .zero, size: bounded)) }
+    format.opaque = false
+    return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).pngData { _ in
+      image.draw(in: CGRect(x: (side - drawn.width) / 2, y: (side - drawn.height) / 2, width: drawn.width, height: drawn.height))
+    }
   }
 }

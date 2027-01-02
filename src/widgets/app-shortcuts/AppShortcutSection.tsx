@@ -18,6 +18,9 @@ import { RADIUS, SPACING, TYPOGRAPHY, type ColorTokens } from '../../theme/token
 
 const SMALL_TILE = 56
 const ROW_TILE = 52
+/** An app's own image stands on a neutral tile, at the share the app menu gives it (`ShellAppTile`). */
+const IMAGE_SHARE = 24 / 34
+const GLYPH_SHARE = 0.48
 /** The places of "My apps". */
 const PLACES = 4
 
@@ -31,8 +34,8 @@ function Tile({ app, side }: { readonly app: ShellApp; readonly side: number }):
   const pair = tonePair(colors, app.id)
   const image = app.icon.kind === 'image'
   return (
-    <View style={[styles.tile, { width: side, height: side, backgroundColor: image ? colors.surface : pair.fill }]}>
-      <AppIconView icon={app.icon} addonId={app.addonId} size={image ? side : Math.round(side * 0.48)} color={pair.on} />
+    <View style={[styles.tile, { width: side, height: side, backgroundColor: image ? colors.surfaceHover : pair.fill }]}>
+      <AppIconView icon={app.icon} addonId={app.addonId} size={Math.round(side * (image ? IMAGE_SHARE : GLYPH_SHARE))} color={pair.on} />
     </View>
   )
 }

@@ -46,14 +46,14 @@ public enum AppShortcutTone: String, CaseIterable, Equatable, Sendable {
   }
 }
 
-/// The pictures of the apps whose icon is an image their addon ships: one bounded PNG per app, in the app group next to
+/// The pictures of the apps whose icon is an image their addon ships, drawn by the app: one bounded PNG per app, in the app group next to
 /// the list and per slot like it. The app writes (atomically), the widget only reads; an app without a file draws the
 /// neutral glyph. A file name is an app id, which is a landing segment: letters, digits, `-`, `_` and `.`, never a path.
 public struct AppShortcutPictures {
   /// The side a picture is stored at, in pixels: three times the largest tile.
   public static let side = 156
   public static let maxBytes = 512 * 1024
-  /// A picture older than this is fetched again: an addon that changes its icon keeps the address.
+  /// A picture older than this is drawn again: an addon that changes its icon keeps the address.
   public static let freshFor: TimeInterval = 24 * 3600
 
   private let directory: URL
@@ -87,7 +87,7 @@ public struct AppShortcutPictures {
     return try? Data(contentsOf: url)
   }
 
-  /// Is the picture there and recent enough not to be fetched again.
+  /// Is the picture there and recent enough not to be drawn again.
   public func isFresh(slot: PushSlot, appId: String, now: Date = Date()) -> Bool {
     guard let url = file(slot, appId), let written = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return false }
     return now.timeIntervalSince(written) < Self.freshFor

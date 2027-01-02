@@ -9,7 +9,7 @@
  * module existed (an OTA reaching an older build): every function then does
  * nothing, and importing this file never throws.
  */
-import { requireOptionalNativeModule } from 'expo'
+import { requireOptionalNativeModule, type SharedRefType } from 'expo'
 import type { WalkieTargetDevice, WalkieTargetGroup, WalkieUnavailableReason } from '@dominevo/types'
 
 /**
@@ -96,7 +96,8 @@ interface PushKitNative {
   /** Absent on a binary built before the control icon picks existed. */
   writeControlIcons?(record: { hubKey: string; picks: ControlIconPicks }): Promise<void>
   /** Absent on a binary built before the app shortcut widget existed. */
-  writeAppShortcuts?(record: { hubKey?: string; apps: readonly AppShortcutListed[]; pictureHeaders: Readonly<Record<string, string>> }): Promise<void>
+  writeAppShortcuts?(record: { hubKey?: string; apps: readonly AppShortcutListed[] }): Promise<readonly string[]>
+  writeAppShortcutPicture?(hubKey: string | null, appId: string, image: SharedRefType<'image'>): Promise<boolean>
   /** Absent on a binary built before the design widget existed. */
   writeWidgetDesigns?(json: string, hubKey: string | null): Promise<void>
   /** Absent on a binary built before the design widget existed. */
@@ -518,28 +519,33 @@ export async function chooseCalendarHubOnly(): Promise<void> {
 /** The tone of an app's tile in the shortcut widget: the filled roles the native palette has. */
 export type AppShortcutToneKey = 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'heat'
 
-/** One app of a server as the shortcut widget keeps it: `icon` is an icon-catalog key, `pictureUrl` where an image icon is served. */
+/** One app of a server as the shortcut widget keeps it: `icon` is an icon-catalog key, `picture` says the icon is an image. */
 export interface AppShortcutListed {
   readonly id: string
   readonly label: string
   readonly icon?: string
   readonly tone?: AppShortcutToneKey
-  readonly pictureUrl?: string
+  readonly picture?: boolean
 }
 
 /**
  * Replaces ONE server's app list, the one the shortcut widget offers and draws (planning#1824). `hubKey` is the slot the
  * credential was registered in (`null`: the legacy slot). Only for a list the hub ANSWERED: an empty list says the person
- * may open nothing. `clearRegistration` and `purgeWidgetAnswers` drop a server's list with its slot. A binary without it
- * does nothing.
+ * may open nothing. `clearRegistration` and `purgeWidgetAnswers` drop a server's list with its slot. Answers the
+ * apps whose picture is missing or old; a binary without the widget does nothing.
  */
 export async function writeAppShortcuts(
   hubKey: string | null,
   apps: readonly AppShortcutListed[],
-  pictureHeaders: Readonly<Record<string, string>> = {},
-): Promise<void> {
-  if (native === null || typeof native.writeAppShortcuts !== 'function') return
-  await native.writeAppShortcuts({ ...(hubKey === null ? {} : { hubKey }), apps, pictureHeaders })
+): Promise<readonly string[]> {
+  if (native === null || typeof native.writeAppShortcuts !== 'function') return []
+  return native.writeAppShortcuts({ ...(hubKey === null ? {} : { hubKey }), apps })
+}
+
+/** Stores one app's picture for the shortcut widget, from an image the app's own loader decoded. `false`: not kept (the app is no longer listed, or the image cannot be drawn). */
+export async function writeAppShortcutPicture(hubKey: string | null, appId: string, image: SharedRefType<'image'>): Promise<boolean> {
+  if (native === null || typeof native.writeAppShortcutPicture !== 'function') return false
+  return native.writeAppShortcutPicture(hubKey, appId, image)
 }
 
 /** The hub the calendar widget reads with (its credential slot); another hub's cached events are dropped. */

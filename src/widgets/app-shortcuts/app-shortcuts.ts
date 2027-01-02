@@ -6,15 +6,15 @@
 import type { AppShortcutListed } from 'dominevo-push-kit'
 
 import { hubAnswer, type AppCatalog } from '../../apps/app-catalog.js'
-import { appIconRequest } from '../../apps/app-icons.js'
+import { appIconRequest, type AppIconRequest } from '../../apps/app-icons.js'
 import { appShortcutTone } from '../../apps/app-shortcut-tones.js'
 import { buildShellApps, type Translate } from '../../apps/shell-model.js'
 import type { AppPrefs } from '../../apps/app-prefs.js'
 
 export interface AppShortcutHandOver {
   readonly apps: readonly AppShortcutListed[]
-  /** What the request of a picture needs. */
-  readonly pictureHeaders: Readonly<Record<string, string>>
+  /** Where the picture of each app whose icon is an image is served, by app id. */
+  readonly pictures: ReadonlyMap<string, AppIconRequest>
 }
 
 export interface AppShortcutInput {
@@ -30,14 +30,13 @@ export interface AppShortcutInput {
 export function appShortcutHandOver({ catalog, translate, prefs, platform, serverUrl, token }: AppShortcutInput): AppShortcutHandOver | null {
   const answered = hubAnswer(catalog)
   if (answered.status !== 'answered') return null
-  let pictureHeaders: Readonly<Record<string, string>> = {}
+  const pictures = new Map<string, AppIconRequest>()
   const apps = buildShellApps({ catalog: answered, activeAppId: null, translate, prefs }).allApps.map((app): AppShortcutListed => {
     const tone = appShortcutTone(app.id)
     if (app.icon.kind === 'glyph') return { id: app.id, label: app.label, icon: app.icon.name, tone }
     // The widget has one picture per app: the one for a light surface, which is the one every addon ships.
-    const request = appIconRequest(platform, serverUrl, app.addonId, app.icon, false, token)
-    if (request.headers !== undefined) pictureHeaders = request.headers
-    return { id: app.id, label: app.label, tone, pictureUrl: request.uri }
+    pictures.set(app.id, appIconRequest(platform, serverUrl, app.addonId, app.icon, false, token))
+    return { id: app.id, label: app.label, tone, picture: true }
   })
-  return { apps, pictureHeaders }
+  return { apps, pictures }
 }

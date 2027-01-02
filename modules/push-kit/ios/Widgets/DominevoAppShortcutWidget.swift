@@ -111,6 +111,14 @@ enum AppShortcutSource {
     return AppShortcutCatalog(config: config)?.apps(slot: slot)
   }
 
+  /// What the gallery shows before anything was picked: the first apps of the person's own list. Once added, a place nobody
+  /// picked says so, because its tap would open nothing.
+  static func picks(_ picked: [AppShortcutPick?], server: String?, gallery: Bool) -> [AppShortcutPick?] {
+    guard gallery, picked.allSatisfy({ $0 == nil }), let apps = apps(server: server), !apps.isEmpty else { return picked }
+    let first = apps.prefix(picked.count).map { AppShortcutPick(id: $0.id, label: $0.label) }
+    return first + Array(repeating: nil, count: picked.count - first.count)
+  }
+
   /// One place per pick, with the picture of an app whose icon is an image.
   static func places(server: String?, picks: [AppShortcutPick?]) -> [AppShortcutPlace] {
     let config = try? PushKitConfig.load()
@@ -144,7 +152,9 @@ struct AppShortcutProvider: AppIntentTimelineProvider {
   /// Read again a few times an hour, only to notice an app that was withdrawn; the app reloads it when its list changes.
   func timeline(for configuration: AppShortcutWidgetIntent, in context: Context) async -> Timeline<AppShortcutEntry> {
     let now = Date()
-    let places = AppShortcutSource.places(server: configuration.server?.id, picks: [configuration.app?.pick])
+    let server = configuration.server?.id
+    let picks = AppShortcutSource.picks([configuration.app?.pick], server: server, gallery: context.isPreview)
+    let places = AppShortcutSource.places(server: server, picks: picks)
     var tint: PaletteRole?
     if configuration.background == .app, case .app(let app)? = places.first?.face { tint = app.tone?.role }
     return Timeline(entries: [AppShortcutEntry(date: now, places: places, tint: tint)], policy: .after(now.addingTimeInterval(DesignTimeline.refreshInterval)))
@@ -162,9 +172,11 @@ struct AppShortcutsProvider: AppIntentTimelineProvider {
 
   func timeline(for configuration: AppShortcutsWidgetIntent, in context: Context) async -> Timeline<AppShortcutEntry> {
     let now = Date()
-    let picks = [configuration.first, configuration.second, configuration.third, configuration.fourth].map { $0?.pick }
+    let server = configuration.server?.id
+    let picked = [configuration.first, configuration.second, configuration.third, configuration.fourth].map { $0?.pick }
+    let picks = AppShortcutSource.picks(picked, server: server, gallery: context.isPreview)
     let entry = AppShortcutEntry(
-      date: now, places: AppShortcutSource.places(server: configuration.server?.id, picks: picks), tint: configuration.background.tint?.role)
+      date: now, places: AppShortcutSource.places(server: server, picks: picks), tint: configuration.background.tint?.role)
     return Timeline(entries: [entry], policy: .after(now.addingTimeInterval(DesignTimeline.refreshInterval)))
   }
 }
@@ -181,7 +193,7 @@ struct AppShortcutEntryView: View {
   var body: some View {
     let place = entry.places.first ?? AppShortcutPlace(face: .choose)
     Group {
-      if accessory { AppShortcutCircularView(face: place.face) } else { AppShortcutSmallView(place: place) }
+      if accessory { AppShortcutCircularView(place: place) } else { AppShortcutSmallView(place: place) }
     }
     .widgetURL(place.face.url(scheme: DeviceButton.scheme))
     .containerBackground(for: .widget) { AppShortcutBackdrop.view(scheme: colorScheme, tone: entry.tint, accessory: accessory) }

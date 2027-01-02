@@ -27,13 +27,15 @@ describe('the list handed to the shortcut widget', () => {
     const handed = appShortcutHandOver({ ...input, catalog: { status: 'answered', apps } })
     expect(handed?.apps).toEqual([
       { id: 'media', label: 'Media tradotto', icon: 'film', tone: 'heat' },
-      { id: 'stories', label: 'STORIES', tone: appShortcutTone('stories'), pictureUrl: 'https://hub.example/api/addon-assets/addon-stories/icons/app%20icon.png' },
+      { id: 'stories', label: 'STORIES', tone: appShortcutTone('stories'), picture: true },
     ])
-    expect(handed?.pictureHeaders).toEqual({ Authorization: 'Bearer tok' })
+    expect([...(handed?.pictures ?? [])]).toEqual([
+      ['stories', { uri: 'https://hub.example/api/addon-assets/addon-stories/icons/app%20icon.png', headers: { Authorization: 'Bearer tok' } }],
+    ])
   })
 
   it('hands over an EMPTY answered list as empty: the hub said this person may open nothing', () => {
-    expect(appShortcutHandOver({ ...input, catalog: { status: 'answered', apps: [] } })).toEqual({ apps: [], pictureHeaders: {} })
+    expect(appShortcutHandOver({ ...input, catalog: { status: 'answered', apps: [] } })).toEqual({ apps: [], pictures: new Map() })
   })
 
   it.each<[string, AppCatalog]>([
