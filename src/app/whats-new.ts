@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.270',
+    date: '2027-01-02',
+    notes: {
+      en: [
+        'The screen no longer stops answering after closing a page opened over a camera.',
+        'Alerts, settings and apps opened over a camera fill the whole screen.',
+      ],
+      it: [
+        'Lo schermo non si blocca più chiudendo una pagina aperta sopra una camera.',
+        'Avvisi, impostazioni e app aperti sopra una camera occupano tutto lo schermo.',
+      ],
+    },
+  },
+  {
     version: '0.1.269',
     date: '2027-01-02',
     notes: {
