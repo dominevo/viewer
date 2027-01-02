@@ -311,12 +311,22 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     if contentHeight?.constant != areaHeight { contentHeight?.constant = areaHeight }
     // The answer block holds its place while its state is read (the fresh block, measured and not drawn), like the
     // other late parts: what is below it does not move when it appears.
+    // With nothing between them the header and the question are ONE card (planning#1818): decided before either is
+    // measured, because the join changes the height of both.
+    let joined = ContentSizing.joinsHeader(
+      ask: askSlot.isShowing && !reviewShown ? 1 : 0,
+      between: [ContentSizing.height(of: mediaState, waited: waited), strip.isHidden ? nil : Double(MediaStrip.height), Double(areaHeight)])
+    askSlot.setJoined(joined)
     let askMeasured = askSlot.isShowing ? Double(askSlot.height(forWidth: width)) : 0
     let askState = panel.part(
       askMeasured <= 0 ? .hidden : askSlot.isConcealed ? .loading(reserved: askMeasured, observed: 0) : .loaded(askMeasured), of: .general)
     let askBlockHeight = CGFloat(ContentSizing.height(of: askState, waited: waited) ?? 0)
     askSlot.isHidden = askBlockHeight <= 0
     if askHeight?.constant != askBlockHeight { askHeight?.constant = askBlockHeight }
+    let isOneCard = joined && askBlockHeight > 0
+    header.setJoined(isOneCard)
+    let headerGap = isOneCard ? 0 : CGFloat(ContentSizing.spacing)
+    if stack.customSpacing(after: header) != headerGap { stack.setCustomSpacing(headerGap, after: header) }
     // The alarm's buttons belong to neither panel: they are on no other list, so they are there whichever picture is selected.
     let alarmButtonsHeight = alarmSlot.height(forWidth: width)
     let alarmState = alarmButtonsHeight > 0 ? ContentSizing.PartState.loaded(Double(alarmButtonsHeight)) : .hidden
@@ -356,7 +366,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let media = reviewShown ? nil : ContentSizing.height(of: mediaState, waited: waited)
     if mediaHeight?.constant != CGFloat(media ?? 0) { mediaHeight?.constant = CGFloat(media ?? 0) }
     mediaView.isHidden = media == nil
-    let total = ContentSizing.totalHeight(states: others + [mediaState], waited: waited)
+    let total = ContentSizing.totalHeight(states: others + [mediaState], waited: waited, joins: isOneCard ? 1 : 0)
     let size = CGSize(width: width, height: CGFloat(total))
     if preferredContentSize != size { preferredContentSize = size }
   }
@@ -376,6 +386,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private func contentChanged() {
     if case .shown(let area)? = contentRead?.display {
       contentSlot.show(area, in: self)
+      header.showSummary(area.summary)
       if !askStarted {
         askStarted = true
         askRead?.start(block: area.ask, contentPath: contentPath, slot: pushSlot)
@@ -383,6 +394,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       }
     } else {
       contentSlot.clear()
+      header.showSummary(nil)
       resetAsk()
     }
     refreshSize()

@@ -40,14 +40,19 @@ struct AskWords: Equatable {
 
 @available(iOS 16.0, *)
 struct AskBlockView: View {
-  let state: AskState
+  var state: AskState
   let words: AskWords
+  /// The block is the lower half of the header's card (planning#1818): no card of its own, a line where the two meet.
+  var joined = false
+  /// The block's state is still being read: its card is there, holding the place, and nothing on it is drawn or tapped.
+  var concealed = false
   var onChoose: (String) -> Void = { _ in }
   var onAdvance: () -> Void = {}
   var onOpen: () -> Void = {}
 
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.displayScale) private var displayScale
 
   /// The largest text step the block follows: past it a choice no longer fits its row next to the others.
   static let largestTypeSize = DynamicTypeSize.accessibility2
@@ -67,21 +72,34 @@ struct AskBlockView: View {
   var body: some View {
     Group {
       switch state.phase {
-      case .step(let step): card { stepBody(step) }
-      case .end(let end): endBody(end)
+      case .step(let step): card { stepBody(step).opacity(concealed ? 0 : 1) }
+      case .end(let end): endBody(end).opacity(concealed ? 0 : 1)
       }
     }
+    .allowsHitTesting(!concealed)
+    .accessibilityHidden(concealed)
     .frame(maxWidth: .infinity, alignment: .topLeading)
     .fixedSize(horizontal: false, vertical: true)
   }
 
-  /// The card of the content area: the same raised surface step and corner.
+  /// The card of the content area: the same raised surface step and corner. Joined to the header it is the lower half of
+  /// ONE card: the header draws the upper corners over the same surface, the line between them is inset like the text.
   private func card(@ViewBuilder _ content: () -> some View) -> some View {
-    content()
-      .padding(Self.padding)
-      .frame(maxWidth: .infinity, alignment: .topLeading)
-      .background(palette.surfaceHover.swiftUI)
-      .clipShape(RoundedRectangle(cornerRadius: NotificationContentView.cardCorner, style: .continuous))
+    let corner = NotificationContentView.cardCorner
+    return VStack(spacing: 0) {
+      if joined {
+        // The line of the content area's own divider: the neutral fill, one device pixel.
+        Rectangle().fill(palette.neutralFill.swiftUI).frame(height: 1 / max(displayScale, 1)).padding(.horizontal, Self.padding)
+          .accessibilityHidden(true)
+      }
+      content().padding(Self.padding)
+    }
+    .frame(maxWidth: .infinity, alignment: .topLeading)
+    .background(palette.surfaceHover.swiftUI)
+    .clipShape(
+      UnevenRoundedRectangle(
+        topLeadingRadius: joined ? 0 : corner, bottomLeadingRadius: corner, bottomTrailingRadius: corner,
+        topTrailingRadius: joined ? 0 : corner, style: .continuous))
   }
 
   // MARK: a step
@@ -102,7 +120,9 @@ struct AskBlockView: View {
       }
       .padding(.bottom, 4)
       ForEach(step.choices) { choice in choiceRow(choice, answered: step.isAnswered) }
-      footer(step)
+      // Only once the step is answered: an unanswered question ends under its last choice, with no empty band
+      // (planning#1818). The card grows once, with the answer; the host follows its height.
+      if step.isAnswered { footer(step) }
     }
   }
 
@@ -154,14 +174,14 @@ struct AskBlockView: View {
     }
   }
 
-  /// The reveal and the way on. Both hold their room from the first frame and appear with the answer.
+  /// The reveal and the way on, laid out with the answer.
   private func footer(_ step: AskState.Step) -> some View {
     HStack(alignment: .center, spacing: Self.gap) {
       Text(step.reveal ?? "").font(font(15)).foregroundStyle(palette.foreground.swiftUI)
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityHidden(!step.isAnswered || step.reveal == nil)
+        .accessibilityHidden(step.reveal == nil)
       Button(action: onAdvance) {
         Text(step.advanceLabel).font(font(15, .bold)).foregroundStyle(palette.primaryOn.swiftUI).lineLimit(1)
           .padding(.horizontal, 16)
@@ -170,10 +190,7 @@ struct AskBlockView: View {
           .clipShape(RoundedRectangle(cornerRadius: Self.rowCorner, style: .continuous))
       }
       .buttonStyle(.plain)
-      .disabled(!step.isAnswered)
-      .accessibilityHidden(!step.isAnswered)
     }
-    .opacity(step.isAnswered ? 1 : 0)
     .padding(.top, 4)
   }
 
@@ -245,8 +262,25 @@ struct AskBlockView: View {
 
     func show(_ state: AskState) {
       guard state != rootView.state else { return }
-      let old = rootView
-      rootView = AskBlockView(state: state, words: old.words, onChoose: old.onChoose, onAdvance: old.onAdvance, onOpen: old.onOpen)
+      redraw { $0.state = state }
+    }
+
+    /// The block shares the header's card, or stands on its own: its height changes with it.
+    func join(_ joined: Bool) {
+      guard joined != rootView.joined else { return }
+      redraw { $0.joined = joined }
+    }
+
+    /// The place is held and nothing is drawn on it yet.
+    func conceal(_ concealed: Bool) {
+      guard concealed != rootView.concealed else { return }
+      redraw { $0.concealed = concealed }
+    }
+
+    private func redraw(_ change: (inout AskBlockView) -> Void) {
+      var next = rootView
+      change(&next)
+      rootView = next
     }
 
     func height(for width: CGFloat) -> CGFloat {

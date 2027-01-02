@@ -73,10 +73,23 @@ public enum ContentSizing {
     totalHeight(parts: states.map { height(of: $0, waited: waited) })
   }
 
-  /// Total height of the stacked parts. A hidden part passes `nil` and takes no space and no gap.
-  public static func totalHeight(parts: [Double?]) -> Double {
+  /// Total height of the parts by state when `joins` pairs of them share a card (the header and the question).
+  public static func totalHeight(states: [PartState], waited: Double, joins: Int) -> Double {
+    totalHeight(parts: states.map { height(of: $0, waited: waited) }, joins: joins)
+  }
+
+  /// Total height of the stacked parts. A hidden part passes `nil` and takes no space and no gap. `joins` is how many
+  /// neighbours stand on one card, with no gap between them (never more than the gaps there are).
+  public static func totalHeight(parts: [Double?], joins: Int = 0) -> Double {
     let shown = parts.compactMap { $0 }.filter { $0 > 0 }
     guard !shown.isEmpty else { return 0 }
-    return shown.reduce(0, +) + spacing * Double(shown.count - 1) + bottomPadding
+    let gaps = max(0, shown.count - 1 - max(0, joins))
+    return shown.reduce(0, +) + spacing * Double(gaps) + bottomPadding
+  }
+
+  /// The header and the question are one card (planning#1818) when the question is there and no part stands between
+  /// them: a picture, a strip or an area between the two keeps them apart, each as it was.
+  public static func joinsHeader(ask: Double, between: [Double?]) -> Bool {
+    ask > 0 && between.allSatisfy { ($0 ?? 0) <= 0 }
   }
 }

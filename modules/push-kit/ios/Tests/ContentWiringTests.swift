@@ -156,7 +156,32 @@ final class ContentWiringTests: XCTestCase {
     XCTAssertLessThan(area.lowerBound, text.lowerBound)
     XCTAssertLessThan(text.lowerBound, measured.lowerBound)
     let header = try self.code("ContentExtension/Header.swift")
-    XCTAssertTrue(header.contains("bodyLabel.text = ([bodyIsOut ? \"\" : body] + notes)"), "a line of ours stays when the text goes")
+    // What the text is (the body, the content's summary, or nothing) is one rule of the core (`ContentCardTests`).
+    XCTAssertTrue(header.contains("let text = ContentHandOver.openedText(body: body, summary: summary, leftOut: bodyIsOut)"))
+    XCTAssertTrue(header.contains("bodyLabel.text = ([text] + notes)"), "a line of ours stays when the text goes")
+  }
+
+  /// The header and the question become one card where the height is set (planning#1818): decided before the question
+  /// and the header are measured, the gap between them and the total follow the same decision, and the summary of a
+  /// content is on the header only while that content is shown.
+  func testTheHeaderJoinsTheQuestionInTheSameMeasure() throws {
+    let code = try code("ContentExtension/NotificationViewController.swift")
+    let decided = try XCTUnwrap(code.range(of: "let joined = ContentSizing.joinsHeader("))
+    let told = try XCTUnwrap(code.range(of: "askSlot.setJoined(joined)"))
+    let asked = try XCTUnwrap(code.range(of: "let askMeasured = "))
+    let header = try XCTUnwrap(code.range(of: "header.setJoined(isOneCard)"))
+    let measured = try XCTUnwrap(code.range(of: "fitted(header)"))
+    XCTAssertLessThan(try XCTUnwrap(code.range(of: "let areaHeight = ")).lowerBound, decided.lowerBound)
+    XCTAssertLessThan(decided.lowerBound, told.lowerBound)
+    XCTAssertLessThan(told.lowerBound, asked.lowerBound)
+    XCTAssertLessThan(asked.lowerBound, header.lowerBound)
+    XCTAssertLessThan(header.lowerBound, measured.lowerBound)
+    XCTAssertTrue(code.contains("stack.setCustomSpacing(headerGap, after: header)"))
+    XCTAssertTrue(code.contains("ContentSizing.totalHeight(states: others + [mediaState], waited: waited, joins: isOneCard ? 1 : 0)"))
+    let shown = try XCTUnwrap(code.range(of: "header.showSummary(area.summary)"))
+    let cleared = try XCTUnwrap(code.range(of: "header.showSummary(nil)"))
+    XCTAssertLessThan(shown.lowerBound, cleared.lowerBound)
+    XCTAssertTrue(try self.code("ContentExtension/ContentSlot.swift").contains("inset: content.cardInset"))
   }
 
   /// Two notifications with nothing but a live view draw the same signature: the second forgets the first's, or its player

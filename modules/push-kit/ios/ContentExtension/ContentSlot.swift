@@ -21,7 +21,7 @@ final class ContentSlot: UIView {
   func show(_ content: NotificationContent, in parent: UIViewController) -> Bool {
     clear()
     guard #available(iOS 16.0, *) else { return false }
-    let hosting = NotificationContentHost(draw: content.draw(), pages: pages)
+    let hosting = NotificationContentHost(draw: content.draw(), inset: content.cardInset, pages: pages)
     parent.addChild(hosting)
     hosting.view.translatesAutoresizingMaskIntoConstraints = false
     addSubview(hosting.view)

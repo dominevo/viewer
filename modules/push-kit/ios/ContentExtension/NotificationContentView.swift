@@ -45,10 +45,12 @@ enum NotificationContentFitter {
     }
   }
 
-  static func area(of draw: WidgetDraw, width: Double, typeSize: DynamicTypeSize) -> NotificationContentLimits.Area {
+  /// `inset` is what the host adds around a tree that brings no padding of its own (`NotificationContent.cardInset`):
+  /// the tree is laid out that much narrower and stands that far from every edge of the card.
+  static func area(of draw: WidgetDraw, width: Double, typeSize: DynamicTypeSize, inset: Double = 0) -> NotificationContentLimits.Area {
     let layoutWidth = NotificationContentLimits.layoutWidth(width)
-    return NotificationContentLimits.area(of: draw, userScale: factor(typeSize)) { tree, scale in
-      naturalHeight(of: tree, width: layoutWidth / scale)
+    return NotificationContentLimits.area(of: draw, userScale: factor(typeSize), inset: inset) { tree, scale in
+      NotificationContentLimits.inset(natural: naturalHeight(of: tree, width: max(1, layoutWidth / scale - 2 * inset)), by: inset)
     }
   }
 
@@ -82,6 +84,7 @@ struct NotificationContentView: View {
     ScaledBlock(scale: CGFloat(area.fit.scale)) {
       WidgetDrawView(draw: area.draw, pageBook: pages.book, turnPage: { pages.turn($0, by: $1) }, keepsWords: true)
         .fixedSize(horizontal: false, vertical: true)
+        .padding(CGFloat(area.inset))
         .scaleEffect(CGFloat(area.fit.scale), anchor: .topLeading)
     }
     .frame(height: CGFloat(area.fit.points), alignment: .top)
@@ -98,13 +101,15 @@ struct NotificationContentView: View {
   @MainActor
   final class NotificationContentHost: UIHostingController<NotificationContentView> {
     private let draw: WidgetDraw
+    private let inset: Double
     private let pages: NotificationPages
     private var measured: (width: Double, size: DynamicTypeSize, area: NotificationContentLimits.Area)?
 
-    init(draw: WidgetDraw, pages: NotificationPages) {
+    init(draw: WidgetDraw, inset: Double = 0, pages: NotificationPages) {
       self.draw = draw
+      self.inset = inset
       self.pages = pages
-      super.init(rootView: NotificationContentView(area: .init(draw: draw, fit: NotificationContentView.unmeasured), pages: pages))
+      super.init(rootView: NotificationContentView(area: .init(draw: draw, fit: NotificationContentView.unmeasured, inset: inset), pages: pages))
       view.backgroundColor = .clear
       // The system sizes the content extension; this controller never drives its own bounds.
       sizingOptions = []
@@ -122,7 +127,7 @@ struct NotificationContentView: View {
       let layoutWidth = NotificationContentLimits.layoutWidth(Double(width))
       let size = typeSize
       if let measured, measured.width == layoutWidth, measured.size == size { return measured.area.fit }
-      let area = NotificationContentFitter.area(of: draw, width: layoutWidth, typeSize: size)
+      let area = NotificationContentFitter.area(of: draw, width: layoutWidth, typeSize: size, inset: inset)
       measured = (layoutWidth, size, area)
       rootView = NotificationContentView(area: area, pages: pages)
       return area.fit

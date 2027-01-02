@@ -27,10 +27,11 @@ private struct Notification: View {
   let scheme: ColorScheme
   var type: DynamicTypeSize = .large
   var direction: LayoutDirection = .leftToRight
+  var inset: Double = 0
 
   var body: some View {
     NotificationContentView(
-      area: NotificationContentFitter.area(of: draw, width: Double(notificationWidth), typeSize: type),
+      area: NotificationContentFitter.area(of: draw, width: Double(notificationWidth), typeSize: type, inset: inset),
       pages: NotificationPages())
       .padding(14)
       .frame(width: notificationWidth + 28)
@@ -71,6 +72,57 @@ private let sixDots = ["#4ade80", "#60a5fa", "#c084fc", "#fb923c", "#f43f5e", "#
 
 @Suite("Notification content render")
 struct WidgetRenderContentTests {
+
+  // MARK: the host's inset (planning#1818)
+
+  private static func decoded(_ tree: String, ask: Bool = false) throws -> NotificationContent {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    var document = try #require(
+      try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("Tests/Fixtures/content/ask-word.json"))) as? [String: Any])
+    document["tree"] = try JSONSerialization.jsonObject(with: Data(tree.utf8))
+    if !ask { document["ask"] = nil }
+    return try NotificationContentWire.decode(JSONSerialization.data(withJSONObject: document)).get()
+  }
+
+  @Test(
+    "an empty tree beside a question draws nothing: no card, no inset, at any text size",
+    arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility2, .accessibility5])
+  @MainActor
+  func emptyTreeTakesNoRoom(type: DynamicTypeSize) throws {
+    let empty = try Self.decoded(#"{"kind":"column","children":[]}"#, ask: true)
+    #expect(empty.ask != nil)
+    #expect(empty.cardInset == NotificationContent.hostInset, "a bare tree: the inset would apply if it drew anything")
+    for width in [320.0, 358.0, 402.0] {
+      let area = NotificationContentFitter.area(of: empty.draw(), width: width, typeSize: type, inset: empty.cardInset)
+      #expect(area.fit.points == 0, "the view controller hides a part with no height")
+      #expect(!area.fit.clipped)
+    }
+  }
+
+  @Test("a bare tree stands the question's inset from every edge of its card", arguments: [DynamicTypeSize.large, .accessibility2])
+  @MainActor
+  func bareTreeIsInset(type: DynamicTypeSize) throws {
+    let bare = try Self.decoded(#"{"kind":"column","children":[{"kind":"text","text":"12 words to review"},{"kind":"text","text":"German"}]}"#)
+    #expect(bare.cardInset == 14)
+    let flush = NotificationContentFitter.area(of: bare.draw(), width: Double(notificationWidth), typeSize: type)
+    let inset = NotificationContentFitter.area(of: bare.draw(), width: Double(notificationWidth), typeSize: type, inset: bare.cardInset)
+    #expect(flush.fit.points > 0)
+    #expect(abs(inset.fit.points - (flush.fit.points + 28 * inset.fit.scale)) < 0.5, "two short lines: only the inset is added, above and below")
+    let drawn = height(Notification(draw: bare.draw(), scheme: .dark, type: type, inset: bare.cardInset))
+    #expect(abs(drawn - height(Notification(draw: bare.draw(), scheme: .dark, type: type)) - 28 * inset.fit.scale) <= 1, "the view draws what was measured")
+  }
+
+  @Test("a tree that pads itself is drawn exactly as before")
+  @MainActor
+  func paddedTreeIsUntouched() throws {
+    for name in fixtures {
+      let padded = try content(name)
+      #expect(padded.cardInset == 0)
+      let area = NotificationContentFitter.area(of: padded.draw(), width: Double(notificationWidth), typeSize: .large, inset: padded.cardInset)
+      #expect(area == NotificationContentFitter.area(of: padded.draw(), width: Double(notificationWidth), typeSize: .large))
+    }
+  }
+
   @Test("every fixture has a height, and it never passes the cap")
   @MainActor
   func heightIsBoundedByTheCap() throws {

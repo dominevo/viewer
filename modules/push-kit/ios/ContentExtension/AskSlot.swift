@@ -3,13 +3,16 @@ import UIKit
 /// The place of the answer block in the stack (planning#1504), right below the content area. It holds the SwiftUI host only
 /// while there is a block to draw: a content that asks nothing and a build below iOS 16 are the same empty, zero-height
 /// slot. While the block's state is read the host is there but concealed: it is laid out and measured, so the parts
-/// below it stand where they will stay, and it shows nothing and takes no touch. The host is kept across states (a
+/// below it stand where they will stay, and it shows its empty card and takes no touch. The host is kept across states (a
 /// marked answer redraws it, nothing is rebuilt) and released the moment the notification is replaced.
 @MainActor
 final class AskSlot: UIView {
   private var host: UIViewController?
   private var update: ((AskState) -> Void)?
   private var measure: ((CGFloat) -> CGFloat)?
+  private var join: ((Bool) -> Void)?
+  private var hide: ((Bool) -> Void)?
+  private var isJoined = false
 
   /// The light/dark appearance or the text size changed: the block redraws itself, its height may have changed.
   var onTraitChange: (() -> Void)?
@@ -45,11 +48,23 @@ final class AskSlot: UIView {
     host = hosting
     update = { [weak hosting] in hosting?.show($0) }
     measure = { [weak hosting] width in hosting?.height(for: width) ?? 0 }
+    join = { [weak hosting] in hosting?.join($0) }
+    hide = { [weak hosting] in hosting?.conceal($0) }
+    hosting.join(isJoined)
+  }
+
+  /// The block is the lower half of the header's card (planning#1818), or a card of its own. Set before it is measured.
+  func setJoined(_ joined: Bool) {
+    guard joined != isJoined else { return }
+    isJoined = joined
+    join?(joined)
   }
 
   private func conceal(_ concealed: Bool) {
     isConcealed = concealed && host != nil
-    host?.view.alpha = concealed ? 0 : 1
+    // The block itself leaves its content out and keeps its card: joined to the header, a concealed block that drew
+    // nothing would leave half a card.
+    hide?(concealed)
     host?.view.isUserInteractionEnabled = !concealed
     host?.view.accessibilityElementsHidden = concealed
   }
@@ -65,6 +80,8 @@ final class AskSlot: UIView {
     host = nil
     update = nil
     measure = nil
+    join = nil
+    hide = nil
     isHidden = true
   }
 

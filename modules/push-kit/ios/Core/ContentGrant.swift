@@ -30,4 +30,14 @@ public enum ContentHandOver {
   /// The opened notification leaves such a text out only while the area is on screen. A content that is still being read,
   /// that failed or that was cleared has no height, and the text is there.
   public static func leavesBodyOut(repeats: Bool, areaHeight: Double) -> Bool { repeats && areaHeight > 0 }
+
+  // MARK: the header line of the opened notification (planning#1818)
+
+  /// What the opened header says under the title. A content's `summary` is the hub's own line for the opened
+  /// notification and stands in place of the text, which the closed notification keeps; without one the text is there
+  /// unless the area on screen already says it (`leftOut`).
+  public static func openedText(body: String, summary: String?, leftOut: Bool) -> String {
+    if let summary { return summary }
+    return leftOut ? "" : body
+  }
 }

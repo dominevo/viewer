@@ -109,22 +109,32 @@ public enum NotificationContentLimits {
   public struct Area: Equatable, Sendable {
     public let draw: WidgetDraw
     public let fit: ScaleFit
-    public init(draw: WidgetDraw, fit: ScaleFit) {
+    /// What the host adds around the tree (`NotificationContent.cardInset`), in points before the text scale.
+    public let inset: Double
+    public init(draw: WidgetDraw, fit: ScaleFit, inset: Double = 0) {
       self.draw = draw
       self.fit = fit
+      self.inset = inset
     }
   }
 
   /// The area of `draw` at the user's text scale. A tree with a pager may be `maxPagedHeight` tall; one still cut there at
   /// the lowest scale would lose the pager at its foot and hide rows behind arrows nobody can reach, so it is drawn
   /// without pagers, under the cap of every other area. `measure` is the natural height of a tree at a scale.
-  public static func area(of draw: WidgetDraw, userScale: Double, measure: (WidgetDraw, Double) -> Double) -> Area {
+  public static func area(of draw: WidgetDraw, userScale: Double, inset: Double = 0, measure: (WidgetDraw, Double) -> Double) -> Area {
     if draw.hasPager {
       let paged = fit(userScale: userScale, cap: maxPagedHeight) { measure(draw, $0) }
-      if !paged.clipped { return Area(draw: draw, fit: paged) }
+      if !paged.clipped { return Area(draw: draw, fit: paged, inset: inset) }
     }
     let plain = draw.unpaged
-    return Area(draw: plain, fit: fit(userScale: userScale) { measure(plain, $0) })
+    return Area(draw: plain, fit: fit(userScale: userScale) { measure(plain, $0) }, inset: inset)
+  }
+
+  /// The natural height of a tree with the host's inset around it. A tree that draws nothing stays nothing: an inset
+  /// alone is never a card.
+  public static func inset(natural: Double, by inset: Double) -> Double {
+    guard natural.isFinite, natural > 0 else { return natural }
+    return natural + 2 * max(0, inset)
   }
 
   /// The Dynamic Type factor the host zooms the drawn tree by: never below 1, never above `maxTextScale`; a factor that is
@@ -152,11 +162,26 @@ public struct NotificationContent: Equatable, Sendable {
   public let data: WidgetData
   /// The answer block drawn below the tree (planning#1504); nil for a content that asks nothing.
   public let ask: AskBlock?
+  /// The line the OPENED notification shows under its title in place of the text (planning#1818); nil for a content that
+  /// has none, and then the text is there as before. The closed notification never reads it.
+  public let summary: String?
 
-  public init(design: WidgetDesign, data: WidgetData, ask: AskBlock? = nil) {
+  public init(design: WidgetDesign, data: WidgetData, ask: AskBlock? = nil, summary: String? = nil) {
     self.design = design
     self.data = data
     self.ask = ask
+    self.summary = summary
+  }
+
+  /// The inset the host gives a tree that brings none: the question's own (`AskBlockView.padding`).
+  public static let hostInset = PanelMargins.side
+
+  /// What the host adds around the tree on its card. Nothing for a tree that pads itself: its root, or a container
+  /// right under it (a colour bar that touches the card's edge beside a padded column of text), already decided where
+  /// the content stands. A bare tree would touch the card's edge, so it gets the inset of the question.
+  public var cardInset: Double {
+    guard let root = design.sizes[Self.sizeClass] else { return 0 }
+    return NotificationContentWire.padsItself(root) ? 0 : Self.hostInset
   }
 
   /// The tree resolved against its frozen data; the host only paints it.
@@ -207,7 +232,36 @@ public enum NotificationContentWire {
       guard let block = AskBlockWire.decode(raw) else { return .failure(.badAsk) }
       ask = block
     }
-    return .success(NotificationContent(design: design, data: parsed.data, ask: ask))
+    return .success(NotificationContent(design: design, data: parsed.data, ask: ask, summary: summary(of: document)))
+  }
+
+  /// `summary` when it is a string with something to read. Anything else is a content without one: an optional line
+  /// never refuses the content it came with.
+  static func summary(of document: Any) -> String? {
+    guard let text = (document as? [String: Any])?["summary"] as? String else { return nil }
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? nil : trimmed
+  }
+
+  /// The box of a container; nil for a leaf.
+  private static func box(of node: WidgetNode) -> WidgetBox? {
+    switch node.untagged {
+    case .stack(_, _, _, let box, _), .grid(_, _, let box, _), .list(_, _, _, _, _, _, let box, _, _, _): return box
+    default: return nil
+    }
+  }
+
+  /// The tree decides its own inset: its root pads, or a container right under the root does.
+  static func padsItself(_ root: WidgetNode) -> Bool {
+    guard let rootBox = box(of: root) else { return false }
+    if rootBox.pad != .none { return true }
+    let under: [WidgetNode]
+    switch root.untagged {
+    case .stack(_, _, _, _, let children), .grid(_, _, _, let children): under = children
+    case .list(_, _, _, _, _, _, _, let item, _, _): under = [item]
+    default: under = []
+    }
+    return under.contains { (box(of: $0)?.pad ?? .none) != .none }
   }
 
   // MARK: Tree

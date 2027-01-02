@@ -44,9 +44,11 @@ private struct Notification: View {
   let scheme: ColorScheme
   var language = "en"
   var type: DynamicTypeSize = .large
+  var joined = false
+  var concealed = false
 
   var body: some View {
-    AskBlockView(state: state, words: .native(preferredLanguages: [language]))
+    AskBlockView(state: state, words: .native(preferredLanguages: [language]), joined: joined, concealed: concealed)
       .frame(width: notificationWidth)
       .padding(14)
       .background((scheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette.surface.swiftUI)
@@ -74,18 +76,57 @@ private func played(_ block: AskBlock, _ choices: [String], advanceLast: Bool = 
 
 @Suite("the answer block of a notification")
 struct WidgetRenderAskTests {
-  @Test("marking an answer does not move the layout", arguments: [DynamicTypeSize.large, .accessibility2])
+  @Test("an answer grows the card once, by the way on, whichever choice it was", arguments: [DynamicTypeSize.large, .accessibility2])
   @MainActor
-  func markingKeepsTheHeight(type: DynamicTypeSize) throws {
+  func answeringGrowsTheCardOnce(type: DynamicTypeSize) throws {
     for block in [try english(), italian()] {
       for answered in 0..<block.steps.count {
         let before = played(block, Array(repeating: "a", count: answered), advanceLast: true)
         let asked = height(Notification(state: before, scheme: .dark, type: type))
         #expect(asked > 100)
-        for choice in ["a", "b"] {
-          #expect(height(Notification(state: before.choosing(choice).state, scheme: .dark, type: type)) == asked)
-        }
+        let marked = ["a", "b"].map { height(Notification(state: before.choosing($0).state, scheme: .dark, type: type)) }
+        #expect(marked[0] == marked[1], "right or wrong, the same card")
+        // The way on is at least its 38 pt button and the gaps around it; unanswered, none of that room is held.
+        #expect(marked[0] >= asked + 38, "the row of the way on is laid out with the answer")
       }
+    }
+  }
+
+  @Test("an unanswered question ends under its last choice: no band is held for the way on")
+  @MainActor
+  func noEmptyBand() throws {
+    let block = italian()
+    let one = AskBlock(
+      steps: [AskStep(id: "w:1", prompt: "Cosa significa?", subject: "der Schlüssel", progress: nil, choices: [AskChoice(id: "a", text: "la chiave")], correct: "a", reveal: nil)],
+      nextLabel: block.nextLabel, finishLabel: block.finishLabel, endTitles: ["0", "1"], openLabel: nil)
+    let two = AskBlock(
+      steps: [
+        AskStep(
+          id: "w:1", prompt: "Cosa significa?", subject: "der Schlüssel", progress: nil,
+          choices: [AskChoice(id: "a", text: "la chiave"), AskChoice(id: "b", text: "il conto")], correct: "a", reveal: nil)
+      ], nextLabel: block.nextLabel, finishLabel: block.finishLabel, endTitles: ["0", "1"], openLabel: nil)
+    let row = height(Notification(state: AskState(block: two), scheme: .dark)) - height(Notification(state: AskState(block: one), scheme: .dark))
+    #expect(abs(row - 52) < 1, "one more choice is one more 44 pt row and its 8 pt gap")
+    // Header lines, one choice, the card's and the picture's insets: under that sum plus a footer there is no room for a band.
+    #expect(height(Notification(state: AskState(block: one), scheme: .dark)) < 28 + 28 + 60 + 44 + 8 + 38)
+  }
+
+  @Test("a block still being read holds the height of the question it will show", arguments: [false, true])
+  @MainActor
+  func concealedHoldsASaneHeight(joined: Bool) throws {
+    let fresh = AskState(block: italian())
+    let shown = height(Notification(state: fresh, scheme: .dark, joined: joined))
+    #expect(height(Notification(state: fresh, scheme: .dark, joined: joined, concealed: true)) == shown)
+    #expect(shown > 200, "the prompt, the subject and three choices")
+  }
+
+  @Test("joined to the header the block adds only the line between them", arguments: [DynamicTypeSize.large, .accessibility2])
+  @MainActor
+  func joinedAddsTheDivider(type: DynamicTypeSize) throws {
+    for state in [played(italian(), []), played(italian(), ["b"]), played(italian(), ["b", "b", "a"], advanceLast: true)] {
+      let apart = height(Notification(state: state, scheme: .dark, type: type))
+      let more = height(Notification(state: state, scheme: .dark, type: type, joined: true)) - apart
+      #expect(more > 0 && more <= 1, "one device pixel")
     }
   }
 
@@ -133,6 +174,10 @@ struct WidgetRenderAskTests {
         try writePNG(
           Notification(state: state, scheme: scheme, language: language), to: directory.appendingPathComponent("\(language)-\(name)-\(word).png"))
       }
+    }
+    for (word, scheme) in [("dark", ColorScheme.dark), ("light", .light)] {
+      try writePNG(Notification(state: played(it, []), scheme: scheme, language: "it", joined: true), to: directory.appendingPathComponent("it-joined-question-\(word).png"))
+      try writePNG(Notification(state: played(it, ["b"]), scheme: scheme, language: "it", joined: true), to: directory.appendingPathComponent("it-joined-right-\(word).png"))
     }
     try writePNG(
       Notification(state: played(it, ["b"]), scheme: .dark, language: "it", type: .accessibility2),

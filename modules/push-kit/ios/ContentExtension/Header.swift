@@ -24,6 +24,14 @@ final class HeaderView: UIStackView {
   private var body = ""
   private var notes: [String] = []
   private var bodyIsOut = false
+  /// The content's own line for the opened notification (planning#1818): shown in place of the text while it is there.
+  private var summary: String?
+  private var isJoined = false
+  /// The card a header shares with the question: the corner of every card of the notification, the inset of the question.
+  private static let cardCorner: CGFloat = 14
+  private static let apartMargins = UIEdgeInsets(top: 8, left: CGFloat(PanelMargins.side), bottom: 8, right: CGFloat(PanelMargins.side))
+  private static let joinedMargins = UIEdgeInsets(
+    top: CGFloat(PanelMargins.side), left: CGFloat(PanelMargins.side), bottom: CGFloat(PanelMargins.side), right: CGFloat(PanelMargins.side))
 
   /// A tap on the text, or on the round button, opens the app, like a tap on the collapsed notification.
   var onTap: (() -> Void)?
@@ -49,7 +57,10 @@ final class HeaderView: UIStackView {
     alignment = .center
     spacing = 12
     isLayoutMarginsRelativeArrangement = true
-    layoutMargins = UIEdgeInsets(top: 8, left: CGFloat(PanelMargins.side), bottom: 8, right: CGFloat(PanelMargins.side))
+    layoutMargins = Self.apartMargins
+    layer.cornerRadius = Self.cardCorner
+    layer.cornerCurve = .continuous
+    layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
     addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
   }
 
@@ -128,7 +139,24 @@ final class HeaderView: UIStackView {
     self.body = body
     notes = []
     bodyIsOut = false
+    summary = nil
     drawBody()
+  }
+
+  /// The line of the content on screen, nil when it has none or is not shown: the text is then there as before.
+  func showSummary(_ summary: String?) {
+    guard summary != self.summary else { return }
+    self.summary = summary
+    drawBody()
+  }
+
+  /// The header is the upper half of the question's card (planning#1818): the card's surface and upper corners, the
+  /// question's inset. Apart, it is the plain header of every other notification.
+  func setJoined(_ joined: Bool) {
+    guard joined != isJoined else { return }
+    isJoined = joined
+    backgroundColor = joined ? PaletteColors.dynamic { $0.surfaceHover } : .clear
+    layoutMargins = joined ? Self.joinedMargins : Self.apartMargins
   }
 
   /// True while the content area on screen says what the text says: only the text goes, never a line of `appendToBody`.
@@ -145,7 +173,8 @@ final class HeaderView: UIStackView {
   }
 
   private func drawBody() {
-    bodyLabel.text = ([bodyIsOut ? "" : body] + notes).filter { !$0.isEmpty }.joined(separator: "\n")
+    let text = ContentHandOver.openedText(body: body, summary: summary, leftOut: bodyIsOut)
+    bodyLabel.text = ([text] + notes).filter { !$0.isEmpty }.joined(separator: "\n")
     bodyLabel.isHidden = bodyLabel.text?.isEmpty != false
   }
 
