@@ -242,14 +242,26 @@ function EditGridTile({ item, selected, onSelect, onHover, onDrop, onResize, onS
       </GestureDetector>
       {selected && resizable ? (
         <GestureDetector gesture={gestures.stretch}>
-          <View testID={tileID === undefined ? undefined : `${tileID}-corner`} accessibilityElementsHidden importantForAccessibility="no" style={styles.cornerHit}>
+          {/* A Pressable that does nothing: in a browser a click on the corner without moving would reach the canvas,
+              which takes the selection off. */}
+          <Pressable
+            testID={tileID === undefined ? undefined : `${tileID}-corner`}
+            onPress={keepSelection}
+            accessible={false}
+            focusable={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+            style={styles.cornerHit}
+          >
             <View style={[styles.corner, { backgroundColor: colors.primary, borderColor: colors.background }]} />
-          </View>
+          </Pressable>
         </GestureDetector>
       ) : null}
     </Animated.View>
   )
 }
+
+const keepSelection = (): void => {}
 
 type WebTouch = ViewStyle & { readonly userSelect?: 'none' }
 /** In a browser a held press selects no words. */

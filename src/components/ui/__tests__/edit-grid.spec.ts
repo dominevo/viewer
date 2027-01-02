@@ -165,6 +165,26 @@ describe('EditGrid', () => {
     expect(isControlDragActive()).toBe(false)
   })
 
+  it('a click on the corner without moving does not reach what is under the grid', () => {
+    const below = vi.fn()
+    render(
+      React.createElement(
+        ThemeProvider,
+        null,
+        React.createElement(
+          Pressable,
+          { onPress: below },
+          React.createElement(EditGrid, {
+            height: 100, items: ITEMS, selectedId: 'a', testID: 'grid', renderItem: () => null,
+            onSelect: vi.fn(), onHover: vi.fn(), onDrop: vi.fn(), onResize: vi.fn(), onStep: vi.fn(),
+          }),
+        ),
+      ),
+    )
+    fireEvent.click(screen.getByTestId('grid-a-corner'))
+    expect(below).not.toHaveBeenCalled()
+  })
+
   it('moves and stretches by the arrows, and a tile of one size is not stretched', () => {
     const { onStep } = mount()
     fireEvent.keyDown(screen.getByTestId('grid-a'), { key: 'ArrowRight' })
