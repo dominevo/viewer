@@ -226,7 +226,7 @@ struct CalendarProvider: AppIntentTimelineProvider {
       accent: configuration.accent.tint, background: configuration.background.tint)
     let design = WidgetCalendarPresets.design(id: "calendar", options: options)
     // The offset a placed widget already holds is kept under the configuration's own key, as before.
-    return await DesignTimeline.build(design, offsetKey: config.key, family: context.family)
+    return await DesignTimeline.build(design, offsetKey: config.key, family: context.family, gallery: context.isPreview)
   }
 }
 

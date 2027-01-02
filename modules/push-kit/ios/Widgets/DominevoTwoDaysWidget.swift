@@ -38,7 +38,7 @@ struct TwoDaysProvider: AppIntentTimelineProvider {
     let now = Date()
     let config = configuration.config
     let calendar = CalendarPeriods.calendar(base: .current, firstWeekday: .auto, locale: .current)
-    if let pushConfig = try? PushKitConfig.load() { CalendarAccessAsk(config: pushConfig)?.markWidgetPlaced() }
+    if !context.isPreview { DesignTimeline.markCalendarPlaced() }
     let phoneRead = CalendarAccessAsk.readsPhone(PhoneCalendars.status())
     let store = CalendarStore.appGroup()
     let access = DesignHub.access(preferredSlot: store?.load().slot)

@@ -22,7 +22,7 @@ struct LockCalendarProvider: TimelineProvider {
     let selection = LockCalendarStore.appGroup()?.load() ?? .nothing
     let options = selection.options(readsPhone: true)
     let design = WidgetCalendarPresets.design(id: "calendar-lock", options: options, lock: selection.lines)
-    return await DesignTimeline.build(design, offsetKey: "calendar-lock", family: context.family)
+    return await DesignTimeline.build(design, offsetKey: "calendar-lock", family: context.family, gallery: context.isPreview)
   }
 }
 

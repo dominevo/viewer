@@ -289,7 +289,7 @@ struct DesignProvider: AppIntentTimelineProvider {
       DesignHub.log.flush()
       return DesignTimeline.empty(sizeClass, asksToCreate: pick.asksToCreate)
     }
-    return await DesignTimeline.build(design, offsetKey: DesignCalendar.offsetKey(design.id), family: context.family)
+    return await DesignTimeline.build(design, offsetKey: DesignCalendar.offsetKey(design.id), family: context.family, gallery: context.isPreview)
   }
 }
 
@@ -306,8 +306,9 @@ enum DesignTimeline {
     return Timeline(entries: [DesignEntry(date: now, design: nil, sizeClass: sizeClass, asksToCreate: asksToCreate)], policy: .after(now.addingTimeInterval(refreshInterval)))
   }
 
-  /// `offsetKey`: where the calendar arrows of this widget keep their offset.
-  static func build(_ design: WidgetDesign, offsetKey: String, family: WidgetFamily) async -> Timeline<DesignEntry> {
+  /// `offsetKey`: where the calendar arrows of this widget keep their offset. `gallery`: drawn for the widget gallery, so
+  /// nobody has added it.
+  static func build(_ design: WidgetDesign, offsetKey: String, family: WidgetFamily, gallery: Bool) async -> Timeline<DesignEntry> {
     if design.isSystem { return await DesignSystem.timeline(design, family: family) }
     let now = Date()
     let sizeClass = Self.sizeClass(family)
@@ -321,6 +322,7 @@ enum DesignTimeline {
     var offset = 0
     var afterTap = false
     if let options = calendars.first?.calendar {
+      if !gallery { markCalendarPlaced() }
       let calendar = DesignCalendar.calendar(options)
       let lock = DesignCalendar.isLockScreen(sizeClass)
       let state = lock ? nil : offsets()?.effective(for: offsetKey, now: now, calendar: calendar)
@@ -352,6 +354,11 @@ enum DesignTimeline {
     return Timeline(entries: entries, policy: .after(next))
   }
 
+  /// A calendar widget that was added is what makes the app ask for the phone's calendars, once. A look at the gallery is not.
+  static func markCalendarPlaced() {
+    if let config = try? PushKitConfig.load() { CalendarAccessAsk(config: config)?.markWidgetPlaced() }
+  }
+
   // MARK: Reading
 
   /// The value sources, the camera pictures and the tile collections: everything that does not depend on the offset.
@@ -376,8 +383,6 @@ enum DesignTimeline {
     _ design: WidgetDesign, loaded: DesignLoaded, sizeClass: WidgetSizeClass, offset: Int, now: Date, mode: CalendarReadMode
   ) async -> DesignLoaded {
     var next = loaded
-    // The widget being here is what makes the app ask for the phone's calendars, once.
-    if let pushConfig = try? PushKitConfig.load() { CalendarAccessAsk(config: pushConfig)?.markWidgetPlaced() }
     next.phoneStatus = PhoneCalendars.status()
     let store = CalendarStore.appGroup()
     let access = DesignHub.access(preferredSlot: store?.load().slot)
